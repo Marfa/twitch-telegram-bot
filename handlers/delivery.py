@@ -73,23 +73,32 @@ async def _send_photo_with_url_fallback(bot, *, chat_id: int, photo: str, **kwar
             **kwargs,
         )
 
-async def _resolve_chat_display_name(bot, sub: Subscription) -> str:
+async def _resolve_chat_display_name(
+    bot, sub: Subscription, *, cache: dict[int, str] | None = None
+) -> str:
+    if cache is not None and sub.chat_id in cache:
+        return cache[sub.chat_id]
+    name = str(sub.chat_id)
     try:
         chat = await bot.get_chat(sub.chat_id)
         if sub.dest_type == "dm":
             parts = [chat.first_name or "", chat.last_name or ""]
-            name = " ".join(part for part in parts if part).strip()
-            if name:
-                return name
+            display = " ".join(part for part in parts if part).strip()
+            if display:
+                name = display
+            elif chat.username:
+                name = f"@{chat.username}"
         elif chat.title:
-            return chat.title
-        if chat.username:
-            return f"@{chat.username}"
+            name = chat.title
+        elif chat.username:
+            name = f"@{chat.username}"
     except (BadRequest, Forbidden) as exc:
         logger.debug("Cannot resolve chat name for %s: %s", sub.chat_id, exc)
     except Exception:
         logger.exception("Unexpected error resolving chat name for %s", sub.chat_id)
-    return str(sub.chat_id)
+    if cache is not None:
+        cache[sub.chat_id] = name
+    return name
 
 
 def _message_link(chat_id: int, message_id: int, thread_id: int | None = None) -> str:

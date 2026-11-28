@@ -1222,6 +1222,70 @@ async def _smoke_subscriptions(db) -> None:
     )
 
 
+async def _smoke_subs_list_format_batch(db) -> None:
+    """List format: one get_chat per unique chat_id; stable # numbers."""
+    from handlers.subscriptions import (
+        _format_subs_overview_lines,
+        _owner_sub_numbers,
+        _refresh_current_subs_list,
+    )
+
+    uid = _FREE_UID + 907
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+    channel_id = -100199900907
+    ids: list[int] = []
+    for i in range(5):
+        ids.append(
+            db.add_subscription(
+                owner_id=uid,
+                twitch_username=f"batch{i}",
+                twitch_user_id=f"batch{i}",
+                message_template="{username}",
+                dest_type="channel",
+                chat_id=channel_id,
+                thread_id=None,
+                notify_on_live=True,
+                enabled=True,
+            )
+        )
+    numbers = _owner_sub_numbers(db, uid)
+    assert [numbers[i] for i in ids] == list(range(1, 6))
+
+    application, bot = _app(db)
+    application.bot_data["bot_username"] = "testbot"
+    chat = SimpleNamespace(
+        title="Batch Channel",
+        username=None,
+        first_name=None,
+        last_name=None,
+    )
+    bot.get_chat = AsyncMock(return_value=chat)
+    subs = [s for s in db.get_subscriptions_by_owner(uid) if s.id in set(ids)]
+    lines, ordered = await _format_subs_overview_lines(
+        bot, db, uid, "ru", subs=subs
+    )
+    assert bot.get_chat.await_count == 1
+    assert bot.get_chat.await_args.args[0] == channel_id
+    assert len(lines) == 5
+    assert len(ordered) == 5
+    for i, line in enumerate(lines, 1):
+        assert f"#{i}" in line
+        assert "Batch Channel" in line
+
+    # Refresh rebuilds from one owner load (ids order preserved).
+    pages = [("header\n" + "\n\n".join(lines), ordered)]
+    ctx = _ctx(application, user_data={"list_pages": pages, "list_page": 0})
+    _update, query = _cb_update(uid, "toggle:noop")
+    await _refresh_current_subs_list(
+        bot=bot, query=query, context=ctx, db=db, owner_id=uid, lang="ru"
+    )
+    assert isinstance(ctx.user_data.get("list_pages"), list)
+    assert len(ctx.user_data["list_pages"]) >= 1
+    # Fresh cache per format call → one more get_chat on refresh.
+    assert bot.get_chat.await_count == 2
+
+
 async def _smoke_premium_and_menus(db) -> None:
     from bot import (
         on_premium_callback_router,
@@ -2412,6 +2476,7 @@ async def _run_smoke() -> None:
         await _smoke_wizard(db)
         await _smoke_group_chat_replies(db)
         await _smoke_subscriptions(db)
+        await _smoke_subs_list_format_batch(db)
         await _smoke_premium_and_menus(db)
         await _smoke_broadcast_metrics(db)
         await _smoke_delivery_and_helpers(db)

@@ -192,11 +192,13 @@ _SYNC_PERIOD_MAX = 365
 _PAUSE_DAYS_MAX = 365
 
 
+def _owner_sub_numbers(db: Database, owner_id: int) -> dict[int, int]:
+    """1-based owner list index per subscription id (one owner query)."""
+    return {sub.id: i for i, sub in enumerate(_subs_for_owner(db, owner_id), 1)}
+
+
 def _owner_sub_number(db: Database, owner_id: int, sub_id: int) -> int:
-    for index, sub in enumerate(_subs_for_owner(db, owner_id), 1):
-        if sub.id == sub_id:
-            return index
-    return sub_id
+    return _owner_sub_numbers(db, owner_id).get(sub_id, sub_id)
 
 
 def _subs_for_owner(db: Database, owner_id: int) -> list[Subscription]:
@@ -1243,6 +1245,9 @@ async def on_import_oauth_manual(
     )
 
 
+_CHAT_NAME_FETCH_CONCURRENCY = 8
+
+
 async def _format_subs_overview_lines(
     bot,
     db: Database,
@@ -1254,9 +1259,25 @@ async def _format_subs_overview_lines(
 ) -> tuple[list[str], list[Subscription]]:
     if subs is None:
         subs = _subs_for_owner(db, owner_id)
+    numbers = _owner_sub_numbers(db, owner_id)
+    chat_names: dict[int, str] = {}
+    unique_tg: dict[int, Subscription] = {}
+    for sub in subs:
+        if sub.dest_type in ("discord", "webhook", "max"):
+            continue
+        if sub.chat_id not in unique_tg:
+            unique_tg[sub.chat_id] = sub
+    if unique_tg:
+        sem = asyncio.Semaphore(_CHAT_NAME_FETCH_CONCURRENCY)
+
+        async def _prefetch(sample: Subscription) -> None:
+            async with sem:
+                await _resolve_chat_display_name(bot, sample, cache=chat_names)
+
+        await asyncio.gather(*(_prefetch(s) for s in unique_tg.values()))
     lines: list[str] = []
     for sub in subs:
-        sub_num = _owner_sub_number(db, owner_id, sub.id)
+        sub_num = numbers.get(sub.id, sub.id)
         try:
             if sub.dest_type == "discord":
                 from discord_webhook import mask_webhook_url
@@ -1285,7 +1306,9 @@ async def _format_subs_overview_lines(
             elif sub.dest_type == "max":
                 chat_display = dest_label("max", lang)
             else:
-                chat_display = await _resolve_chat_display_name(bot, sub)
+                chat_display = await _resolve_chat_display_name(
+                    bot, sub, cache=chat_names
+                )
             lines.append(
                 _format_sub_line(
                     sub,
@@ -1313,9 +1336,10 @@ def _subs_toggle_keyboard(
 ) -> list[list[InlineKeyboardButton]]:
     """Per subscription: two rows of actions (toggle/edit; delete[+share if beta])."""
     show_share = _share_enabled(db, owner_id)
+    numbers = _owner_sub_numbers(db, owner_id)
     rows: list[list[InlineKeyboardButton]] = []
     for s in subs:
-        num = _owner_sub_number(db, owner_id, s.id)
+        num = numbers.get(s.id, s.id)
         tag = _sub_action_tag(num, s.twitch_username or "")
         toggle_label = (
             f"{t('toggle_off', lang) if s.enabled else t('toggle_on', lang)} {tag}"
@@ -1619,11 +1643,12 @@ def _edit_pick_keyboard(
     page = max(0, min(page, total - 1))
     start = page * _PICK_PAGE_SIZE
     page_subs = subs[start : start + _PICK_PAGE_SIZE]
+    numbers = _owner_sub_numbers(db, owner_id)
     rows: list[list[InlineKeyboardButton]] = [
         [
             InlineKeyboardButton(
                 _inline_btn_label(
-                    f"✏️ #{_owner_sub_number(db, owner_id, s.id)} {s.twitch_username}"
+                    f"✏️ #{numbers.get(s.id, s.id)} {s.twitch_username}"
                 ),
                 callback_data=f"edit:{s.id}",
             )
@@ -5212,10 +5237,11 @@ def _delete_pick_keyboard(
     page = max(0, min(page, total - 1))
     start = page * _PICK_PAGE_SIZE
     page_subs = subs[start : start + _PICK_PAGE_SIZE]
+    numbers = _owner_sub_numbers(db, owner_id)
     rows: list[list[InlineKeyboardButton]] = []
     for s in page_subs:
         mark = "✅ " if s.id in selected else ""
-        num = _owner_sub_number(db, owner_id, s.id)
+        num = numbers.get(s.id, s.id)
         rows.append(
             [
                 InlineKeyboardButton(
@@ -5984,12 +6010,8 @@ async def _refresh_current_subs_list(
                 if sid not in seen:
                     seen.add(sid)
                     ids.append(sid)
-        subs = [
-            s
-            for sid in ids
-            if (s := db.get_subscription(sid, owner_id)) is not None
-            and _sub_in_current_mode(s, owner_id)
-        ]
+        by_id = {s.id: s for s in _subs_for_owner(db, owner_id)}
+        subs = [by_id[sid] for sid in ids if sid in by_id]
     else:
         subs = _subs_for_owner(db, owner_id)
     if not subs:
