@@ -727,14 +727,17 @@ class TwitchClient:
         )
 
     def get_user(self, login: str) -> dict[str, Any] | None:
-        return self.get_users_by_login([login]).get(login.lower())
+        key = (login or "").strip().lstrip("@").lower()
+        if not key:
+            return None
+        return self.get_users_by_login([key]).get(key)
 
     def get_users_by_login(self, logins: list[str]) -> dict[str, dict[str, Any]]:
         """Map lowercase login -> Helix user dict (max 100 logins per request)."""
         clean = []
         seen: set[str] = set()
         for raw in logins:
-            login = (raw or "").strip().lower()
+            login = (raw or "").strip().lstrip("@").lower()
             if not login or login in seen:
                 continue
             seen.add(login)

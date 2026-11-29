@@ -4533,7 +4533,7 @@ def _check_streamer_telegram_links() -> None:
         assert done.index("начнёт стрим") < done.index("Telegram-каналы")
 
         tw.description = "now https://t.me/NewBioChan"
-        sync_curated_from_helix(db, tw, "chelovekgleb")
+        sync_curated_from_helix(db, tw, "@ChelovekGleb")
         assert list_possible_telegram_urls(db, "chelovekgleb") == [
             "https://t.me/newbiochan"
         ]

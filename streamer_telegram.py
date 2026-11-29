@@ -136,7 +136,7 @@ def sync_curated_from_helix(
     Returns the curated URL list after sync (bio ∪ seeds). Helix lookup failure
     keeps existing curated and only re-applies seeds.
     """
-    login = (twitch_login or "").strip().lower()
+    login = (twitch_login or "").strip().lstrip("@").lower()
     if not login:
         return []
     seeds = seed_urls_for_login(login)
@@ -280,7 +280,7 @@ async def prepare_streamer_telegram_for_setup(
     if not should_include_streamer_telegram_in_setup(alert_type):
         return ""
 
-    login = (twitch_login or "").strip().lower()
+    login = (twitch_login or "").strip().lstrip("@").lower()
     if not login:
         return ""
 
