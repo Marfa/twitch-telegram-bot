@@ -85,14 +85,14 @@ _UI = {
 <li>7-day alert history</li>
 </ul>
 <h2>Premium</h2>
-<p>From <strong>20 Stars</strong> — month, year, lifetime, or à la carte features.</p>
+<p>Paid in Telegram Stars. USD next to Stars is an approximate guide (~$0.015 per Star when buying Stars; not a fixed bank rate).</p>
 <ul>
-<li>All alert types</li>
-<li>Twitch follow sync</li>
-<li>Advanced options, AI clips, longer history</li>
-<li>Schedule publish and more extras</li>
+<li>À la carte from <strong>20 Stars</strong> (≈$0.30) / month</li>
+<li>Full plan <strong>100 Stars</strong> (≈$1.50) / month</li>
+<li>Year <strong>1000 Stars</strong> (≈$15) · lifetime <strong>2000 Stars</strong> (≈$30)</li>
+<li>All alert types, Twitch follow sync, advanced options, AI clips, longer history, schedule publish, and more</li>
 </ul>
-<p>Plans and checkout live in the bot: <a href="https://t.me/twitchbot_game?start=site">Open bot →</a></p>
+<p>Plans and checkout live in the bot: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Open bot →</a></p>
 """,
     },
     "ru": {
@@ -150,14 +150,14 @@ _UI = {
 <li>История за 7 дней</li>
 </ul>
 <h2>Premium</h2>
-<p>От <strong>20 Stars</strong> — месяц, год, навсегда или отдельные функции.</p>
+<p>Оплата Telegram Stars. Рубли рядом — ориентир ≈1,5&nbsp;₽ за ★ при покупке Stars (не фиксированный курс).</p>
 <ul>
-<li>Все типы оповещений</li>
-<li>Sync фолловов Twitch</li>
-<li>Продвинутые опции, AI-клипы, длинная история</li>
-<li>Публикация расписания и другие extras</li>
+<li>А-ля карт от <strong>20 Stars</strong> (≈30&nbsp;₽) / мес</li>
+<li>Полный план <strong>100 Stars</strong> (≈150&nbsp;₽) / мес</li>
+<li>Год <strong>1000 Stars</strong> (≈1&nbsp;500&nbsp;₽) · навсегда <strong>2000 Stars</strong> (≈3&nbsp;000&nbsp;₽)</li>
+<li>Все типы оповещений, sync фолловов Twitch, продвинутые опции, AI-клипы, длинная история, публикация расписания и другие extras</li>
 </ul>
-<p>Тарифы и оплата — в боте: <a href="https://t.me/twitchbot_game?start=site">Открыть бота →</a></p>
+<p>Тарифы и оплата — в боте: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Открыть бота →</a></p>
 """,
     },
     "uk": {
@@ -215,14 +215,14 @@ _UI = {
 <li>Історія за 7 днів</li>
 </ul>
 <h2>Premium</h2>
-<p>Від <strong>20 Stars</strong> — місяць, рік, назавжди або окремі функції.</p>
+<p>Оплата Telegram Stars. USD поруч — орієнтир ≈$0.015 за ★ при купівлі Stars (не фіксований курс).</p>
 <ul>
-<li>Усі типи сповіщень</li>
-<li>Sync фоловів Twitch</li>
-<li>Розширені опції, AI-кліпи, довша історія</li>
-<li>Публікація розкладу та інші extras</li>
+<li>À la carte від <strong>20 Stars</strong> (≈$0.30) / міс</li>
+<li>Повний план <strong>100 Stars</strong> (≈$1.50) / міс</li>
+<li>Рік <strong>1000 Stars</strong> (≈$15) · назавжди <strong>2000 Stars</strong> (≈$30)</li>
+<li>Усі типи сповіщень, sync фоловів Twitch, розширені опції, AI-кліпи, довша історія, публікація розкладу та інші extras</li>
 </ul>
-<p>Тарифи й оплата — в боті: <a href="https://t.me/twitchbot_game?start=site">Відкрити бота →</a></p>
+<p>Тарифи й оплата — в боті: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Відкрити бота →</a></p>
 """,
     },
     "it": {
@@ -280,14 +280,14 @@ _UI = {
 <li>Cronologia 7 giorni</li>
 </ul>
 <h2>Premium</h2>
-<p>Da <strong>20 Stars</strong> — mese, anno, lifetime o funzioni à la carte.</p>
+<p>Pagamento in Telegram Stars. USD accanto alle Stars: stima ≈$0.015 per ★ all’acquisto (non un tasso fisso).</p>
 <ul>
-<li>Tutti i tipi di avviso</li>
-<li>Sync follow Twitch</li>
-<li>Opzioni avanzate, AI clip, cronologia più lunga</li>
-<li>Pubblicazione schedule e altri extra</li>
+<li>À la carte da <strong>20 Stars</strong> (≈$0.30) / mese</li>
+<li>Piano completo <strong>100 Stars</strong> (≈$1.50) / mese</li>
+<li>Anno <strong>1000 Stars</strong> (≈$15) · lifetime <strong>2000 Stars</strong> (≈$30)</li>
+<li>Tutti i tipi di avviso, sync follow Twitch, opzioni avanzate, AI clip, cronologia più lunga, pubblicazione schedule e altri extra</li>
 </ul>
-<p>Piani e pagamento nel bot: <a href="https://t.me/twitchbot_game?start=site">Apri il bot →</a></p>
+<p>Piani e pagamento nel bot: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Apri il bot →</a></p>
 """,
     },
 }
@@ -612,7 +612,7 @@ def wrap_doc_page(
       <a href="/guide?lang={esc(lang)}"{_nav_cls("guide")}>{esc(u["nav_guide"])}</a>
       <a href="/webhook?lang={esc(lang)}"{_nav_cls("webhook")}>{esc(u["nav_webhook"])}</a>
       <span class="sw-lang">{switch}</span>
-      <a class="sw-cta sw-cta-solid" href="{esc(BOT_TELEGRAM_FROM_SITE)}">{esc(u["nav_start"])}</a>
+      <a class="sw-cta sw-cta-solid" href="{esc(BOT_TELEGRAM_FROM_SITE)}" target="_blank" rel="noopener noreferrer">{esc(u["nav_start"])}</a>
     </nav>
   </header>
   <section class="sw-hero">
@@ -640,7 +640,7 @@ def footer_html(lang: str) -> str:
     </div>
     <div>
       <h4>{esc(u["footer_contact"])}</h4>
-      <p><a href="https://t.me/immarfa">@immarfa</a><br>
+      <p><a href="https://t.me/immarfa" target="_blank" rel="noopener noreferrer">@immarfa</a><br>
       <a href="mailto:biz@themarfa.name">biz@themarfa.name</a></p>
     </div>
     <div>
@@ -653,9 +653,9 @@ def footer_html(lang: str) -> str:
         <li><a href="/webhook?lang={esc(lang)}">{esc(u["footer_webhook"])}</a></li>
         <li><a href="/privacy?lang={esc(lang)}">{esc(u["footer_privacy"])}</a></li>
         <li><a href="/placeholders?lang={esc(lang)}">{esc(u["footer_placeholders"])}</a></li>
-        <li><a href="https://github.com/Marfa/twitch-telegram-bot">{esc(u["footer_github"])}</a></li>
-        <li><a href="https://www.donationalerts.com/r/themarfa">{esc(u["footer_donate"])}</a></li>
-        <li><a href="https://nowpayments.io/donation/themarfa">{esc(u["footer_crypto"])}</a></li>
+        <li><a href="https://github.com/Marfa/twitch-telegram-bot" target="_blank" rel="noopener noreferrer">{esc(u["footer_github"])}</a></li>
+        <li><a href="https://www.donationalerts.com/r/themarfa" target="_blank" rel="noopener noreferrer">{esc(u["footer_donate"])}</a></li>
+        <li><a href="https://nowpayments.io/donation/themarfa" target="_blank" rel="noopener noreferrer">{esc(u["footer_crypto"])}</a></li>
       </ul>
     </div>
     <div class="sw-copy">{esc(u["footer_copy"])}</div>
