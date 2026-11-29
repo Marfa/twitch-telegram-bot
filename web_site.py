@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import json
 import re
 from pathlib import Path
 
@@ -36,6 +37,7 @@ _UI = {
         "nav_features": "Features",
         "nav_pricing": "Pricing",
         "nav_guide": "Guide",
+        "nav_blog": "Articles",
         "nav_webhook": "Webhook",
         "nav_start": "Open bot",
         "footer_blurb": (
@@ -48,6 +50,7 @@ _UI = {
         "footer_home": "Home",
         "footer_features": "Features",
         "footer_pricing": "Pricing",
+        "footer_blog": "Articles",
         "footer_guide": "Guide",
         "footer_webhook": "Webhook docs",
         "footer_privacy": "Privacy",
@@ -94,6 +97,20 @@ _UI = {
 </ul>
 <p>Plans and checkout live in the bot: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Open bot →</a></p>
 """,
+        "blog_hero": "Articles",
+        "blog_lead": "Short how-tos for using Twitch X Telegram — searchable answers next to the full guide.",
+        "blog_body": """
+<h2>Coming next</h2>
+<p>We will publish focused articles on setup, destinations, Premium, schedule, chat, and webhooks. Each post answers one question and links into the matching guide section.</p>
+<p>Meanwhile, the complete manual is ready:</p>
+<ul>
+<li><a href="/guide?lang=en">User guide</a></li>
+<li><a href="/features?lang=en">Features overview</a></li>
+<li><a href="/pricing?lang=en">Pricing</a></li>
+<li><a href="/webhook?lang=en">Webhook docs</a></li>
+</ul>
+<p><a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Open the bot →</a></p>
+""",
     },
     "ru": {
         "brand": "Twitch X Telegram",
@@ -101,6 +118,7 @@ _UI = {
         "nav_features": "Возможности",
         "nav_pricing": "Тарифы",
         "nav_guide": "Инструкция",
+        "nav_blog": "Статьи",
         "nav_webhook": "Webhook",
         "nav_start": "Открыть бота",
         "footer_blurb": (
@@ -113,6 +131,7 @@ _UI = {
         "footer_home": "Главная",
         "footer_features": "Возможности",
         "footer_pricing": "Тарифы",
+        "footer_blog": "Статьи",
         "footer_guide": "Инструкция",
         "footer_webhook": "Документация webhook",
         "footer_privacy": "Конфиденциальность",
@@ -159,6 +178,20 @@ _UI = {
 </ul>
 <p>Тарифы и оплата — в боте: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Открыть бота →</a></p>
 """,
+        "blog_hero": "Статьи",
+        "blog_lead": "Короткие how-to по работе с ботом — ответы на поиск рядом с полной инструкцией.",
+        "blog_body": """
+<h2>Скоро здесь</h2>
+<p>Будут статьи про настройку, куда слать, Premium, расписание, чат и webhook. Каждый материал — один вопрос и ссылка в нужный раздел инструкции.</p>
+<p>Пока доступна полная справка:</p>
+<ul>
+<li><a href="/guide?lang=ru">Инструкция</a></li>
+<li><a href="/features?lang=ru">Возможности</a></li>
+<li><a href="/pricing?lang=ru">Тарифы</a></li>
+<li><a href="/webhook?lang=ru">Документация webhook</a></li>
+</ul>
+<p><a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Открыть бота →</a></p>
+""",
     },
     "uk": {
         "brand": "Twitch X Telegram",
@@ -166,6 +199,7 @@ _UI = {
         "nav_features": "Можливості",
         "nav_pricing": "Тарифи",
         "nav_guide": "Інструкція",
+        "nav_blog": "Статті",
         "nav_webhook": "Webhook",
         "nav_start": "Відкрити бота",
         "footer_blurb": (
@@ -178,6 +212,7 @@ _UI = {
         "footer_home": "Головна",
         "footer_features": "Можливості",
         "footer_pricing": "Тарифи",
+        "footer_blog": "Статті",
         "footer_guide": "Інструкція",
         "footer_webhook": "Документація webhook",
         "footer_privacy": "Конфіденційність",
@@ -224,6 +259,20 @@ _UI = {
 </ul>
 <p>Тарифи й оплата — в боті: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Відкрити бота →</a></p>
 """,
+        "blog_hero": "Статті",
+        "blog_lead": "Короткі how-to про роботу з ботом — відповіді для пошуку поруч із повною інструкцією.",
+        "blog_body": """
+<h2>Незабаром</h2>
+<p>З’являться статті про налаштування, куди надсилати, Premium, розклад, чат і webhook. Кожен матеріал — одне питання та посилання в потрібний розділ інструкції.</p>
+<p>Поки доступна повна довідка:</p>
+<ul>
+<li><a href="/guide?lang=uk">Інструкція</a></li>
+<li><a href="/features?lang=uk">Можливості</a></li>
+<li><a href="/pricing?lang=uk">Тарифи</a></li>
+<li><a href="/webhook?lang=uk">Документація webhook</a></li>
+</ul>
+<p><a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Відкрити бота →</a></p>
+""",
     },
     "it": {
         "brand": "Twitch X Telegram",
@@ -231,6 +280,7 @@ _UI = {
         "nav_features": "Funzionalità",
         "nav_pricing": "Prezzi",
         "nav_guide": "Guida",
+        "nav_blog": "Articoli",
         "nav_webhook": "Webhook",
         "nav_start": "Apri il bot",
         "footer_blurb": (
@@ -243,6 +293,7 @@ _UI = {
         "footer_home": "Home",
         "footer_features": "Funzionalità",
         "footer_pricing": "Prezzi",
+        "footer_blog": "Articoli",
         "footer_guide": "Guida",
         "footer_webhook": "Docs webhook",
         "footer_privacy": "Privacy",
@@ -288,6 +339,20 @@ _UI = {
 <li>Tutti i tipi di avviso, sync follow Twitch, opzioni avanzate, AI clip, cronologia più lunga, pubblicazione schedule e altri extra</li>
 </ul>
 <p>Piani e pagamento nel bot: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Apri il bot →</a></p>
+""",
+        "blog_hero": "Articoli",
+        "blog_lead": "How-to brevi sull’uso del bot — risposte per la ricerca accanto alla guida completa.",
+        "blog_body": """
+<h2>In arrivo</h2>
+<p>Pubblicheremo articoli su setup, destinazioni, Premium, schedule, chat e webhook. Ogni pezzo risponde a una domanda e punta alla sezione guida corretta.</p>
+<p>Nel frattempo c’è il manuale completo:</p>
+<ul>
+<li><a href="/guide?lang=it">Guida</a></li>
+<li><a href="/features?lang=it">Funzionalità</a></li>
+<li><a href="/pricing?lang=it">Prezzi</a></li>
+<li><a href="/webhook?lang=it">Docs webhook</a></li>
+</ul>
+<p><a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Apri il bot →</a></p>
 """,
     },
 }
@@ -568,6 +633,109 @@ def _lang_switch(path: str, lang: str) -> str:
     )
 
 
+_OG_LOCALE = {
+    "en": "en_US",
+    "ru": "ru_RU",
+    "uk": "uk_UA",
+    "it": "it_IT",
+}
+
+_SITE_LANGS = ("en", "ru", "uk", "it")
+
+
+def public_origin() -> str:
+    try:
+        from config import PUBLIC_BASE_URL
+
+        base = (PUBLIC_BASE_URL or "").strip().rstrip("/")
+    except Exception:
+        base = ""
+    return base or "https://twitchbot.games"
+
+
+def _absolute_url(path: str) -> str:
+    origin = public_origin()
+    if not path or path == "/":
+        return f"{origin}/"
+    return f"{origin}{path}" if path.startswith("/") else f"{origin}/{path}"
+
+
+def _hreflang_links(path: str) -> str:
+    """xhtml-style alternate links for HTML head."""
+    bits: list[str] = []
+    for code in _SITE_LANGS:
+        href = html.escape(f"{_absolute_url(path)}?lang={code}", quote=True)
+        bits.append(
+            f'<link rel="alternate" hreflang="{code}" href="{href}">'
+        )
+    default_href = html.escape(_absolute_url(path), quote=True)
+    bits.append(
+        f'<link rel="alternate" hreflang="x-default" href="{default_href}">'
+    )
+    return "\n".join(bits)
+
+
+def _doc_json_ld(*, lang: str, title: str, lead: str, path: str) -> str:
+    origin = public_origin()
+    page_url = _absolute_url(path)
+    canonical = f"{page_url}?lang={lang}" if path != "/" else f"{origin}/"
+    u = _ui(lang)
+    payload = {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "WebSite",
+                "@id": f"{origin}/#website",
+                "name": u["brand"],
+                "url": f"{origin}/",
+                "inLanguage": list(_SITE_LANGS),
+                "publisher": {"@id": f"{origin}/#organization"},
+            },
+            {
+                "@type": "Organization",
+                "@id": f"{origin}/#organization",
+                "name": "Marfa",
+                "url": origin,
+                "email": "biz@themarfa.name",
+                "sameAs": [
+                    "https://t.me/immarfa",
+                    "https://github.com/Marfa/twitch-telegram-bot",
+                ],
+            },
+            {
+                "@type": "WebPage",
+                "@id": f"{canonical}#webpage",
+                "url": canonical,
+                "name": title,
+                "description": lead,
+                "isPartOf": {"@id": f"{origin}/#website"},
+                "inLanguage": lang,
+            },
+            {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {
+                        "@type": "ListItem",
+                        "position": 1,
+                        "name": u["nav_home"],
+                        "item": f"{origin}/?lang={lang}",
+                    },
+                    {
+                        "@type": "ListItem",
+                        "position": 2,
+                        "name": title.rsplit(" — ", 1)[-1],
+                        "item": canonical,
+                    },
+                ],
+            },
+        ],
+    }
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    # Prevent </script> breakouts in JSON-LD.
+    safe = raw.replace("<", "\\u003c")
+    return f'<script type="application/ld+json">{safe}</script>'
+
+
 def wrap_doc_page(
     *,
     lang: str,
@@ -580,6 +748,12 @@ def wrap_doc_page(
 ) -> bytes:
     u = _ui(lang)
     esc = html.escape
+    origin = public_origin()
+    canonical = (
+        f"{_absolute_url(path)}?lang={lang}" if path != "/" else f"{origin}/"
+    )
+    og_locale = _OG_LOCALE.get(lang, "en_US")
+    og_image = f"{origin}/site/images/logo-square.png"
 
     def _nav_cls(key: str) -> str:
         return ' class="is-active"' if nav_current == key else ""
@@ -592,13 +766,31 @@ def wrap_doc_page(
 <title>{esc(title)}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="{esc(lead)}">
+<link rel="canonical" href="{esc(canonical, quote=True)}">
+{_hreflang_links(path)}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{esc(u["brand"])}">
+<meta property="og:locale" content="{esc(og_locale)}">
+<meta property="og:title" content="{esc(title)}">
+<meta property="og:description" content="{esc(lead)}">
+<meta property="og:url" content="{esc(canonical, quote=True)}">
+<meta property="og:image" content="{esc(og_image, quote=True)}">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="{esc(title)}">
+<meta name="twitter:description" content="{esc(lead)}">
+<meta name="twitter:image" content="{esc(og_image, quote=True)}">
 <link rel="icon" href="/site/images/logo-square.png" type="image/png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/site/css/stillwater.css">
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-M26XCRLZ"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){{dataLayer.push(arguments);}}
+  gtag('js', new Date());
+</script>
+{_doc_json_ld(lang=lang, title=title, lead=lead, path=path)}
 </head>
 <body class="sw" id="top">
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-M26XCRLZ" height="0" width="0" style="display:none;visibility:hidden" title="Google Tag Manager"></iframe></noscript>
 <div class="sw-shell">
   <header class="sw-nav">
     <a class="sw-logo" href="/?lang={esc(lang)}">
@@ -687,6 +879,20 @@ def pricing_page(lang: str) -> bytes:
         content_html=u["pricing_body"].strip(),
         nav_current="pricing",
         path="/pricing",
+    )
+
+
+def blog_page(lang: str) -> bytes:
+    loc = normalize_lang(lang)
+    u = _ui(loc)
+    return wrap_doc_page(
+        lang=loc,
+        title=f'{u["brand"]} — {u["blog_hero"]}',
+        hero=u["blog_hero"],
+        lead=u["blog_lead"],
+        content_html=u["blog_body"].strip(),
+        nav_current="blog",
+        path="/blog",
     )
 
 

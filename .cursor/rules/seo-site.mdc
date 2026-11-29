@@ -1,0 +1,54 @@
+---
+description: Technical SEO + PageSpeed for public site pages (landing, guide, Ghost)
+globs: webapp/site/**,webapp/guide/**,web_site.py,health.py,deploy/nginx/**,docs/todo-site*.md,.agents/product-marketing.md
+alwaysApply: false
+---
+
+# SEO site (`twitchbot.games`)
+
+Canonical origin: **https://twitchbot.games** (`PUBLIC_BASE_URL`). Old host → 301 only.  
+Skills: `.agents/skills/seo-landing/` (tech SEO / CWV), `.agents/skills/seo-audit`, `schema`, `ai-seo`.  
+Product facts: `.agents/product-marketing.md` — do not invent metrics, reviews, or affiliations.
+
+## When this applies
+
+Creating, editing, or auditing public HTML/CMS pages, sitemap/robots, nginx cache/headers, or meta for `/`, `/guide`, `/features`, `/pricing`, `/blog`, `/blog/{slug}`, `/webhook`, `/privacy`, `/placeholders`.
+
+## Informational articles (`/blog`)
+
+How-to / FAQ / explainer posts about using the bot (not sales landing copy). Skills: `content-strategy`, `ai-seo`, `schema`, `copywriting`.
+
+- URL: **`/blog/{slug}`** (hub `/blog`); Ghost-ready slugs — stable, lowercase, hyphens.
+- Each article: unique title/description/canonical; one H1; visible headings that match search intent; CTA to open the bot and/or deep-link the guide section.
+- JSON-LD: `BlogPosting` or `Article` (+ `BreadcrumbList`) only with real `datePublished` / author / headline; do not invent dates or authors.
+- **Guide vs articles:** `/guide` = full product manual (stay in sync with UX). Articles = focused searchable answers; link to guide anchors, do not fork three manuals.
+- Sitemap: add each **published** article URL; never list drafts or 404 stubs. Hub `/blog` is **hidden in prod** until launch (no nav, no route, not in sitemap); `web_site.blog_page` stays ready.
+- Until Ghost: static HTML under site helpers is OK if portable to Ghost Markdown/HTML.
+
+## Workflow
+
+1. Mode: **audit-only** | **fix-existing** | **generate** (see seo-landing `SKILL.md`). Do not rebuild the whole landing unless asked.
+2. Before marketing copy/CRO — read `product-marketing.md`.
+3. Evidence over vibes: GSC MCP (`user-searchconsole-ai`) and/or Lighthouse on the **deployed** URL; report blockers when a check cannot run.
+4. Keep `webapp/site/sitemap.xml` + `robots.txt` in sync with real public URLs; never index `/health`, `/oauth/`, `/hooks/`, `/app/`.
+5. Public HTML routes must answer **HEAD** with the same status/Content-Length as GET (no body) — crawlers use HEAD.
+
+## Hard requirements (new pages & material SEO fixes)
+
+- Unique `title`, meta description, canonical; `og:` + Twitter cards with absolute HTTPS URLs; hreflang when the page has locales.
+- One H1; semantic landmarks; content in HTML (not JS-only).
+- JSON-LD only from verified facts (`Organization`/`WebSite`/`BlogPosting`/`BreadcrumbList`/…); valid markup ≠ guaranteed rich result.
+- Images: width/height; LCP image not `loading="lazy"`; preload LCP when background-image; prefer AVIF/WebP when touching assets.
+- Third parties on first paint: no Google Fonts / heavy widgets on new work; system font stacks; facade for embeds (seo-landing §9–11).
+- **Allowed exception:** Google Tag Manager `GTM-M26XCRLZ` on marketing/doc HTML (landing + `wrap_doc_page`) — do not strip; do not add other tags without asking.
+- JS budget mindset: no new render-blocking bundles for marketing pages.
+- Security headers / caching: align with seo-landing `server-config` when touching nginx.
+- IGDB surfaces: attribution + `disable_web_page_preview` where Telegram; Twitch not affiliated.
+
+## Do not
+
+- Change `PUBLIC_BASE_URL` or break bot routes for “SEO purity”.
+- Claim PageSpeed/CWV scores without measured runs.
+- Ship pages that invent case studies, prices, or competitor claims.
+- Leave sitemap entries for URLs that 404.
+- Duplicate the entire `/guide` as a “blog post”.

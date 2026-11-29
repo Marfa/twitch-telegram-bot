@@ -56,4 +56,5 @@
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
+  <!-- /blog hub + posts: hidden until launch; then restore hub URL and each /blog/{slug}. -->
 </urlset>

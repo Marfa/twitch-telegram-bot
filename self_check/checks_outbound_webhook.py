@@ -290,6 +290,7 @@ def check_web_site_locale_helpers() -> None:
     assert web_site.landing_page() is not None
     assert web_site.features_page("ru") is not None
     assert web_site.pricing_page("ru") is not None
+    assert web_site.blog_page("ru") is not None
     assert web_site.sitemap_bytes() is not None
     assert web_site.robots_bytes() is not None
     assert web_site.safe_file(web_site.SITE_DIR, "../health.py") is None
@@ -307,22 +308,33 @@ def check_web_site_locale_helpers() -> None:
     assert (web_site.ASSETS_DIR / "gallery" / "cards" / "card-chat.ru.png").is_file()
     landing = web_site.landing_page() or b""
     assert b'url("/site/images/hero-bg.jpg")' in landing
+    assert b'rel="preload"' in landing and b"hero-bg.jpg" in landing
+    assert b"application/ld+json" in landing
+    assert b"fonts.googleapis.com" not in landing
+    assert b"GTM-M26XCRLZ" in landing
     assert b"/site/css/stillwater.css" in landing
     assert b"/assets/gallery/cards/card-alerts.ru.png" in landing
     assert b"/assets/gallery/cards/card-settings.ru.png" in landing
     assert b"/assets/gallery/cards/card-chat.ru.png" in landing
     assert b'href="/features?lang=ru"' in landing
     assert b'href="/pricing?lang=ru"' in landing
+    assert b'href="/blog?lang=ru"' not in landing
     assert b"sw-footer" in landing
     assert b"grid-template-columns: repeat(3, minmax(0, 1fr))" in landing
     assert "Настройки".encode() in landing and "История".encode() in landing
     assert "Расписание".encode() in landing and "Чат".encode() in landing
     features = web_site.features_page("ru")
     pricing = web_site.pricing_page("ru")
+    blog = web_site.blog_page("ru")
     assert "Возможности".encode() in features and b"sw-footer" in features
+    assert b"application/ld+json" in features
+    assert b"fonts.googleapis.com" not in features
+    assert b'rel="canonical"' in features
     assert "Тарифы".encode() in pricing and b"20 Stars" in pricing
+    assert "Статьи".encode() in blog and b"/blog" in blog
     sitemap = web_site.sitemap_bytes() or b""
     assert b"/features" in sitemap and b"/pricing" in sitemap
+    assert b">https://twitchbot.games/blog<" not in sitemap
     assert b"/classic" not in sitemap
     hero = web_site.SITE_DIR / "images" / "hero-bg.jpg"
     if hero.is_file():

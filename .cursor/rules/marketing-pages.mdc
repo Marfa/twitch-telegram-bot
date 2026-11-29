@@ -1,0 +1,43 @@
+---
+description: Copy, CRO, and information architecture for marketing pages
+globs: webapp/site/**,webapp/guide/**,.agents/product-marketing.md,.agents/skills/copywriting/**,.agents/skills/cro/**
+alwaysApply: false
+---
+
+# Marketing pages
+
+Skills: `copywriting`, `cro`, `content-strategy`, `site-architecture`, `product-marketing` under `.agents/skills/`.  
+Always read `.agents/product-marketing.md` first.
+
+## Conversion
+
+- Primary CTA: open the Telegram bot (`t.me/twitchbot_game?start=…`). Keep one clear hero CTA; secondary → guide / pricing / webhook docs.
+- RU default for apex marketing; keep `?lang=` / hreflang parity with sitemap when adding locales.
+- Homepage user-rule design constraints still apply (one hero composition, brand-first, no fake stats).
+
+## Copy
+
+- Voice: прямой, честный, практичный (see product-marketing).
+- No Twitch affiliation/endorsement; no selling Helix/IGDB data.
+- Proof only with sources; omit numbers you cannot verify.
+- Guide stays beginner-friendly and in sync with product ([`user-guide.mdc`](user-guide.mdc)).
+
+## Architecture
+
+- IA: Home · Features · Pricing · **Blog (articles, hub hidden until launch)** · Guide · Webhook · Privacy · Placeholders.
+- Prefer stable, human URLs Ghost can keep (`/blog/…`, `/features/…`) — see [`ghost-cms.mdc`](ghost-cms.mdc).
+- Internal links: landing ↔ features/pricing ↔ **blog** ↔ guide; do not orphan new pages from nav + sitemap.
+
+## Informational articles
+
+- Topic = how people use the bot (setup, destinations, Premium, schedule, chat, webhook). Match search intent; one primary question per post.
+- Open with the answer; then steps; end with CTA (bot + related guide anchor).
+- Reuse product language from `product-marketing.md` and guide — no conflicting limits/prices.
+- Cluster around hub `/blog`; related-article links when 2+ posts exist.
+- Skill order: `content-strategy` → outline → `copywriting` → `seo-site` / `schema` before publish.
+
+## Do not
+
+- A/B or popup experiments that break Telegram WebView / bot deep links without asking.
+- Rewrite i18n bot strings here — marketing site ≠ `locales/` unless the user asks both.
+- Publish thin “keyword” posts with no product truth.

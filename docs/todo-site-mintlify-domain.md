@@ -105,6 +105,24 @@
 
 ---
 
+## Фаза D — SEO rules + Ghost (запланировано)
+
+**Статус: 📋 правила в репо; Ghost ещё не внедрён.**
+
+| Артефакт | Путь |
+|----------|------|
+| Tech SEO / PageSpeed | [`.cursor/rules/seo-site.mdc`](../.cursor/rules/seo-site.mdc) + `.agents/skills/seo-landing/` |
+| Copy / CRO / IA | [`.cursor/rules/marketing-pages.mdc`](../.cursor/rules/marketing-pages.mdc) |
+| Ghost migration gates | [`.cursor/rules/ghost-cms.mdc`](../.cursor/rules/ghost-cms.mdc) |
+| Product marketing context | [`.agents/product-marketing.md`](../.agents/product-marketing.md) |
+| Skills index | [`.agents/README.md`](../.agents/README.md) |
+
+Upstream: [seo-landing](https://github.com/aleksandr-alhoff/seo-landing), [marketingskills](https://github.com/coreyhaines31/marketingskills) (выборка).  
+Ghost: marketing/content/**blog** на Ghost; bot runtime (`/health`, OAuth, Mini App, hooks) остаётся на том же origin через nginx — детали в `ghost-cms.mdc`.  
+Статьи: хаб `/blog` **скрыт в проде** (нет route/nav/sitemap; `blog_page` готов); посты `/blog/{slug}` — в sitemap только после публикации.
+
+---
+
 ## Не делать из агента без запроса
 
 - Не покупать домен / не менять prod DNS без явного «да».

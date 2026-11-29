@@ -1179,6 +1179,9 @@ def _send_bytes(
         handler.send_header("Cache-Control", cc)
     handler.send_header("Content-Length", str(len(body)))
     handler.end_headers()
+    # HEAD must mirror GET status/headers without a body (SEO crawlers).
+    if getattr(handler, "command", "GET") == "HEAD":
+        return
     handler.wfile.write(body)
 
 
@@ -1624,6 +1627,7 @@ class _HealthHandler(BaseHTTPRequestHandler):
                 cache_control="public, max-age=300",
             )
             return
+        # /blog hub kept in web_site.blog_page; not routed until articles launch.
         if path == "/webhook":
             lang = _request_lang(self)
             body = _webhook_docs_page(lang)
@@ -1660,22 +1664,14 @@ class _HealthHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return
             status, body = evaluate_component_health(name)
-            self.send_response(status)
-            self.send_header("Content-Type", "text/plain")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            _send_bytes(self, body, content_type="text/plain", status=status)
             return
         if not self._health_paths():
             self.send_response(404)
             self.end_headers()
             return
         status, body = evaluate_health()
-        self.send_response(status)
-        self.send_header("Content-Type", "text/plain")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        _send_bytes(self, body, content_type="text/plain", status=status)
 
     def _post(self) -> None:
         path = self._path_only()
@@ -1736,18 +1732,8 @@ class _HealthHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_HEAD(self) -> None:
-        if not self._health_paths():
-            self.send_response(404)
-            self.end_headers()
-            return
-        if is_ready():
-            self.send_response(200)
-            self.send_header("Content-Length", "2")
-        else:
-            self.send_response(503)
-            self.send_header("Content-Length", "8")
-        self.send_header("Content-Type", "text/plain")
-        self.end_headers()
+        # Same routes as GET; _send_bytes omits the body for HEAD.
+        self._run_route("HEAD", self._get)
 
     def log_message(self, format: str, *args) -> None:
         pass

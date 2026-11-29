@@ -1,0 +1,33 @@
+---
+description: Planned Ghost CMS migration for public marketing/content site
+globs: webapp/site/**,webapp/guide/**,deploy/nginx/**,docs/todo-site*.md,.agents/product-marketing.md
+alwaysApply: false
+---
+
+# Ghost CMS (planned)
+
+Marketing/content site will move to **[Ghost](https://ghost.org/)**. Bot runtime stays on **https://twitchbot.games** (`PUBLIC_BASE_URL`): `/health`, OAuth, Mini App, EventSub/hooks, media — not “just a blog”.
+
+## While still on static HTML
+
+- Write pages so they port: clear headings, portable HTML/Markdown-friendly sections, minimal custom JS frameworks.
+- Prefer content in HTML/copy files over logic baked only into `web_site.py` helpers — Ghost will own posts/pages; Python keeps runtime routes.
+- **Articles** live under `/blog` and `/blog/{slug}` now (hub in `web_site.blog_page`); same paths after Ghost so URLs do not churn.
+- New URL slugs must be Ghost-safe and listed in sitemap from day one (published only).
+- Do not start a parallel Mintlify/docs stack for the public marketing site (Phase B cancelled).
+
+## Migration invariants (when implementing Ghost)
+
+1. **Split responsibly** — Ghost serves marketing/content/**blog**; nginx routes bot paths to the app. Do not put OAuth or `/health` behind Ghost.
+2. **Canonical + 301** — every replaced static URL keeps a permanent redirect; update `sitemap.xml` / Ghost sitemaps (merge or single index); GSC/Яндекс after cutover.
+3. **SEO parity** — titles, descriptions, canonical, OG, JSON-LD, hreflang strategy must meet [`seo-site.mdc`](seo-site.mdc); use Ghost metadata + theme, not a second ad-hoc head. Posts use Ghost `BlogPosting` fields.
+4. **Theme performance** — no heavy page builders; follow seo-landing budgets (fonts, JS, facades) in the Ghost theme.
+5. **Secrets** — Ghost Admin/Content API keys via dotenvx / VPS plaintext like other critical env; never commit.
+6. **Guide** — decide explicitly: stay as `webapp/guide/` HTML, become Ghost pages, or hybrid — do not silently fork three copies.
+7. **Articles** — migrate `/blog/*` posts 1:1; keep hub index; do not rename slugs without 301.
+
+## Do not
+
+- Treat Ghost as SoR for bot config, Premium, or Postgres.
+- Drop IGDB/Twitch legal lines during theme rebuild.
+- Launch Ghost on a different public host without updating `PUBLIC_BASE_URL`, OAuth callbacks, PingZen, and search consoles in the same plan.
