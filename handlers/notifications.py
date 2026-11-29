@@ -2513,6 +2513,7 @@ async def check_schedule_reminders(context: ContextTypes.DEFAULT_TYPE) -> None:
         resolve_schedule_tz,
         schedule_cancel_suppressed,
         schedule_reminder_blocked_for_day,
+        schedule_reminder_poll_stop_before,
         segment_day_key,
         segment_game_or_title,
     )
@@ -2527,8 +2528,20 @@ async def check_schedule_reminders(context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     now = datetime.now(timezone.utc)
     for uid in user_ids:
+        subs = db.get_enabled_by_twitch_user_id(uid)
+        max_remind = max(
+            (int(s.schedule_reminder_minutes or 0) for s in subs),
+            default=0,
+        )
+        stop_before = schedule_reminder_poll_stop_before(
+            now, extra_minutes=max_remind
+        )
         try:
-            schedule = await asyncio.to_thread(twitch.get_channel_schedule, uid)
+            schedule = await asyncio.to_thread(
+                twitch.get_channel_schedule,
+                uid,
+                stop_before=stop_before,
+            )
         except Exception:
             logger.exception("Twitch schedule poll failed for %s", uid)
             continue
@@ -2564,7 +2577,7 @@ async def check_schedule_reminders(context: ContextTypes.DEFAULT_TYPE) -> None:
         )
         db.set_schedule_day_snapshot(uid, current_days)
 
-        for sub in db.get_enabled_by_twitch_user_id(uid):
+        for sub in subs:
             sub = _sub_for_delivery(db, sub)
             if (
                 emptied

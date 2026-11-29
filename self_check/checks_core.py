@@ -4290,9 +4290,16 @@ def check_core() -> None:
         find_emptied_schedule_days,
         schedule_cancel_suppressed,
         schedule_reminder_blocked_for_day,
+        schedule_reminder_poll_stop_before,
         segment_game_or_title,
         suppress_schedule_cancel,
     )
+
+    poll_cut = schedule_reminder_poll_stop_before(
+        datetime(2026, 11, 29, 18, 0, tzinfo=timezone.utc),
+        extra_minutes=60,
+    )
+    assert poll_cut == "2026-12-01T19:00:00Z"
 
     assert schedule_reminder_blocked_for_day(
         block_repeats=True, last_day="2026-09-22", segment_day="2026-09-22"

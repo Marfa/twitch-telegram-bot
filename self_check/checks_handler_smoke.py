@@ -1935,6 +1935,11 @@ async def _smoke_delivery_and_helpers(db) -> None:
     ctx = _ctx(application)
     ctx.job = None
     await check_schedule_reminders(ctx)
+    twitch_sched.get_channel_schedule.assert_called()
+    sched_kwargs = twitch_sched.get_channel_schedule.call_args.kwargs
+    assert "stop_before" in sched_kwargs
+    assert isinstance(sched_kwargs["stop_before"], str)
+    assert sched_kwargs["stop_before"].endswith("Z")
     twitch_sched.resolve_game_description.assert_called()
     assert twitch_sched.resolve_game_description.call_args.args[0] == "493057"
     sent = bot.send_message.await_args.kwargs.get("text") or ""

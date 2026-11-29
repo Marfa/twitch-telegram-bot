@@ -2,9 +2,36 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+# Reminder/cancel Helix polls only need the near horizon. Without a cutoff,
+# recurring series expand to max_pages×25 segments (~40 Helix round-trips).
+_SCHEDULE_REMINDER_POLL_DAYS = 2
+
+
+def schedule_reminder_poll_stop_before(
+    now: datetime | None = None,
+    *,
+    extra_minutes: int = 0,
+) -> str:
+    """Exclusive UTC ISO cutoff for schedule reminder/cancel Helix polls.
+
+    Cancel detection is today-only; reminders need now→remind_before (may spill
+    past local midnight). Two UTC days cover any broadcaster calendar today;
+    ``extra_minutes`` extends for large remind windows.
+    """
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    current = current.astimezone(timezone.utc)
+    end = (
+        current
+        + timedelta(days=_SCHEDULE_REMINDER_POLL_DAYS)
+        + timedelta(minutes=max(0, int(extra_minutes)))
+    )
+    return end.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def resolve_schedule_tz(tz_name: str | None) -> ZoneInfo:
@@ -214,7 +241,10 @@ def refresh_schedule_day_snapshot(
     if not twitch_user_id:
         return
     current = now or datetime.now(timezone.utc)
-    schedule = twitch.get_channel_schedule(str(twitch_user_id))
+    schedule = twitch.get_channel_schedule(
+        str(twitch_user_id),
+        stop_before=schedule_reminder_poll_stop_before(current),
+    )
     days = build_schedule_day_map(
         schedule.get("segments") or [],
         now=current,

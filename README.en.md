@@ -3,7 +3,7 @@
 **Go-live on Twitch, YouTube Live, TikTok, VK Play Live, GoodGame, or Kick; category change, upcoming or stream end, a new Drop, game giveaways, or a Twitch whisper — the bot notifies wherever you choose: Telegram, Discord, Max, or your own Webhook.** AI clips from VOD. Manage Twitch schedule from Telegram.
 
 > [!IMPORTANT]
-> **Live bot:** [@twitchbot_game](https://t.me/twitchbot_game) / [@twitch2telegram_bot](https://t.me/twitch2telegram_bot) — `/start` for the menu · [status](https://pingzen.dev/status/twitchbot)
+> **Official site:** [twitchbot.games](https://twitchbot.games/) · **Live bot:** [@twitchbot_game](https://t.me/twitchbot_game) / [@twitch2telegram_bot](https://t.me/twitch2telegram_bot) — `/start` for the menu · [status](https://pingzen.dev/status/twitchbot)
 
 Русский: [README.md](README.md)
 

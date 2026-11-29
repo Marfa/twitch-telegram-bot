@@ -3,7 +3,7 @@
 **Старт стрима на Twitch, YouTube Live, TikTok, VK Play Live, GoodGame или Kick; смена категории, скоро стрим или конец эфира, доступен новый Drops, раздачи игр или пришло сообщение в ЛС — бот напишет туда, куда вы скажете: в Telegram, Discord, Max или на свой Webhook.** AI-клипы из VOD. Настройка Расписания Twitch из Telegram.
 
 > [!IMPORTANT]
-> **Готовый бот:** [@twitchbot_game](https://t.me/twitchbot_game) / [@twitch2telegram_bot](https://t.me/twitch2telegram_bot) — `/start` и меню · [статус](https://pingzen.dev/status/twitchbot)
+> **Официальный сайт:** [twitchbot.games](https://twitchbot.games/) · **Готовый бот:** [@twitchbot_game](https://t.me/twitchbot_game) / [@twitch2telegram_bot](https://t.me/twitch2telegram_bot) — `/start` и меню · [статус](https://pingzen.dev/status/twitchbot)
 
 English: [README.en.md](README.en.md)
 
