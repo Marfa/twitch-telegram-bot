@@ -39,22 +39,37 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/guide?lang=ru"/>
     <xhtml:link rel="alternate" hreflang="uk" href="https://twitchbot.games/guide?lang=uk"/>
     <xhtml:link rel="alternate" hreflang="it" href="https://twitchbot.games/guide?lang=it"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/guide?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/guide"/>
   </url>
   <url>
     <loc>https://twitchbot.games/webhook</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://twitchbot.games/webhook?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/webhook?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="uk" href="https://twitchbot.games/webhook?lang=uk"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://twitchbot.games/webhook?lang=it"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/webhook"/>
   </url>
   <url>
     <loc>https://twitchbot.games/privacy</loc>
     <changefreq>yearly</changefreq>
     <priority>0.4</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://twitchbot.games/privacy?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/privacy?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="uk" href="https://twitchbot.games/privacy?lang=uk"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://twitchbot.games/privacy?lang=it"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/privacy"/>
   </url>
   <url>
     <loc>https://twitchbot.games/placeholders</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://twitchbot.games/placeholders?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/placeholders?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="uk" href="https://twitchbot.games/placeholders?lang=uk"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://twitchbot.games/placeholders?lang=it"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/placeholders"/>
   </url>
   <!-- /blog hub + posts: hidden until launch; then restore hub URL and each /blog/{slug}. -->
 </urlset>

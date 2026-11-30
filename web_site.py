@@ -660,10 +660,19 @@ def _absolute_url(path: str) -> str:
     return f"{origin}{path}" if path.startswith("/") else f"{origin}/{path}"
 
 
+def _page_canonical(path: str, lang: str) -> str:
+    """EN prefers bare path (matches sitemap <loc> + homepage); others keep ?lang=."""
+    base = _absolute_url(path)
+    if lang == "en":
+        return base
+    return f"{base}?lang={lang}"
+
+
 def _hreflang_links(path: str) -> str:
     """xhtml-style alternate links for HTML head."""
     bits: list[str] = []
     for code in _SITE_LANGS:
+        # Same pattern as homepage: en alternate may be ?lang=en while canonical is bare.
         href = html.escape(f"{_absolute_url(path)}?lang={code}", quote=True)
         bits.append(
             f'<link rel="alternate" hreflang="{code}" href="{href}">'
@@ -677,8 +686,8 @@ def _hreflang_links(path: str) -> str:
 
 def _doc_json_ld(*, lang: str, title: str, lead: str, path: str) -> str:
     origin = public_origin()
-    page_url = _absolute_url(path)
-    canonical = f"{page_url}?lang={lang}" if path != "/" else f"{origin}/"
+    canonical = _page_canonical(path, lang)
+    home_item = f"{origin}/" if lang == "en" else f"{origin}/?lang={lang}"
     u = _ui(lang)
     payload = {
         "@context": "https://schema.org",
@@ -718,7 +727,7 @@ def _doc_json_ld(*, lang: str, title: str, lead: str, path: str) -> str:
                         "@type": "ListItem",
                         "position": 1,
                         "name": u["nav_home"],
-                        "item": f"{origin}/?lang={lang}",
+                        "item": home_item,
                     },
                     {
                         "@type": "ListItem",
@@ -749,9 +758,7 @@ def wrap_doc_page(
     u = _ui(lang)
     esc = html.escape
     origin = public_origin()
-    canonical = (
-        f"{_absolute_url(path)}?lang={lang}" if path != "/" else f"{origin}/"
-    )
+    canonical = _page_canonical(path, lang)
     og_locale = _OG_LOCALE.get(lang, "en_US")
     og_image = f"{origin}/site/images/logo-square.png"
 

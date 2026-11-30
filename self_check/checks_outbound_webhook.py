@@ -324,18 +324,31 @@ def check_web_site_locale_helpers() -> None:
     assert "Настройки".encode() in landing and "История".encode() in landing
     assert "Расписание".encode() in landing and "Чат".encode() in landing
     features = web_site.features_page("ru")
+    features_en = web_site.features_page("en")
     pricing = web_site.pricing_page("ru")
     blog = web_site.blog_page("ru")
     assert "Возможности".encode() in features and b"sw-footer" in features
     assert b"application/ld+json" in features
     assert b"fonts.googleapis.com" not in features
-    assert b'rel="canonical"' in features
+    assert b'rel="canonical" href="https://twitchbot.games/features?lang=ru"' in features
+    # EN canonical is bare path (aligns with sitemap <loc> / x-default).
+    assert b'rel="canonical" href="https://twitchbot.games/features"' in features_en
+    assert b'rel="canonical" href="https://twitchbot.games/features?lang=en"' not in features_en
     assert "Тарифы".encode() in pricing and b"20 Stars" in pricing
     assert "Статьи".encode() in blog and b"/blog" in blog
     sitemap = web_site.sitemap_bytes() or b""
     assert b"/features" in sitemap and b"/pricing" in sitemap
     assert b">https://twitchbot.games/blog<" not in sitemap
     assert b"/classic" not in sitemap
+    assert b'hreflang="x-default" href="https://twitchbot.games/webhook"' in sitemap
+    assert b'hreflang="x-default" href="https://twitchbot.games/privacy"' in sitemap
+    assert b'hreflang="x-default" href="https://twitchbot.games/placeholders"' in sitemap
+    assert b'hreflang="x-default" href="https://twitchbot.games/guide"' in sitemap
+    assert web_site._page_canonical("/webhook", "en") == "https://twitchbot.games/webhook"
+    assert (
+        web_site._page_canonical("/webhook", "ru")
+        == "https://twitchbot.games/webhook?lang=ru"
+    )
     hero = web_site.SITE_DIR / "images" / "hero-bg.jpg"
     if hero.is_file():
         assert b'url("/site/images/hero-bg.jpg")' in landing

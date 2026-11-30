@@ -1153,11 +1153,12 @@ def _guide_page(lang: str) -> bytes | None:
 
 
 def _request_lang(handler: BaseHTTPRequestHandler) -> str:
+    """Locale from ?lang= only. Bare public URLs stay EN (stable canonical)."""
     import web_site
 
     query = parse_qs(urlparse(handler.path).query)
     raw = (query.get("lang") or [None])[0]
-    return web_site.request_lang(raw, handler.headers.get("Accept-Language"))
+    return web_site.normalize_lang(raw)
 
 
 def _send_bytes(
