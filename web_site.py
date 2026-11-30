@@ -5,12 +5,15 @@ from __future__ import annotations
 import html
 import json
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parent
 SITE_DIR = (_ROOT / "webapp" / "site").resolve()
 ASSETS_DIR = (_ROOT / "assets").resolve()
 GUIDE_DIR = (_ROOT / "webapp" / "guide").resolve()
+BLOG_DIR = (_ROOT / "webapp" / "blog").resolve()
+_BLOG_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 GUIDE_FILES = {
     "ru": (GUIDE_DIR / "ru.html").resolve(),
@@ -198,18 +201,8 @@ __TWITCH_LIVE_INLINE__
         "twitch_live_close": "Закрыть",
         "blog_hero": "Статьи",
         "blog_lead": "Короткие how-to по работе с ботом — ответы на поиск рядом с полной инструкцией.",
-        "blog_body": """
-<h2>Скоро здесь</h2>
-<p>Будут статьи про настройку, куда слать, Premium, расписание, чат и webhook. Каждый материал — один вопрос и ссылка в нужный раздел инструкции.</p>
-<p>Пока доступна полная справка:</p>
-<ul>
-<li><a href="/guide?lang=ru">Инструкция</a></li>
-<li><a href="/features?lang=ru">Возможности</a></li>
-<li><a href="/pricing?lang=ru">Тарифы</a></li>
-<li><a href="/webhook?lang=ru">Документация webhook</a></li>
-</ul>
-<p><a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Открыть бота →</a></p>
-""",
+        # blog_body for RU is built from BLOG_POSTS_RU in blog_page().
+        "blog_body": "",
     },
     "uk": {
         "brand": "Twitch X Telegram",
@@ -704,9 +697,83 @@ def _absolute_url(path: str) -> str:
     return f"{origin}{path}" if path.startswith("/") else f"{origin}/{path}"
 
 
+# Public blog hub / posts languages (RU-first).
+_BLOG_LANGS = ("ru",)
+
+
+@dataclass(frozen=True)
+class BlogPost:
+    slug: str
+    title: str
+    description: str
+    date_published: str  # YYYY-MM-DD
+    og_image: str  # site path, e.g. /assets/blog/….png
+
+
+# Published RU posts (newest first). Bodies: webapp/blog/{slug}.ru.html
+BLOG_POSTS_RU: tuple[BlogPost, ...] = (
+    BlogPost(
+        slug="kak-opoveshat-zritelej-o-predstoyashchih-strimah",
+        title=(
+            "Как стримеру оповещать зрителей о предстоящих стримах "
+            "(и не терять онлайн)"
+        ),
+        description=(
+            "Twitch-пуш доходит не до всех. Как стримеру напомнить зрителям "
+            "в Telegram до эфира и в момент старта — без поста руками перед "
+            "каждым стримом."
+        ),
+        date_published="2026-11-30",
+        og_image="/assets/blog/live-go.ru.png",
+    ),
+)
+
+
+def _is_blog_path(path: str) -> bool:
+    return path == "/blog" or path.startswith("/blog/")
+
+
+def get_blog_post(slug: str) -> BlogPost | None:
+    if not slug or not _BLOG_SLUG_RE.fullmatch(slug):
+        return None
+    for post in BLOG_POSTS_RU:
+        if post.slug == slug:
+            return post
+    return None
+
+
+def _blog_hub_list_html() -> str:
+    items: list[str] = []
+    for post in BLOG_POSTS_RU:
+        href = html.escape(f"/blog/{post.slug}?lang=ru", quote=True)
+        title = html.escape(post.title)
+        desc = html.escape(post.description)
+        date = html.escape(post.date_published)
+        items.append(
+            f'<li><a href="{href}"><strong>{title}</strong></a>'
+            f"<br><span>{date}</span> — {desc}</li>"
+        )
+    posts = "\n".join(items) if items else "<li>Скоро появятся новые материалы.</li>"
+    cta = html.escape(BOT_TELEGRAM_FROM_SITE, quote=True)
+    return f"""
+<h2>Опубликовано</h2>
+<ul>
+{posts}
+</ul>
+<p>Полная справка по боту — в <a href="/guide?lang=ru">инструкции</a>. Также:
+<a href="/features?lang=ru">возможности</a>,
+<a href="/pricing?lang=ru">тарифы</a>,
+<a href="/webhook?lang=ru">webhook</a>.</p>
+<p><a href="{cta}" target="_blank" rel="noopener noreferrer">Открыть бота →</a></p>
+"""
+
+
 def _page_canonical(path: str, lang: str) -> str:
     """EN prefers bare path (matches sitemap <loc> + homepage); others keep ?lang=."""
     base = _absolute_url(path)
+    if _is_blog_path(path):
+        # RU-only blog: always canonical with ?lang=ru.
+        return f"{base}?lang=ru"
     if lang == "en":
         return base
     return f"{base}?lang={lang}"
@@ -715,74 +782,118 @@ def _page_canonical(path: str, lang: str) -> str:
 def _hreflang_links(path: str) -> str:
     """xhtml-style alternate links for HTML head."""
     bits: list[str] = []
-    for code in _SITE_LANGS:
+    codes = _BLOG_LANGS if _is_blog_path(path) else _SITE_LANGS
+    for code in codes:
         # Same pattern as homepage: en alternate may be ?lang=en while canonical is bare.
         href = html.escape(f"{_absolute_url(path)}?lang={code}", quote=True)
         bits.append(
             f'<link rel="alternate" hreflang="{code}" href="{href}">'
         )
-    default_href = html.escape(_absolute_url(path), quote=True)
+    if _is_blog_path(path):
+        default_href = html.escape(f"{_absolute_url(path)}?lang=ru", quote=True)
+    else:
+        default_href = html.escape(_absolute_url(path), quote=True)
     bits.append(
         f'<link rel="alternate" hreflang="x-default" href="{default_href}">'
     )
     return "\n".join(bits)
 
 
-def _doc_json_ld(*, lang: str, title: str, lead: str, path: str) -> str:
+def _doc_json_ld(
+    *,
+    lang: str,
+    title: str,
+    lead: str,
+    path: str,
+    blog_post: BlogPost | None = None,
+) -> str:
     origin = public_origin()
     canonical = _page_canonical(path, lang)
     home_item = f"{origin}/" if lang == "en" else f"{origin}/?lang={lang}"
     u = _ui(lang)
-    payload = {
-        "@context": "https://schema.org",
-        "@graph": [
+    graph: list[dict] = [
+        {
+            "@type": "WebSite",
+            "@id": f"{origin}/#website",
+            "name": u["brand"],
+            "url": f"{origin}/",
+            "inLanguage": list(_SITE_LANGS),
+            "publisher": {"@id": f"{origin}/#organization"},
+        },
+        {
+            "@type": "Organization",
+            "@id": f"{origin}/#organization",
+            "name": "Marfa",
+            "url": origin,
+            "email": "biz@themarfa.name",
+            "sameAs": [
+                "https://t.me/immarfa",
+                "https://github.com/Marfa/twitch-telegram-bot",
+            ],
+        },
+        {
+            "@type": "WebPage",
+            "@id": f"{canonical}#webpage",
+            "url": canonical,
+            "name": title,
+            "description": lead,
+            "isPartOf": {"@id": f"{origin}/#website"},
+            "inLanguage": lang,
+        },
+    ]
+    crumbs: list[dict] = [
+        {
+            "@type": "ListItem",
+            "position": 1,
+            "name": u["nav_home"],
+            "item": home_item,
+        },
+    ]
+    if blog_post is not None:
+        blog_hub = f"{origin}/blog?lang=ru"
+        crumbs.extend(
+            [
+                {
+                    "@type": "ListItem",
+                    "position": 2,
+                    "name": u["nav_blog"],
+                    "item": blog_hub,
+                },
+                {
+                    "@type": "ListItem",
+                    "position": 3,
+                    "name": blog_post.title,
+                    "item": canonical,
+                },
+            ]
+        )
+        graph.append(
             {
-                "@type": "WebSite",
-                "@id": f"{origin}/#website",
-                "name": u["brand"],
-                "url": f"{origin}/",
-                "inLanguage": list(_SITE_LANGS),
+                "@type": "BlogPosting",
+                "@id": f"{canonical}#article",
+                "headline": blog_post.title,
+                "description": blog_post.description,
+                "datePublished": blog_post.date_published,
+                "dateModified": blog_post.date_published,
+                "inLanguage": "ru",
+                "author": {"@type": "Person", "name": "Marfa"},
                 "publisher": {"@id": f"{origin}/#organization"},
-            },
-            {
-                "@type": "Organization",
-                "@id": f"{origin}/#organization",
-                "name": "Marfa",
-                "url": origin,
-                "email": "biz@themarfa.name",
-                "sameAs": [
-                    "https://t.me/immarfa",
-                    "https://github.com/Marfa/twitch-telegram-bot",
-                ],
-            },
-            {
-                "@type": "WebPage",
-                "@id": f"{canonical}#webpage",
-                "url": canonical,
-                "name": title,
-                "description": lead,
+                "image": f"{origin}{blog_post.og_image}",
+                "mainEntityOfPage": {"@id": f"{canonical}#webpage"},
                 "isPartOf": {"@id": f"{origin}/#website"},
-                "inLanguage": lang,
-            },
+            }
+        )
+    else:
+        crumbs.append(
             {
-                "@type": "BreadcrumbList",
-                "itemListElement": [
-                    {
-                        "@type": "ListItem",
-                        "position": 1,
-                        "name": u["nav_home"],
-                        "item": home_item,
-                    },
-                    {
-                        "@type": "ListItem",
-                        "position": 2,
-                        "name": title.rsplit(" — ", 1)[-1],
-                        "item": canonical,
-                    },
-                ],
-            },
-        ],
-    }
+                "@type": "ListItem",
+                "position": 2,
+                "name": title.rsplit(" — ", 1)[-1],
+                "item": canonical,
+            }
+        )
+    graph.append({"@type": "BreadcrumbList", "itemListElement": crumbs})
+    payload = {"@context": "https://schema.org", "@graph": graph}
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     # Prevent </script> breakouts in JSON-LD.
     safe = raw.replace("<", "\\u003c")
@@ -1046,13 +1157,21 @@ def wrap_doc_page(
     nav_current: str,
     path: str,
     include_lightbox: bool = False,
+    blog_post: BlogPost | None = None,
 ) -> bytes:
     u = _ui(lang)
     esc = html.escape
     origin = public_origin()
     canonical = _page_canonical(path, lang)
     og_locale = _OG_LOCALE.get(lang, "en_US")
-    og_image = f"{origin}/site/images/logo-square.png"
+    if blog_post is not None:
+        og_image = f"{origin}{blog_post.og_image}"
+        og_type = "article"
+        twitter_card = "summary_large_image"
+    else:
+        og_image = f"{origin}/site/images/logo-square.png"
+        og_type = "website"
+        twitter_card = "summary"
 
     def _nav_cls(key: str) -> str:
         return ' class="is-active"' if nav_current == key else ""
@@ -1067,14 +1186,14 @@ def wrap_doc_page(
 <meta name="description" content="{esc(lead)}">
 <link rel="canonical" href="{esc(canonical, quote=True)}">
 {_hreflang_links(path)}
-<meta property="og:type" content="website">
+<meta property="og:type" content="{esc(og_type)}">
 <meta property="og:site_name" content="{esc(u["brand"])}">
 <meta property="og:locale" content="{esc(og_locale)}">
 <meta property="og:title" content="{esc(title)}">
 <meta property="og:description" content="{esc(lead)}">
 <meta property="og:url" content="{esc(canonical, quote=True)}">
 <meta property="og:image" content="{esc(og_image, quote=True)}">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:card" content="{esc(twitter_card)}">
 <meta name="twitter:title" content="{esc(title)}">
 <meta name="twitter:description" content="{esc(lead)}">
 <meta name="twitter:image" content="{esc(og_image, quote=True)}">
@@ -1086,7 +1205,7 @@ def wrap_doc_page(
   function gtag(){{dataLayer.push(arguments);}}
   gtag('js', new Date());
 </script>
-{_doc_json_ld(lang=lang, title=title, lead=lead, path=path)}
+{_doc_json_ld(lang=lang, title=title, lead=lead, path=path, blog_post=blog_post)}
 </head>
 <body class="sw" id="top">
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-M26XCRLZ" height="0" width="0" style="display:none;visibility:hidden" title="Google Tag Manager"></iframe></noscript>
@@ -1101,6 +1220,7 @@ def wrap_doc_page(
       <a href="/features?lang={esc(lang)}"{_nav_cls("features")}>{esc(u["nav_features"])}</a>
       <a href="/pricing?lang={esc(lang)}"{_nav_cls("pricing")}>{esc(u["nav_pricing"])}</a>
       <a href="/guide?lang={esc(lang)}"{_nav_cls("guide")}>{esc(u["nav_guide"])}</a>
+      {f'<a href="/blog?lang=ru"{_nav_cls("blog")}>{esc(u["nav_blog"])}</a>' if lang == "ru" else ""}
       <a href="/webhook?lang={esc(lang)}"{_nav_cls("webhook")}>{esc(u["nav_webhook"])}</a>
       <span class="sw-lang">{switch}</span>
       <a class="sw-cta sw-cta-solid" href="{esc(BOT_TELEGRAM_FROM_SITE)}" target="_blank" rel="noopener noreferrer">{esc(u["nav_start"])}</a>
@@ -1126,6 +1246,11 @@ def wrap_doc_page(
 def footer_html(lang: str) -> str:
     u = _ui(lang)
     esc = html.escape
+    blog_li = (
+        f'<li><a href="/blog?lang=ru">{esc(u["footer_blog"])}</a></li>\n        '
+        if lang == "ru"
+        else ""
+    )
     return f"""<footer class="sw-footer">
     <div>
       <h4>{esc(u["brand"])}</h4>
@@ -1143,7 +1268,7 @@ def footer_html(lang: str) -> str:
         <li><a href="/features?lang={esc(lang)}">{esc(u["footer_features"])}</a></li>
         <li><a href="/pricing?lang={esc(lang)}">{esc(u["footer_pricing"])}</a></li>
         <li><a href="/guide?lang={esc(lang)}">{esc(u["footer_guide"])}</a></li>
-        <li><a href="/webhook?lang={esc(lang)}">{esc(u["footer_webhook"])}</a></li>
+        {blog_li}<li><a href="/webhook?lang={esc(lang)}">{esc(u["footer_webhook"])}</a></li>
         <li><a href="/privacy?lang={esc(lang)}">{esc(u["footer_privacy"])}</a></li>
         <li><a href="/placeholders?lang={esc(lang)}">{esc(u["footer_placeholders"])}</a></li>
         <li><a href="https://github.com/Marfa/twitch-telegram-bot" target="_blank" rel="noopener noreferrer">{esc(u["footer_github"])}</a></li>
@@ -1198,17 +1323,46 @@ def pricing_page(lang: str) -> bytes:
     )
 
 
-def blog_page(lang: str) -> bytes:
-    loc = normalize_lang(lang)
+def blog_page(lang: str = "ru") -> bytes:
+    # Public hub is RU-only; callers should redirect other langs to ?lang=ru.
+    _ = lang
+    loc = "ru"
     u = _ui(loc)
     return wrap_doc_page(
         lang=loc,
         title=f'{u["brand"]} — {u["blog_hero"]}',
         hero=u["blog_hero"],
         lead=u["blog_lead"],
-        content_html=u["blog_body"].strip(),
+        content_html=_blog_hub_list_html().strip(),
         nav_current="blog",
         path="/blog",
+    )
+
+
+def blog_post_page(slug: str) -> bytes | None:
+    """Render a published RU blog post, or None if missing / invalid."""
+    post = get_blog_post(slug)
+    if post is None:
+        return None
+    body_path = (BLOG_DIR / f"{post.slug}.ru.html").resolve()
+    try:
+        body_path.relative_to(BLOG_DIR)
+    except ValueError:
+        return None
+    try:
+        content = body_path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    u = _ui("ru")
+    return wrap_doc_page(
+        lang="ru",
+        title=f'{u["brand"]} — {post.title}',
+        hero=post.title,
+        lead=post.description,
+        content_html=content.strip(),
+        nav_current="blog",
+        path=f"/blog/{post.slug}",
+        blog_post=post,
     )
 
 

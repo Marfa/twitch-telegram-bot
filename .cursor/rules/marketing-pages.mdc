@@ -24,7 +24,7 @@ Always read `.agents/product-marketing.md` first. Blog how-tos: also `.agents/bl
 
 ## Architecture
 
-- IA: Home · Features · Pricing · **Blog (articles, hub hidden until launch)** · Guide · Webhook · Privacy · Placeholders.
+- IA: Home · Features · Pricing · **Blog (RU hub live; posts when published)** · Guide · Webhook · Privacy · Placeholders.
 - Prefer stable, human URLs Ghost can keep (`/blog/…`, `/features/…`) — see [`ghost-cms.mdc`](ghost-cms.mdc).
 - Internal links: landing ↔ features/pricing ↔ **blog** ↔ guide; do not orphan new pages from nav + sitemap.
 

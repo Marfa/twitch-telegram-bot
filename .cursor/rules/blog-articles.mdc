@@ -42,8 +42,8 @@ User asks to write / outline / draft / refresh a **blog article**, how-to for `/
 ## Ship / index
 
 - Drafts stay out of sitemap and prod nav.
-- Hub `/blog` remains **hidden until launch** (`marketing-pages.mdc` / `ghost-cms.mdc`).
-- Published slugs: `/blog/{slug}` only.
+- Hub `/blog` is **RU-only** in prod (nav/footer/sitemap; other langs redirect). EN/UK/IT hub later.
+- Published slugs: `/blog/{slug}` only (add to sitemap when live).
 
 ## Do not
 

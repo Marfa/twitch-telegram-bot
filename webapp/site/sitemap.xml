@@ -71,5 +71,18 @@
     <xhtml:link rel="alternate" hreflang="it" href="https://twitchbot.games/placeholders?lang=it"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/placeholders"/>
   </url>
-  <!-- /blog hub + posts: hidden until launch; then restore hub URL and each /blog/{slug}. -->
+  <url>
+    <loc>https://twitchbot.games/blog?lang=ru</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog?lang=ru"/>
+  </url>
+  <url>
+    <loc>https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.55</priority>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru"/>
+  </url>
 </urlset>

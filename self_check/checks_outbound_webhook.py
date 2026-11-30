@@ -318,7 +318,7 @@ def check_web_site_locale_helpers() -> None:
     assert b"/assets/gallery/cards/card-chat.ru.png" in landing
     assert b'href="/features?lang=ru"' in landing
     assert b'href="/pricing?lang=ru"' in landing
-    assert b'href="/blog?lang=ru"' not in landing
+    assert b'href="/blog?lang=ru"' in landing
     assert b"sw-footer" in landing
     assert b"grid-template-columns: repeat(3, minmax(0, 1fr))" in landing
     assert "Настройки".encode() in landing and "История".encode() in landing
@@ -347,10 +347,33 @@ def check_web_site_locale_helpers() -> None:
     assert b'id="twitch-live-inline"' in pricing
     assert b'id="twitch-live"' in pricing
     assert "Статьи".encode() in blog and b"/blog" in blog
+    assert b'href="/blog?lang=ru"' in blog
+    assert b'rel="canonical" href="https://twitchbot.games/blog?lang=ru"' in blog
+    assert b'hreflang="en"' not in blog
     assert b'id="twitch-live"' in blog
+    assert b"/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru" in blog
+    post = web_site.blog_post_page(
+        "kak-opoveshat-zritelej-o-predstoyashchih-strimah"
+    )
+    assert post is not None
+    assert b"BlogPosting" in post
+    assert b"/assets/blog/upcoming-remind.ru.png" in post
+    assert b"/assets/blog/live-go.ru.png" in post
+    assert b"/assets/blog/live-extras.ru.png" in post
+    assert b"/assets/blog/when-stream-group.ru.png" in post
+    assert (web_site.ASSETS_DIR / "blog" / "upcoming-remind.ru.png").is_file()
+    assert (web_site.ASSETS_DIR / "blog" / "live-go.ru.png").is_file()
+    assert (web_site.ASSETS_DIR / "blog" / "live-extras.ru.png").is_file()
+    assert (web_site.ASSETS_DIR / "blog" / "when-stream-group.ru.png").is_file()
+    features_en_nav = web_site.features_page("en")
+    assert b'href="/blog?lang=ru"' not in features_en_nav
     sitemap = web_site.sitemap_bytes() or b""
     assert b"/features" in sitemap and b"/pricing" in sitemap
-    assert b">https://twitchbot.games/blog<" not in sitemap
+    assert b"https://twitchbot.games/blog?lang=ru" in sitemap
+    assert (
+        b"https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru"
+        in sitemap
+    )
     assert b"/classic" not in sitemap
     assert b'hreflang="x-default" href="https://twitchbot.games/webhook"' in sitemap
     assert b'hreflang="x-default" href="https://twitchbot.games/privacy"' in sitemap

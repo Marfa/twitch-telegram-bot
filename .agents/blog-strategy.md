@@ -1,6 +1,6 @@
 # Blog strategy (Twitch X Telegram)
 
-**Canonical hub:** https://twitchbot.games/blog (hidden in prod until launch)  
+**Canonical hub:** https://twitchbot.games/blog?lang=ru (**RU-only** in nav/footer/sitemap; other langs 302 → `?lang=ru`)  
 **CTA:** https://t.me/twitchbot_game?start=site  
 **Voice / ICP:** see [product-marketing.md](product-marketing.md)  
 **Skill:** `.agents/skills/blog-article/`
@@ -27,4 +27,4 @@ Append one row per draft or publish. Status: `idea` · `draft` · `published` ·
 
 | Date | Slug | Primary question | Lang | Status | Notes |
 |------|------|------------------|------|--------|-------|
-| — | — | — | — | — | (no posts yet) |
+| 2026-11-30 | kak-opoveshat-zritelej-o-predstoyashchih-strimah | Как стримеру автоматически оповещать зрителей о предстоящих и начавшихся стримах, если Twitch-уведомления опаздывают, а ручные анонсы в сообществах забываются? | ru | published | HTML webapp/blog/…ru.html; assets/blog/*; sitemap + hub list |

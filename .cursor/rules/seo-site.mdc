@@ -22,7 +22,7 @@ How-to / FAQ / explainer posts about using the bot (not sales landing copy). Ski
 - Each article: unique title/description/canonical; one H1; visible headings that match search intent; CTA to open the bot and/or deep-link the guide section.
 - JSON-LD: `BlogPosting` or `Article` (+ `BreadcrumbList`) only with real `datePublished` / author / headline; do not invent dates or authors.
 - **Guide vs articles:** `/guide` = full product manual (stay in sync with UX). Articles = focused searchable answers; link to guide anchors, do not fork three manuals.
-- Sitemap: add each **published** article URL; never list drafts or 404 stubs. Hub `/blog` is **hidden in prod** until launch (no nav, no route, not in sitemap); `web_site.blog_page` stays ready.
+- Sitemap: add each **published** article URL; never list drafts or 404 stubs. Hub `/blog` is **live RU-only** (`?lang=ru` in sitemap + nav/footer; non-RU → 302 to RU). Add `/blog/{slug}` when a post ships.
 - Until Ghost: static HTML under site helpers is OK if portable to Ghost Markdown/HTML.
 
 ## Workflow

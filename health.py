@@ -1863,7 +1863,49 @@ class _HealthHandler(BaseHTTPRequestHandler):
                 cache_control="public, max-age=300",
             )
             return
-        # /blog hub kept in web_site.blog_page; not routed until articles launch.
+        if path == "/blog" or path.startswith("/blog/"):
+            import web_site
+
+            lang = _request_lang(self)
+            # Blog hub + posts are RU-only for now.
+            if path == "/blog":
+                if lang != "ru":
+                    self.send_response(302)
+                    self.send_header("Location", "/blog?lang=ru")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                body = web_site.blog_page("ru")
+            else:
+                slug = path[len("/blog/") :].strip("/")
+                if (
+                    not slug
+                    or "/" in slug
+                    or web_site.get_blog_post(slug) is None
+                ):
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                if lang != "ru":
+                    self.send_response(302)
+                    self.send_header(
+                        "Location", f"/blog/{slug}?lang=ru"
+                    )
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                body = web_site.blog_post_page(slug)
+                if body is None:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+            _send_bytes(
+                self,
+                body,
+                content_type="text/html; charset=utf-8",
+                cache_control="public, max-age=300",
+            )
+            return
         if path == "/webhook":
             lang = _request_lang(self)
             body = _webhook_docs_page(lang)
