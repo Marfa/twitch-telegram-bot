@@ -323,6 +323,8 @@ def check_web_site_locale_helpers() -> None:
     assert b"grid-template-columns: repeat(3, minmax(0, 1fr))" in landing
     assert "Настройки".encode() in landing and "История".encode() in landing
     assert "Расписание".encode() in landing and "Чат".encode() in landing
+    assert b'id="twitch-live"' in landing
+    assert b"/site/js/twitch-live.js" in landing
     features = web_site.features_page("ru")
     features_en = web_site.features_page("en")
     pricing = web_site.pricing_page("ru")
@@ -334,8 +336,18 @@ def check_web_site_locale_helpers() -> None:
     # EN canonical is bare path (aligns with sitemap <loc> / x-default).
     assert b'rel="canonical" href="https://twitchbot.games/features"' in features_en
     assert b'rel="canonical" href="https://twitchbot.games/features?lang=en"' not in features_en
+    assert b"/assets/gallery/cards/card-alerts.ru.png" in features
+    assert b"/assets/gallery/cards/card-chat.ru.png" in features
+    assert b"sw-feature-gallery" in features
+    assert b'id="twitch-live"' in features
+    assert b"/site/js/twitch-live.js" in features
     assert "Тарифы".encode() in pricing and b"20 Stars" in pricing
+    assert "Реклама канала".encode() in pricing
+    assert b"300 Stars" in pricing
+    assert b'id="twitch-live-inline"' in pricing
+    assert b'id="twitch-live"' in pricing
     assert "Статьи".encode() in blog and b"/blog" in blog
+    assert b'id="twitch-live"' in blog
     sitemap = web_site.sitemap_bytes() or b""
     assert b"/features" in sitemap and b"/pricing" in sitemap
     assert b">https://twitchbot.games/blog<" not in sitemap

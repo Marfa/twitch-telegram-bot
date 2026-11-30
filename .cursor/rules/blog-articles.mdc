@@ -1,0 +1,53 @@
+---
+description: Informational blog articles for twitchbot.games (/blog)
+globs: .agents/blog-strategy.md,.agents/blog-drafts/**,.agents/skills/blog-article/**,.agents/skills/copy-editing/**,.agents/skills/social-post-writer/**
+alwaysApply: false
+---
+
+# Blog articles
+
+Skill: **`blog-article`** (`.agents/skills/blog-article/`).  
+Also: `content-strategy`, `copywriting`, `copy-editing`, `social-post-writer`, `ai-seo`, `schema`.  
+Context: `.agents/product-marketing.md` + topic memory `.agents/blog-strategy.md`.
+
+Upstream ideas adapted (no Hyper MCP required):
+
+- [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) — strategy / copy / edit
+- [hyperfx-ai/marketing-skills](https://github.com/hyperfx-ai/marketing-skills) `blog-generation` — one post, memory log, AI-citable lead
+- [jaredrhod/ai-marketing-skills](https://github.com/jaredrhod/ai-marketing-skills) — help-first, ungated content
+- [superamped/ai-marketing-skills](https://github.com/superamped/ai-marketing-skills) — social variants after the article
+
+Not installed as full engines (too heavy / wrong stack for this bot): ericosiu content-ops, shalin saas-marketing-agents agent swarm, zubair market-* suite, HyperFX paid toolkits.
+
+## When this applies
+
+User asks to write / outline / draft / refresh a **blog article**, how-to for `/blog`, or «напиши статью».
+
+## Workflow
+
+1. Read `product-marketing.md` and **`blog-strategy.md`** (log first).
+2. Pick one fresh primary question + Ghost-safe slug; confirm information gain.
+3. Draft with `blog-article` + `copywriting` patterns → `.agents/blog-drafts/{slug}.md`.
+4. Run `copy-editing` (AI tells out).
+5. SEO fields per `seo-site.mdc` / `schema`; IGDB/Twitch legal if needed.
+6. Append a row to `blog-strategy.md`.
+7. Optional: `social-post-writer` for distribution snippets.
+
+## Product truth
+
+- Limits, Stars prices, menus — from code / README / locales / guide. No invented metrics.
+- Article ≠ fork of `/guide`; deep-link guide anchors instead.
+- Primary CTA: `t.me/twitchbot_game?start=site`.
+
+## Ship / index
+
+- Drafts stay out of sitemap and prod nav.
+- Hub `/blog` remains **hidden until launch** (`marketing-pages.mdc` / `ghost-cms.mdc`).
+- Published slugs: `/blog/{slug}` only.
+
+## Do not
+
+- Repeat a logged slug/question without an explicit refresh brief.
+- Publish thin keyword pages.
+- Require Hyper / WordPress MCP to draft.
+- Put secrets or plaintext env in drafts.

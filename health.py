@@ -51,6 +51,11 @@ _HTTP_RL_MAX_KEYS = 10_000
 _COMPILATION_TOKEN_RE = re.compile(r"^/media/compilations/([A-Za-z0-9_-]{20,64})\.mp4$")
 _compilation_db: Any | None = None
 _COMPILATION_DB_LOCK = threading.Lock()
+_site_twitch: Any | None = None
+_SITE_TWITCH_LOCK = threading.Lock()
+_live_premium_cache: tuple[float, str | None] = (0.0, None)
+_LIVE_PREMIUM_CACHE_TTL_SEC = 45.0
+_LIVE_PREMIUM_LOCK = threading.Lock()
 
 
 def _http_client_ip(handler: BaseHTTPRequestHandler) -> str:
@@ -303,14 +308,19 @@ def register_max_bot(db: Any) -> None:
 
 
 def register_health_probes(
-    *, db_ping: Callable[[], bool], db: Any | None = None
+    *,
+    db_ping: Callable[[], bool],
+    db: Any | None = None,
+    twitch: Any | None = None,
 ) -> None:
     """Wire deep /health checks (DB ping) and component probes. Call once from bot post_init."""
-    global _db_ping, _compilation_db
+    global _db_ping, _compilation_db, _site_twitch
     with _HEALTH_PROBES_LOCK:
         _db_ping = db_ping
     with _COMPILATION_DB_LOCK:
         _compilation_db = db
+    with _SITE_TWITCH_LOCK:
+        _site_twitch = twitch
     from health_probes import register_component_probes
 
     def _read_streams_ok_at() -> float:
@@ -1310,6 +1320,73 @@ def _request_lang(handler: BaseHTTPRequestHandler) -> str:
     return web_site.normalize_lang(raw)
 
 
+def _pick_live_premium_login() -> str | None:
+    """Any live Premium channel (config promo + paid), including demo/promo logins.
+
+    Cached briefly so the site widget does not hammer Helix on every page view.
+    """
+    global _live_premium_cache
+    now = time.monotonic()
+    with _LIVE_PREMIUM_LOCK:
+        cached_at, cached_login = _live_premium_cache
+        if now - cached_at < _LIVE_PREMIUM_CACHE_TTL_SEC:
+            return cached_login
+
+    with _COMPILATION_DB_LOCK:
+        db = _compilation_db
+    with _SITE_TWITCH_LOCK:
+        twitch = _site_twitch
+    login: str | None = None
+    if db is not None and twitch is not None:
+        try:
+            import premium as prem
+
+            candidates = [
+                str(c).strip().lower()
+                for c in (prem.list_promo_channel_logins(db) or [])
+                if str(c).strip()
+            ]
+            if not candidates:
+                candidates = [prem.twitch_channel_login() or "marfapr"]
+            # Stable shuffle by minute so pages agree within a short window.
+            seed = int(time.time() // 60)
+            order = sorted(
+                candidates,
+                key=lambda c: (hash((c, seed)) & 0xFFFFFFFF),
+            )
+            users = twitch.get_users_by_login(order)
+            ids = [
+                str(users[c]["id"])
+                for c in order
+                if c in users and users[c].get("id")
+            ]
+            if ids:
+                live = twitch.get_live_streams(ids)
+                for c in order:
+                    user = users.get(c)
+                    if not user:
+                        continue
+                    uid = str(user.get("id") or "")
+                    if uid and uid in live:
+                        login = str(user.get("login") or c).lower()
+                        break
+        except Exception:
+            logger.exception("live premium channel lookup failed")
+            login = None
+
+    with _LIVE_PREMIUM_LOCK:
+        _live_premium_cache = (time.monotonic(), login)
+    return login
+
+
+def _live_premium_json() -> bytes:
+    login = _pick_live_premium_login()
+    payload = {"login": login}
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode(
+        "utf-8"
+    )
+
+
 def _send_bytes(
     handler: BaseHTTPRequestHandler,
     body: bytes,
@@ -1751,6 +1828,15 @@ class _HealthHandler(BaseHTTPRequestHandler):
                 body,
                 content_type="text/html; charset=utf-8",
                 cache_control="public, max-age=300",
+            )
+            return
+        if path == "/api/site/live-premium":
+            body = _live_premium_json()
+            _send_bytes(
+                self,
+                body,
+                content_type="application/json; charset=utf-8",
+                cache_control="public, max-age=30",
             )
             return
         if path == "/features":

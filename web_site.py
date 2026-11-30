@@ -95,8 +95,17 @@ _UI = {
 <li>Year <strong>1000 Stars</strong> (≈$15) · lifetime <strong>2000 Stars</strong> (≈$30)</li>
 <li>All alert types, Twitch follow sync, advanced options, AI clips, longer history, schedule publish, and more</li>
 </ul>
+<h2>Channel advertising (for streamers)</h2>
+<p>Make every bot interaction with your Twitch channel free for users, stay visible in Game alert search when you match, and get recommended to new bot users (including the welcome demo). Cost: <strong>300 Stars</strong> (≈$4.50) / month — checkout in the bot after OAuth ownership check.</p>
+<p>When any Premium channel (promo or paid, including demo) is live, a muted preview appears below and as a floating widget on the site:</p>
+__TWITCH_LIVE_INLINE__
 <p>Plans and checkout live in the bot: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Open bot →</a></p>
 """,
+        "features_gallery_heading": "In the bot",
+        "lightbox_label": "Screenshot preview",
+        "lightbox_close": "Close",
+        "twitch_live_label": "Twitch live",
+        "twitch_live_close": "Close",
         "blog_hero": "Articles",
         "blog_lead": "Short how-tos for using Twitch X Telegram — searchable answers next to the full guide.",
         "blog_body": """
@@ -176,8 +185,17 @@ _UI = {
 <li>Год <strong>1000 Stars</strong> (≈1&nbsp;500&nbsp;₽) · навсегда <strong>2000 Stars</strong> (≈3&nbsp;000&nbsp;₽)</li>
 <li>Все типы оповещений, sync фолловов Twitch, продвинутые опции, AI-клипы, длинная история, публикация расписания и другие extras</li>
 </ul>
+<h2>Реклама канала (для стримеров)</h2>
+<p>Любые взаимодействия с вашим Twitch-каналом для пользователей бота — бесплатно; канал всегда в выдаче «оповещение по игре» при совпадении и рекомендуется новым пользователям (включая демо при старте). Стоимость: <strong>300 Stars</strong> (≈450&nbsp;₽) / мес — оплата в боте после OAuth-подтверждения владения.</p>
+<p>Когда любой Premium-канал (промо или оплаченный, включая демо) в эфире, ниже и плавающим виджетом на сайте показывается превью:</p>
+__TWITCH_LIVE_INLINE__
 <p>Тарифы и оплата — в боте: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Открыть бота →</a></p>
 """,
+        "features_gallery_heading": "В боте",
+        "lightbox_label": "Просмотр скриншота",
+        "lightbox_close": "Закрыть",
+        "twitch_live_label": "Twitch live",
+        "twitch_live_close": "Закрыть",
         "blog_hero": "Статьи",
         "blog_lead": "Короткие how-to по работе с ботом — ответы на поиск рядом с полной инструкцией.",
         "blog_body": """
@@ -257,8 +275,17 @@ _UI = {
 <li>Рік <strong>1000 Stars</strong> (≈$15) · назавжди <strong>2000 Stars</strong> (≈$30)</li>
 <li>Усі типи сповіщень, sync фоловів Twitch, розширені опції, AI-кліпи, довша історія, публікація розкладу та інші extras</li>
 </ul>
+<h2>Реклама каналу (для стрімерів)</h2>
+<p>Будь-які взаємодії з вашим Twitch-каналом для користувачів бота — безкоштовно; канал завжди у видачі «сповіщення за грою» при збігу і рекомендується новим користувачам (включно з демо на старті). Вартість: <strong>300 Stars</strong> (≈$4.50) / міс — оплата в боті після OAuth.</p>
+<p>Коли будь-який Premium-канал (промо або оплачений, включно з демо) в ефірі, нижче й плаваючим віджетом на сайті показується прев’ю:</p>
+__TWITCH_LIVE_INLINE__
 <p>Тарифи й оплата — в боті: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Відкрити бота →</a></p>
 """,
+        "features_gallery_heading": "У боті",
+        "lightbox_label": "Перегляд скріншота",
+        "lightbox_close": "Закрити",
+        "twitch_live_label": "Twitch live",
+        "twitch_live_close": "Закрити",
         "blog_hero": "Статті",
         "blog_lead": "Короткі how-to про роботу з ботом — відповіді для пошуку поруч із повною інструкцією.",
         "blog_body": """
@@ -338,8 +365,17 @@ _UI = {
 <li>Anno <strong>1000 Stars</strong> (≈$15) · lifetime <strong>2000 Stars</strong> (≈$30)</li>
 <li>Tutti i tipi di avviso, sync follow Twitch, opzioni avanzate, AI clip, cronologia più lunga, pubblicazione schedule e altri extra</li>
 </ul>
+<h2>Pubblicità canale (per streamer)</h2>
+<p>Rendi gratuite per gli utenti del bot tutte le interazioni con il tuo canale Twitch, resta visibile in Avviso di gioco quando corrisponde e vieni consigliato ai nuovi utenti (incluso il demo di benvenuto). Costo: <strong>300 Stars</strong> (≈$4.50) / mese — pagamento nel bot dopo OAuth.</p>
+<p>Quando un canale Premium (promo o a pagamento, incluso demo) è live, sotto e nel widget flottante del sito appare l’anteprima:</p>
+__TWITCH_LIVE_INLINE__
 <p>Piani e pagamento nel bot: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Apri il bot →</a></p>
 """,
+        "features_gallery_heading": "Nel bot",
+        "lightbox_label": "Anteprima screenshot",
+        "lightbox_close": "Chiudi",
+        "twitch_live_label": "Twitch live",
+        "twitch_live_close": "Chiudi",
         "blog_hero": "Articoli",
         "blog_lead": "How-to brevi sull’uso del bot — risposte per la ricerca accanto alla guida completa.",
         "blog_body": """
@@ -586,7 +622,15 @@ def landing_page() -> bytes | None:
     got = read_site_file("index.html")
     if got is None:
         return None
-    return apply_html_asset_versions(got[0])
+    raw = got[0]
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return apply_html_asset_versions(raw)
+    widget = twitch_live_widget_html("ru")
+    if "id=\"twitch-live\"" not in text and "</body>" in text:
+        text = text.replace("</body>", widget + "\n</body>", 1)
+    return apply_html_asset_versions(text.encode("utf-8"))
 
 
 def sitemap_bytes() -> bytes | None:
@@ -745,6 +789,253 @@ def _doc_json_ld(*, lang: str, title: str, lead: str, path: str) -> str:
     return f'<script type="application/ld+json">{safe}</script>'
 
 
+# Landing card screenshots (RU UI assets; used on all locales until localized sets exist).
+_FEATURE_CARDS: list[dict[str, object]] = [
+    {
+        "file": "card-alerts.ru.png",
+        "guide": "#new",
+        "title": {
+            "en": "Alert types",
+            "ru": "Типы оповещений",
+            "uk": "Типи сповіщень",
+            "it": "Tipi di avviso",
+        },
+        "blurb": {
+            "en": "Stream start, category change, schedule, stream end, Drops, game, releases, and giveaways.",
+            "ru": "Старт стрима, смена категории, schedule, конец эфира, Drops, игра, релизы и раздачи.",
+            "uk": "Старт стріму, зміна категорії, schedule, кінець ефіру, Drops, гра, релізи і роздачі.",
+            "it": "Inizio stream, cambio categoria, schedule, fine live, Drops, gioco, uscite e giveaway.",
+        },
+    },
+    {
+        "file": "card-dest.ru.png",
+        "guide": "#new",
+        "title": {
+            "en": "Destinations",
+            "ru": "Куда угодно",
+            "uk": "Куди завгодно",
+            "it": "Destinazioni",
+        },
+        "blurb": {
+            "en": "DM, Telegram channel/group with topics, Discord, Max, or your own HTTPS webhook with HMAC.",
+            "ru": "Личка, канал/группа Telegram (темы), Discord, Max или свой HTTPS webhook с HMAC.",
+            "uk": "Особисті, канал/група Telegram (теми), Discord, Max або власний HTTPS webhook з HMAC.",
+            "it": "DM, canale/gruppo Telegram con topic, Discord, Max o il tuo HTTPS webhook con HMAC.",
+        },
+    },
+    {
+        "file": "card-settings.ru.png",
+        "guide": "#settings",
+        "title": {
+            "en": "Settings",
+            "ru": "Настройки",
+            "uk": "Налаштування",
+            "it": "Impostazioni",
+        },
+        "blurb": {
+            "en": "Premium, language, sync, topics, and defaults for new alerts.",
+            "ru": "Premium, язык, sync, топики и настройки по умолчанию для новых оповещений.",
+            "uk": "Premium, мова, sync, топіки та типові налаштування для нових сповіщень.",
+            "it": "Premium, lingua, sync, topic e default per i nuovi avvisi.",
+        },
+    },
+    {
+        "file": "card-history.ru.png",
+        "guide": "#history",
+        "title": {
+            "en": "History",
+            "ru": "История",
+            "uk": "Історія",
+            "it": "Cronologia",
+        },
+        "blurb": {
+            "en": "What the bot already sent: 7 days free, 60 days on Premium.",
+            "ru": "Что бот уже отправил: 7 дней бесплатно, 60 дней на Premium.",
+            "uk": "Що бот уже надіслав: 7 днів безкоштовно, 60 днів на Premium.",
+            "it": "Cosa il bot ha già inviato: 7 giorni gratis, 60 con Premium.",
+        },
+    },
+    {
+        "file": "card-schedule.ru.png",
+        "guide": "#schedule",
+        "title": {
+            "en": "Schedule",
+            "ru": "Расписание",
+            "uk": "Розклад",
+            "it": "Schedule",
+        },
+        "blurb": {
+            "en": "Weekly wizard, day slots, vacation, and publish to Twitch.",
+            "ru": "Недельный мастер, слоты на день, отпуск и публикация на Twitch.",
+            "uk": "Тижневий майстер, слоти на день, відпустка і публікація на Twitch.",
+            "it": "Wizard settimanale, slot giornalieri, ferie e pubblicazione su Twitch.",
+        },
+    },
+    {
+        "file": "card-chat.ru.png",
+        "guide": "#chat",
+        "title": {
+            "en": "Chat",
+            "ru": "Чат",
+            "uk": "Чат",
+            "it": "Chat",
+        },
+        "blurb": {
+            "en": "Mini App: watch and write Twitch stream chat from Telegram.",
+            "ru": "Mini App: смотреть и писать в чат стрима Twitch прямо из Telegram.",
+            "uk": "Mini App: дивитися й писати в чат стріму Twitch прямо з Telegram.",
+            "it": "Mini App: guarda e scrivi nella chat dello stream Twitch da Telegram.",
+        },
+    },
+]
+
+
+def _card_zoom_svg() -> str:
+    return (
+        '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">'
+        '<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" stroke="currentColor" '
+        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    )
+
+
+def feature_cards_html(lang: str) -> str:
+    """Same gallery screenshots as the landing cards."""
+    loc = normalize_lang(lang)
+    u = _ui(loc)
+    esc = html.escape
+    heading = esc(u.get("features_gallery_heading") or "In the bot")
+    cards: list[str] = []
+    for card in _FEATURE_CARDS:
+        titles = card["title"]  # type: ignore[assignment]
+        blurbs = card["blurb"]  # type: ignore[assignment]
+        assert isinstance(titles, dict) and isinstance(blurbs, dict)
+        title = str(titles.get(loc) or titles.get("en") or "")
+        blurb = str(blurbs.get(loc) or blurbs.get("en") or "")
+        file_name = str(card["file"])
+        guide = str(card["guide"])
+        src = f"/assets/gallery/cards/{file_name}"
+        open_label = {
+            "en": f"Open screenshot: {title}",
+            "ru": f"Открыть скриншот: {title}",
+            "uk": f"Відкрити скріншот: {title}",
+            "it": f"Apri screenshot: {title}",
+        }.get(loc, f"Open screenshot: {title}")
+        cards.append(
+            f"""<article class="sw-feature-card">
+  <h3><a href="/guide?lang={esc(loc)}{esc(guide)}">{esc(title)}</a></h3>
+  <p>{esc(blurb)}</p>
+  <button type="button" class="card-media" data-lightbox aria-label="{esc(open_label)}">
+    <img src="{esc(src)}" alt="{esc(title)}" width="720" height="960" loading="lazy" />
+    <span class="card-link" aria-hidden="true">{_card_zoom_svg()}</span>
+  </button>
+</article>"""
+        )
+    return (
+        f'<h2>{heading}</h2>\n'
+        f'<div class="sw-feature-gallery">\n'
+        + "\n".join(cards)
+        + "\n</div>"
+    )
+
+
+def lightbox_html(lang: str) -> str:
+    u = _ui(lang)
+    esc = html.escape
+    label = esc(u.get("lightbox_label") or "Screenshot preview")
+    close = esc(u.get("lightbox_close") or "Close")
+    return f"""<div class="sw-lightbox" id="lightbox" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-label="{label}">
+  <figure class="sw-lightbox-figure">
+    <button type="button" class="sw-lightbox-close" data-lightbox-close aria-label="{close}">&times;</button>
+    <img alt="" />
+  </figure>
+</div>
+<script>
+(function () {{
+  var lb = document.getElementById("lightbox");
+  if (!lb) return;
+  var img = lb.querySelector("img");
+  var lastFocus = null;
+  function openLightbox(src, alt) {{
+    if (!src) return;
+    lastFocus = document.activeElement;
+    img.src = src;
+    img.alt = alt || "";
+    lb.hidden = false;
+    lb.classList.add("is-open");
+    lb.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+    var closeBtn = lb.querySelector("[data-lightbox-close]");
+    if (closeBtn) closeBtn.focus();
+  }}
+  function closeLightbox() {{
+    lb.classList.remove("is-open");
+    lb.hidden = true;
+    lb.setAttribute("aria-hidden", "true");
+    img.removeAttribute("src");
+    img.alt = "";
+    document.body.style.overflow = "";
+    if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
+  }}
+  document.querySelectorAll("[data-lightbox]").forEach(function (el) {{
+    el.addEventListener("click", function () {{
+      var shot = el.querySelector("img") || el;
+      openLightbox(shot.currentSrc || shot.src, shot.alt || "");
+    }});
+  }});
+  lb.addEventListener("click", function (e) {{
+    if (e.target === lb || e.target.closest("[data-lightbox-close]")) closeLightbox();
+  }});
+  document.addEventListener("keydown", function (e) {{
+    if (e.key === "Escape" && lb.classList.contains("is-open")) closeLightbox();
+  }});
+}})();
+</script>"""
+
+
+def twitch_live_inline_html(lang: str) -> str:
+    u = _ui(lang)
+    esc = html.escape
+    label = esc(u.get("twitch_live_label") or "Twitch live")
+    return f"""<aside class="twitch-live-inline" id="twitch-live-inline" hidden aria-label="{label}">
+  <div class="twitch-live-inline__bar">
+    <a href="https://www.twitch.tv" data-twitch-live-link target="_blank" rel="noopener noreferrer">
+      <span class="twitch-live-dot" aria-hidden="true"></span>
+      <span data-twitch-live-label>LIVE</span>
+    </a>
+  </div>
+  <div class="twitch-live-inline__frame">
+    <a class="twitch-live-inline__poster" data-twitch-live-link href="https://www.twitch.tv" target="_blank" rel="noopener noreferrer">
+      <img data-twitch-live-thumb alt="" width="440" height="248" decoding="async">
+    </a>
+    <div id="twitch-live-inline-player" data-twitch-live-player></div>
+  </div>
+</aside>"""
+
+
+def twitch_live_widget_html(lang: str) -> str:
+    """Floating preview — visible only while a Premium channel is live."""
+    u = _ui(lang)
+    esc = html.escape
+    label = esc(u.get("twitch_live_label") or "Twitch live")
+    close = esc(u.get("twitch_live_close") or "Close")
+    return f"""<aside class="twitch-live" id="twitch-live" hidden aria-label="{label}">
+  <div class="twitch-live__bar">
+    <a class="twitch-live__link" data-twitch-live-link href="https://www.twitch.tv" target="_blank" rel="noopener noreferrer">
+      <span class="twitch-live-dot" aria-hidden="true"></span>
+      <span id="twitch-live-label">LIVE</span>
+    </a>
+    <button type="button" class="twitch-live__close" id="twitch-live-close" aria-label="{close}">&times;</button>
+  </div>
+  <a class="twitch-live__poster" data-twitch-live-link href="https://www.twitch.tv" target="_blank" rel="noopener noreferrer">
+    <img id="twitch-live-thumb" alt="" width="440" height="248" decoding="async">
+  </a>
+  <div class="twitch-live__frame">
+    <div id="twitch-live-player"></div>
+  </div>
+</aside>
+<script src="/site/js/twitch-live.js" defer></script>"""
+
+
 def wrap_doc_page(
     *,
     lang: str,
@@ -754,6 +1045,7 @@ def wrap_doc_page(
     content_html: str,
     nav_current: str,
     path: str,
+    include_lightbox: bool = False,
 ) -> bytes:
     u = _ui(lang)
     esc = html.escape
@@ -823,6 +1115,8 @@ def wrap_doc_page(
   </article>
   {footer_html(lang)}
 </div>
+{lightbox_html(lang) if include_lightbox else ""}
+{twitch_live_widget_html(lang)}
 </body>
 </html>
 """
@@ -864,26 +1158,41 @@ def footer_html(lang: str) -> str:
 def features_page(lang: str) -> bytes:
     loc = normalize_lang(lang)
     u = _ui(loc)
+    body = u["features_body"].strip() + "\n" + feature_cards_html(loc)
     return wrap_doc_page(
         lang=loc,
         title=f'{u["brand"]} — {u["features_hero"]}',
         hero=u["features_hero"],
         lead=u["features_lead"],
-        content_html=u["features_body"].strip(),
+        content_html=body,
         nav_current="features",
         path="/features",
+        include_lightbox=True,
     )
 
 
 def pricing_page(lang: str) -> bytes:
+    from config import PREMIUM_CHANNEL_STARS
+
     loc = normalize_lang(lang)
     u = _ui(loc)
+    stars = int(PREMIUM_CHANNEL_STARS)
+    usd = stars * 0.015
+    rub = stars * 1.5
+    body = (
+        u["pricing_body"]
+        .strip()
+        .replace("__TWITCH_LIVE_INLINE__", twitch_live_inline_html(loc))
+        .replace("300 Stars", f"{stars} Stars")
+        .replace("≈$4.50", f"≈${usd:.2f}")
+        .replace("≈450&nbsp;₽", f"≈{rub:.0f}&nbsp;₽")
+    )
     return wrap_doc_page(
         lang=loc,
         title=f'{u["brand"]} — {u["pricing_hero"]}',
         hero=u["pricing_hero"],
         lead=u["pricing_lead"],
-        content_html=u["pricing_body"].strip(),
+        content_html=body,
         nav_current="pricing",
         path="/pricing",
     )

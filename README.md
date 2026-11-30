@@ -75,7 +75,7 @@ English: [README.en.md](README.en.md)
 | Follow/Unfollow канала | Мониторинг и оповещения — Premium; списки Follow / новых Follow и Unfollow за 30 дней доступны без Premium |
 | AI-клипы из VOD | **📦 Прочее → 🎬 AI-клипы** (Premium / а-ля карт `ai_clips`): до 5 клипов — «clip»/«клип» в чате → Groq emotion (ASR+балл>3) → Groq game-контекст всплеска → остальные audio → остальные spike; без Groq — как раньше по пикам; Helix Create Clip From VOD; авто для новых VOD; **«Сделать компиляцию»** — топ-клипы своего канала за сутки/неделю/месяц → ссылка на MP4 (3 дня) |
 | Статистика канала | **📦 Прочее → 📊 Статистика канала** (Premium / а-ля карт `channel_stats`): OAuth своего канала → PNG-карточка (онлайн/пик/часы/игры); Helix-опрос ~10 мин; обогащение TwitchTracker summary; при отмене Premium сбор паузится |
-| Реклама канала для стримеров | Бесплатные взаимодействия с ботом для зрителей, приоритет в «Оповещение по игре», welcome-рекомендация (подписка Stars) |
+| Реклама канала для стримеров | Бесплатные взаимодействия с ботом для зрителей, приоритет в «Оповещение по игре», welcome-рекомендация; в эфире — превью на twitchbot.games (подписка Stars) |
 
 Цены задаются env: `PREMIUM_STARS_AMOUNT`, `PREMIUM_STARS_YEAR`, `PREMIUM_STARS_LIFETIME`, `PREMIUM_STARS_FEATURE`, `PREMIUM_CHANNEL_STARS`, `PREMIUM_TRIAL_DAYS`, `PREMIUM_FREE_ACTIVE_LIMIT`.
 

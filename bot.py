@@ -2762,7 +2762,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         resume_ai_clips_jobs(application)
         loop = asyncio.get_running_loop()
         register_chat_webapp(db=db, twitch=twitch)
-        register_health_probes(db_ping=db.ping, db=db)
+        register_health_probes(db_ping=db.ping, db=db, twitch=twitch)
         register_max_bot(db)
         try:
             from max_bot import bootstrap_max_subscription

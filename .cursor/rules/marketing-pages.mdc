@@ -6,8 +6,8 @@ alwaysApply: false
 
 # Marketing pages
 
-Skills: `copywriting`, `cro`, `content-strategy`, `site-architecture`, `product-marketing` under `.agents/skills/`.  
-Always read `.agents/product-marketing.md` first.
+Skills: `copywriting`, `copy-editing`, `cro`, `content-strategy`, `site-architecture`, `product-marketing`, **`blog-article`**, `social-post-writer` under `.agents/skills/`.  
+Always read `.agents/product-marketing.md` first. Blog how-tos: also `.agents/blog-strategy.md` and [blog-articles.mdc](blog-articles.mdc).
 
 ## Conversion
 
@@ -34,7 +34,7 @@ Always read `.agents/product-marketing.md` first.
 - Open with the answer; then steps; end with CTA (bot + related guide anchor).
 - Reuse product language from `product-marketing.md` and guide — no conflicting limits/prices.
 - Cluster around hub `/blog`; related-article links when 2+ posts exist.
-- Skill order: `content-strategy` → outline → `copywriting` → `seo-site` / `schema` before publish.
+- Skill order: **`blog-article`** (= `content-strategy` → draft → `copy-editing` → `seo-site` / `schema`); optional `social-post-writer` after. Log every draft in `.agents/blog-strategy.md`.
 
 ## Do not
 

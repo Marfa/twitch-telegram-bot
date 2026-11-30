@@ -69,7 +69,7 @@
 ## Site & CMS notes
 
 - **Now:** static landing `webapp/site/`, guide `webapp/guide/`, generated pages via `web_site.py` / `health.py`; sitemap/robots в `webapp/site/`.  
-- **Articles:** informational how-tos at `/blog` + `/blog/{slug}` (code ready; **hub hidden in prod** until launch → Ghost). Not a second full guide.  
+- **Articles:** informational how-tos at `/blog` + `/blog/{slug}` (code ready; **hub hidden in prod** until launch → Ghost). Not a second full guide. Draft via skill `blog-article` + log in [blog-strategy.md](blog-strategy.md).  
 - **Planned:** public marketing/content/**blog** → **Ghost**; bot runtime (`/health`, OAuth, Mini App, hooks) остаётся на origin — см. `.cursor/rules/ghost-cms.mdc`.  
 - Public indexable URLs (sitemap): `/`, `/features`, `/pricing`, `/blog`, `/guide`, `/webhook`, `/privacy`, `/placeholders` + each published article.
 
