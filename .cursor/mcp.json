@@ -10,7 +10,7 @@
       }
     },
     "pingzen": {
-      "url": "https://pingzen.dev/mcp/",
+      "url": "https://pingzen.dev/mcp/?include_tags=monitors,incidents,maintenance",
       "headers": {
         "Authorization": "Bearer ${env:PINGZEN_MCP_TOKEN}"
       }

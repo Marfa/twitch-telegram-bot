@@ -779,6 +779,8 @@
   "posthog_issue_reopened": "🔄 Issue riaperta",
   "posthog_report_created": "📋 Nuovo Inbox Report",
   "posthog_issue_body": "{title}\n\n<b>{name}</b>\n{description}{link}",
+  "hostkey_login_title": "🔑 Uso della chiave API Hostkey",
+  "hostkey_login_body": "{title}\n\nIP: <code>{ip}</code>\nEmail: {email}\nStato: {success}\nOra: {time}\nChiave: {key_name}{detail}",
   "polylane_issue_created": "🟠 Nuova Issue Polylane",
   "polylane_issue_body": "{title}\n\n{severity}<b>{name}</b>\n{description}{link}",
   "broadcast_footer": "—\n{type}. Puoi disattivarle in Impostazioni.",

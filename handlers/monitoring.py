@@ -1294,6 +1294,47 @@ async def notify_admins_posthog_issue(
     return delivered
 
 
+async def notify_admins_hostkey_login(
+    application: Application, payload: dict[str, str]
+) -> bool:
+    """Telegram DM to ADMIN_USER_IDS when Hostkey InvAPI API key is used."""
+    from config import ADMIN_USER_IDS
+
+    if not ADMIN_USER_IDS:
+        return True
+    db: Database = application.bot_data["db"]
+    ip = html.escape((payload.get("ip") or "—").strip() or "—")
+    email = html.escape((payload.get("email") or "—").strip() or "—")
+    success = html.escape((payload.get("success") or "—").strip() or "—")
+    when = html.escape((payload.get("time") or "—").strip() or "—")
+    key_name = html.escape((payload.get("key_name") or "—").strip() or "—")
+    detail_raw = (payload.get("detail") or "").strip()
+    detail_block = f"\n{html.escape(detail_raw)}" if detail_raw else ""
+    delivered = False
+    for admin_id in ADMIN_USER_IDS:
+        lang = db.get_user_locale(admin_id) or DEFAULT_LOCALE
+        text = t(
+            "hostkey_login_body",
+            lang,
+            title=t("hostkey_login_title", lang),
+            ip=ip,
+            email=email,
+            success=success,
+            time=when,
+            key_name=key_name,
+            detail=detail_block,
+        )
+        if await _send_admin_alert(
+            application.bot,
+            admin_id,
+            text,
+            label="Hostkey API login",
+            reply_markup=dm_main_menu_keyboard(lang),
+        ):
+            delivered = True
+    return delivered
+
+
 _POSTHOG_SEEN_REPORTS_MAX = 200
 
 

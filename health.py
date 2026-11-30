@@ -270,6 +270,12 @@ _posthog_issue_on_event: PosthogIssueHandler | None = None
 _POSTHOG_BODY_MAX = 256_000
 _EVENTSUB_BODY_MAX = 256_000
 
+# Hostkey InvAPI API-key login notifications → Telegram admins
+HostkeyLoginHandler = Callable[[dict[str, str]], Awaitable[None]]
+_hostkey_login_loop: asyncio.AbstractEventLoop | None = None
+_hostkey_login_on_event: HostkeyLoginHandler | None = None
+_HOSTKEY_BODY_MAX = 64_000
+
 EventSubWhisperHandler = Callable[[Any], Awaitable[None]]
 EventSubRevokeHandler = Callable[[str], Awaitable[None]]
 _eventsub_loop: asyncio.AbstractEventLoop | None = None
@@ -443,6 +449,15 @@ def register_posthog_issue_bridge(
     _posthog_issue_on_event = on_event
 
 
+def register_hostkey_login_bridge(
+    loop: asyncio.AbstractEventLoop,
+    on_event: HostkeyLoginHandler,
+) -> None:
+    global _hostkey_login_loop, _hostkey_login_on_event
+    _hostkey_login_loop = loop
+    _hostkey_login_on_event = on_event
+
+
 def register_eventsub_bridge(
     loop: asyncio.AbstractEventLoop,
     *,
@@ -603,6 +618,140 @@ def _handle_posthog_issue_post(
     if not parsed:
         return 204, b""
     _schedule_posthog_issue(parsed)
+    return 202, b"accepted"
+
+
+def parse_hostkey_login_payload(raw: dict[str, Any]) -> dict[str, str]:
+    """Normalize Hostkey InvAPI API-key login webhook into admin-facing fields.
+
+    Hostkey documents email / IP / success / time for usage history but does not
+    publish the outbound webhook schema — accept common key aliases.
+    """
+    if not isinstance(raw, dict):
+        return {"ip": "", "email": "", "success": "", "time": "", "key_name": "", "detail": ""}
+
+    def _pick(*keys: str) -> str:
+        for key in keys:
+            val = raw.get(key)
+            if val is None:
+                continue
+            text = str(val).strip()
+            if text:
+                return text
+        return ""
+
+    ip = _pick("ip", "ip_address", "remote_ip", "client_ip", "addr")
+    email = _pick("email", "user_email", "login", "user")
+    success = _pick("success", "status", "result", "ok")
+    when = _pick("time", "datetime", "date", "created_at", "ts", "timestamp")
+    key_name = _pick("key_name", "name", "api_key_name", "key")
+    known = {"ip", "ip_address", "remote_ip", "client_ip", "addr", "email",
+             "user_email", "login", "user", "success", "status", "result", "ok",
+             "time", "datetime", "date", "created_at", "ts", "timestamp",
+             "key_name", "name", "api_key_name", "key"}
+    extras: list[str] = []
+    for key, val in raw.items():
+        if key in known or val is None:
+            continue
+        text = str(val).strip()
+        if not text or len(text) > 200:
+            continue
+        extras.append(f"{key}={text}")
+    detail = "; ".join(extras[:12])
+    return {
+        "ip": ip,
+        "email": email,
+        "success": success,
+        "time": when,
+        "key_name": key_name,
+        "detail": detail,
+    }
+
+
+def _schedule_hostkey_login(payload: dict[str, str]) -> None:
+    if _hostkey_login_loop is None or _hostkey_login_on_event is None:
+        logger.error("Hostkey login webhook with no bridge registered")
+        return
+    fut = asyncio.run_coroutine_threadsafe(
+        _hostkey_login_on_event(payload),
+        _hostkey_login_loop,
+    )
+
+    def _done(f: Any) -> None:
+        try:
+            f.result()
+        except Exception:
+            logger.exception("Hostkey login notify failed")
+
+    fut.add_done_callback(_done)
+
+
+def _hostkey_webhook_authorized(handler: BaseHTTPRequestHandler) -> bool:
+    from config import HOSTKEY_LOGIN_WEBHOOK_SECRET
+
+    secret = HOSTKEY_LOGIN_WEBHOOK_SECRET
+    if not secret:
+        return False
+    auth = handler.headers.get("Authorization") or ""
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+        if secrets.compare_digest(token, secret):
+            return True
+    query = parse_qs(urlparse(handler.path).query)
+    token = (query.get("token") or [""])[0]
+    if token and secrets.compare_digest(token, secret):
+        return True
+    return False
+
+
+def _parse_hostkey_body(body: bytes, content_type: str) -> dict[str, Any]:
+    """Accept JSON or form-urlencoded Hostkey payloads."""
+    text = body.decode("utf-8", errors="replace").strip()
+    if not text:
+        return {}
+    ctype = (content_type or "").split(";")[0].strip().lower()
+    if ctype in ("application/x-www-form-urlencoded", "multipart/form-data"):
+        parsed = parse_qs(text, keep_blank_values=False)
+        return {k: (v[0] if len(v) == 1 else v) for k, v in parsed.items()}
+    try:
+        raw = json.loads(text)
+    except json.JSONDecodeError:
+        # Fallback: treat as form body even without content-type.
+        parsed = parse_qs(text, keep_blank_values=False)
+        if parsed:
+            return {k: (v[0] if len(v) == 1 else v) for k, v in parsed.items()}
+        return {"raw": text[:2000]}
+    if isinstance(raw, dict):
+        return raw
+    return {"raw": text[:2000]}
+
+
+def _handle_hostkey_login_post(
+    handler: BaseHTTPRequestHandler,
+) -> tuple[int, bytes]:
+    if not _hostkey_webhook_authorized(handler):
+        return 401, b"unauthorized"
+    length_raw = handler.headers.get("Content-Length") or "0"
+    try:
+        length = int(length_raw)
+    except ValueError:
+        return 400, b"bad content-length"
+    if length < 0 or length > _HOSTKEY_BODY_MAX:
+        return 413, b"payload too large"
+    try:
+        body = handler.rfile.read(length) if length else b""
+    except OSError:
+        return 400, b"bad body"
+    raw = _parse_hostkey_body(body, handler.headers.get("Content-Type") or "")
+    # Merge query params (except auth token) so GET-style fields still land.
+    query = parse_qs(urlparse(handler.path).query)
+    for key, values in query.items():
+        if key == "token" or key in raw:
+            continue
+        if values:
+            raw[key] = values[0]
+    parsed = parse_hostkey_login_payload(raw)
+    _schedule_hostkey_login(parsed)
     return 202, b"accepted"
 
 
@@ -1683,6 +1832,15 @@ class _HealthHandler(BaseHTTPRequestHandler):
                 return
         if path == "/hooks/posthog-issues":
             status, body = _handle_posthog_issue_post(self)
+            self.send_response(status)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if body:
+                self.wfile.write(body)
+            return
+        if path == "/hooks/hostkey-login":
+            status, body = _handle_hostkey_login_post(self)
             self.send_response(status)
             self.send_header("Content-Type", "text/plain")
             self.send_header("Content-Length", str(len(body)))

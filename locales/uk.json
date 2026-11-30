@@ -779,6 +779,8 @@
   "posthog_issue_reopened": "🔄 Issue знову відкрито",
   "posthog_report_created": "📋 Новий Report",
   "posthog_issue_body": "{title}\n\n<b>{name}</b>\n{description}{link}",
+  "hostkey_login_title": "🔑 Використання API-ключа Hostkey",
+  "hostkey_login_body": "{title}\n\nIP: <code>{ip}</code>\nEmail: {email}\nСтатус: {success}\nЧас: {time}\nКлюч: {key_name}{detail}",
   "polylane_issue_created": "🟠 Новий Polylane Issue",
   "polylane_issue_body": "{title}\n\n{severity}<b>{name}</b>\n{description}{link}",
   "broadcast_footer": "—\n{type}. Можна вимкнути в налаштуваннях",

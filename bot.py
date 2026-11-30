@@ -221,6 +221,7 @@ from handlers.monitoring import (
     grant_and_announce_lucky_nth,
     monthly_lucky_premium,
     monthly_new_users_report,
+    notify_admins_hostkey_login,
     notify_admins_posthog_issue,
     poll_polylane_new_issues,
     poll_posthog_inbox_reports,
@@ -2734,11 +2735,16 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     beta_features.load_manifest()
     async def post_init(application: Application) -> None:
         from chat_webapp import register_chat_webapp
-        from config import POSTHOG_ISSUE_WEBHOOK_SECRET, twitch_oauth_redirect_uri
+        from config import (
+            HOSTKEY_LOGIN_WEBHOOK_SECRET,
+            POSTHOG_ISSUE_WEBHOOK_SECRET,
+            twitch_oauth_redirect_uri,
+        )
         from health import (
             mark_ready,
             register_eventsub_bridge,
             register_health_probes,
+            register_hostkey_login_bridge,
             register_max_bot,
             register_oauth_bridge,
             register_donationalerts_oauth_bridge,
@@ -2802,6 +2808,13 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 await notify_admins_posthog_issue(application, payload)
 
             register_posthog_issue_bridge(loop, on_posthog_issue)
+
+        if HOSTKEY_LOGIN_WEBHOOK_SECRET:
+
+            async def on_hostkey_login(payload: dict[str, str]) -> None:
+                await notify_admins_hostkey_login(application, payload)
+
+            register_hostkey_login_bridge(loop, on_hostkey_login)
 
         async def on_eventsub_whisper(event: Any) -> None:
             await notify_whisper_received(application, event)

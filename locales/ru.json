@@ -799,6 +799,8 @@
   "posthog_issue_reopened": "🔄 Issue снова открыт",
   "posthog_report_created": "📋 Новый Report",
   "posthog_issue_body": "{title}\n\n<b>{name}</b>\n{description}{link}",
+  "hostkey_login_title": "🔑 Использование API-ключа Hostkey",
+  "hostkey_login_body": "{title}\n\nIP: <code>{ip}</code>\nEmail: {email}\nСтатус: {success}\nВремя: {time}\nКлюч: {key_name}{detail}",
   "polylane_issue_created": "🟠 Новый Polylane Issue",
   "polylane_issue_body": "{title}\n\n{severity}<b>{name}</b>\n{description}{link}",
   "broadcast_footer": "—\n{type}. Можно отключить в настройках",

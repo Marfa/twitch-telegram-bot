@@ -364,6 +364,7 @@ Leave `DATABASE_URL` unset — SQLite is used (`DATABASE_PATH`, volume in `compo
 | `POSTHOG_API_KEY` | PostHog **Project API key** (`phc_…`). Analytics off if unset |
 | `POSTHOG_HOST` | Ingestion host (default `https://us.i.posthog.com`; EU: `https://eu.i.posthog.com`) |
 | `POSTHOG_ISSUE_WEBHOOK_SECRET` | Bearer secret for `POST /hooks/posthog-issues` (Issue + Inbox Report → admins) |
+| `HOSTKEY_LOGIN_WEBHOOK_SECRET` | Secret for `POST /hooks/hostkey-login?token=…` (InvAPI API-key usage notify → admins only) |
 | `POSTHOG_API_KEY_PERSONAL` | Personal API key (`phx_…`) for Inbox reports polling. Empty = polling off |
 | `TRACES_SAMPLE_RATIO` | Share of requests traced over OTLP (1.0 = all; needs `POSTHOG_API_KEY`) |
 | `TRACES_OTLP_ENDPOINT` | OTLP traces endpoint (default `POSTHOG_HOST` + `/i/v1/traces`) |

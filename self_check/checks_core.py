@@ -85,7 +85,12 @@ from db import (
     open_database,
 )
 from i18n import SUPPORTED_LOCALES, btn, format_duration_hm, t as tr
-from health import create_pending_login_state, parse_posthog_issue_payload, pop_pending_login_state
+from health import (
+    create_pending_login_state,
+    parse_hostkey_login_payload,
+    parse_posthog_issue_payload,
+    pop_pending_login_state,
+)
 from telegram.error import BadRequest, Forbidden
 from premium import FEATURE_IDS, purchasable_feature_ids
 from telegram import LinkPreviewOptions, Message
@@ -1829,6 +1834,20 @@ def check_core() -> None:
     )
     assert not _is_transient_network_error(ValueError("bad json"))
     assert parse_posthog_issue_payload({"event": {"event": "$pageview"}}) is None
+    hostkey = parse_hostkey_login_payload(
+        {
+            "ip": "1.2.3.4",
+            "email": "ops@example.com",
+            "success": "1",
+            "time": "2026-11-30 12:00:00",
+            "name": "prod-key",
+            "extra_field": "x",
+        }
+    )
+    assert hostkey["ip"] == "1.2.3.4"
+    assert hostkey["email"] == "ops@example.com"
+    assert hostkey["key_name"] == "prod-key"
+    assert "extra_field=x" in hostkey["detail"]
     assert TwitchClient.is_one_off_schedule_forbidden(
         Exception("403 Client Error: single segment creation not authorized for url: x")
     )

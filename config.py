@@ -157,6 +157,9 @@ POSTHOG_HOST = (
 ).rstrip("/")
 # Shared secret for PostHog → bot Issue alerts (Bearer / query). Empty = endpoint off.
 POSTHOG_ISSUE_WEBHOOK_SECRET = os.getenv("POSTHOG_ISSUE_WEBHOOK_SECRET", "").strip()
+# Hostkey InvAPI API-key login notifications → Telegram admins
+# (POST /hooks/hostkey-login?token=… — Hostkey has no custom auth headers)
+HOSTKEY_LOGIN_WEBHOOK_SECRET = os.getenv("HOSTKEY_LOGIN_WEBHOOK_SECRET", "").strip()
 # Personal API key for polling Inbox reports API. Empty = polling off.
 POSTHOG_PERSONAL_API_KEY = os.getenv("POSTHOG_API_KEY_PERSONAL", "").strip()
 POSTHOG_PROJECT_ID = os.getenv("POSTHOG_PROJECT_ID", "554824").strip()

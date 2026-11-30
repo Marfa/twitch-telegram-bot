@@ -364,6 +364,7 @@ python main.py
 | `POSTHOG_API_KEY` | PostHog **Project API key** (`phc_…`). Без ключа аналитика выключена |
 | `POSTHOG_HOST` | Ingestion host (по умолчанию `https://us.i.posthog.com`; EU: `https://eu.i.posthog.com`) |
 | `POSTHOG_ISSUE_WEBHOOK_SECRET` | Секрет Bearer для `POST /hooks/posthog-issues` (Issue + Inbox Report → админам) |
+| `HOSTKEY_LOGIN_WEBHOOK_SECRET` | Секрет для `POST /hooks/hostkey-login?token=…` (InvAPI: уведомление об использовании API-ключа → только админам) |
 | `POSTHOG_API_KEY_PERSONAL` | Personal API key (`phx_…`) для polling Inbox Reports. Пусто = polling выкл |
 | `TRACES_SAMPLE_RATIO` | Доля трассируемых запросов для OTLP traces (1.0 = все; нужен `POSTHOG_API_KEY`) |
 | `TRACES_OTLP_ENDPOINT` | Endpoint OTLP traces (по умолчанию `POSTHOG_HOST` + `/i/v1/traces`) |
