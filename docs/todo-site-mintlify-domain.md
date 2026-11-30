@@ -105,9 +105,16 @@
 
 ---
 
-## Фаза D — SEO rules + Ghost (запланировано)
+## Фаза D — SEO rules + Ghost blog (запланировано)
 
-**Статус: 📋 правила в репо; Ghost ещё не внедрён.**
+**Статус: 📋 правила в репо; решения по scope зафиксированы; Ghost ещё не внедрён.**  
+**План реализации:** [`todo-ghost-blog-artalk.md`](todo-ghost-blog-artalk.md)
+
+| Решение | Значение |
+|---------|----------|
+| Лендинг | ✅ **весь остаётся static** |
+| Blog | → **Ghost** + комментарии **Artalk** |
+| Тема | конвертация **текущей** темы сайта в Ghost theme |
 
 | Артефакт | Путь |
 |----------|------|
@@ -116,10 +123,10 @@
 | Ghost migration gates | [`.cursor/rules/ghost-cms.mdc`](../.cursor/rules/ghost-cms.mdc) |
 | Product marketing context | [`.agents/product-marketing.md`](../.agents/product-marketing.md) |
 | Skills index | [`.agents/README.md`](../.agents/README.md) |
+| Ghost blog + Artalk todo | [`todo-ghost-blog-artalk.md`](todo-ghost-blog-artalk.md) |
 
 Upstream: [seo-landing](https://github.com/aleksandr-alhoff/seo-landing), [marketingskills](https://github.com/coreyhaines31/marketingskills) (выборка).  
-Ghost: marketing/content/**blog** на Ghost; bot runtime (`/health`, OAuth, Mini App, hooks) остаётся на том же origin через nginx — детали в `ghost-cms.mdc`.  
-Статьи: хаб `/blog` **скрыт в проде** (нет route/nav/sitemap; `blog_page` готов); посты `/blog/{slug}` — в sitemap только после публикации.
+Ghost только **`/blog`**; лендинг/guide/runtime без Ghost. Хаб `/blog` **скрыт в проде** до запуска; посты — в sitemap только после публикации.
 
 ---
 
