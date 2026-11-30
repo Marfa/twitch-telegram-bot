@@ -768,6 +768,31 @@ def partner_menu_inline(lang: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(rows)
 
 
+PREMIUM_STARS_CARD_URL = "https://donatov.net/inv/4297816"
+
+
+def premium_buy_stars_card_button(lang: str) -> InlineKeyboardButton | None:
+    """RU-only external link to buy Telegram Stars with an RF card."""
+    if lang != "ru":
+        return None
+    return InlineKeyboardButton(
+        btn("premium_buy_stars_card", lang),
+        url=PREMIUM_STARS_CARD_URL,
+    )
+
+
+def premium_invoice_link_keyboard(
+    lang: str, *, pay_label: str, pay_url: str
+) -> InlineKeyboardMarkup:
+    """Stars invoice CTA; for locale ru also «Купить Stars картой РФ»."""
+    rows: list[list[InlineKeyboardButton]] = []
+    card = premium_buy_stars_card_button(lang)
+    if card is not None:
+        rows.append([card])
+    rows.append([InlineKeyboardButton(pay_label, url=pay_url)])
+    return InlineKeyboardMarkup(rows)
+
+
 def premium_actions_keyboard(
     lang: str,
     *,
@@ -782,15 +807,9 @@ def premium_actions_keyboard(
 
     rows: list[list[InlineKeyboardButton]] = []
     # RU-only: buy Telegram Stars via RF card (external). Before trial.
-    if lang == "ru":
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    btn("premium_buy_stars_card", lang),
-                    url="https://donatov.net/inv/4297816",
-                )
-            ]
-        )
+    card = premium_buy_stars_card_button(lang)
+    if card is not None:
+        rows.append([card])
     if show_trial:
         rows.append(
             [InlineKeyboardButton(btn("premium_trial", lang), callback_data="premium:trial")]

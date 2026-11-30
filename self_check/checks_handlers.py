@@ -533,16 +533,31 @@ def check_handlers() -> None:
     assert "Пробный" in tr("btn_premium_trial", "ru") or "триал" in tr(
         "btn_premium_trial", "ru"
     ).lower() or "Пробный" in tr("btn_premium_trial", "ru")
-    from i18n import premium_actions_keyboard
+    from i18n import (
+        PREMIUM_STARS_CARD_URL,
+        premium_actions_keyboard,
+        premium_invoice_link_keyboard,
+    )
 
     ru_kb = premium_actions_keyboard("ru", show_trial=True, user_id=1)
     ru_first = ru_kb.inline_keyboard[0][0]
     assert ru_first.text == tr("btn_premium_buy_stars_card", "ru")
-    assert ru_first.url == "https://donatov.net/inv/4297816"
+    assert ru_first.url == PREMIUM_STARS_CARD_URL
     assert ru_kb.inline_keyboard[1][0].callback_data == "premium:trial"
     en_kb = premium_actions_keyboard("en", show_trial=True, user_id=1)
     assert en_kb.inline_keyboard[0][0].callback_data == "premium:trial"
     assert all(not (b.url or "").startswith("https://donatov.net/") for row in en_kb.inline_keyboard for b in row)
+    ru_inv = premium_invoice_link_keyboard(
+        "ru", pay_label=tr("btn_premium_pay", "ru"), pay_url="https://t.me/$x"
+    )
+    assert ru_inv.inline_keyboard[0][0].text == tr("btn_premium_buy_stars_card", "ru")
+    assert ru_inv.inline_keyboard[0][0].url == PREMIUM_STARS_CARD_URL
+    assert ru_inv.inline_keyboard[1][0].url == "https://t.me/$x"
+    en_inv = premium_invoice_link_keyboard(
+        "en", pay_label=tr("btn_premium_pay", "en"), pay_url="https://t.me/$x"
+    )
+    assert len(en_inv.inline_keyboard) == 1
+    assert en_inv.inline_keyboard[0][0].url == "https://t.me/$x"
     with tempfile.TemporaryDirectory() as d:
         db = SqliteDatabase(Path(d) / "premium.db")
         db.upsert_user(1)

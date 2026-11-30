@@ -694,10 +694,12 @@ async def _send_invoice_link(
         }
         props.update(attr)
         analytics.capture(user_id, "premium_pay_started", props)
+    from i18n import premium_invoice_link_keyboard
+
     await query.edit_message_text(
         t("premium_pay_link", lang),
-        reply_markup=InlineKeyboardMarkup(
-            [[InlineKeyboardButton(btn("premium_pay", lang), url=link)]]
+        reply_markup=premium_invoice_link_keyboard(
+            lang, pay_label=btn("premium_pay", lang), pay_url=link
         ),
     )
 
@@ -2122,14 +2124,11 @@ def _dm_menu_only_markup(lang: str) -> InlineKeyboardMarkup:
 
 
 def _pay_remind_url_markup(lang: str, *, label: str, url: str) -> InlineKeyboardMarkup:
-    from i18n import dm_main_menu_button
+    from i18n import dm_main_menu_button, premium_invoice_link_keyboard
 
-    return InlineKeyboardMarkup(
-        [
-            [InlineKeyboardButton(label, url=url)],
-            [dm_main_menu_button(lang)],
-        ]
-    )
+    rows = list(premium_invoice_link_keyboard(lang, pay_label=label, pay_url=url).inline_keyboard)
+    rows.append([dm_main_menu_button(lang)])
+    return InlineKeyboardMarkup(rows)
 
 
 def _feat_remind_features_text(lang: str, feature_ids: tuple[str, ...] | list[str]) -> str:

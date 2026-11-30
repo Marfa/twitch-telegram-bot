@@ -5925,6 +5925,86 @@ async def _scenario_premium_promo_step(db) -> None:
     assert not ctx.user_data.get("premium_pending_pay")
 
 
+async def _scenario_premium_stars_invoice(db) -> None:
+    """§8 Premium — Stars invoice for ru includes «Купить Stars картой РФ»."""
+    from i18n import PREMIUM_STARS_CARD_URL, premium_invoice_link_keyboard
+    from premium_handlers import on_premium_callback
+
+    static_ru = premium_invoice_link_keyboard(
+        "ru", pay_label=btn("premium_pay", "ru"), pay_url="https://t.me/$x"
+    )
+    assert static_ru.inline_keyboard[0][0].url == PREMIUM_STARS_CARD_URL
+    assert static_ru.inline_keyboard[0][0].text == btn("premium_buy_stars_card", "ru")
+    assert static_ru.inline_keyboard[1][0].url == "https://t.me/$x"
+    static_en = premium_invoice_link_keyboard(
+        "en", pay_label=btn("premium_pay", "en"), pay_url="https://t.me/$x"
+    )
+    assert len(static_en.inline_keyboard) == 1
+    assert all(
+        (cell.url or "") != PREMIUM_STARS_CARD_URL
+        for row in static_en.inline_keyboard
+        for cell in row
+    )
+
+    uid = _FREE_UID + 32
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    bot.create_invoice_link = AsyncMock(return_value="https://t.me/$month")
+    update, query = _cb_update(uid, "premium:month", cap)
+    query.get_bot = MagicMock(return_value=bot)
+    ctx = _ctx(application)
+    with patch("config.show_premium_ui", return_value=True), patch(
+        "premium.has_applicable_promo_for_user", return_value=False
+    ):
+        await on_premium_callback(update, ctx)
+    bot.create_invoice_link.assert_awaited()
+    markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    assert markup is not None
+    urls = {
+        cell.url
+        for row in markup.inline_keyboard
+        for cell in row
+        if cell.url
+    }
+    texts = {cell.text for row in markup.inline_keyboard for cell in row if cell.text}
+    assert PREMIUM_STARS_CARD_URL in urls
+    assert "https://t.me/$month" in urls
+    assert btn("premium_buy_stars_card", "ru") in texts
+    assert "premium:promo_enter" not in {
+        cell.callback_data
+        for row in markup.inline_keyboard
+        for cell in row
+        if cell.callback_data
+    }
+
+    uid_en = _FREE_UID + 33
+    db.upsert_user(uid_en)
+    db.set_user_locale(uid_en, "en")
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    bot.create_invoice_link = AsyncMock(return_value="https://t.me/$month_en")
+    update, query = _cb_update(uid_en, "premium:month", cap)
+    query.get_bot = MagicMock(return_value=bot)
+    ctx = _ctx(application)
+    with patch("config.show_premium_ui", return_value=True), patch(
+        "premium.has_applicable_promo_for_user", return_value=False
+    ):
+        await on_premium_callback(update, ctx)
+    markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    urls = {
+        cell.url
+        for row in (getattr(markup, "inline_keyboard", None) or [])
+        for cell in row
+        if cell.url
+    }
+    assert PREMIUM_STARS_CARD_URL not in urls
+    assert "https://t.me/$month_en" in urls
+
+
 async def _scenario_premium_early_soft(db) -> None:
     """§8 Premium — soft intro before paywall for first-day users without alerts."""
     from premium_handlers import on_premium_early, open_premium_menu
@@ -5984,6 +6064,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_welcome_demo_offer(db)
         await _scenario_premium_early_soft(db)
         await _scenario_premium_promo_step(db)
+        await _scenario_premium_stars_invoice(db)
         await _scenario_premium_marfapr_wizard(db)
         await _scenario_premium_channel_ad(db)
         await _scenario_wizard_channel_step(db)
