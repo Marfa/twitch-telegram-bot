@@ -2640,10 +2640,14 @@ async def _scenario_stream_chat_webapp_and_menu_commands(db) -> None:
         await open_other_menu(update, ctx)
         cap.assert_turn("cmd_other_other_menu")
 
+        # Fresh owner: earlier wizard scenarios may leave unfinished drafts on _FREE_UID.
+        new_uid = _FREE_UID + 901
+        db.upsert_user(new_uid)
+        db.set_user_locale(new_uid, "ru")
         application, bot = _app(db)
         cap = _BotCapture()
         cap.wrap(bot)
-        update = _msg_update(_FREE_UID, "/new", cap)
+        update = _msg_update(new_uid, "/new", cap)
         ctx = _ctx(application)
         with patch("handlers.wizard.analytics.capture"):
             state = await start_new_subscription(update, ctx)
@@ -4547,6 +4551,7 @@ async def _scenario_twitch_link_wizard_offer(db) -> None:
     from telegram.ext import ConversationHandler
 
     from handlers.wizard import (
+        _wz,
         offer_twitch_link_wizard,
         on_twitch_link_decline,
         on_twitch_link_start,
@@ -4609,6 +4614,10 @@ async def _scenario_twitch_link_wizard_offer(db) -> None:
     update.effective_message.reply_text.assert_not_awaited()
 
     # Accept → alert-type step + pending channel for prefill.
+    # Drop unfinished drafts left by earlier wizard scenarios on the shared db.
+    for sub in list(db.get_subscriptions_by_owner(_FREE_UID)):
+        if (not sub.enabled) and (not sub.is_demo) and (not sub.destination_ready()):
+            db.delete_subscription(int(sub.id), _FREE_UID, to_cart=False)
     application, bot = _app(db, twitch=twitch)
     cap = _BotCapture()
     cap.wrap(bot)
@@ -4616,7 +4625,7 @@ async def _scenario_twitch_link_wizard_offer(db) -> None:
     update.effective_chat = SimpleNamespace(id=_FREE_UID, type=ChatType.PRIVATE)
     ctx = _ctx(application)
     state = await on_twitch_link_start(update, ctx)
-    assert state != ConversationHandler.END
+    assert state == _wz()["ALERT_TYPE"]
     assert ctx.user_data.get("pending_twitch_channel") == "shroud"
     cap.assert_turn("twitch_link_wizard_started")
 
