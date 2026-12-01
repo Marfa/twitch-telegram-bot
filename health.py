@@ -1878,23 +1878,22 @@ class _HealthHandler(BaseHTTPRequestHandler):
                 body = web_site.blog_page("ru")
             else:
                 slug = path[len("/blog/") :].strip("/")
-                if (
-                    not slug
-                    or "/" in slug
-                    or web_site.get_blog_post(slug) is None
-                ):
+                post = web_site.get_blog_post(slug)
+                if post is None:
                     self.send_response(404)
                     self.end_headers()
                     return
+                # Location must use the trusted catalog slug, not the raw path
+                # (response-splitting / header injection).
                 if lang != "ru":
                     self.send_response(302)
                     self.send_header(
-                        "Location", f"/blog/{slug}?lang=ru"
+                        "Location", f"/blog/{post.slug}?lang=ru"
                     )
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
-                body = web_site.blog_post_page(slug)
+                body = web_site.blog_post_page(post.slug)
                 if body is None:
                     self.send_response(404)
                     self.end_headers()

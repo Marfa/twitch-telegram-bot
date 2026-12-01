@@ -670,10 +670,7 @@
           <button
             type="button"
             class="btn-secondary"
-            data-lightbox
-            data-lightbox-src="/site/images/bot-qr.png"
-            data-lightbox-alt="QR-код бота Twitch X Telegram"
-            data-lightbox-size="qr"
+            data-lightbox="qr"
             aria-label="Открыть QR-код: бот в телефоне"
           >
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -1020,11 +1017,31 @@
       var figure = lb.querySelector(".lightbox-figure");
       var img = lb.querySelector("img");
       var lastFocus = null;
+      // Fixed keys only — do not rebuild src from DOM attributes (DOM XSS).
+      var LIGHTBOX = {
+        qr: {
+          src: "/site/images/bot-qr.png",
+          alt: "QR-код бота Twitch X Telegram",
+          size: "qr",
+        },
+      };
+
+      function sameOriginPath(raw) {
+        if (!raw || typeof raw !== "string") return "";
+        try {
+          var u = new URL(raw, window.location.href);
+          if (u.origin !== window.location.origin) return "";
+          return u.pathname + u.search;
+        } catch (err) {
+          return "";
+        }
+      }
 
       function openLightbox(src, alt, size) {
-        if (!src) return;
+        var safe = sameOriginPath(src);
+        if (!safe) return;
         lastFocus = document.activeElement;
-        img.src = src;
+        img.src = safe;
         img.alt = alt || "";
         if (figure) figure.classList.toggle("is-qr", size === "qr");
         lb.setAttribute("aria-label", size === "qr" ? "QR-код бота" : "Просмотр скриншота");
@@ -1049,15 +1066,15 @@
 
       document.querySelectorAll("[data-lightbox]").forEach(function (el) {
         el.addEventListener("click", function () {
-          var src = el.getAttribute("data-lightbox-src");
-          var alt = el.getAttribute("data-lightbox-alt") || "";
-          var size = el.getAttribute("data-lightbox-size") || "";
-          if (src) {
-            openLightbox(src, alt, size);
+          var key = el.getAttribute("data-lightbox");
+          var preset = key && LIGHTBOX[key];
+          if (preset) {
+            openLightbox(preset.src, preset.alt, preset.size);
             return;
           }
-          var shot = el.querySelector("img") || el;
-          openLightbox(shot.currentSrc || shot.src, shot.alt || "");
+          var shot = el.querySelector("img");
+          if (!shot) return;
+          openLightbox(shot.getAttribute("src") || "", shot.getAttribute("alt") || "");
         });
       });
 
