@@ -14,7 +14,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, WebAppInfo
 
-from config import PUBLIC_BASE_URL, TELEGRAM_BOT_TOKEN
+from config import PUBLIC_BASE_URL, TELEGRAM_BOT_TOKEN, WEBAPP_TOKEN_KEY
 from i18n import SUPPORTED_LOCALES
 from premium import get_status, list_promo_channel_logins
 from twitch import HelixBudgetExhausted
@@ -24,7 +24,8 @@ logger = logging.getLogger(__name__)
 BETA_FEATURE_ID = "stream-chat"
 WEBAPP_DIR = Path(__file__).resolve().parent / "webapp" / "chat"
 _INIT_DATA_MAX_AGE_SEC = 86_400
-_WEBAPP_TOKEN_TTL_SEC = 7 * 86_400
+# Short-lived URL fallback; Telegram initData is the primary credential in Mini App.
+_WEBAPP_TOKEN_TTL_SEC = 3600
 _STATIC_NAMES = frozenset({"index.html", "app.js", "style.css"})
 # Pre-resolved paths only — never join user input onto WEBAPP_DIR at call time.
 _STATIC_PATHS: dict[str, Path] = {
@@ -41,6 +42,12 @@ def register_chat_webapp(*, db: Any, twitch: Any) -> None:
     _twitch = twitch
 
 
+def _webapp_hmac_key() -> bytes:
+    """Prefer WEBAPP_TOKEN_KEY; fall back to bot token for local/CI."""
+    key = (WEBAPP_TOKEN_KEY or TELEGRAM_BOT_TOKEN or "").strip()
+    return key.encode("utf-8")
+
+
 def make_webapp_token(
     user_id: int,
     *,
@@ -48,21 +55,21 @@ def make_webapp_token(
     ttl_sec: int = _WEBAPP_TOKEN_TTL_SEC,
 ) -> str:
     """Short-lived HMAC token so the Mini App works even if initData is empty."""
+    key = _webapp_hmac_key()
+    if not key:
+        return ""
     exp = int(time.time()) + max(60, int(ttl_sec))
     locale = lang if lang in SUPPORTED_LOCALES else ""
     msg = f"{int(user_id)}:{exp}:{locale}" if locale else f"{int(user_id)}:{exp}"
-    sig = hmac.new(
-        TELEGRAM_BOT_TOKEN.encode("utf-8"),
-        msg.encode("utf-8"),
-        hashlib.sha256,
-    ).hexdigest()[:32]
+    sig = hmac.new(key, msg.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
     return f"{msg}:{sig}"
 
 
 def parse_webapp_token(token: str) -> tuple[int | None, str | None]:
     """Return (user_id, lang) from a signed Mini App token."""
     raw = (token or "").strip()
-    if not raw or not TELEGRAM_BOT_TOKEN:
+    key = _webapp_hmac_key()
+    if not raw or not key:
         return None, None
     parts = raw.split(":")
     if len(parts) not in (3, 4):
@@ -83,11 +90,7 @@ def parse_webapp_token(token: str) -> tuple[int | None, str | None]:
         return None, None
     if user_id <= 0 or exp < int(time.time()):
         return None, None
-    expect = hmac.new(
-        TELEGRAM_BOT_TOKEN.encode("utf-8"),
-        msg.encode("utf-8"),
-        hashlib.sha256,
-    ).hexdigest()[:32]
+    expect = hmac.new(key, msg.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
     if not hmac.compare_digest(expect, sig):
         return None, None
     return user_id, locale
@@ -694,6 +697,10 @@ def api_send(
     if _twitch is None:
         return _err(503, "unavailable")
     user_id = int(user["id"])
+    # URL tokens alone must not send chat — require matching Telegram initData.
+    init_user = validate_webapp_init_data(init_data)
+    if init_user is None or int(init_user["id"]) != user_id:
+        return _err(401, "unauthorized")
     text = (message or "").strip()
     if not text or len(text) > 500:
         return _err(400, "bad_message")

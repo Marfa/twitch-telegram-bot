@@ -352,6 +352,7 @@ python main.py
 | `REFERRAL_WITHDRAW_MIN_STARS` | Минимум для заявки на вывод, Stars (по умолчанию 500) |
 | `PUBLIC_BASE_URL` | Публичный HTTPS origin: [лендинг](https://twitchbot.games/) (`/`), OAuth (`…/oauth/twitch/callback`), плейсхолдеры (`…/placeholders`), [инструкция](https://twitchbot.games/guide?lang=ru) (`…/guide`), [webhook](https://twitchbot.games/webhook) (`…/webhook`), sitemap/robots. Прод: `https://twitchbot.games` |
 | `TOKEN_ENCRYPTION_KEY` | Опционально: Fernet-ключ для refresh token (иначе из `TELEGRAM_BOT_TOKEN`) |
+| `WEBAPP_TOKEN_KEY` | Опционально: HMAC-ключ для Mini App URL-токенов `t=` (иначе `TELEGRAM_BOT_TOKEN`; в проде лучше отдельный) |
 | `PORT` | Порт health/OAuth (по умолчанию 8080) |
 | `DEEPL_API_KEY` | DeepL — авто-перевод админ-рассылок на язык получателя |
 | `GROQ_API_KEY` | (опц.) Groq Whisper + LLM — emotion-скоринг топ-10 audio и game/chat-контекст всплесков чата в AI-клипах |

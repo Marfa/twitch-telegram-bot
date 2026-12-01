@@ -2102,6 +2102,7 @@ def check_handlers() -> None:
         alert_chat_button_url,
         chat_webapp_url,
         make_webapp_token,
+        parse_webapp_token,
         static_file,
         validate_webapp_init_data,
         validate_webapp_token,
@@ -2111,7 +2112,10 @@ def check_handlers() -> None:
     assert (WEBAPP_DIR / "index.html").is_file()
     assert static_file("index.html") is not None
     assert static_file("app.js") is not None
-    assert '/app/chat/app.js?v=21' in (WEBAPP_DIR / "index.html").read_text(
+    assert '/app/chat/app.js?v=22' in (WEBAPP_DIR / "index.html").read_text(
+        encoding="utf-8"
+    )
+    assert 'startsWith("unauthorized")' in (WEBAPP_DIR / "app.js").read_text(
         encoding="utf-8"
     )
     html = (WEBAPP_DIR / "index.html").read_text(encoding="utf-8")
@@ -2379,6 +2383,7 @@ def check_handlers() -> None:
         assert dm_markup is not None
         dm_btn = dm_markup.inline_keyboard[0][0]
         assert dm_btn.web_app is not None and dm_btn.url is None
+        assert "t=" in (dm_btn.web_app.url or "")
         group_markup = _alert_chat_button_markup(
             SimpleNamespace(
                 attach_chat_button=True,
@@ -2393,6 +2398,31 @@ def check_handlers() -> None:
         assert group_markup is not None
         group_btn = group_markup.inline_keyboard[0][0]
         assert group_btn.url and group_btn.web_app is None
+        assert "t=" not in group_btn.url
+        from handlers.delivery import _discord_link_buttons
+
+        discord_btns = _discord_link_buttons(
+            SimpleNamespace(
+                attach_chat_button=True,
+                dest_type="discord",
+                twitch_username="SomeStreamer",
+                owner_id=42,
+                custom_buttons="[]",
+                attach_live_remind_button=False,
+            ),
+            "ru",
+        )
+        assert discord_btns
+        discord_chat_url = next(url for _label, url in discord_btns if "app/chat" in url)
+        assert "t=" not in discord_chat_url
+        # Dedicated WEBAPP_TOKEN_KEY rejects tokens signed with the bot token alone.
+        with patch("chat_webapp.WEBAPP_TOKEN_KEY", "dedicated-webapp-key"):
+            dedicated = make_webapp_token(42)
+            assert parse_webapp_token(dedicated)[0] == 42
+        with patch("chat_webapp.WEBAPP_TOKEN_KEY", ""):
+            bot_signed = make_webapp_token(42)
+        with patch("chat_webapp.WEBAPP_TOKEN_KEY", "dedicated-webapp-key"):
+            assert parse_webapp_token(bot_signed)[0] is None
         stream_btn_markup = _alert_chat_button_markup(
             SimpleNamespace(
                 attach_chat_button=False,
@@ -2670,20 +2700,54 @@ def check_handlers() -> None:
 
         reset_http_rate_limits_for_tests()
         send_twitch = _FakeTwitchSend()
-        with patch.object(
-            cw, "TELEGRAM_BOT_TOKEN", "123456:TEST_TOKEN_FOR_SELF_CHECK"
-        ), patch.object(cw, "_db", cdb), patch.object(
-            cw, "_twitch", send_twitch
-        ), patch.object(cw.logger, "warning") as warn_log:
+        _send_tok = "123456:TEST_TOKEN_FOR_SELF_CHECK"
+
+        def _signed_init_data(user_id: int) -> str:
+            user_json = _json.dumps(
+                {"id": user_id, "first_name": "T", "username": "t"},
+                separators=(",", ":"),
+            )
+            pairs = {
+                "auth_date": str(int(_time.time())),
+                "query_id": "AATestSend",
+                "user": user_json,
+            }
+            check = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
+            secret = _hmac.new(
+                b"WebAppData", _send_tok.encode(), hashlib.sha256
+            ).digest()
+            pairs["hash"] = _hmac.new(
+                secret, check.encode(), hashlib.sha256
+            ).hexdigest()
+            return _urlencode(pairs)
+
+        with patch.object(cw, "TELEGRAM_BOT_TOKEN", _send_tok), patch.object(
+            cw, "_db", cdb
+        ), patch.object(cw, "_twitch", send_twitch), patch.object(
+            cw.logger, "warning"
+        ) as warn_log:
             chat_token = cw.make_webapp_token(777)
+            init777 = _signed_init_data(777)
+            # URL token alone must not send — initData required.
+            status, body = cw.api_send(
+                token=chat_token, broadcaster_login="marfapr", message="hello"
+            )
+            assert status == 401 and body["error"] == "unauthorized"
+            assert send_twitch.sent == 0
             for _ in range(cw._CHAT_SEND_LIMIT):
                 status, body = cw.api_send(
-                    token=chat_token, broadcaster_login="marfapr", message="hello"
+                    token=chat_token,
+                    init_data=init777,
+                    broadcaster_login="marfapr",
+                    message="hello",
                 )
                 assert status == 200 and body["ok"] is True
             assert send_twitch.sent == cw._CHAT_SEND_LIMIT
             status, body = cw.api_send(
-                token=chat_token, broadcaster_login="marfapr", message="hello"
+                token=chat_token,
+                init_data=init777,
+                broadcaster_login="marfapr",
+                message="hello",
             )
             assert status == 429 and body["error"] == "rate_limited"
             assert body["retry_after"] == int(cw._CHAT_SEND_WINDOW_SEC)

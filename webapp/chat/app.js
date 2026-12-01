@@ -911,6 +911,8 @@
       if (body.error === "daily_limit") notifySend(t.limitHit);
       else if (body.error === "rate_limited") notifySend(t.tooFast);
       else if (body.error === "twitch_auth_required") notifySend(t.needAuth);
+      else if ((body.error || "").startsWith("unauthorized"))
+        notifySend(t.authFail);
       else notifySend(t.sendFail);
       if (typeof body.remaining === "number") {
         session.remaining = body.remaining;

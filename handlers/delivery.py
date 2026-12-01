@@ -418,10 +418,12 @@ def _alert_chat_button_markup(
     if sub.attach_chat_button:
         from chat_webapp import alert_chat_button_url
 
+        # Owner-scoped t= only in DM. Shared destinations must not publish a token
+        # that lets viewers act as the subscription owner in the Mini App.
         url = alert_chat_button_url(
             login=sub.twitch_username,
             lang=lang,
-            user_id=sub.owner_id,
+            user_id=sub.owner_id if sub.dest_type == "dm" else None,
         )
         if url:
             # Telegram accepts web_app inline buttons only in private chats with the bot.
@@ -1548,10 +1550,11 @@ def _discord_link_buttons(
     if sub.attach_chat_button:
         from chat_webapp import alert_chat_button_url
 
+        # Discord is always shared — never attach an owner-scoped Mini App token.
         url = alert_chat_button_url(
             login=sub.twitch_username,
             lang=lang,
-            user_id=sub.owner_id,
+            user_id=None,
         )
         if url:
             out.append((t("alert_chat_button", lang), url))

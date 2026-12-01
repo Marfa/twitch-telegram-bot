@@ -33,6 +33,8 @@ def _env_float(name: str, default: float) -> float:
 
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+# HMAC key for Mini App URL tokens (t=). Empty → derived fallback to TELEGRAM_BOT_TOKEN.
+WEBAPP_TOKEN_KEY = (os.getenv("WEBAPP_TOKEN_KEY") or "").strip()
 TWITCH_CLIENT_ID = os.getenv("TWITCH_CLIENT_ID", "")
 TWITCH_CLIENT_SECRET = os.getenv("TWITCH_CLIENT_SECRET", "")
 CHECK_INTERVAL = int(os.getenv("CHECK_INTERVAL", "60"))
