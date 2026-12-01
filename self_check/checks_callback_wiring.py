@@ -25,6 +25,7 @@ from i18n import (
     custom_buttons_keyboard,
     delay_keyboard,
     delete_old_keyboard,
+    dest_bind_keyboard,
     dest_keyboard,
     dest_streamer_topic_delete_keyboard,
     dest_streamer_topic_icon_keyboard,
@@ -346,6 +347,26 @@ def _keyboard_samples() -> list[tuple[str, InlineKeyboardMarkup]]:
         ("premium_gate_first", premium_gate_keyboard, {"lang": loc, "first_step": True}),
         ("premium_gate_later", premium_gate_keyboard, {"lang": loc, "first_step": False}),
         ("dest", dest_keyboard, {"lang": loc}),
+        (
+            "dest_bind_channel",
+            dest_bind_keyboard,
+            {
+                "lang": loc,
+                "for_channel": True,
+                "bot_username": "twitchbot_game",
+                "back": False,
+            },
+        ),
+        (
+            "dest_bind_group_final",
+            dest_bind_keyboard,
+            {
+                "lang": loc,
+                "for_channel": False,
+                "bot_username": "twitchbot_game",
+                "back": True,
+            },
+        ),
         (
             "dest_streamer_topic",
             dest_streamer_topic_keyboard,

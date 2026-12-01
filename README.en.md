@@ -122,7 +122,7 @@ On first `/start` the bot asks for a language (Russian / English / Ukrainian / I
 
 Then the wizard (for stream start / category change / stream end / upcoming):
 
-1. **Destination** (you can **Skip** and set it at the end) — DM / channel / group / Discord / Max / Webhook. Channel and group use Telegram Request Chat with bot rights (or manual entry). Starting **New** with an unfinished draft offers finish-draft vs create-new
+1. **Destination** (you can **Skip** and set it at the end) — DM / channel / group / Discord / Max / Webhook. Channel and group — inline “Add bot…” (Telegram picker) or `@` / link / ID / forward. Starting **New** with an unfinished draft offers finish-draft vs create-new
 2. Twitch channel (if an alert of the same type already exists — open editor or continue)
 3. Message template — write your own with placeholders
 4. **Extras** — checklist: image, clean title, ignore keywords ⭐, **categories ⭐** (stream start / category change: allowlist of up to 5 Twitch games — alert only when the streamer is online in selected ones), delayed send ⭐, restart mute ⭐ (stream start), **repeats ⭐** / **overlap guard ⭐** (stream start — overlap is channel/group only), delete previous in channel/group ⭐, pin message until stream ends ⭐, custom URL buttons ⭐, chat button, “Reminder button” (upcoming), **“Top donations”** (stream end, DonationAlerts), **“Stream cancel” ⭐** (upcoming), **“Multistream” ⭐** (stream start: GoodGame / VK Play / YouTube / TikTok links — prefer all online, send after 15 min anyway), button color (default / blue / green / red — shown when any button option is on), link preview (if the template has a URL); free users see ⭐ options but cannot enable them; unchecked steps are skipped; preview turns off quietly with an image or chat button; **💾 Save draft** — paused subscription with current settings
@@ -131,8 +131,8 @@ Then the wizard (for stream start / category change / stream end / upcoming):
 7. Delay send (minutes) — if checked; after go-live / category change / offline; Helix re-checked before send
 8. Restart mute (minutes) — if checked; **stream start** only
 9. Repeats (interval minutes, e.g. `15` or `10,30`) — if checked; **stream start** only; `0` = off
-10. **Destination** again — silent auto-draft; if early dest is set — **Continue**; else DM / channel / group (Request Chat) / Discord / Max / Webhook (**💾 Save draft**). Cannot enable until a destination is set
-11. Channel/group — Request Chat grants rights; if the bot is not in the chat yet, setup waits for join; Discord — Incoming Webhook URL; Max — link code; Webhook — HTTPS URL + HMAC. JSON contract + sample: [`docs/outbound-webhook.md`](docs/outbound-webhook.md), [`examples/outbound_webhook_receiver.py`](examples/outbound_webhook_receiver.py)
+10. **Destination** again — silent auto-draft; if early dest is set — **Continue**; else DM / channel / group / Discord / Max / Webhook (**💾 Save draft**). Cannot enable until a destination is set
+11. Channel/group — “Add bot…” button or `@` / link / ID / forward; if the bot is not in the chat yet, setup waits for join; Discord — Incoming Webhook URL; Max — link code; Webhook — HTTPS URL + HMAC. JSON contract + sample: [`docs/outbound-webhook.md`](docs/outbound-webhook.md), [`examples/outbound_webhook_receiver.py`](examples/outbound_webhook_receiver.py)
 12. Delete previous bot message? — if checked, before a new alert the bot deletes prior ones for the same streamer in that chat / Discord webhook (type and template do not matter; other streamers are left alone). Pin is not available on Discord, Max, or Webhook; delete-previous is also unavailable for Webhook and Max.
 
 Steps 5 / 7 / 8 / 9 / 12 only after checking Extras (and Premium for ⭐). Chat button, “Reminder button”, clean title, and image are free.

@@ -57,9 +57,9 @@ from i18n import (
     chat_button_keyboard,
     delay_keyboard,
     delete_old_keyboard,
+    dest_bind_keyboard,
     dest_keyboard,
     dest_label,
-    dest_request_chat_reply_keyboard,
     draft_resume_keyboard,
     dest_streamer_topic_delete_keyboard,
     dest_streamer_topic_icon_keyboard,
@@ -2686,6 +2686,7 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     if state == _wz()["CHAT_BUTTON_ASK"]:
         return await _wizard_back_before_dest(update, context, lang)
     if state == _wz()["DEST_CHAT"]:
+        context.user_data.pop("pending_dest_add", None)
         return await _go_dest_prompt(update, context, lang)
     if state == _wz()["DELETE_OLD"]:
         dest_type = context.user_data.get("dest_type")
@@ -4225,6 +4226,7 @@ async def _continue_after_dest_bound(
 ) -> int:
     """After a destination is bound: early → Twitch channel; final → delete-old/finish."""
     context.user_data.pop("pending_dest_wait", None)
+    context.user_data.pop("pending_dest_add", None)
     if _dest_phase_is_early(context):
         context.user_data["dest_early_set"] = True
         return await _go_channel_prompt(update, context, lang)
@@ -4238,25 +4240,51 @@ async def _prompt_request_chat(
     *,
     for_channel: bool,
 ) -> int:
+    """Channel/group bind — inline startgroup/startchannel URL (Android-safe).
+
+    ReplyKeyboard Request Chat often fails to show on Android over sticky main
+    menu. Deep-link URL buttons open Telegram's native add-bot picker instead;
+    my_chat_member + pending_dest_add finishes the bind.
+    """
+    from config import TELEGRAM_BOT_USERNAME
+
     context.user_data["dest_type"] = "channel" if for_channel else "group"
     context.user_data["discord_webhook"] = ""
     context.user_data["webhook_url"] = ""
     context.user_data["webhook_secret"] = ""
     context.user_data["request_chat_for_channel"] = for_channel
+    user_id = update.effective_user.id
+    context.user_data["pending_dest_add"] = {
+        "user_id": user_id,
+        "for_channel": for_channel,
+    }
     prompt_key = (
         "dest_request_channel_prompt" if for_channel else "dest_request_group_prompt"
+    )
+    # Final dest step gets Back → dest type; early keeps Cancel only.
+    back = not _dest_phase_is_early(context)
+    markup = dest_bind_keyboard(
+        lang,
+        for_channel=for_channel,
+        bot_username=TELEGRAM_BOT_USERNAME,
+        back=back,
     )
     query = update.callback_query
     if query:
         try:
-            await query.edit_message_text("✓")
+            await query.edit_message_text(t(prompt_key, lang), reply_markup=markup)
         except BadRequest:
-            pass
-    await context.bot.send_message(
-        reply_chat_id(update),
-        t(prompt_key, lang),
-        reply_markup=dest_request_chat_reply_keyboard(lang, for_channel=for_channel),
-    )
+            await context.bot.send_message(
+                reply_chat_id(update),
+                t(prompt_key, lang),
+                reply_markup=markup,
+            )
+    else:
+        await context.bot.send_message(
+            reply_chat_id(update),
+            t(prompt_key, lang),
+            reply_markup=markup,
+        )
     _set_wizard_back(context, _wz()["DEST_CHAT"])
     return _wz()["DEST_CHAT"]
 
@@ -4278,6 +4306,7 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         context.user_data.pop("webhook_url", None)
         context.user_data.pop("webhook_secret", None)
         context.user_data.pop("dest_early_set", None)
+        context.user_data.pop("pending_dest_add", None)
         try:
             await query.edit_message_text("✓")
         except BadRequest:
@@ -4408,7 +4437,7 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if dest_type in ("channel", "group", "chat"):
         for_channel = dest_type != "group"
         if dest_type == "chat":
-            # Legacy callback: treat as channel Request Chat entry.
+            # Legacy callback: treat as channel bind entry.
             for_channel = True
         return await _prompt_request_chat(
             update, context, lang, for_channel=for_channel
@@ -4845,7 +4874,7 @@ async def _bind_telegram_dest(
     context.user_data["webhook_url"] = ""
     context.user_data["webhook_secret"] = ""
     context.user_data.pop("pending_dest_wait", None)
-    # Restore sticky main menu after Request Chat reply keyboard.
+    context.user_data.pop("pending_dest_add", None)
     await context.bot.send_message(
         reply_chat_id(update),
         "✓",
@@ -4877,17 +4906,50 @@ async def retry_pending_dest_wait(
     context: ContextTypes.DEFAULT_TYPE, chat_id: int, *, actor_user_id: int | None
 ) -> bool:
     """Retry destination bind after bot joins the chat. Returns True if handled."""
-    pending = context.user_data.get("pending_dest_wait")
-    if not pending or int(pending.get("chat_id") or 0) != int(chat_id):
+    user_id = int(actor_user_id or 0)
+
+    def _wizard_ud(uid: int) -> dict:
+        # my_chat_member is in the group/channel — prefer the actor's private
+        # user_data from the application map; fall back to context.user_data
+        # (tests / same-chat updates).
+        if uid:
+            try:
+                candidate = context.application.user_data[uid]
+            except Exception:
+                candidate = None
+            if isinstance(candidate, dict):
+                return candidate
+        data = context.user_data
+        return data if isinstance(data, dict) else {}
+
+    ud = _wizard_ud(user_id)
+    pending = ud.get("pending_dest_wait")
+    pending_add = ud.get("pending_dest_add")
+    matched_wait = bool(
+        pending and int(pending.get("chat_id") or 0) == int(chat_id)
+    )
+    if matched_wait:
+        user_id = int(pending.get("user_id") or user_id or 0)
+        thread_id = pending.get("thread_id")
+        ud = _wizard_ud(user_id)
+    elif pending_add:
+        user_id = int(pending_add.get("user_id") or user_id or 0)
+        thread_id = None
+        ud = _wizard_ud(user_id)
+        pending_add = ud.get("pending_dest_add") or pending_add
+    else:
         return False
-    user_id = int(pending.get("user_id") or actor_user_id or 0)
     if not user_id:
         return False
-    thread_id = pending.get("thread_id")
     lang = _user_lang(context, user_id)
     dest_type = str(
-        context.user_data.get("dest_type")
-        or ("channel" if context.user_data.get("request_chat_for_channel") else "group")
+        ud.get("dest_type")
+        or (
+            "channel"
+            if ud.get("request_chat_for_channel")
+            or (pending_add or {}).get("for_channel")
+            else "group"
+        )
     )
     db: Database = context.application.bot_data["db"]
     from handlers.delivery import test_fail_user_text
@@ -4914,23 +4976,61 @@ async def retry_pending_dest_wait(
         context.bot, chat_id, thread_id, t("test_ok", lang), db=db
     )
     if err is not None:
+        # Keep waiting: rights may still settle after startgroup/startchannel.
+        ud["pending_dest_wait"] = {
+            "chat_id": chat_id,
+            "thread_id": thread_id,
+            "user_id": user_id,
+        }
         await context.bot.send_message(
             chat_id=user_id, text=test_fail_user_text(err, lang)
         )
-        return False
+        await context.bot.send_message(
+            chat_id=user_id, text=t("dest_waiting_bot", lang)
+        )
+        return True
 
-    context.user_data["dest_type"] = dest_type
-    context.user_data["pending_chat_id"] = chat_id
-    context.user_data["pending_thread_id"] = thread_id
-    context.user_data["discord_webhook"] = ""
-    context.user_data["webhook_url"] = ""
-    context.user_data["webhook_secret"] = ""
-    context.user_data.pop("pending_dest_wait", None)
+    ud["dest_type"] = dest_type
+    ud["pending_chat_id"] = chat_id
+    ud["pending_thread_id"] = thread_id
+    ud["discord_webhook"] = ""
+    ud["webhook_url"] = ""
+    ud["webhook_secret"] = ""
+    ud.pop("pending_dest_wait", None)
+    ud.pop("pending_dest_add", None)
+    # Keep context.user_data in sync when it already is the actor's mapping.
+    if context.user_data is not ud:
+        context.user_data.update(
+            {
+                k: ud[k]
+                for k in (
+                    "dest_type",
+                    "pending_chat_id",
+                    "pending_thread_id",
+                    "discord_webhook",
+                    "webhook_url",
+                    "webhook_secret",
+                    "dest_early_set",
+                    "dest_phase",
+                )
+                if k in ud
+            }
+        )
+        context.user_data.pop("pending_dest_wait", None)
+        context.user_data.pop("pending_dest_add", None)
     await context.bot.send_message(
         chat_id=user_id, text="✓", reply_markup=_menu(lang, user_id)
     )
-    if _dest_phase_is_early(context):
-        context.user_data["dest_early_set"] = True
+    # Use a thin namespace so helpers that read context.user_data see wizard state.
+    class _Ctx:
+        application = context.application
+        bot = context.bot
+        user_data = ud
+        chat_data = context.chat_data
+
+    bind_ctx = _Ctx()
+    if ud.get("dest_phase") == "early":
+        ud["dest_early_set"] = True
         await context.bot.send_message(
             chat_id=user_id,
             text=t("new_sub_prompt", lang),
@@ -4947,9 +5047,7 @@ async def retry_pending_dest_wait(
                 logger.exception("Failed to advance wizard state after dest wait")
         return True
     # Final phase: finish with saved destination.
-    context.user_data["dest_phase"] = "final"
-    # Create a lightweight update for finish helpers.
-    from telegram import Update as TgUpdate
+    ud["dest_phase"] = "final"
 
     class _User:
         id = user_id
@@ -4966,7 +5064,7 @@ async def retry_pending_dest_wait(
         effective_message = _Msg()
         callback_query = None
 
-    await _prompt_delete_old(_Upd(), context, lang)  # type: ignore[arg-type]
+    await _prompt_delete_old(_Upd(), bind_ctx, lang)  # type: ignore[arg-type]
     return True
 
 
@@ -4981,14 +5079,6 @@ async def receive_dest_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return await _receive_max_link_code(update, context)
     if dest_type == "webhook":
         return await _receive_outbound_webhook(update, context)
-
-    # Ignore Request Chat button label taps (no chat_shared payload).
-    text = (message.text or "").strip()
-    if text in (
-        t("dest_request_channel", lang),
-        t("dest_request_group", lang),
-    ):
-        return _wz()["DEST_CHAT"]
 
     chat_id, thread_id, error = await _parse_dest_input(
         context.bot, message, dest_type or "chat", lang

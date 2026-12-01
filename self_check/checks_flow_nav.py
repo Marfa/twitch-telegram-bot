@@ -1593,10 +1593,10 @@ async def _scenario_wizard_dest_webhook(db) -> None:
 
 
 async def _scenario_wizard_dest_early_skip(db) -> None:
-    """§2.1b early dest after alert type — Skip → Twitch channel; channel Request Chat."""
+    """§2.1b early dest after alert type — Skip → Twitch channel; channel/group bind."""
     from handlers.wizard import _wz, receive_alert_type, receive_dest_type
     from i18n import t as tr
-    from telegram import ReplyKeyboardMarkup
+    from telegram import InlineKeyboardMarkup
 
     db.upsert_user(_FREE_UID)
     db.set_user_locale(_FREE_UID, "ru")
@@ -1637,33 +1637,89 @@ async def _scenario_wizard_dest_early_skip(db) -> None:
     cap = _BotCapture()
     cap.wrap(bot)
     ctx = _ctx(application, {"dest_phase": "early", "alert_type": "live"})
-    update, _query = _cb_update(_FREE_UID, "dest:channel", cap)
+    update, query = _cb_update(_FREE_UID, "dest:channel", cap)
     state = await receive_dest_type(update, ctx)
     assert state == _wz()["DEST_CHAT"]
     assert ctx.user_data.get("dest_type") == "channel"
-    assert any(
-        isinstance(c.kwargs.get("reply_markup"), ReplyKeyboardMarkup)
-        for c in bot.send_message.await_args_list
-    )
+    assert ctx.user_data.get("pending_dest_add", {}).get("for_channel") is True
     prompt = tr("dest_request_channel_prompt", "ru")
-    assert any(
+    edited = ""
+    if query.edit_message_text.await_args:
+        edited = str(
+            query.edit_message_text.await_args.args[0]
+            if query.edit_message_text.await_args.args
+            else query.edit_message_text.await_args.kwargs.get("text") or ""
+        )
+    assert prompt in edited or any(
         prompt in str(c.args[1] if len(c.args) > 1 else c.kwargs.get("text") or "")
         for c in bot.send_message.await_args_list
     )
-    cap.note_pulse()
+    req_markup = None
+    if query.edit_message_text.await_args:
+        req_markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    if req_markup is None:
+        for c in bot.send_message.await_args_list:
+            rm = c.kwargs.get("reply_markup")
+            if isinstance(rm, InlineKeyboardMarkup):
+                req_markup = rm
+                break
+    assert isinstance(req_markup, InlineKeyboardMarkup)
+    urls = [b.url or "" for row in req_markup.inline_keyboard for b in row]
+    req_cbs = [b.callback_data or "" for row in req_markup.inline_keyboard for b in row]
+    assert any("startchannel" in u for u in urls), urls
+    assert "wizard_nav:cancel" in req_cbs
+    # Early dest: Cancel only (Back is for final phase).
+    assert "wizard_nav:back" not in req_cbs
     cap.assert_turn("wizard_dest_request_channel")
 
-    update, _query = _cb_update(_FREE_UID, "dest:group", cap)
+    update, query = _cb_update(_FREE_UID, "dest:group", cap)
     ctx = _ctx(application, {"dest_phase": "early", "alert_type": "live"})
     state = await receive_dest_type(update, ctx)
     assert state == _wz()["DEST_CHAT"]
     assert ctx.user_data.get("dest_type") == "group"
-    cap.note_pulse()
+    req_markup = None
+    if query.edit_message_text.await_args:
+        req_markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    assert isinstance(req_markup, InlineKeyboardMarkup)
+    urls = [b.url or "" for row in req_markup.inline_keyboard for b in row]
+    req_cbs = [b.callback_data or "" for row in req_markup.inline_keyboard for b in row]
+    assert any("startgroup" in u for u in urls), urls
+    assert "wizard_nav:cancel" in req_cbs
+    assert "wizard_nav:back" not in req_cbs
+    assert tr("dest_request_group_prompt", "ru") in str(
+        query.edit_message_text.await_args.args[0]
+        if query.edit_message_text.await_args.args
+        else query.edit_message_text.await_args.kwargs.get("text") or ""
+    )
     cap.assert_turn("wizard_dest_request_group")
+
+    # Final dest channel/group bind includes Back to previous step.
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(
+        application,
+        {
+            "dest_phase": "final",
+            "alert_type": "live",
+            "twitch_username": "x",
+            "twitch_user_id": "1",
+            "message_template": "{title}",
+        },
+    )
+    update, query = _cb_update(_FREE_UID, "dest:group", cap)
+    state = await receive_dest_type(update, ctx)
+    assert state == _wz()["DEST_CHAT"]
+    req_markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    assert isinstance(req_markup, InlineKeyboardMarkup)
+    req_cbs = [b.callback_data or "" for row in req_markup.inline_keyboard for b in row]
+    assert "wizard_nav:back" in req_cbs
+    assert "wizard_nav:cancel" in req_cbs
+    cap.assert_turn("wizard_dest_request_group_final")
 
 
 async def _scenario_wizard_dest_waiting_bot(db) -> None:
-    """§2.1b Request Chat bind fails → dest_waiting_bot; my_chat_member retry continues."""
+    """§2.1b channel/group bind fails → dest_waiting_bot; my_chat_member retry continues."""
     from handlers.wizard import (
         _bind_telegram_dest,
         _wz,
@@ -6397,45 +6453,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_ai_clips(db)
 
 
-def _check_dest_request_chat_rights() -> None:
-    """Telegram: bot_administrator_rights must be a subset of user_administrator_rights."""
-    from i18n import dest_request_chat_reply_keyboard
-
-    true_attrs = (
-        "can_manage_chat",
-        "can_delete_messages",
-        "can_manage_video_chats",
-        "can_restrict_members",
-        "can_promote_members",
-        "can_change_info",
-        "can_invite_users",
-        "can_post_stories",
-        "can_edit_stories",
-        "can_delete_stories",
-        "can_post_messages",
-        "can_edit_messages",
-        "can_pin_messages",
-        "can_manage_topics",
-    )
-
-    def _true_set(rights) -> set[str]:
-        return {a for a in true_attrs if getattr(rights, a, None) is True}
-
-    for for_channel in (True, False):
-        markup = dest_request_chat_reply_keyboard("ru", for_channel=for_channel)
-        btn = markup.keyboard[0][0]
-        req = btn.request_chat
-        assert req is not None
-        bot = _true_set(req.bot_administrator_rights)
-        user = _true_set(req.user_administrator_rights)
-        assert bot <= user, (
-            f"dest_request_chat for_channel={for_channel}: "
-            f"bot rights {bot - user} missing from user_administrator_rights"
-        )
-
-
 def check_flow_nav() -> None:
     _check_submenu_reply_keyboards()
     _check_inline_wizard_keyboards()
-    _check_dest_request_chat_rights()
     asyncio.run(_run_flow_nav_checks())

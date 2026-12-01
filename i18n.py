@@ -1902,52 +1902,56 @@ def dest_keyboard(
     return InlineKeyboardMarkup(rows)
 
 
-def dest_request_chat_reply_keyboard(
-    lang: str, *, for_channel: bool
-) -> ReplyKeyboardMarkup:
-    """Temporary (non-sticky) Request Chat button for channel or group."""
-    from telegram import ChatAdministratorRights, KeyboardButtonRequestChat
-
-    # Bot needs post (channel), delete/pin (alerts), manage topics (groups).
-    # Telegram requires user_administrator_rights ⊇ bot_administrator_rights
-    # (User_rights_missing if bot rights are not a subset).
-    rights = ChatAdministratorRights(
-        is_anonymous=False,
-        can_manage_chat=True,
-        can_delete_messages=True,
-        can_manage_video_chats=False,
-        can_restrict_members=False,
-        can_promote_members=False,
-        can_change_info=False,
-        can_invite_users=False,
-        can_post_stories=False,
-        can_edit_stories=False,
-        can_delete_stories=False,
-        can_post_messages=True if for_channel else None,
-        can_edit_messages=False if for_channel else None,
-        can_pin_messages=None if for_channel else True,
-        can_manage_topics=None if for_channel else True,
+def dest_add_bot_url(*, bot_username: str, for_channel: bool) -> str:
+    """Inline-safe deep link to add the bot with needed admin rights."""
+    bot = (bot_username or "").strip().lstrip("@")
+    if for_channel:
+        # startchannel requires admin=; post + delete cover alert delivery.
+        return (
+            f"https://t.me/{bot}?startchannel&admin="
+            "post_messages+delete_messages+pin_messages+manage_chat"
+        )
+    return (
+        f"https://t.me/{bot}?startgroup=bind&admin="
+        "delete_messages+pin_messages+manage_topics+manage_chat"
     )
+
+
+def dest_bind_keyboard(
+    lang: str,
+    *,
+    for_channel: bool,
+    bot_username: str,
+    back: bool = False,
+) -> InlineKeyboardMarkup:
+    """Inline «Add bot» (startgroup/startchannel URL) + Cancel; Back on final."""
     label = t(
         "dest_request_channel" if for_channel else "dest_request_group", lang
     )
-    request_id = 1 if for_channel else 2
-    btn = KeyboardButton(
-        text=label,
-        request_chat=KeyboardButtonRequestChat(
-            request_id=request_id,
-            chat_is_channel=for_channel,
-            bot_is_member=True,
-            bot_administrator_rights=rights,
-            user_administrator_rights=rights,
-        ),
+    rows: list[list[InlineKeyboardButton]] = [
+        [
+            InlineKeyboardButton(
+                label,
+                url=dest_add_bot_url(
+                    bot_username=bot_username, for_channel=for_channel
+                ),
+            )
+        ]
+    ]
+    nav: list[InlineKeyboardButton] = []
+    if back:
+        nav.append(
+            InlineKeyboardButton(
+                btn("wizard_back", lang), callback_data="wizard_nav:back"
+            )
+        )
+    nav.append(
+        InlineKeyboardButton(
+            btn("wizard_cancel", lang), callback_data="wizard_nav:cancel"
+        )
     )
-    return ReplyKeyboardMarkup(
-        [[btn]],
-        resize_keyboard=True,
-        is_persistent=False,
-        one_time_keyboard=True,
-    )
+    rows.append(nav)
+    return InlineKeyboardMarkup(rows)
 
 
 def draft_resume_keyboard(lang: str, sub_id: int) -> InlineKeyboardMarkup:
