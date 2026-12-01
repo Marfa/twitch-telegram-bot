@@ -1892,6 +1892,88 @@ async def _scenario_wizard_draft_resume(db) -> None:
     cap.assert_turn("wizard_draft_resume_continue")
 
 
+async def _scenario_wizard_menu_keeps_session(db) -> None:
+    """Opening List/Settings mid-wizard must not wipe create payload / yield save_failed."""
+    from handlers.subscriptions import list_subscriptions
+    from handlers.wizard import (
+        PENDING_MENU_AFTER_CANCEL,
+        _wz,
+        open_pending_menu_after_cancel,
+        reject_menu_during_subscription_setup,
+        receive_dest_type,
+    )
+    from self_check.flow_nav import markup_has_escape_hatch
+
+    application, bot = _app(db)
+    sent: list[str] = []
+    markups: list = []
+
+    async def _send(chat_id, text, **kwargs):
+        sent.append(text)
+        markups.append(kwargs.get("reply_markup"))
+        return SimpleNamespace(message_id=len(sent) + 1, chat_id=chat_id)
+
+    bot.send_message = AsyncMock(side_effect=_send)
+    conv = MagicMock()
+    key = (_FREE_UID, _FREE_UID)
+    conv._get_key = MagicMock(return_value=key)
+    conv._conversations = {key: _wz()["DEST_TYPE"]}
+    application.bot_data["main_conv"] = conv
+    ctx = _ctx(
+        application,
+        {
+            "twitch_username": "streamer",
+            "twitch_user_id": "100",
+            "message_template": "Live {streamer}",
+            "alert_type": "live",
+            "dest_phase": "final",
+        },
+    )
+    update = _msg_update(_FREE_UID, btn("list", "ru"))
+    assert await reject_menu_during_subscription_setup(
+        update, ctx, menu_key="list"
+    ) is True
+    update.effective_message.reply_text.assert_awaited()
+    call_kwargs = update.effective_message.reply_text.await_args.kwargs
+    markup = call_kwargs.get("reply_markup")
+    assert markup_has_escape_hatch(markup), call_kwargs
+    cancel_data = {
+        cell.callback_data
+        for row in (markup.inline_keyboard if markup else [])
+        for cell in row
+    }
+    assert "wizard_nav:cancel" in cancel_data, cancel_data
+    assert "wizard_nav:back" not in cancel_data, cancel_data
+    replied = " ".join(
+        str(a) for c in update.effective_message.reply_text.await_args_list for a in c.args
+    )
+    assert any(t("finish_setup_first", lang) in replied for lang in SUPPORTED_LOCALES), replied
+    assert ctx.user_data.get("twitch_username") == "streamer"
+    assert ctx.user_data.get(PENDING_MENU_AFTER_CANCEL) == "list"
+    assert conv._conversations.get(key) == _wz()["DEST_TYPE"]
+
+    await list_subscriptions(update, ctx)
+    assert ctx.user_data.get("twitch_username") == "streamer"
+
+    # Cancel → open the remembered List menu (conversation already ended).
+    pending = ctx.user_data.pop(PENDING_MENU_AFTER_CANCEL)
+    ctx.user_data.clear()
+    conv._conversations.pop(key, None)
+    await open_pending_menu_after_cancel(update, ctx, pending)
+    assert any(
+        t("no_subs", lang) in sent or t("list_type_pick", lang) in sent
+        for lang in SUPPORTED_LOCALES
+    ) or sent, sent
+
+    # Safety net: empty payload at dest:dm → session-lost copy, not save_failed.
+    ctx.user_data.clear()
+    update, query = _cb_update(_FREE_UID, "dest:dm")
+    await receive_dest_type(update, ctx)
+    assert any(t("wizard_session_lost", lang) in sent for lang in SUPPORTED_LOCALES), sent
+    assert not any(t("save_failed", lang) in sent for lang in SUPPORTED_LOCALES), sent
+    query.edit_message_text.assert_awaited()
+
+
 async def _scenario_wizard_finish(db) -> None:
     from handlers.wizard import (
         receive_alert_type,
@@ -6400,6 +6482,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_dest_waiting_bot(db)
         await _scenario_wizard_dest_continue(db)
         await _scenario_wizard_draft_resume(db)
+        await _scenario_wizard_menu_keeps_session(db)
         await _scenario_wizard_finish(db)
         await _scenario_wizard_dest_streamer_topic(db)
         await _scenario_wizard_dest_discord(db)

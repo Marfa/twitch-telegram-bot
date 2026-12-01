@@ -80,6 +80,7 @@ from i18n import (
     template_strip_keyboard,
     template_typo_keyboard,
     webhook_setup_html,
+    wizard_nav_inline,
 )
 from links import (
     TelegramTopicLink,
@@ -2920,6 +2921,385 @@ def _in_main_conversation(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     return key is not None and key in conv._conversations
 
 
+def subscription_setup_states() -> frozenset[int]:
+    """Conversation states for create/edit subscription wizard (not watch/schedule/…)."""
+    from bot import (
+        ADVANCED_OPTIONS,
+        ALERT_TYPE,
+        CATEGORY_FILTER,
+        CHANNEL,
+        CHANNEL_DUP,
+        CHAT_BUTTON_ASK,
+        CUSTOM_BUTTONS,
+        DELAY_MINUTES,
+        DELAY_SEND,
+        DELETE_FAIL_NOTIFY,
+        DELETE_OLD,
+        DEST_CHAT,
+        DEST_STREAMER_TOPIC,
+        DEST_STREAMER_TOPIC_ICON,
+        DEST_TYPE,
+        DRAFT_RESUME,
+        EDIT_CATEGORY_FILTER,
+        EDIT_CUSTOM_BUTTONS,
+        EDIT_DELAY,
+        EDIT_IGNORE_KEYWORDS,
+        EDIT_MULTISTREAM,
+        EDIT_OVERLAP,
+        EDIT_REPEAT,
+        EDIT_REPEATS,
+        EDIT_SCHEDULE_CANCEL,
+        EDIT_SCHEDULE_REMINDER,
+        EDIT_TEMPLATE,
+        IGNORE_KEYWORDS,
+        IMAGE_ASK,
+        IMAGE_POSITION,
+        IMAGE_UPLOAD,
+        LINK_PREVIEW,
+        MULTISTREAM,
+        OVERLAP_OPTIONS,
+        PREMIUM_GATE,
+        REPEAT_ALLOW,
+        REPEAT_MUTE_MINUTES,
+        REPEATS_MINUTES,
+        SCHEDULE_CANCEL_TEMPLATE,
+        SCHEDULE_LIVE_ASK,
+        SCHEDULE_REMINDER_ASK,
+        SCHEDULE_REMINDER_MINUTES,
+        TEMPLATE,
+        TEMPLATE_TYPO_CONFIRM,
+        TOP_DONATIONS_TEMPLATE,
+    )
+
+    return frozenset(
+        {
+            ADVANCED_OPTIONS,
+            ALERT_TYPE,
+            CATEGORY_FILTER,
+            CHANNEL,
+            CHANNEL_DUP,
+            CHAT_BUTTON_ASK,
+            CUSTOM_BUTTONS,
+            DELAY_MINUTES,
+            DELAY_SEND,
+            DELETE_FAIL_NOTIFY,
+            DELETE_OLD,
+            DEST_CHAT,
+            DEST_STREAMER_TOPIC,
+            DEST_STREAMER_TOPIC_ICON,
+            DEST_TYPE,
+            DRAFT_RESUME,
+            EDIT_CATEGORY_FILTER,
+            EDIT_CUSTOM_BUTTONS,
+            EDIT_DELAY,
+            EDIT_IGNORE_KEYWORDS,
+            EDIT_MULTISTREAM,
+            EDIT_OVERLAP,
+            EDIT_REPEAT,
+            EDIT_REPEATS,
+            EDIT_SCHEDULE_CANCEL,
+            EDIT_SCHEDULE_REMINDER,
+            EDIT_TEMPLATE,
+            IGNORE_KEYWORDS,
+            IMAGE_ASK,
+            IMAGE_POSITION,
+            IMAGE_UPLOAD,
+            LINK_PREVIEW,
+            MULTISTREAM,
+            OVERLAP_OPTIONS,
+            PREMIUM_GATE,
+            REPEAT_ALLOW,
+            REPEAT_MUTE_MINUTES,
+            REPEATS_MINUTES,
+            SCHEDULE_CANCEL_TEMPLATE,
+            SCHEDULE_LIVE_ASK,
+            SCHEDULE_REMINDER_ASK,
+            SCHEDULE_REMINDER_MINUTES,
+            TEMPLATE,
+            TEMPLATE_TYPO_CONFIRM,
+            TOP_DONATIONS_TEMPLATE,
+        }
+    )
+
+
+PENDING_MENU_AFTER_CANCEL = "pending_menu_after_cancel"
+
+# Reply/command menus that can resume after Cancel during create/edit wizard.
+_PENDING_MENU_KEYS = (
+    "list",
+    "manage",
+    "cart",
+    "alert_history",
+    "settings",
+    "other",
+    "feedback",
+    "import_twitch",
+    "premium",
+    "admin",
+    "sync_subs",
+    "partner",
+    "bot_settings",
+    "sys_notifications",
+    "auth_tokens",
+    "topics_support",
+    "whisper_alerts",
+    "follow_monitor",
+    "ai_clips",
+    "channel_stats",
+    "chat",
+    "watch",
+    "game_info",
+    "create_schedule",
+    "language",
+    "ignored_words",
+    "pause_notifications",
+    "edit",
+    "delete",
+    "broadcast",
+    "scheduled_broadcasts",
+    "sent_broadcasts",
+    "stats",
+)
+
+
+def is_subscription_setup_active(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> bool:
+    """True when the main conversation is on a create/edit subscription step."""
+    conv = context.application.bot_data.get("main_conv")
+    if conv is None:
+        return False
+    try:
+        key = conv._get_key(update)
+    except Exception:
+        return False
+    if key is None:
+        return False
+    return conv._conversations.get(key) in subscription_setup_states()
+
+
+def menu_key_from_text(text: str) -> str | None:
+    """Map a reply-keyboard label to a stable menu key (or None)."""
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    for key in _PENDING_MENU_KEYS:
+        if raw in all_btn_texts(key):
+            return key
+    return None
+
+
+async def reject_menu_during_subscription_setup(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    *,
+    menu_key: str | None = None,
+) -> bool:
+    """Block other menus while create/edit wizard is active; keep session intact.
+
+    Remembers ``menu_key`` so Cancel / /cancel can open that menu after ending
+    the wizard. Returns True when the update was rejected (caller should stop).
+    """
+    if not is_subscription_setup_active(update, context):
+        return False
+    user_id = update.effective_user.id if update.effective_user else 0
+    lang = _user_lang(context, user_id)
+    if not menu_key and update.effective_message and not update.callback_query:
+        menu_key = menu_key_from_text(update.effective_message.text or "")
+    if menu_key in _PENDING_MENU_KEYS:
+        context.user_data[PENDING_MENU_AFTER_CANCEL] = menu_key
+    text = t("finish_setup_first", lang)
+    cancel_markup = wizard_nav_inline(lang, back=False)
+    if update.callback_query:
+        try:
+            await update.callback_query.answer(text, show_alert=True)
+        except BadRequest:
+            pass
+        await context.bot.send_message(
+            reply_chat_id(update),
+            text,
+            reply_markup=cancel_markup,
+        )
+        return True
+    message = update.effective_message
+    if message is not None:
+        await message.reply_text(text, reply_markup=cancel_markup)
+    return True
+
+
+async def open_pending_menu_after_cancel(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, menu_key: str
+) -> int | None:
+    """Run the menu the user tried to open mid-wizard. Return new conv state or None."""
+    # Import locally to avoid circular imports at module load.
+    if menu_key in ("list", "manage"):
+        from handlers.subscriptions import list_subscriptions
+
+        await list_subscriptions(update, context)
+        return None
+    if menu_key == "cart":
+        from handlers.subscriptions import open_cart_menu
+
+        await open_cart_menu(update, context)
+        return None
+    if menu_key == "alert_history":
+        from handlers.alert_history import show_alert_history
+
+        await show_alert_history(update, context)
+        return None
+    if menu_key in ("settings", "back_settings"):
+        from handlers.settings import open_settings_menu
+
+        await open_settings_menu(update, context)
+        return None
+    if menu_key == "other":
+        from handlers.settings import open_other_menu
+
+        await open_other_menu(update, context)
+        return None
+    if menu_key == "feedback":
+        from bot import report_problem
+
+        await report_problem(update, context)
+        return None
+    if menu_key == "import_twitch":
+        from handlers.subscriptions import start_twitch_import
+
+        await start_twitch_import(update, context)
+        return None
+    if menu_key == "premium":
+        from bot import open_premium_from_settings
+
+        await open_premium_from_settings(update, context)
+        return None
+    if menu_key == "admin":
+        from bot import open_admin_menu
+
+        await open_admin_menu(update, context)
+        return None
+    if menu_key == "sync_subs":
+        from handlers.subscriptions import open_sync_settings
+
+        await open_sync_settings(update, context)
+        return None
+    if menu_key == "partner":
+        from handlers.partner import open_partner_menu
+
+        await open_partner_menu(update, context)
+        return None
+    if menu_key in ("bot_settings", "back_bot_settings"):
+        from handlers.settings import open_bot_settings_menu
+
+        await open_bot_settings_menu(update, context)
+        return None
+    if menu_key == "sys_notifications":
+        from handlers.settings import open_sys_notifications_menu
+
+        await open_sys_notifications_menu(update, context)
+        return None
+    if menu_key == "auth_tokens":
+        from handlers.settings import open_auth_tokens_menu
+
+        await open_auth_tokens_menu(update, context)
+        return None
+    if menu_key == "topics_support":
+        from handlers.settings import open_topics_support_menu
+
+        await open_topics_support_menu(update, context)
+        return None
+    if menu_key == "whisper_alerts":
+        from handlers.settings import open_whisper_alerts_menu
+
+        await open_whisper_alerts_menu(update, context)
+        return None
+    if menu_key == "follow_monitor":
+        from handlers.follow_monitor import open_follow_monitor_menu
+
+        await open_follow_monitor_menu(update, context)
+        return None
+    if menu_key == "ai_clips":
+        from handlers.ai_clips import start_ai_clips
+
+        await start_ai_clips(update, context)
+        return None
+    if menu_key == "channel_stats":
+        from handlers.channel_stats import start_channel_stats
+
+        await start_channel_stats(update, context)
+        return None
+    if menu_key == "chat":
+        from handlers.settings import open_stream_chat
+
+        await open_stream_chat(update, context)
+        return None
+    if menu_key == "watch":
+        from handlers.watch import start_watch_lucky
+
+        return await start_watch_lucky(update, context)
+    if menu_key == "game_info":
+        from handlers.game_info import start_game_info
+
+        return await start_game_info(update, context)
+    if menu_key == "create_schedule":
+        from handlers.stream_schedule import start_stream_schedule
+
+        return await start_stream_schedule(update, context)
+    if menu_key == "language":
+        from handlers.settings import start_language_change
+
+        return await start_language_change(update, context)
+    if menu_key == "ignored_words":
+        from handlers.settings import start_ignored_words
+
+        return await start_ignored_words(update, context)
+    if menu_key == "pause_notifications":
+        from handlers.subscriptions import start_pause_notifications
+
+        return await start_pause_notifications(update, context)
+    if menu_key == "edit":
+        from handlers.subscriptions import edit_menu
+
+        await edit_menu(update, context)
+        return None
+    if menu_key == "delete":
+        from handlers.subscriptions import delete_menu
+
+        await delete_menu(update, context)
+        return None
+    if menu_key == "broadcast":
+        from handlers.broadcast import open_broadcast_menu
+
+        await open_broadcast_menu(update, context)
+        return None
+    if menu_key == "scheduled_broadcasts":
+        from handlers.broadcast import admin_scheduled_list
+
+        await admin_scheduled_list(update, context)
+        return None
+    if menu_key == "sent_broadcasts":
+        from handlers.broadcast import admin_sent_list
+
+        await admin_sent_list(update, context)
+        return None
+    if menu_key == "stats":
+        from handlers.admin_stats import admin_show_stats
+
+        await admin_show_stats(update, context)
+        return None
+    return None
+
+
+async def _notify_wizard_session_lost(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str, user_id: int
+) -> None:
+    """User-facing notice when finish runs without create payload (menu wiped state)."""
+    await context.bot.send_message(
+        reply_chat_id(update),
+        t("wizard_session_lost", lang),
+        reply_markup=_menu(lang, user_id),
+    )
+
+
 def _twitch_link_offer_keyboard(lang: str, username: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
@@ -4355,15 +4735,13 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 missing,
                 sorted(context.user_data.keys()),
             )
-            await context.bot.send_message(
-                reply_chat_id(update),
-                t("save_failed", lang),
-                reply_markup=_menu(lang, query.from_user.id),
-            )
             try:
                 await query.edit_message_text("✓")
             except BadRequest:
                 pass
+            await _notify_wizard_session_lost(
+                update, context, lang, query.from_user.id
+            )
             context.user_data.clear()
             return ConversationHandler.END
         context.user_data["pending_chat_id"] = query.from_user.id
@@ -5469,11 +5847,7 @@ async def _finish_subscription(
             owner_id,
             sorted(data.keys()),
         )
-        await context.bot.send_message(
-            reply_chat_id(update),
-            t("save_failed", lang),
-            reply_markup=_menu(lang, owner_id),
-        )
+        await _notify_wizard_session_lost(update, context, lang, owner_id)
         context.user_data.clear()
         return ConversationHandler.END
     if as_draft and not dest_type:
@@ -5496,11 +5870,7 @@ async def _finish_subscription(
             bool(data.get("use_stream_defaults")),
             sorted(data.keys()),
         )
-        await context.bot.send_message(
-            reply_chat_id(update),
-            t("save_failed", lang),
-            reply_markup=_menu(lang, owner_id),
-        )
+        await _notify_wizard_session_lost(update, context, lang, owner_id)
         context.user_data.clear()
         return ConversationHandler.END
     delete_previous = (

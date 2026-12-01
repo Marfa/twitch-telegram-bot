@@ -2266,15 +2266,44 @@ def _edit_menu_text(
 
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    from handlers.wizard import (
+        PENDING_MENU_AFTER_CANCEL,
+        open_pending_menu_after_cancel,
+    )
+
     user_id = update.effective_user.id
     lang = _user_lang(context, user_id)
+    pending_menu = context.user_data.pop(PENDING_MENU_AFTER_CANCEL, None)
     context.user_data.clear()
+    # Drop the create/edit conversation before opening the next menu — otherwise
+    # list/settings still see an active wizard and reject again.
+    if pending_menu:
+        conv = context.application.bot_data.get("main_conv")
+        if conv is not None:
+            try:
+                key = conv._get_key(update)
+            except Exception:
+                key = None
+            if key is not None:
+                conv._conversations.pop(key, None)
     if update.callback_query:
         await update.callback_query.answer()
         try:
             await update.callback_query.edit_message_text("✓")
         except BadRequest:
             pass
+    if pending_menu:
+        # Cancel wizard and open the menu the user tried to reach mid-setup.
+        await context.bot.send_message(
+            reply_chat_id(update),
+            t("cancelled", lang),
+            reply_markup=_menu(lang, user_id),
+        )
+        nxt = await open_pending_menu_after_cancel(update, context, str(pending_menu))
+        if nxt is not None:
+            return nxt
+        return ConversationHandler.END
+    if update.callback_query:
         await context.bot.send_message(
             reply_chat_id(update),
             t("cancelled", lang),
@@ -4603,6 +4632,22 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     async def wake_stuck_on_menu_message(
         update: Update, context: ContextTypes.DEFAULT_TYPE
     ) -> None:
+        # Reply main-menu taps during create/edit must NOT wipe wizard user_data —
+        # that left ConversationHandler able to finish with an empty payload
+        # (save_failed) while an autosaved draft sometimes remained.
+        # Exception: ➕ New is an allow_reentry restart of the same wizard.
+        from handlers.wizard import reject_menu_during_subscription_setup
+
+        text = (
+            (update.effective_message.text or "").strip()
+            if update.effective_message
+            else ""
+        )
+        if text not in all_btn_texts("new"):
+            if await reject_menu_during_subscription_setup(
+                update, context
+            ):
+                raise ApplicationHandlerStop
         _clear_stuck_conversation(update, context)
 
     async def orphan_wizard_nav(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

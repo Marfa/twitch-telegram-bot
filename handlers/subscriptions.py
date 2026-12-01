@@ -1523,6 +1523,11 @@ async def on_list_page_noop(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 
 async def list_subscriptions(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from handlers.wizard import reject_menu_during_subscription_setup
+
+    # /list and reply List must not wipe an active create/edit wizard session.
+    if await reject_menu_during_subscription_setup(update, context, menu_key="list"):
+        return
     context.user_data.clear()
     user_id = update.effective_user.id
     lang = _user_lang(context, user_id)

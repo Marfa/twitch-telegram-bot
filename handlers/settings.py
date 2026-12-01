@@ -274,6 +274,12 @@ async def _show_ignored_words_screen(
     return _global_ignore_state()
 
 async def open_settings_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from handlers.wizard import reject_menu_during_subscription_setup
+
+    if await reject_menu_during_subscription_setup(
+        update, context, menu_key="settings"
+    ):
+        return
     user_id = update.effective_user.id
     lang = _user_lang(context, user_id)
     db: Database = context.application.bot_data["db"]
@@ -596,8 +602,13 @@ async def on_menu_auth(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 
 async def open_other_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from handlers.wizard import reject_menu_during_subscription_setup
     from i18n import other_menu_inline
 
+    if await reject_menu_during_subscription_setup(
+        update, context, menu_key="other"
+    ):
+        return
     user_id = update.effective_user.id
     lang = _user_lang(context, user_id)
     # Inline panel — do not replace the main reply keyboard.
