@@ -865,11 +865,13 @@ async def _smoke_wizard(db) -> None:
     update, _query = _cb_update(_FREE_UID, "alert:live")
     ctx = _ctx(application)
     with patch(
-        "handlers.wizard._go_channel_prompt",
-        new=AsyncMock(return_value=_wz()["CHANNEL"]),
-    ):
+        "handlers.wizard._prompt_dest_step",
+        new=AsyncMock(return_value=_wz()["DEST_TYPE"]),
+    ) as dest_early:
         state = await receive_alert_type(update, ctx)
-    assert state == _wz()["CHANNEL"]
+    assert state == _wz()["DEST_TYPE"]
+    dest_early.assert_awaited()
+    assert dest_early.await_args.kwargs.get("phase") == "early"
     assert ctx.user_data["alert_type"] == "live"
 
     twitch = MagicMock()
@@ -943,7 +945,7 @@ async def _smoke_wizard(db) -> None:
     except Forbidden:
         raised = True
     assert raised
-    assert "Forbidden" in inspect.getsource(wz.receive_dest_chat)
+    assert "Forbidden" in inspect.getsource(wz._bind_telegram_dest)
     assert "Forbidden" in inspect.getsource(wz._parse_dest_input)
 
     application, bot = _app(db)
