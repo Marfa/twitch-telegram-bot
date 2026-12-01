@@ -28,3 +28,4 @@ Append one row per draft or publish. Status: `idea` · `draft` · `published` ·
 | Date | Slug | Primary question | Lang | Status | Notes |
 |------|------|------------------|------|--------|-------|
 | 2026-11-30 | kak-opoveshat-zritelej-o-predstoyashchih-strimah | Как стримеру автоматически оповещать зрителей о предстоящих и начавшихся стримах, если Twitch-уведомления опаздывают, а ручные анонсы в сообществах забываются? | ru | published | HTML webapp/blog/…ru.html; assets/blog/*; sitemap + hub list |
+| 2026-12-01 | kak-zritelyu-poluchat-opovesheniya-o-strimah | Как зрителю получать оповещения о стримах в Telegram вовремя и только по нужным играм, если уведомления Twitch опаздывают и приходят обо всех категориях? | ru | draft | Viewer angle; category change / ignore / filter; follow import+sync; `.agents/blog-drafts/…md` |
