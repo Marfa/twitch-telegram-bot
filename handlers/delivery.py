@@ -50,7 +50,11 @@ def _effective_image_position(sub: Subscription) -> str:
 
 
 async def _send_photo_with_url_fallback(bot, *, chat_id: int, photo: str, **kwargs):
-    """send_photo by URL; if Telegram cannot fetch the CDN, upload bytes ourselves."""
+    """send_photo by URL; if Telegram cannot fetch the CDN, upload bytes ourselves.
+
+    Download failures re-raise as ``BadRequest`` so callers can fall back to
+    text-only instead of aborting the whole alert (e.g. dead VOD thumb URLs).
+    """
     try:
         return await bot.send_photo(chat_id=chat_id, photo=photo, **kwargs)
     except BadRequest:
@@ -64,9 +68,9 @@ async def _send_photo_with_url_fallback(bot, *, chat_id: int, photo: str, **kwar
 
         try:
             data = await asyncio.to_thread(_download)
-        except Exception:
-            logger.exception("Failed to download alert image %s", photo)
-            raise
+        except Exception as exc:
+            logger.warning("Failed to download alert image %s: %s", photo, exc)
+            raise BadRequest("Failed to get http url content") from exc
         return await bot.send_photo(
             chat_id=chat_id,
             photo=InputFile(BytesIO(data), filename="cover.jpg"),

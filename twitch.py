@@ -203,10 +203,22 @@ def format_stream_thumbnail_url(
     height: int = STREAM_THUMB_HEIGHT,
     cache_bust: bool = False,
 ) -> str | None:
+    """Fill Helix thumbnail templates.
+
+    Live previews use ``{width}x{height}``; VOD/archive thumbs use
+    ``%{width}x%{height}``. Replace the ``%{}`` form first so a naive
+    ``{width}`` swap does not leave a broken ``%1280x%720`` URL.
+    """
     thumb = str(thumbnail_template or "").strip()
     if not thumb:
         return None
-    url = thumb.replace("{width}", str(width)).replace("{height}", str(height))
+    w, h = str(int(width)), str(int(height))
+    url = (
+        thumb.replace("%{width}", w)
+        .replace("%{height}", h)
+        .replace("{width}", w)
+        .replace("{height}", h)
+    )
     if cache_bust:
         sep = "&" if "?" in url else "?"
         url = f"{url}{sep}t={int(time.time())}"
@@ -3287,8 +3299,8 @@ def _template_values(
             values["viewer_peak"] = str(stream.get("viewer_peak"))
         thumb = str(stream.get("thumbnail_url") or "")
         if thumb:
-            values["thumbnail_url"] = thumb.replace("{width}", "480").replace(
-                "{height}", "270"
+            values["thumbnail_url"] = (
+                format_stream_thumbnail_url(thumb, width=480, height=270) or thumb
             )
         tags = stream.get("tags") or []
         if isinstance(tags, list) and tags:

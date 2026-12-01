@@ -1087,6 +1087,13 @@ def check_core() -> None:
         )
         == "https://static-cdn.jtvnw.net/previews-ttv/live_user_x-1280x720.jpg"
     )
+    # Helix VOD thumbs use %{width}x%{height} — must not leave a leading %.
+    assert (
+        format_stream_thumbnail_url(
+            "https://static-cdn.jtvnw.net/cf_vods/x/thumb/thumb0-%{width}x%{height}.jpg"
+        )
+        == "https://static-cdn.jtvnw.net/cf_vods/x/thumb/thumb0-1280x720.jpg"
+    )
     assert isinstance(video_preview_ready(), bool)
     assert isinstance(placeholder_preview_ready(), bool)
     assert preview_dir().name == "stream_preview"
