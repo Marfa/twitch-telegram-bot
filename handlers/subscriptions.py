@@ -241,10 +241,10 @@ def _subs_inline(
 
 
 def _subs_action_rows(
-    lang: str, db: Database, user_id: int
+    lang: str, db: Database, user_id: int, *, delete: bool = True
 ) -> list[list[InlineKeyboardButton]]:
-    """Delete / Cart / Pause — append after type pick / list actions (after release)."""
-    return list(_subs_inline(lang, db, user_id, delete=True).inline_keyboard)
+    """Delete / Cart / Pause — append after list actions (delete only on the list)."""
+    return list(_subs_inline(lang, db, user_id, delete=delete).inline_keyboard)
 
 
 async def _send_subs_panel(
@@ -1540,7 +1540,7 @@ async def list_subscriptions(update: Update, context: ContextTypes.DEFAULT_TYPE)
         )
         return
 
-    # Sticky stays main_menu; Cart/Pause are last rows on type pick / list (one message).
+    # Sticky stays main_menu; Cart/Pause on type pick; Delete several only on the list.
     await _pulse_reply_keyboard(
         context.bot, chat_id, _menu(lang, user_id), user_id=user_id, lang=lang
     )
@@ -1553,7 +1553,7 @@ async def list_subscriptions(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 lang,
                 types,
                 "list_type",
-                extra_rows=_subs_action_rows(lang, db, user_id),
+                extra_rows=_subs_action_rows(lang, db, user_id, delete=False),
             ),
         )
         return
@@ -5151,7 +5151,7 @@ async def on_edit_set(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 async def open_delete_menu(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
-    """Multi-select delete (inline list button or legacy reply «Delete subscription»)."""
+    """Multi-select delete (inline list button or legacy reply «Delete several»)."""
     context.user_data.clear()
     user_id = update.effective_user.id
     lang = _user_lang(context, user_id)
@@ -5191,7 +5191,7 @@ async def open_delete_menu(
 
 
 async def delete_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Legacy reply «Delete subscription» → multi-select delete."""
+    """Legacy reply «Delete several» → multi-select delete."""
     await open_delete_menu(update, context)
 
 

@@ -413,7 +413,7 @@ def subscriptions_menu_inline(
     cart: bool = False,
     pause_notifications: bool = False,
 ) -> InlineKeyboardMarkup:
-    """Delete / Cart / Pause rows for My subscriptions list / type pick (last, after alert types)."""
+    """Delete / Cart / Pause rows for My subscriptions list (delete on list only)."""
     buttons: list[InlineKeyboardButton] = []
     if delete:
         buttons.append(

@@ -4155,13 +4155,14 @@ async def _scenario_subscriptions_edit_checkboxes(db) -> None:
     cap.assert_turn("subscriptions_edit_checkboxes")
 
 async def _scenario_subscriptions_delete(db) -> None:
-    """§4 delete flow — list multi-select entry, pick, delete-all confirm, No returns to pick."""
+    """§4 delete flow — type pick has no multi-delete; list has Delete several; pick; delete-all No."""
     from handlers.subscriptions import (
         delete_menu,
         list_subscriptions,
         on_delete_all,
         on_delete_all_confirm,
         on_delete_type,
+        on_list_type,
         on_menu_subs_delete,
     )
 
@@ -4189,15 +4190,34 @@ async def _scenario_subscriptions_delete(db) -> None:
     ctx = _ctx(application)
     with patch(
         "handlers.subscriptions._deleted_subscriptions_cart_enabled",
-        return_value=False,
+        return_value=True,
     ), patch(
         "handlers.subscriptions._pause_notifications_enabled",
-        return_value=False,
+        return_value=True,
     ), patch(
         "handlers.subscriptions._share_enabled",
         return_value=False,
     ):
         await list_subscriptions(update, ctx)
+    type_pick_cbs = [
+        (b.callback_data or "")
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    # Multi-type → alert-type pick: cart/pause yes, multi-delete only after list.
+    assert "list_type:live" in type_pick_cbs
+    assert "list_type:end" in type_pick_cbs
+    assert "menu_subs:cart" in type_pick_cbs
+    assert "menu_subs:pause" in type_pick_cbs
+    assert "menu_subs:delete" not in type_pick_cbs
+    assert btn("delete", "ru") == "🗑 Удалить несколько"
+    cap.assert_turn("subscriptions_list_type_pick_no_multidelete")
+
+    update, _query = _cb_update(owner, "list_type:live", cap)
+    ctx = _ctx(application, dict(ctx.user_data))
+    await on_list_type(update, ctx)
     list_cbs = [
         (b.callback_data or "")
         for m in cap.markups

@@ -1140,6 +1140,17 @@ async def _smoke_subscriptions(db) -> None:
         for c in bot.send_message.await_args_list
     ]
     assert _t("list_type_pick", "ru") in menu_texts
+    type_pick_cbs = [
+        (b.callback_data or "")
+        for c in bot.send_message.await_args_list
+        for markup in (c.kwargs.get("reply_markup"),)
+        if markup is not None and getattr(markup, "inline_keyboard", None)
+        for row in markup.inline_keyboard
+        for b in row
+    ]
+    # Multi-select delete stays on the list only — not on alert-type pick.
+    assert "menu_subs:delete" not in type_pick_cbs
+    assert any(cb.startswith("list_type:") for cb in type_pick_cbs)
 
     reply = MagicMock()
     reply.reply_text = AsyncMock()
