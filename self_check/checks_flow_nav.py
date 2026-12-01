@@ -939,6 +939,7 @@ async def _scenario_wizard_deep(db) -> None:
         _prompt_dest_step,
         receive_alert_type,
         receive_channel,
+        receive_dest_type,
     )
 
     twitch = MagicMock()
@@ -958,6 +959,9 @@ async def _scenario_wizard_deep(db) -> None:
     cap.wrap(bot)
     with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
         await receive_alert_type(update, ctx)
+    update, _query = _cb_update(_FREE_UID, "dest:skip", cap)
+    cap.wrap(bot)
+    await receive_dest_type(update, ctx)
     update = _msg_update(_FREE_UID, "streamer", cap)
     cap.wrap(bot)
     with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
@@ -1507,12 +1511,12 @@ async def _scenario_wizard_dest_streamer_topic(db) -> None:
     assert state == _wz()["DEST_STREAMER_TOPIC"]
     assert ctx.user_data.get("streamer_topic_enabled") is False
 
-    # Back → destination picker.
+    # Back → destination picker (autosave may leave dest_type=unset).
     update, _query = _cb_update(_FREE_UID, "dest_topic:back", cap)
     cap.wrap(bot)
     state = await receive_dest_streamer_topic(update, ctx)
     assert state == _wz()["DEST_TYPE"]
-    assert "dest_type" not in ctx.user_data
+    assert ctx.user_data.get("dest_type") in (None, "unset")
 
 
 async def _scenario_wizard_dest_discord(db) -> None:
@@ -1588,6 +1592,250 @@ async def _scenario_wizard_dest_webhook(db) -> None:
     cap.assert_turn("wizard_dest_webhook")
 
 
+async def _scenario_wizard_dest_early_skip(db) -> None:
+    """§2.1b early dest after alert type — Skip → Twitch channel; channel Request Chat."""
+    from handlers.wizard import _wz, receive_alert_type, receive_dest_type
+    from i18n import t as tr
+    from telegram import ReplyKeyboardMarkup
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    update, query = _cb_update(_FREE_UID, "alert_type:live", cap)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        state = await receive_alert_type(update, ctx)
+    assert state == _wz()["DEST_TYPE"]
+    assert ctx.user_data.get("dest_phase") == "early"
+    early_text = tr("dest_prompt_early", "ru")
+    edited = str(query.edit_message_text.await_args.args[0]
+                 if query.edit_message_text.await_args.args
+                 else query.edit_message_text.await_args.kwargs.get("text") or "")
+    assert early_text in edited
+    markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    cbs = [b.callback_data or "" for row in markup.inline_keyboard for b in row]
+    assert "dest:skip" in cbs
+    assert "dest:channel" in cbs
+    assert "dest:group" in cbs
+    assert "dest:draft" not in cbs
+    assert "dest:chat" not in cbs
+    # Inline dest picker; Reply Cancel from wizard/main menu covers escape.
+    cap.note_pulse()
+    cap.assert_turn("wizard_dest_early")
+
+    update, _query = _cb_update(_FREE_UID, "dest:skip", cap)
+    cap.wrap(bot)
+    cap.wrap_message(update.effective_message)
+    state = await receive_dest_type(update, ctx)
+    assert state == _wz()["CHANNEL"]
+    assert ctx.user_data.get("dest_early_set") is None
+    cap.assert_turn("wizard_dest_early_skip")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application, {"dest_phase": "early", "alert_type": "live"})
+    update, _query = _cb_update(_FREE_UID, "dest:channel", cap)
+    state = await receive_dest_type(update, ctx)
+    assert state == _wz()["DEST_CHAT"]
+    assert ctx.user_data.get("dest_type") == "channel"
+    assert any(
+        isinstance(c.kwargs.get("reply_markup"), ReplyKeyboardMarkup)
+        for c in bot.send_message.await_args_list
+    )
+    prompt = tr("dest_request_channel_prompt", "ru")
+    assert any(
+        prompt in str(c.args[1] if len(c.args) > 1 else c.kwargs.get("text") or "")
+        for c in bot.send_message.await_args_list
+    )
+    cap.note_pulse()
+    cap.assert_turn("wizard_dest_request_channel")
+
+    update, _query = _cb_update(_FREE_UID, "dest:group", cap)
+    ctx = _ctx(application, {"dest_phase": "early", "alert_type": "live"})
+    state = await receive_dest_type(update, ctx)
+    assert state == _wz()["DEST_CHAT"]
+    assert ctx.user_data.get("dest_type") == "group"
+    cap.note_pulse()
+    cap.assert_turn("wizard_dest_request_group")
+
+
+async def _scenario_wizard_dest_waiting_bot(db) -> None:
+    """§2.1b Request Chat bind fails → dest_waiting_bot; my_chat_member retry continues."""
+    from handlers.wizard import (
+        _bind_telegram_dest,
+        _wz,
+        retry_pending_dest_wait,
+    )
+    from i18n import t as tr
+    from telegram.constants import ChatType
+    from telegram.error import Forbidden
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    chat_id = -100555666777
+
+    application, bot = _app(db)
+    bot.get_chat = AsyncMock(side_effect=Forbidden("bot not in chat"))
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, "shared", cap)
+    ctx = _ctx(
+        application,
+        {
+            "dest_phase": "early",
+            "alert_type": "live",
+            "dest_type": "channel",
+            "request_chat_for_channel": True,
+        },
+    )
+    state = await _bind_telegram_dest(
+        update, ctx, chat_id=chat_id, thread_id=None, expected="channel"
+    )
+    assert state == _wz()["DEST_CHAT"]
+    pending = ctx.user_data.get("pending_dest_wait") or {}
+    assert int(pending.get("chat_id") or 0) == chat_id
+    assert int(pending.get("user_id") or 0) == _FREE_UID
+    waiting = tr("dest_waiting_bot", "ru")
+    replied = [
+        str(c.args[0] if c.args else c.kwargs.get("text") or "")
+        for c in update.effective_message.reply_text.await_args_list
+    ]
+    assert any(waiting in s for s in replied), replied
+    # Wait screen is text-only; Cancel/Back stay on prior wizard Reply keyboard.
+    cap.note_pulse()
+    cap.assert_turn("wizard_dest_waiting_bot")
+
+    bot.get_chat = AsyncMock(
+        return_value=SimpleNamespace(id=chat_id, type=ChatType.CHANNEL)
+    )
+    with patch(
+        "handlers.wizard._user_can_manage_chat",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard._send_test",
+        new=AsyncMock(return_value=None),
+    ):
+        handled = await retry_pending_dest_wait(
+            ctx, chat_id, actor_user_id=_FREE_UID
+        )
+    assert handled is True
+    assert "pending_dest_wait" not in ctx.user_data
+    assert ctx.user_data.get("dest_early_set") is True
+    assert int(ctx.user_data.get("pending_chat_id") or 0) == chat_id
+    channel_prompt = tr("new_sub_prompt", "ru")
+    sent = [
+        str(c.args[1] if len(c.args) > 1 else c.kwargs.get("text") or "")
+        for c in bot.send_message.await_args_list
+    ]
+    assert any(channel_prompt in s for s in sent), sent
+    cap.assert_turn("wizard_dest_waiting_bot_retry")
+
+
+async def _scenario_wizard_dest_continue(db) -> None:
+    """§2.11 final dest — Continue when early dest already ready."""
+    from handlers.wizard import _prompt_dest_step, _wz, receive_dest_type
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(
+        application,
+        {
+            "alert_type": "live",
+            "twitch_username": "streamer",
+            "twitch_user_id": "100",
+            "message_template": "Live {username}",
+            "dest_type": "dm",
+            "pending_chat_id": _FREE_UID,
+            "dest_early_set": True,
+            "advanced_options_done": True,
+            "strip_name_mentions": False,
+            "attach_chat_button": False,
+            "disable_link_preview": True,
+        },
+    )
+    update = _msg_update(_FREE_UID, "x", cap)
+    with patch(
+        "handlers.wizard._autosave_wizard_draft", new=AsyncMock(return_value=None)
+    ):
+        state = await _prompt_dest_step(update, ctx, "ru")
+    assert state == _wz()["DEST_TYPE"]
+    assert ctx.user_data.get("dest_phase") == "final"
+    dest_cbs = [
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert dest_cbs and dest_cbs[0] == "dest:continue"
+    assert "dest:channel" in dest_cbs
+    assert "dest:group" in dest_cbs
+    cap.note_pulse()
+    cap.assert_turn("wizard_dest_final_continue_btn")
+
+    update, _query = _cb_update(_FREE_UID, "dest:continue", cap)
+    cap.wrap(bot)
+    with patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=False)
+    ), patch(
+        "handlers.wizard.prem.can_enable_more_async",
+        new=AsyncMock(return_value=True),
+    ):
+        state = await receive_dest_type(update, ctx)
+    assert state == _wz()["DEST_STREAMER_TOPIC"]
+    cap.assert_turn("wizard_dest_continue")
+
+
+async def _scenario_wizard_draft_resume(db) -> None:
+    """§2 New subscription with unfinished draft → edit / create-new."""
+    from handlers.wizard import _wz, receive_draft_resume, start_new_subscription
+    from i18n import t as tr
+
+    uid = _FREE_UID + 77
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+    sub_id = db.add_subscription(
+        owner_id=uid,
+        twitch_username="drafty",
+        twitch_user_id="9001",
+        message_template="hi",
+        dest_type="unset",
+        chat_id=0,
+        thread_id=None,
+        enabled=False,
+    )
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(uid, btn("new", "ru"), cap)
+    ctx = _ctx(application)
+    state = await start_new_subscription(update, ctx)
+    assert state == _wz()["DRAFT_RESUME"]
+    prompt = tr("draft_resume_prompt", "ru")
+    assert any(
+        prompt in str(c.args[0] if c.args else c.kwargs.get("text") or "")
+        for c in update.effective_message.reply_text.await_args_list
+    )
+    markup = update.effective_message.reply_text.await_args.kwargs.get("reply_markup")
+    cbs = [b.callback_data or "" for row in markup.inline_keyboard for b in row]
+    assert f"draft_resume:edit:{sub_id}" in cbs
+    assert "draft_resume:continue" in cbs
+    cap.note_pulse()
+    cap.assert_turn("wizard_draft_resume_prompt")
+
+    update, _query = _cb_update(uid, "draft_resume:continue", cap)
+    cap.wrap(bot)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        state = await receive_draft_resume(update, ctx)
+    assert state == _wz()["ALERT_TYPE"]
+    cap.assert_turn("wizard_draft_resume_continue")
+
+
 async def _scenario_wizard_finish(db) -> None:
     from handlers.wizard import (
         receive_alert_type,
@@ -1610,6 +1858,9 @@ async def _scenario_wizard_finish(db) -> None:
     cap.wrap(bot)
     with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
         await receive_alert_type(update, ctx)
+    update, _query = _cb_update(_FREE_UID, "dest:skip", cap)
+    cap.wrap(bot)
+    await receive_dest_type(update, ctx)
     update = _msg_update(_FREE_UID, "streamer", cap)
     cap.wrap(bot)
     with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
@@ -1627,6 +1878,7 @@ async def _scenario_wizard_finish(db) -> None:
         ctx.user_data["message_template"] = (
             ctx.user_data.get("pending_template") or "Live {streamer}"
         )
+    ctx.user_data["dest_phase"] = "final"
     update, _query = _cb_update(_FREE_UID, "dest:dm", cap)
     cap.wrap(bot)
 
@@ -6079,6 +6331,10 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_feedback(db)
         await _scenario_wizard_deep(db)
         await _scenario_wizard_template_typo(db)
+        await _scenario_wizard_dest_early_skip(db)
+        await _scenario_wizard_dest_waiting_bot(db)
+        await _scenario_wizard_dest_continue(db)
+        await _scenario_wizard_draft_resume(db)
         await _scenario_wizard_finish(db)
         await _scenario_wizard_dest_streamer_topic(db)
         await _scenario_wizard_dest_discord(db)

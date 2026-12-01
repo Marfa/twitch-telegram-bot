@@ -165,6 +165,22 @@ def check_button_style_options() -> None:
         (b.callback_data or "") for row in dest_keyboard("en").inline_keyboard for b in row
     ]
     assert "dest:draft" in dest_cbs
+    assert "dest:channel" in dest_cbs
+    assert "dest:group" in dest_cbs
+    assert "dest:chat" not in dest_cbs
+    early_cbs = [
+        (b.callback_data or "")
+        for row in dest_keyboard("en", early=True).inline_keyboard
+        for b in row
+    ]
+    assert "dest:skip" in early_cbs
+    assert "dest:draft" not in early_cbs
+    cont_cbs = [
+        (b.callback_data or "")
+        for row in dest_keyboard("en", show_continue=True).inline_keyboard
+        for b in row
+    ]
+    assert cont_cbs[0] == "dest:continue"
     from db.models import Subscription
 
     draft = Subscription(

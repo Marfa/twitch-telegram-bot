@@ -582,9 +582,12 @@ from handlers.wizard import (
     receive_drops_game_callback,
     receive_delete_old,
     receive_dest_chat,
+    receive_dest_chat_shared,
     receive_dest_streamer_topic,
     receive_dest_streamer_topic_icon,
     receive_dest_type,
+    receive_draft_resume,
+    retry_pending_dest_wait,
     receive_category_filter_callback,
     receive_category_filter_text,
     receive_ignore_keywords,
@@ -800,6 +803,7 @@ logger = logging.getLogger(__name__)
     ALERT_TYPE,
     CHANNEL,
     CHANNEL_DUP,
+    DRAFT_RESUME,
     TEMPLATE,
     TEMPLATE_TYPO_CONFIRM,
     IMAGE_ASK,
@@ -887,7 +891,7 @@ logger = logging.getLogger(__name__)
     GIVEAWAY_WATCH_DISCOUNT,
     GAME_INFO_SEARCH,
     GAME_INFO_PICK,
-) = range(91)
+) = range(92)
 
 def _delay_current_label(minutes: int, lang: str) -> str:
     if minutes <= 0:
@@ -2557,12 +2561,30 @@ async def on_my_chat_member(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         ChatMemberStatus.OWNER,
     ):
         clear_chat_unreachable(db, chat_id)
+        actor_id = result.from_user.id if result.from_user else None
+        try:
+            await retry_pending_dest_wait(
+                context, chat_id, actor_user_id=actor_id
+            )
+        except Exception:
+            logger.exception(
+                "retry_pending_dest_wait failed chat_id=%s", chat_id
+            )
         return
     if status == ChatMemberStatus.RESTRICTED:
         member = result.new_chat_member
         can_send = bool(getattr(member, "can_send_messages", True))
         if can_send:
             clear_chat_unreachable(db, chat_id)
+            actor_id = result.from_user.id if result.from_user else None
+            try:
+                await retry_pending_dest_wait(
+                    context, chat_id, actor_user_id=actor_id
+                )
+            except Exception:
+                logger.exception(
+                    "retry_pending_dest_wait failed chat_id=%s", chat_id
+                )
         else:
             apply_chat_unreachable(db, chat_id)
 
@@ -3823,6 +3845,13 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                     receive_channel_dup, pattern=r"^dup:(edit:\d+|continue)$"
                 ),
             ],
+            DRAFT_RESUME: [
+                _wiz_cancel,
+                CallbackQueryHandler(
+                    receive_draft_resume,
+                    pattern=r"^draft_resume:(edit:\d+|continue)$",
+                ),
+            ],
             TEMPLATE: [
                 _wiz_cancel,
                 _wiz_back,
@@ -4120,7 +4149,11 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                     receive_wizard_save_draft, pattern=r"^dest:draft$"
                 ),
                 CallbackQueryHandler(
-                    receive_dest_type, pattern=r"^dest:(dm|chat|discord|max|webhook)$"
+                    receive_dest_type,
+                    pattern=(
+                        r"^dest:(dm|chat|channel|group|discord|max|webhook|"
+                        r"skip|continue)$"
+                    ),
                 ),
             ],
             DEST_STREAMER_TOPIC: [
@@ -4145,6 +4178,9 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             DEST_CHAT: [
                 _wiz_cancel,
                 _wiz_back,
+                MessageHandler(
+                    filters.StatusUpdate.CHAT_SHARED, receive_dest_chat_shared
+                ),
                 MessageHandler(filters.TEXT | filters.FORWARDED, receive_dest_chat),
             ],
             DELETE_OLD: [

@@ -1842,11 +1842,34 @@ def watch_suggest_keyboard(
     return InlineKeyboardMarkup(rows)
 
 
-def dest_keyboard(lang: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
+def dest_keyboard(
+    lang: str,
+    *,
+    early: bool = False,
+    show_continue: bool = False,
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    if show_continue:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    t("dest_continue", lang), callback_data="dest:continue"
+                )
+            ]
+        )
+    rows.extend(
         [
             [InlineKeyboardButton(t("dest_dm", lang), callback_data="dest:dm")],
-            [InlineKeyboardButton(t("dest_chat", lang), callback_data="dest:chat")],
+            [
+                InlineKeyboardButton(
+                    t("dest_channel", lang), callback_data="dest:channel"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    t("dest_group", lang), callback_data="dest:group"
+                )
+            ],
             [
                 InlineKeyboardButton(
                     t("dest_discord", lang), callback_data="dest:discord"
@@ -1862,9 +1885,98 @@ def dest_keyboard(lang: str) -> InlineKeyboardMarkup:
                     t("dest_webhook", lang), callback_data="dest:webhook"
                 )
             ],
+        ]
+    )
+    if early:
+        rows.append(
+            [InlineKeyboardButton(t("dest_skip", lang), callback_data="dest:skip")]
+        )
+    else:
+        rows.append(
             [
                 InlineKeyboardButton(
                     t("wizard_save_draft", lang), callback_data="dest:draft"
+                )
+            ]
+        )
+    return InlineKeyboardMarkup(rows)
+
+
+def dest_request_chat_reply_keyboard(
+    lang: str, *, for_channel: bool
+) -> ReplyKeyboardMarkup:
+    """Temporary (non-sticky) Request Chat button for channel or group."""
+    from telegram import ChatAdministratorRights, KeyboardButtonRequestChat
+
+    bot_rights = ChatAdministratorRights(
+        is_anonymous=False,
+        can_manage_chat=False,
+        can_delete_messages=True,
+        can_manage_video_chats=False,
+        can_restrict_members=False,
+        can_promote_members=False,
+        can_change_info=False,
+        can_invite_users=False,
+        can_post_stories=False,
+        can_edit_stories=False,
+        can_delete_stories=False,
+        can_post_messages=True if for_channel else None,
+        can_edit_messages=False if for_channel else None,
+        can_pin_messages=True,
+        can_manage_topics=None if for_channel else True,
+    )
+    user_rights = ChatAdministratorRights(
+        is_anonymous=False,
+        can_manage_chat=False,
+        can_delete_messages=False,
+        can_manage_video_chats=False,
+        can_restrict_members=False,
+        can_promote_members=False,
+        can_change_info=False,
+        can_invite_users=False,
+        can_post_stories=False,
+        can_edit_stories=False,
+        can_delete_stories=False,
+        can_post_messages=True if for_channel else None,
+        can_edit_messages=None,
+        can_pin_messages=None,
+        can_manage_topics=None,
+    )
+    label = t(
+        "dest_request_channel" if for_channel else "dest_request_group", lang
+    )
+    request_id = 1 if for_channel else 2
+    btn = KeyboardButton(
+        text=label,
+        request_chat=KeyboardButtonRequestChat(
+            request_id=request_id,
+            chat_is_channel=for_channel,
+            bot_is_member=True,
+            bot_administrator_rights=bot_rights,
+            user_administrator_rights=user_rights,
+        ),
+    )
+    return ReplyKeyboardMarkup(
+        [[btn]],
+        resize_keyboard=True,
+        is_persistent=False,
+        one_time_keyboard=True,
+    )
+
+
+def draft_resume_keyboard(lang: str, sub_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    t("draft_resume_edit", lang),
+                    callback_data=f"draft_resume:edit:{sub_id}",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    t("draft_resume_continue", lang),
+                    callback_data="draft_resume:continue",
                 )
             ],
         ]

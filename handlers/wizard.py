@@ -59,6 +59,8 @@ from i18n import (
     delete_old_keyboard,
     dest_keyboard,
     dest_label,
+    dest_request_chat_reply_keyboard,
+    draft_resume_keyboard,
     dest_streamer_topic_delete_keyboard,
     dest_streamer_topic_icon_keyboard,
     dest_streamer_topic_keyboard,
@@ -121,6 +123,7 @@ def _wz() -> dict[str, int]:
         ALERT_TYPE,
         CHANNEL,
         CHANNEL_DUP,
+        DRAFT_RESUME,
         CHAT_BUTTON_ASK,
         CUSTOM_BUTTONS,
         MULTISTREAM,
@@ -169,6 +172,7 @@ def _wz() -> dict[str, int]:
         "ALERT_TYPE": ALERT_TYPE,
         "CHANNEL": CHANNEL,
         "CHANNEL_DUP": CHANNEL_DUP,
+        "DRAFT_RESUME": DRAFT_RESUME,
         "CHAT_BUTTON_ASK": CHAT_BUTTON_ASK,
         "CUSTOM_BUTTONS": CUSTOM_BUTTONS,
         "MULTISTREAM": MULTISTREAM,
@@ -556,18 +560,60 @@ async def _prompt_schedule_reminder_ask(
     _set_wizard_back(context, _wz()["SCHEDULE_REMINDER_ASK"])
     return _wz()["SCHEDULE_REMINDER_ASK"]
 
+def _wizard_dest_ready(data: dict) -> bool:
+    """True when wizard user_data already has a completable destination."""
+    dest = str(data.get("dest_type") or "").strip().lower()
+    if dest == "dm":
+        return True
+    if dest in ("chat", "channel", "group"):
+        return int(data.get("pending_chat_id") or data.get("dest_chat_id") or 0) != 0
+    if dest == "discord":
+        return bool(str(data.get("discord_webhook") or "").strip())
+    if dest == "webhook":
+        return bool(str(data.get("webhook_url") or "").strip())
+    if dest == "max":
+        return int(data.get("pending_chat_id") or 0) != 0
+    return False
+
+
 async def _prompt_dest_step(
-    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str, *, edit: bool = False
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    lang: str,
+    *,
+    edit: bool = False,
+    phase: str | None = None,
 ) -> int:
+    if phase is None:
+        if context.user_data.get("dest_phase") == "early" and not context.user_data.get(
+            "message_template"
+        ):
+            phase = "early"
+        else:
+            phase = "final"
+    context.user_data["dest_phase"] = phase
+    early = phase == "early"
+    if not early and not edit:
+        await _autosave_wizard_draft(update, context)
+    show_continue = (not early) and _wizard_dest_ready(context.user_data)
+    prompt_key = "dest_prompt_early" if early else "dest_prompt_final"
+    markup = dest_keyboard(lang, early=early, show_continue=show_continue)
     if update.callback_query:
-        await update.callback_query.edit_message_text(
-            t("dest_prompt", lang),
-            reply_markup=dest_keyboard(lang),
-        )
+        try:
+            await update.callback_query.edit_message_text(
+                t(prompt_key, lang),
+                reply_markup=markup,
+            )
+        except BadRequest:
+            await context.bot.send_message(
+                reply_chat_id(update),
+                t(prompt_key, lang),
+                reply_markup=markup,
+            )
     else:
         await update.effective_message.reply_text(
-            t("dest_prompt", lang),
-            reply_markup=dest_keyboard(lang),
+            t(prompt_key, lang),
+            reply_markup=markup,
         )
     _set_wizard_back(context, _wz()["DEST_TYPE"])
     return _wz()["DEST_TYPE"]
@@ -2420,8 +2466,13 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     lang = _user_lang(context, update.effective_user.id)
     state = context.user_data.get("wizard_back_state")
     if state == _wz()["CHANNEL"]:
-        # Back to alert-type picker: drop channel + everything chosen after it.
-        # Leaving dest_type/template behind could finish a create without twitch_username.
+        # Drop channel + everything after it. Keep alert_type + early dest when present.
+        keep_early_dest = bool(
+            context.user_data.get("dest_early_set")
+            or context.user_data.get("dest_phase") == "early"
+            or context.user_data.get("alert_type")
+            in ("live", "end", "category", "upcoming")
+        )
         for key in (
             "twitch_username",
             "twitch_user_id",
@@ -2474,13 +2525,25 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
             "schedule_reminder_configured",
             "schedule_reminder_offered",
             "after_delay_state",
-            "dest_type",
             "delete_previous",
             "pin_message",
             "notify_delete_fail",
             "delete_other_alerts",
+            "edit_sub_id",
+        ):
+            context.user_data.pop(key, None)
+        if keep_early_dest:
+            # Re-open early destination step (preserve dest_* if already set).
+            return await _prompt_dest_step(update, context, lang, phase="early")
+        for key in (
+            "dest_type",
             "pending_chat_id",
             "pending_thread_id",
+            "discord_webhook",
+            "webhook_url",
+            "webhook_secret",
+            "dest_early_set",
+            "dest_phase",
             "alert_type",
             "notify_on_live",
             "notify_on_end",
@@ -2603,6 +2666,8 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     if state == _wz()["CUSTOM_BUTTONS"]:
         return await _wizard_back_before_dest(update, context, lang)
     if state == _wz()["DEST_TYPE"]:
+        if _dest_phase_is_early(context):
+            return await _go_alert_type_prompt(update, context, lang)
         db: Database = context.application.bot_data["db"]
         if await prem.advanced_mode_on(
             context.bot, db, update.effective_user.id, channel=_wizard_channel(context)
@@ -2757,6 +2822,16 @@ async def _user_can_manage_chat(bot, chat_id: int, user_id: int) -> bool | None:
         ChatMemberStatus.ADMINISTRATOR,
     )
 
+def _unfinished_drafts(db: Database, user_id: int) -> list:
+    return [
+        s
+        for s in _subs_for_owner(db, user_id)
+        if (not s.enabled)
+        and (not s.is_demo)
+        and (not s.destination_ready())
+    ]
+
+
 async def start_new_subscription(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     context.user_data.clear()
     user_id = update.effective_user.id
@@ -2770,7 +2845,66 @@ async def start_new_subscription(update: Update, context: ContextTypes.DEFAULT_T
             reply_markup=_menu(lang, user_id),
         )
         return ConversationHandler.END
+    drafts = _unfinished_drafts(db, user_id)
+    if drafts:
+        draft = max(drafts, key=lambda s: int(s.id))
+        context.user_data["draft_resume_sub_id"] = draft.id
+        await update.effective_message.reply_text(
+            t("draft_resume_prompt", lang),
+            reply_markup=draft_resume_keyboard(lang, draft.id),
+        )
+        _set_wizard_back(context, _wz()["DRAFT_RESUME"])
+        return _wz()["DRAFT_RESUME"]
     # Active-limit gate is at finish (promo channel marfapr is always enableable).
+    return await _go_alert_type_prompt(update, context, lang)
+
+
+async def receive_draft_resume(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    query = update.callback_query
+    await query.answer()
+    lang = _user_lang(context, query.from_user.id)
+    parts = (query.data or "").split(":")
+    if len(parts) >= 2 and parts[1] == "edit":
+        sub_id = int(parts[2])
+        db: Database = context.application.bot_data["db"]
+        sub = db.get_subscription(sub_id, query.from_user.id)
+        context.user_data.clear()
+        if not sub:
+            await query.edit_message_text(t("sub_not_found", lang))
+            return ConversationHandler.END
+        sub_num = _owner_sub_number(db, query.from_user.id, sub_id)
+        show_adv = await prem.advanced_mode_on(
+            context.bot, db, query.from_user.id, channel=sub.twitch_username
+        )
+        chat_id = reply_chat_id(update)
+        await context.bot.send_message(
+            chat_id,
+            t("menu_subs", lang),
+            reply_markup=_menu(lang, query.from_user.id),
+        )
+        await context.bot.send_message(
+            chat_id,
+            _edit_menu_text(
+                lang,
+                sub_id=sub_num,
+                username=sub.twitch_username,
+                show_advanced=show_adv,
+            ),
+            reply_markup=_edit_options_for_sub(sub, lang, show_advanced=show_adv, db=db),
+            parse_mode=ParseMode.HTML,
+        )
+        try:
+            await query.edit_message_text("✓")
+        except BadRequest:
+            pass
+        return ConversationHandler.END
+    context.user_data.clear()
+    try:
+        await query.edit_message_text("✓")
+    except BadRequest:
+        pass
     return await _go_alert_type_prompt(update, context, lang)
 
 
@@ -2953,6 +3087,8 @@ async def receive_alert_type(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await query.edit_message_text("✓")
     if kind == "drops":
         return await _go_drops_catalog_step(update, context, lang)
+    if kind in ("live", "end", "category", "upcoming"):
+        return await _prompt_dest_step(update, context, lang, phase="early")
     return await _go_channel_prompt(update, context, lang)
 
 
@@ -4080,19 +4216,105 @@ async def receive_schedule_live_add(
         context.user_data.pop(key, None)
     return await _go_template_prompt(update, context, lang)
 
+def _dest_phase_is_early(context: ContextTypes.DEFAULT_TYPE) -> bool:
+    return context.user_data.get("dest_phase") == "early"
+
+
+async def _continue_after_dest_bound(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
+    """After a destination is bound: early → Twitch channel; final → delete-old/finish."""
+    context.user_data.pop("pending_dest_wait", None)
+    if _dest_phase_is_early(context):
+        context.user_data["dest_early_set"] = True
+        return await _go_channel_prompt(update, context, lang)
+    return await _prompt_delete_old(update, context, lang)
+
+
+async def _prompt_request_chat(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    lang: str,
+    *,
+    for_channel: bool,
+) -> int:
+    context.user_data["dest_type"] = "channel" if for_channel else "group"
+    context.user_data["discord_webhook"] = ""
+    context.user_data["webhook_url"] = ""
+    context.user_data["webhook_secret"] = ""
+    context.user_data["request_chat_for_channel"] = for_channel
+    prompt_key = (
+        "dest_request_channel_prompt" if for_channel else "dest_request_group_prompt"
+    )
+    query = update.callback_query
+    if query:
+        try:
+            await query.edit_message_text("✓")
+        except BadRequest:
+            pass
+    await context.bot.send_message(
+        reply_chat_id(update),
+        t(prompt_key, lang),
+        reply_markup=dest_request_chat_reply_keyboard(lang, for_channel=for_channel),
+    )
+    _set_wizard_back(context, _wz()["DEST_CHAT"])
+    return _wz()["DEST_CHAT"]
+
+
 async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
     lang = _user_lang(context, query.from_user.id)
     dest_type = query.data.split(":", 1)[1]
+    early = _dest_phase_is_early(context)
+
+    if dest_type == "skip":
+        if not early:
+            return _wz()["DEST_TYPE"]
+        context.user_data.pop("dest_type", None)
+        context.user_data.pop("pending_chat_id", None)
+        context.user_data.pop("pending_thread_id", None)
+        context.user_data.pop("discord_webhook", None)
+        context.user_data.pop("webhook_url", None)
+        context.user_data.pop("webhook_secret", None)
+        context.user_data.pop("dest_early_set", None)
+        try:
+            await query.edit_message_text("✓")
+        except BadRequest:
+            pass
+        return await _go_channel_prompt(update, context, lang)
+
+    if dest_type == "continue":
+        if early or not _wizard_dest_ready(context.user_data):
+            return _wz()["DEST_TYPE"]
+        try:
+            await query.edit_message_text("✓")
+        except BadRequest:
+            pass
+        chat_id = int(
+            context.user_data.get("pending_chat_id")
+            or context.user_data.get("dest_chat_id")
+            or query.from_user.id
+        )
+        context.user_data["pending_chat_id"] = chat_id
+        if context.user_data.get("dest_type") == "dm":
+            return await _go_streamer_topic_prompt(
+                update, context, lang, edit_query=query
+            )
+        return await _prompt_delete_old(update, context, lang)
+
     context.user_data["dest_type"] = dest_type
 
     if dest_type == "dm":
-        if not context.user_data.get("edit_sub_id") and not (
-            context.user_data.get("twitch_username")
-            and context.user_data.get("twitch_user_id")
-            and context.user_data.get("message_template")
-        ):
+        has_payload = bool(
+            context.user_data.get("edit_sub_id")
+            or (
+                context.user_data.get("twitch_username")
+                and context.user_data.get("twitch_user_id")
+                and context.user_data.get("message_template")
+            )
+        )
+        if not early and not has_payload:
             missing = [
                 key
                 for key in ("twitch_username", "twitch_user_id", "message_template")
@@ -4123,7 +4345,12 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         context.user_data["discord_webhook"] = ""
         context.user_data["webhook_url"] = ""
         context.user_data["webhook_secret"] = ""
-        # Always offer per-streamer topic; Premium gate on enable / Done.
+        if early:
+            try:
+                await query.edit_message_text("✓")
+            except BadRequest:
+                pass
+            return await _continue_after_dest_bound(update, context, lang)
         return await _go_streamer_topic_prompt(
             update, context, lang, edit_query=query
         )
@@ -4178,20 +4405,16 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         _set_wizard_back(context, _wz()["DEST_CHAT"])
         return _wz()["DEST_CHAT"]
 
-    setup_key = "chat_setup" if dest_type == "chat" else (
-        "channel_setup" if dest_type == "channel" else "group_setup"
-    )
-    context.user_data["discord_webhook"] = ""
-    context.user_data["webhook_url"] = ""
-    context.user_data["webhook_secret"] = ""
-    await query.edit_message_text("✓")
-    await context.bot.send_message(
-        reply_chat_id(update),
-        t(setup_key, lang),
-        reply_markup=_wizard(lang),
-    )
-    _set_wizard_back(context, _wz()["DEST_CHAT"])
-    return _wz()["DEST_CHAT"]
+    if dest_type in ("channel", "group", "chat"):
+        for_channel = dest_type != "group"
+        if dest_type == "chat":
+            # Legacy callback: treat as channel Request Chat entry.
+            for_channel = True
+        return await _prompt_request_chat(
+            update, context, lang, for_channel=for_channel
+        )
+
+    return _wz()["DEST_TYPE"]
 
 
 def _streamer_topic_init_flags(context: ContextTypes.DEFAULT_TYPE, db: Database, user_id: int) -> None:
@@ -4531,60 +4754,56 @@ async def _parse_dest_input(
         hint_key = "dest_hint_channel"
     return None, None, t(hint_key, lang)
 
-async def receive_dest_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+async def _bind_telegram_dest(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    *,
+    chat_id: int,
+    thread_id: int | None,
+    expected: str,
+) -> int:
+    """Validate + test-send to a Telegram channel/group; wait for bot if needed."""
     message = update.effective_message
     lang = _user_lang(context, update.effective_user.id)
-    dest_type = context.user_data.get("dest_type", "")
+    dest_type = expected or context.user_data.get("dest_type", "") or "chat"
 
-    if dest_type == "discord":
-        return await _receive_discord_webhook(update, context)
-    if dest_type == "max":
-        return await _receive_max_link_code(update, context)
-    if dest_type == "webhook":
-        return await _receive_outbound_webhook(update, context)
-
-    chat_id, thread_id, error = await _parse_dest_input(
-        context.bot, message, dest_type, lang
-    )
-    if error:
-        await message.reply_text(error)
+    try:
+        chat = await context.bot.get_chat(chat_id)
+    except (BadRequest, Forbidden):
+        key = (
+            "bot_no_channel"
+            if dest_type == "channel"
+            else "bot_no_group"
+            if dest_type == "group"
+            else "bot_no_chat"
+        )
+        await message.reply_text(t(key, lang))
+        context.user_data["pending_dest_wait"] = {
+            "chat_id": chat_id,
+            "thread_id": thread_id,
+            "user_id": update.effective_user.id,
+        }
+        await message.reply_text(t("dest_waiting_bot", lang))
         return _wz()["DEST_CHAT"]
-    if chat_id is None:
-        await message.reply_text(t("chat_not_determined", lang))
+
+    if dest_type == "channel" and chat.type != ChatType.CHANNEL:
+        await message.reply_text(t("not_a_channel", lang))
         return _wz()["DEST_CHAT"]
-
-    if dest_type == "channel":
-        try:
-            chat = await context.bot.get_chat(chat_id)
-            if chat.type != ChatType.CHANNEL:
-                await message.reply_text(t("not_a_channel", lang))
-                return _wz()["DEST_CHAT"]
-        except (BadRequest, Forbidden):
-            await message.reply_text(t("bot_no_channel", lang))
-            return _wz()["DEST_CHAT"]
-
-    if dest_type == "group":
-        try:
-            chat = await context.bot.get_chat(chat_id)
-            if chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
-                await message.reply_text(t("not_a_group", lang))
-                return _wz()["DEST_CHAT"]
-        except (BadRequest, Forbidden):
-            await message.reply_text(t("bot_no_group", lang))
-            return _wz()["DEST_CHAT"]
-
-    if dest_type == "chat":
-        try:
-            chat = await context.bot.get_chat(chat_id)
-            if chat.type == ChatType.CHANNEL:
-                context.user_data["dest_type"] = "channel"
-            elif chat.type in (ChatType.GROUP, ChatType.SUPERGROUP):
-                context.user_data["dest_type"] = "group"
-            else:
-                await message.reply_text(t("not_a_chat", lang))
-                return _wz()["DEST_CHAT"]
-        except (BadRequest, Forbidden):
-            await message.reply_text(t("bot_no_chat", lang))
+    if dest_type == "group" and chat.type not in (
+        ChatType.GROUP,
+        ChatType.SUPERGROUP,
+    ):
+        await message.reply_text(t("not_a_group", lang))
+        return _wz()["DEST_CHAT"]
+    if dest_type in ("chat", ""):
+        if chat.type == ChatType.CHANNEL:
+            context.user_data["dest_type"] = "channel"
+            dest_type = "channel"
+        elif chat.type in (ChatType.GROUP, ChatType.SUPERGROUP):
+            context.user_data["dest_type"] = "group"
+            dest_type = "group"
+        else:
+            await message.reply_text(t("not_a_chat", lang))
             return _wz()["DEST_CHAT"]
 
     can_manage = await _user_can_manage_chat(
@@ -4592,6 +4811,12 @@ async def receive_dest_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     )
     if can_manage is None:
         await message.reply_text(t("bot_cannot_verify_admin", lang))
+        context.user_data["pending_dest_wait"] = {
+            "chat_id": chat_id,
+            "thread_id": thread_id,
+            "user_id": update.effective_user.id,
+        }
+        await message.reply_text(t("dest_waiting_bot", lang))
         return _wz()["DEST_CHAT"]
     if not can_manage:
         await message.reply_text(t("dest_not_admin", lang))
@@ -4604,15 +4829,181 @@ async def receive_dest_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         context.bot, chat_id, thread_id, t("test_ok", lang), db=db
     )
     if err is not None:
+        context.user_data["pending_dest_wait"] = {
+            "chat_id": chat_id,
+            "thread_id": thread_id,
+            "user_id": update.effective_user.id,
+        }
         await message.reply_text(test_fail_user_text(err, lang))
+        await message.reply_text(t("dest_waiting_bot", lang))
         return _wz()["DEST_CHAT"]
 
+    context.user_data["dest_type"] = dest_type
     context.user_data["pending_chat_id"] = chat_id
     context.user_data["pending_thread_id"] = thread_id
     context.user_data["discord_webhook"] = ""
     context.user_data["webhook_url"] = ""
     context.user_data["webhook_secret"] = ""
-    return await _prompt_delete_old(update, context, lang)
+    context.user_data.pop("pending_dest_wait", None)
+    # Restore sticky main menu after Request Chat reply keyboard.
+    await context.bot.send_message(
+        reply_chat_id(update),
+        "✓",
+        reply_markup=_menu(lang, update.effective_user.id),
+    )
+    return await _continue_after_dest_bound(update, context, lang)
+
+
+async def receive_dest_chat_shared(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    message = update.effective_message
+    shared = message.chat_shared if message else None
+    if shared is None:
+        return _wz()["DEST_CHAT"]
+    lang = _user_lang(context, update.effective_user.id)
+    for_channel = bool(context.user_data.get("request_chat_for_channel"))
+    expected = "channel" if for_channel else "group"
+    return await _bind_telegram_dest(
+        update,
+        context,
+        chat_id=int(shared.chat_id),
+        thread_id=None,
+        expected=expected,
+    )
+
+
+async def retry_pending_dest_wait(
+    context: ContextTypes.DEFAULT_TYPE, chat_id: int, *, actor_user_id: int | None
+) -> bool:
+    """Retry destination bind after bot joins the chat. Returns True if handled."""
+    pending = context.user_data.get("pending_dest_wait")
+    if not pending or int(pending.get("chat_id") or 0) != int(chat_id):
+        return False
+    user_id = int(pending.get("user_id") or actor_user_id or 0)
+    if not user_id:
+        return False
+    thread_id = pending.get("thread_id")
+    lang = _user_lang(context, user_id)
+    dest_type = str(
+        context.user_data.get("dest_type")
+        or ("channel" if context.user_data.get("request_chat_for_channel") else "group")
+    )
+    db: Database = context.application.bot_data["db"]
+    from handlers.delivery import test_fail_user_text
+
+    try:
+        chat = await context.bot.get_chat(chat_id)
+    except (BadRequest, Forbidden):
+        return False
+    if dest_type == "channel" and chat.type != ChatType.CHANNEL:
+        return False
+    if dest_type == "group" and chat.type not in (
+        ChatType.GROUP,
+        ChatType.SUPERGROUP,
+    ):
+        return False
+
+    can_manage = await _user_can_manage_chat(context.bot, chat_id, user_id)
+    if not can_manage:
+        await context.bot.send_message(user_id, t("dest_not_admin", lang))
+        return False
+
+    err = await _send_test(
+        context.bot, chat_id, thread_id, t("test_ok", lang), db=db
+    )
+    if err is not None:
+        await context.bot.send_message(user_id, test_fail_user_text(err, lang))
+        return False
+
+    context.user_data["dest_type"] = dest_type
+    context.user_data["pending_chat_id"] = chat_id
+    context.user_data["pending_thread_id"] = thread_id
+    context.user_data["discord_webhook"] = ""
+    context.user_data["webhook_url"] = ""
+    context.user_data["webhook_secret"] = ""
+    context.user_data.pop("pending_dest_wait", None)
+    await context.bot.send_message(
+        user_id, "✓", reply_markup=_menu(lang, user_id)
+    )
+    if _dest_phase_is_early(context):
+        context.user_data["dest_early_set"] = True
+        await context.bot.send_message(
+            user_id,
+            t("new_sub_prompt", lang),
+            reply_markup=_wizard(lang, back=True),
+        )
+        # Move conversation to CHANNEL if possible.
+        conv = context.application.bot_data.get("main_conv")
+        if conv is not None:
+            try:
+                key = (user_id, user_id)
+                if key in conv._conversations:
+                    conv._conversations[key] = _wz()["CHANNEL"]
+            except Exception:
+                logger.exception("Failed to advance wizard state after dest wait")
+        return True
+    # Final phase: finish with saved destination.
+    context.user_data["dest_phase"] = "final"
+    # Create a lightweight update for finish helpers.
+    from telegram import Update as TgUpdate
+
+    class _User:
+        id = user_id
+
+    class _Msg:
+        async def reply_text(self, *a, **k):
+            text = a[0] if a else k.get("text", "")
+            await context.bot.send_message(user_id, text, **{
+                kk: vv for kk, vv in k.items() if kk != "text"
+            })
+
+    class _Upd:
+        effective_user = _User()
+        effective_message = _Msg()
+        callback_query = None
+
+    await _prompt_delete_old(_Upd(), context, lang)  # type: ignore[arg-type]
+    return True
+
+
+async def receive_dest_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    message = update.effective_message
+    lang = _user_lang(context, update.effective_user.id)
+    dest_type = context.user_data.get("dest_type", "")
+
+    if dest_type == "discord":
+        return await _receive_discord_webhook(update, context)
+    if dest_type == "max":
+        return await _receive_max_link_code(update, context)
+    if dest_type == "webhook":
+        return await _receive_outbound_webhook(update, context)
+
+    # Ignore Request Chat button label taps (no chat_shared payload).
+    text = (message.text or "").strip()
+    if text in (
+        t("dest_request_channel", lang),
+        t("dest_request_group", lang),
+    ):
+        return _wz()["DEST_CHAT"]
+
+    chat_id, thread_id, error = await _parse_dest_input(
+        context.bot, message, dest_type or "chat", lang
+    )
+    if error:
+        await message.reply_text(error)
+        return _wz()["DEST_CHAT"]
+    if chat_id is None:
+        await message.reply_text(t("chat_not_determined", lang))
+        return _wz()["DEST_CHAT"]
+
+    return await _bind_telegram_dest(
+        update,
+        context,
+        chat_id=chat_id,
+        thread_id=thread_id,
+        expected=dest_type or "chat",
+    )
 
 
 async def _receive_discord_webhook(
@@ -4643,7 +5034,7 @@ async def _receive_discord_webhook(
     context.user_data["pending_thread_id"] = None
     context.user_data["pin_message"] = False
     context.user_data["adv_want_pin"] = False
-    return await _prompt_delete_old(update, context, lang)
+    return await _continue_after_dest_bound(update, context, lang)
 
 
 async def _bind_max_destination(
@@ -4692,6 +5083,10 @@ async def _bind_max_destination(
     context.user_data["adv_want_pin"] = False
     context.user_data["delete_previous"] = False
     context.user_data["notify_delete_fail"] = False
+    if _dest_phase_is_early(context):
+        return await _continue_after_dest_bound(
+            update, context, _user_lang(context, update.effective_user.id)
+        )
     return await _finish_subscription(
         update,
         context,
@@ -4764,6 +5159,10 @@ async def _receive_outbound_webhook(
     context.user_data["adv_want_pin"] = False
     context.user_data["delete_previous"] = False
     context.user_data["notify_delete_fail"] = False
+    if _dest_phase_is_early(context):
+        return await _continue_after_dest_bound(
+            update, context, _user_lang(context, update.effective_user.id)
+        )
     return await _finish_subscription(
         update,
         context,
@@ -4925,6 +5324,36 @@ async def receive_delete_fail_notify(
         update, context, query.from_user.id, chat_id, thread_id
     )
 
+async def _autosave_wizard_draft(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Silently create/update a paused draft and keep the wizard session."""
+    if not (
+        context.user_data.get("twitch_username")
+        and context.user_data.get("twitch_user_id")
+        and context.user_data.get("message_template")
+    ):
+        return
+    owner_id = update.effective_user.id
+    chat_id = int(
+        context.user_data.get("pending_chat_id")
+        or context.user_data.get("dest_chat_id")
+        or 0
+    )
+    thread_id = context.user_data.get("pending_thread_id")
+    if not context.user_data.get("dest_type"):
+        context.user_data["dest_type"] = "unset"
+    await _finish_subscription(
+        update,
+        context,
+        owner_id,
+        chat_id,
+        thread_id,
+        as_draft=True,
+        keep_session=True,
+    )
+
+
 async def _finish_subscription(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
@@ -4933,6 +5362,7 @@ async def _finish_subscription(
     thread_id: int | None,
     *,
     as_draft: bool = False,
+    keep_session: bool = False,
 ) -> int:
     db: Database = context.application.bot_data["db"]
     lang = _user_lang(context, owner_id)
@@ -5385,6 +5815,10 @@ async def _finish_subscription(
     )
 
     if as_draft:
+        if keep_session:
+            context.user_data["edit_sub_id"] = sub_id
+            # Preserve wizard fields; do not clear or end the conversation.
+            return _wz()["DEST_TYPE"]
         context.user_data.clear()
         user_sub_num = _owner_sub_number(db, owner_id, sub_id)
         text = t(
