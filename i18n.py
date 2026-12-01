@@ -1908,9 +1908,12 @@ def dest_request_chat_reply_keyboard(
     """Temporary (non-sticky) Request Chat button for channel or group."""
     from telegram import ChatAdministratorRights, KeyboardButtonRequestChat
 
-    bot_rights = ChatAdministratorRights(
+    # Bot needs post (channel), delete/pin (alerts), manage topics (groups).
+    # Telegram requires user_administrator_rights ⊇ bot_administrator_rights
+    # (User_rights_missing if bot rights are not a subset).
+    rights = ChatAdministratorRights(
         is_anonymous=False,
-        can_manage_chat=False,
+        can_manage_chat=True,
         can_delete_messages=True,
         can_manage_video_chats=False,
         can_restrict_members=False,
@@ -1922,25 +1925,8 @@ def dest_request_chat_reply_keyboard(
         can_delete_stories=False,
         can_post_messages=True if for_channel else None,
         can_edit_messages=False if for_channel else None,
-        can_pin_messages=True,
+        can_pin_messages=None if for_channel else True,
         can_manage_topics=None if for_channel else True,
-    )
-    user_rights = ChatAdministratorRights(
-        is_anonymous=False,
-        can_manage_chat=False,
-        can_delete_messages=False,
-        can_manage_video_chats=False,
-        can_restrict_members=False,
-        can_promote_members=False,
-        can_change_info=False,
-        can_invite_users=False,
-        can_post_stories=False,
-        can_edit_stories=False,
-        can_delete_stories=False,
-        can_post_messages=True if for_channel else None,
-        can_edit_messages=None,
-        can_pin_messages=None,
-        can_manage_topics=None,
     )
     label = t(
         "dest_request_channel" if for_channel else "dest_request_group", lang
@@ -1952,8 +1938,8 @@ def dest_request_chat_reply_keyboard(
             request_id=request_id,
             chat_is_channel=for_channel,
             bot_is_member=True,
-            bot_administrator_rights=bot_rights,
-            user_administrator_rights=user_rights,
+            bot_administrator_rights=rights,
+            user_administrator_rights=rights,
         ),
     )
     return ReplyKeyboardMarkup(

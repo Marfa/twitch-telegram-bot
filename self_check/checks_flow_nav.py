@@ -6397,7 +6397,45 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_ai_clips(db)
 
 
+def _check_dest_request_chat_rights() -> None:
+    """Telegram: bot_administrator_rights must be a subset of user_administrator_rights."""
+    from i18n import dest_request_chat_reply_keyboard
+
+    true_attrs = (
+        "can_manage_chat",
+        "can_delete_messages",
+        "can_manage_video_chats",
+        "can_restrict_members",
+        "can_promote_members",
+        "can_change_info",
+        "can_invite_users",
+        "can_post_stories",
+        "can_edit_stories",
+        "can_delete_stories",
+        "can_post_messages",
+        "can_edit_messages",
+        "can_pin_messages",
+        "can_manage_topics",
+    )
+
+    def _true_set(rights) -> set[str]:
+        return {a for a in true_attrs if getattr(rights, a, None) is True}
+
+    for for_channel in (True, False):
+        markup = dest_request_chat_reply_keyboard("ru", for_channel=for_channel)
+        btn = markup.keyboard[0][0]
+        req = btn.request_chat
+        assert req is not None
+        bot = _true_set(req.bot_administrator_rights)
+        user = _true_set(req.user_administrator_rights)
+        assert bot <= user, (
+            f"dest_request_chat for_channel={for_channel}: "
+            f"bot rights {bot - user} missing from user_administrator_rights"
+        )
+
+
 def check_flow_nav() -> None:
     _check_submenu_reply_keyboards()
     _check_inline_wizard_keyboards()
+    _check_dest_request_chat_rights()
     asyncio.run(_run_flow_nav_checks())
