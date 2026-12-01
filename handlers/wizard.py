@@ -5286,6 +5286,77 @@ async def receive_dest_chat_shared(
     )
 
 
+DEST_BIND_START_PAYLOAD = "bind"
+
+
+def _sync_main_conv_state(
+    context: ContextTypes.DEFAULT_TYPE, user_id: int, state: int
+) -> None:
+    """Update ConversationHandler state after out-of-band dest bind (my_chat_member / group /start)."""
+    conv = context.application.bot_data.get("main_conv")
+    if conv is None:
+        return
+    try:
+        key = (int(user_id), int(user_id))
+        if key not in conv._conversations:
+            return
+        if state == ConversationHandler.END:
+            conv._conversations.pop(key, None)
+        else:
+            conv._conversations[key] = state
+    except Exception:
+        logger.exception(
+            "Failed to sync wizard conversation state user_id=%s state=%s",
+            user_id,
+            state,
+        )
+
+
+async def try_handle_group_dest_bind_start(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> bool:
+    """Handle ``/start bind`` in a group/channel when Add-bot deep link finds an existing membership.
+
+    ``startgroup=bind`` does not fire ``my_chat_member`` if the bot is already in the chat;
+    Telegram posts ``/start@bot bind`` instead. Complete ``pending_dest_add`` from that.
+    """
+    from bot_helpers import delete_chat_message
+
+    chat = update.effective_chat
+    user = update.effective_user
+    message = update.effective_message
+    if chat is None or user is None or message is None:
+        return False
+    if chat.type == ChatType.PRIVATE:
+        return False
+    text = (message.text or message.caption or "").strip()
+    if not text:
+        return False
+    parts = text.split()
+    cmd = parts[0].split("@", 1)[0].lower()
+    if cmd != "/start":
+        return False
+    payload = parts[1] if len(parts) > 1 else ""
+    if payload != DEST_BIND_START_PAYLOAD:
+        return False
+    handled = await retry_pending_dest_wait(
+        context, int(chat.id), actor_user_id=int(user.id)
+    )
+    if not handled:
+        return False
+    try:
+        await delete_chat_message(
+            context.bot, chat.id, message.message_id, kind="user_command"
+        )
+    except (BadRequest, Forbidden):
+        pass
+    except Exception:
+        logger.exception(
+            "Failed to delete group /start bind command chat_id=%s", chat.id
+        )
+    return True
+
+
 async def retry_pending_dest_wait(
     context: ContextTypes.DEFAULT_TYPE, chat_id: int, *, actor_user_id: int | None
 ) -> bool:
@@ -5420,15 +5491,7 @@ async def retry_pending_dest_wait(
             text=t("new_sub_prompt", lang),
             reply_markup=_wizard(lang, back=True),
         )
-        # Move conversation to CHANNEL if possible.
-        conv = context.application.bot_data.get("main_conv")
-        if conv is not None:
-            try:
-                key = (user_id, user_id)
-                if key in conv._conversations:
-                    conv._conversations[key] = _wz()["CHANNEL"]
-            except Exception:
-                logger.exception("Failed to advance wizard state after dest wait")
+        _sync_main_conv_state(context, user_id, _wz()["CHANNEL"])
         return True
     # Final phase: finish with saved destination.
     ud["dest_phase"] = "final"
@@ -5436,7 +5499,13 @@ async def retry_pending_dest_wait(
     class _User:
         id = user_id
 
+    class _Chat:
+        id = user_id
+        type = "private"
+
     class _Msg:
+        chat_id = user_id
+
         async def reply_text(self, *a, **k):
             text = a[0] if a else k.get("text", "")
             await context.bot.send_message(chat_id=user_id, text=text, **{
@@ -5445,10 +5514,12 @@ async def retry_pending_dest_wait(
 
     class _Upd:
         effective_user = _User()
+        effective_chat = _Chat()
         effective_message = _Msg()
         callback_query = None
 
-    await _prompt_delete_old(_Upd(), bind_ctx, lang)  # type: ignore[arg-type]
+    next_state = await _prompt_delete_old(_Upd(), bind_ctx, lang)  # type: ignore[arg-type]
+    _sync_main_conv_state(context, user_id, next_state)
     return True
 
 
@@ -5761,7 +5832,13 @@ async def _continue_after_delete_old_yes(
     """After delete_previous=True: finish (same-streamer prior alerts are deleted)."""
     context.user_data["notify_delete_fail"] = True
     context.user_data["delete_other_alerts"] = False
-    chat_id = context.user_data["pending_chat_id"]
+    chat_id = context.user_data.get("pending_chat_id")
+    if chat_id is None:
+        await context.bot.send_message(
+            reply_chat_id(update),
+            t("callback_stale", lang),
+        )
+        return _wz()["DELETE_OLD"]
     thread_id = context.user_data.get("pending_thread_id")
     return await _finish_subscription(
         update, context, update.effective_user.id, chat_id, thread_id
@@ -5778,10 +5855,16 @@ async def receive_delete_old(update: Update, context: ContextTypes.DEFAULT_TYPE)
     lang = _user_lang(context, query.from_user.id)
     delete_previous = query.data.endswith(":1")
     context.user_data["delete_previous"] = delete_previous
+    chat_id = context.user_data.get("pending_chat_id")
+    if chat_id is None:
+        await context.bot.send_message(
+            reply_chat_id(update),
+            t("callback_stale", lang),
+        )
+        return _wz()["DELETE_OLD"]
     if not delete_previous:
         context.user_data["notify_delete_fail"] = False
         context.user_data["delete_other_alerts"] = False
-        chat_id = context.user_data["pending_chat_id"]
         thread_id = context.user_data.get("pending_thread_id")
         return await _finish_subscription(
             update, context, query.from_user.id, chat_id, thread_id

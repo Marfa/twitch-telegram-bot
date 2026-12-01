@@ -1790,6 +1790,122 @@ async def _scenario_wizard_dest_waiting_bot(db) -> None:
     cap.assert_turn("wizard_dest_waiting_bot_retry")
 
 
+async def _scenario_wizard_dest_bind_already_member(db) -> None:
+    """§2.1b startgroup when bot already in group → /start bind completes pending_dest_add."""
+    from handlers.wizard import (
+        _wz,
+        try_handle_group_dest_bind_start,
+        retry_pending_dest_wait,
+    )
+    from telegram.constants import ChatType
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    chat_id = -100555666888
+    application, bot = _app(db)
+    bot.get_chat = AsyncMock(
+        return_value=SimpleNamespace(id=chat_id, type=ChatType.SUPERGROUP)
+    )
+    application.bot_data["main_conv"] = SimpleNamespace(
+        _conversations={(_FREE_UID, _FREE_UID): _wz()["DEST_CHAT"]}
+    )
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(
+        application,
+        {
+            "dest_phase": "final",
+            "alert_type": "live",
+            "twitch_username": "x",
+            "twitch_user_id": "1",
+            "message_template": "{title}",
+            "dest_type": "group",
+            "pending_dest_add": {"user_id": _FREE_UID, "for_channel": False},
+            "advanced_options_done": True,
+            "adv_want_delete": False,
+        },
+    )
+    update = _msg_update(_FREE_UID, "/start@twitchbot_game bind", cap)
+    update.effective_chat = SimpleNamespace(id=chat_id, type=ChatType.SUPERGROUP)
+    update.effective_message.chat_id = chat_id
+    update.effective_message.message_id = 77
+    with patch(
+        "handlers.wizard._user_can_manage_chat",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard._send_test",
+        new=AsyncMock(return_value=None),
+    ), patch(
+        "bot_helpers.delete_chat_message",
+        new=AsyncMock(),
+    ):
+        handled = await try_handle_group_dest_bind_start(update, ctx)
+    assert handled is True
+    # Extras skipped delete → finish clears wizard user_data and ends the conv.
+    assert "pending_dest_add" not in ctx.user_data
+    assert (_FREE_UID, _FREE_UID) not in application.bot_data[
+        "main_conv"
+    ]._conversations
+
+
+async def _scenario_wizard_dest_retry_sets_delete_old_state(db) -> None:
+    """Final my_chat_member bind must move ConversationHandler to DELETE_OLD."""
+    from handlers.wizard import _wz, retry_pending_dest_wait
+    from telegram.constants import ChatType
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    chat_id = -100555666999
+    application, bot = _app(db)
+    bot.get_chat = AsyncMock(
+        return_value=SimpleNamespace(id=chat_id, type=ChatType.CHANNEL)
+    )
+    application.bot_data["main_conv"] = SimpleNamespace(
+        _conversations={(_FREE_UID, _FREE_UID): _wz()["DEST_CHAT"]}
+    )
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(
+        application,
+        {
+            "dest_phase": "final",
+            "alert_type": "live",
+            "twitch_username": "x",
+            "twitch_user_id": "1",
+            "message_template": "{title}",
+            "dest_type": "channel",
+            "pending_dest_wait": {
+                "chat_id": chat_id,
+                "thread_id": None,
+                "user_id": _FREE_UID,
+            },
+            # Force the Yes/No delete-old screen (not skip via extras).
+            "advanced_options_done": False,
+        },
+    )
+    with patch(
+        "handlers.wizard._user_can_manage_chat",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard._send_test",
+        new=AsyncMock(return_value=None),
+    ), patch(
+        "handlers.wizard.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard.prem.has_feature",
+        new=AsyncMock(return_value=True),
+    ):
+        handled = await retry_pending_dest_wait(
+            ctx, chat_id, actor_user_id=_FREE_UID
+        )
+    assert handled is True
+    assert application.bot_data["main_conv"]._conversations.get(
+        (_FREE_UID, _FREE_UID)
+    ) == _wz()["DELETE_OLD"]
+    cap.assert_turn("wizard_dest_retry_delete_old")
+
+
 async def _scenario_wizard_dest_continue(db) -> None:
     """§2.11 final dest — Continue when early dest already ready."""
     from handlers.wizard import _prompt_dest_step, _wz, receive_dest_type
@@ -6804,6 +6920,8 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_template_typo(db)
         await _scenario_wizard_dest_early_skip(db)
         await _scenario_wizard_dest_waiting_bot(db)
+        await _scenario_wizard_dest_bind_already_member(db)
+        await _scenario_wizard_dest_retry_sets_delete_old_state(db)
         await _scenario_wizard_dest_continue(db)
         await _scenario_wizard_draft_resume(db)
         await _scenario_wizard_menu_keeps_session(db)

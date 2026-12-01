@@ -1926,6 +1926,8 @@ def dest_add_bot_url(*, bot_username: str, for_channel: bool) -> str:
             f"https://t.me/{bot}?startchannel&admin="
             "post_messages+delete_messages+pin_messages+manage_chat"
         )
+    # Payload ``bind`` is handled by try_handle_group_dest_bind_start when the
+    # bot is already a member (no my_chat_member — Telegram posts /start bind).
     return (
         f"https://t.me/{bot}?startgroup=bind&admin="
         "delete_messages+pin_messages+manage_topics+manage_chat"

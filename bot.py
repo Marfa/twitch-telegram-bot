@@ -589,6 +589,7 @@ from handlers.wizard import (
     receive_dest_type,
     receive_draft_resume,
     retry_pending_dest_wait,
+    try_handle_group_dest_bind_start,
     receive_category_filter_callback,
     receive_category_filter_text,
     receive_ignore_keywords,
@@ -2958,6 +2959,9 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     ) -> None:
         if is_private_chat(update):
             return
+        # startgroup=bind when bot already in the chat → /start@bot bind (no my_chat_member).
+        if await try_handle_group_dest_bind_start(update, context):
+            raise ApplicationHandlerStop
         if await handle_group_setup_rejection(update, context):
             raise ApplicationHandlerStop
 
@@ -4209,6 +4213,9 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             DEST_CHAT: [
                 _wiz_cancel,
                 _wiz_back,
+                # After startgroup/my_chat_member bind, delete-old prompt may show while
+                # ConversationHandler is still DEST_CHAT — accept Yes/No here too.
+                CallbackQueryHandler(receive_delete_old, pattern=r"^delete_old:"),
                 MessageHandler(
                     filters.StatusUpdate.CHAT_SHARED, receive_dest_chat_shared
                 ),
