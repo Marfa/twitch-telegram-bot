@@ -6,13 +6,13 @@ alwaysApply: true
 # PingZen Maintenance Windows
 
 Status page: https://pingzen.dev/status/twitchbot 
-MCP: project `pingzen` in `.cursor/mcp.json` with `Authorization: Bearer ${env:PINGZEN_MCP_TOKEN}` (ciphertext in git `.env`).
+MCP: project server **`pingzen-local`** — stdio `python3` + **absolute** path to `scripts/mcp_pingzen_stdio.py` (Grok agent-host does **not** expand `${workspaceFolder}` → `-32000 Connection closed`). Headers via sync. No HTTP/OAuth/`mcp-remote`.
 
 New Mac (same as Viaduct):
 1. `git pull` → Bitwarden unlock / `.env.keys`
-2. `./scripts/sync-cursor-mcp-env.sh --install-login-agent`
+2. `./scripts/sync-cursor-mcp-env.sh --install-login-agent` (headers + absolute paths in mcp.json)
 3. **Cmd+Q** reopen Cursor
-4. Settings → MCP → **Enable/Approve** project `pingzen` once (must appear in approved project MCPs; OAuth «Add to Cursor» is unreliable — 405 + plaintext in `~/.cursor/mcp.json`)
+4. Settings → MCP → **Enable/Approve** `pingzen-local` once. Skip Auth. Reload if needed.
 
 Tools `create_maintenance` / `list_maintenance` / ….
 

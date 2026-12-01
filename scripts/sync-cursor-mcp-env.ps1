@@ -45,7 +45,56 @@ New-Item -ItemType Directory -Force -Path $localDir | Out-Null
 $localPath = Join-Path $localDir "mcp-env.local.ps1"
 $lines | Set-Content -Path $localPath -Encoding UTF8
 
-Write-Host "Windows: user env updated. Fully quit and reopen Cursor so MCP picks up the env."
+# Header file for stdio PingZen bridge.
+$pz = $env:PINGZEN_MCP_TOKEN
+if (-not [string]::IsNullOrWhiteSpace($pz)) {
+    $hdrPath = Join-Path $localDir "mcp-pingzen.headers"
+    Set-Content -Path $hdrPath -Value "Authorization: Bearer $pz" -Encoding ascii
+    Write-Host "ok wrote .cursor/mcp-pingzen.headers"
+}
+
+# Grok agent-host does not expand ${workspaceFolder} — use absolute script paths.
+$mcpJson = Join-Path $localDir "mcp.json"
+if (Test-Path $mcpJson) {
+    $data = Get-Content -Raw -Path $mcpJson | ConvertFrom-Json
+    $changed = $false
+    foreach ($prop in $data.mcpServers.PSObject.Properties) {
+        $cfg = $prop.Value
+        if ($null -eq $cfg) { continue }
+        if ($cfg.args) {
+            $newArgs = @()
+            foreach ($a in @($cfg.args)) {
+                if ($a -isnot [string]) { $newArgs += $a; continue }
+                $out = $a.Replace('${workspaceFolder}', $Root)
+                $base = [IO.Path]::GetFileName($out)
+                $cand = Join-Path (Join-Path $Root "scripts") $base
+                if (($base -like "*.py" -or $base -like "*.ps1" -or $base -like "*.sh") -and (Test-Path $cand)) {
+                    $out = $cand
+                }
+                if ($out -ne $a) { $changed = $true }
+                $newArgs += $out
+            }
+            $cfg.args = $newArgs
+        }
+        if ($cfg.env) {
+            foreach ($ek in @($cfg.env.PSObject.Properties.Name)) {
+                $ev = [string]$cfg.env.$ek
+                $out = $ev.Replace('${workspaceFolder}', $Root)
+                if ($out -match 'artalk_vps') {
+                    $out = Join-Path (Join-Path $Root ".ssh") "artalk_vps"
+                }
+                if ($out -ne $ev) { $changed = $true; $cfg.env.$ek = $out }
+            }
+        }
+    }
+    if ($changed) {
+        $data | ConvertTo-Json -Depth 20 | Set-Content -Path $mcpJson -Encoding UTF8
+        Write-Host "ok patched .cursor/mcp.json absolute stdio paths"
+    }
+}
+
+Write-Host "Windows: user env + mcp-pingzen.headers updated. Fully quit and reopen Cursor."
+Write-Host "Then Settings → MCP → enable project pingzen-local (one time)."
 
 if ($missing) {
     Write-Error "Some keys were missing - decrypt .env (Bitwarden / .env.keys) and re-run."

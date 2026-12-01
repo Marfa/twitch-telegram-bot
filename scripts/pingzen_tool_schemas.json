@@ -1,0 +1,221 @@
+[
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "List all monitors for a user or workspace. Returns monitor name, current status (up/down/timeout/degraded), URL, and uptime percentage. Paused monitors are included by default and shown with an 'Active: PAUSED' line plus a 'P' icon — their last-known status is frozen, so the at-a-glance icon alone is not enough to tell if checks are running. For full monitor configuration (headers, keyword, retry, probes, protocol-specific fields) use get_monitor(monitor_id).\n\nCommon use cases:\n- 'Show me all my monitors'\n- 'What monitors are in workspace 1?'\n- 'List all down monitors'\n- 'List only running monitors' → set include_paused=false\n\nReturns: Array of monitors with id, name, status, url, active, uptime_percentage. An active monitor down only in some regions, or down from two or more checkers, lists each checker with its own reason.",
+    "inputSchema": {
+      "properties": {
+        "workspace_id": {
+          "type": "integer",
+          "description": "Filter by workspace ID (optional)."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "up",
+            "down",
+            "degraded",
+            "unknown",
+            "paused",
+            "partial",
+            "all"
+          ],
+          "description": "Filter by status category. 'down' = active monitors in DOWN or TIMEOUT (DNSBL excluded); 'degraded' includes PARTIAL and WARNING; 'paused' = inactive monitors (combining it with include_paused=false yields nothing); 'partial' matches the raw PARTIAL status only. Default: 'all'"
+        },
+        "include_paused": {
+          "type": "boolean",
+          "description": "Include paused (is_active=false) monitors. Default: true — paused monitors are visible so AI agents can find and resume them. Set to false to scope to currently running monitors only."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Max monitors to return per page. Default: 50, max 200."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of monitors to skip (pagination). Default: 0."
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_monitors"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Get full configuration of a single monitor (mirrors REST GET /api/v1/monitors/{id}). Returns every settable field: core (name, url, protocol, interval, timeout, workspace, probes, aggregation_rule, is_active), reliability (confirmation/recovery thresholds, retry, response-time warn/critical), and protocol-specific blocks gated by the monitor's protocol (HTTP/HTTPS headers, keyword, JSONPath, follow_redirects, verify_ssl; SOCKS5 auth_required, username, test_target, plus password_set flag; FTP/MTProxy similarly; SSL/WHOIS cert/domain details from the last check; etc.).\n\nUse this after create_monitor / update_monitor to verify what was actually stored. list_monitors only returns 6 summary fields and get_monitor_status returns runtime-only; this is the only tool that reads back the full configuration. A failing monitor also gets the Locations section and the 'Second opinion:' line described under get_monitor_status.\n\nCredentials (ftp_password, socks5_password, mtproxy_secret) are NEVER returned in the clear — only a boolean *_set flag indicating presence. The same masking pattern as REST.\n\nCommon use cases:\n- 'Show me the full configuration of monitor 42'\n- 'What headers does my API monitor send?'\n- 'Which probes is this monitor running on?'\n- 'Are credentials configured on this SOCKS5 monitor?'",
+    "inputSchema": {
+      "properties": {
+        "monitor_id": {
+          "type": "integer",
+          "description": "Monitor ID. Use list_monitors() to find IDs."
+        }
+      },
+      "required": [
+        "monitor_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_monitor"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "List maintenance windows, optionally filtered by status.",
+    "inputSchema": {
+      "properties": {
+        "workspace_id": {
+          "type": "integer",
+          "description": "Workspace ID."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "scheduled",
+            "in_progress",
+            "completed",
+            "cancelled"
+          ],
+          "description": "Filter by status."
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_maintenance"
+  },
+  {
+    "annotations": {
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Schedule a maintenance window. Alerts are suppressed for affected monitors during maintenance.",
+    "inputSchema": {
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Maintenance title."
+        },
+        "description": {
+          "type": "string",
+          "description": "Description of work."
+        },
+        "scheduled_start": {
+          "type": "string",
+          "description": "Start time (ISO 8601)."
+        },
+        "scheduled_end": {
+          "type": "string",
+          "description": "End time (ISO 8601)."
+        },
+        "affected_monitor_ids": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Monitor IDs affected."
+        },
+        "workspace_id": {
+          "type": "integer",
+          "description": "Workspace ID."
+        }
+      },
+      "required": [
+        "title",
+        "scheduled_start",
+        "scheduled_end"
+      ],
+      "type": "object"
+    },
+    "name": "create_maintenance"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Get details of a maintenance window by ID.",
+    "inputSchema": {
+      "properties": {
+        "maintenance_id": {
+          "type": "integer",
+          "description": "Maintenance ID."
+        }
+      },
+      "required": [
+        "maintenance_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_maintenance"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Update a scheduled maintenance window.",
+    "inputSchema": {
+      "properties": {
+        "maintenance_id": {
+          "type": "integer",
+          "description": "Maintenance ID."
+        },
+        "title": {
+          "type": "string",
+          "description": "New title."
+        },
+        "description": {
+          "type": "string",
+          "description": "New description."
+        },
+        "scheduled_start": {
+          "type": "string",
+          "description": "New start time (ISO 8601)."
+        },
+        "scheduled_end": {
+          "type": "string",
+          "description": "New end time (ISO 8601)."
+        },
+        "affected_monitor_ids": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "New affected monitors."
+        }
+      },
+      "required": [
+        "maintenance_id"
+      ],
+      "type": "object"
+    },
+    "name": "update_maintenance"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Delete a maintenance window. Pass confirm=true.",
+    "inputSchema": {
+      "properties": {
+        "maintenance_id": {
+          "type": "integer"
+        },
+        "confirm": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "maintenance_id"
+      ],
+      "type": "object"
+    },
+    "name": "delete_maintenance"
+  }
+]

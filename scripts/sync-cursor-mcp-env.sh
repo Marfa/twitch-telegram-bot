@@ -71,6 +71,61 @@ umask 077
   done
 } >.cursor/mcp-env.local.sh
 
+# Header file for stdio PingZen bridge — Bearer without Cursor HTTP OAuth.
+pz="$(_dotenvx_get_file PINGZEN_MCP_TOKEN)"
+if [[ -n "$pz" && "$pz" != *"missing"* ]]; then
+  printf 'Authorization: Bearer %s\n' "$pz" >.cursor/mcp-pingzen.headers
+  chmod 600 .cursor/mcp-pingzen.headers
+  echo "ok wrote .cursor/mcp-pingzen.headers"
+fi
+
+# Grok agent-host does NOT expand ${workspaceFolder} (literal path → -32000).
+# Rewrite stdio script paths / VPS_SSH_KEY to absolute paths for this clone.
+if [[ -f .cursor/mcp.json ]] && command -v python3 >/dev/null 2>&1; then
+  ROOT_JSON="$ROOT" python3 <<'PY'
+import json, os
+from pathlib import Path
+
+root = Path(os.environ["ROOT_JSON"]).resolve()
+path = root / ".cursor" / "mcp.json"
+data = json.loads(path.read_text(encoding="utf-8"))
+changed = False
+
+def abs_script(val: str) -> str:
+    if not isinstance(val, str):
+        return val
+    out = val.replace("${workspaceFolder}", str(root))
+    name = Path(out).name
+    if name.endswith((".py", ".sh", ".ps1")) and (root / "scripts" / name).is_file():
+        return str(root / "scripts" / name)
+    if name == "artalk_vps" or out.endswith(".ssh/artalk_vps") or out.endswith(".ssh\\artalk_vps"):
+        cand = root / ".ssh" / "artalk_vps"
+        if cand.is_file() or True:
+            return str(cand)
+    return out
+
+for _name, cfg in (data.get("mcpServers") or {}).items():
+    if not isinstance(cfg, dict):
+        continue
+    args = cfg.get("args")
+    if isinstance(args, list):
+        new_args = [abs_script(a) if isinstance(a, str) else a for a in args]
+        if new_args != args:
+            cfg["args"] = new_args
+            changed = True
+    env = cfg.get("env")
+    if isinstance(env, dict):
+        new_env = {k: abs_script(v) if isinstance(v, str) else v for k, v in env.items()}
+        if new_env != env:
+            cfg["env"] = new_env
+            changed = True
+
+if changed:
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    print(f"ok patched .cursor/mcp.json absolute stdio paths → {root}")
+PY
+fi
+
 if [[ "$(uname -s)" == "Darwin" ]]; then
   echo "macOS: launchctl setenv applied for this login session."
   if [[ "$INSTALL_AGENT" -eq 1 ]]; then
@@ -110,7 +165,7 @@ PLIST
     echo "Tip (once per Mac): $0 --install-login-agent"
   fi
   echo "Fully quit Cursor (Cmd+Q) and reopen so MCP picks up the env."
-  echo "Then Cursor Settings → MCP → enable/approve project pingzen (one time)."
+  echo "Then Cursor Settings → MCP → enable/approve project pingzen-local (one time)."
 elif [[ "$(uname -s)" == "Linux" ]]; then
   echo "Linux: exported in this shell; for GUI Cursor set the same vars in your session/desktop env, then restart Cursor."
 fi

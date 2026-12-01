@@ -9,21 +9,23 @@
         "Authorization": "Bearer ${env:VIADUCT_MCP_TOKEN}"
       }
     },
-    "pingzen": {
-      "url": "https://pingzen.dev/mcp/?include_tags=monitors,incidents,maintenance",
-      "headers": {
-        "Authorization": "Bearer ${env:PINGZEN_MCP_TOKEN}"
-      }
+    "pingzen-local": {
+      "command": "python3",
+      "args": [
+        "/Users/konstantiedokucaev/IdeaProjects/twitch telegram/scripts/mcp_pingzen_stdio.py"
+      ]
     },
     "aiven": {
       "type": "http",
       "url": "https://mcp.aiven.live/mcp?read_only=true"
     },
     "vps-db": {
-      "command": "python",
-      "args": ["${workspaceFolder}/scripts/mcp_vps_db.py"],
+      "command": "python3",
+      "args": [
+        "/Users/konstantiedokucaev/IdeaProjects/twitch telegram/scripts/mcp_vps_db.py"
+      ],
       "env": {
-        "VPS_SSH_KEY": "${workspaceFolder}/.ssh/artalk_vps"
+        "VPS_SSH_KEY": "/Users/konstantiedokucaev/IdeaProjects/twitch telegram/.ssh/artalk_vps"
       }
     }
   }
