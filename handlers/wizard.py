@@ -4906,14 +4906,17 @@ async def retry_pending_dest_wait(
 
     can_manage = await _user_can_manage_chat(context.bot, chat_id, user_id)
     if not can_manage:
-        await context.bot.send_message(user_id, t("dest_not_admin", lang))
+        # No Update here (bot-joined-chat retry) — intentional owner DM.
+        await context.bot.send_message(chat_id=user_id, text=t("dest_not_admin", lang))
         return False
 
     err = await _send_test(
         context.bot, chat_id, thread_id, t("test_ok", lang), db=db
     )
     if err is not None:
-        await context.bot.send_message(user_id, test_fail_user_text(err, lang))
+        await context.bot.send_message(
+            chat_id=user_id, text=test_fail_user_text(err, lang)
+        )
         return False
 
     context.user_data["dest_type"] = dest_type
@@ -4924,13 +4927,13 @@ async def retry_pending_dest_wait(
     context.user_data["webhook_secret"] = ""
     context.user_data.pop("pending_dest_wait", None)
     await context.bot.send_message(
-        user_id, "✓", reply_markup=_menu(lang, user_id)
+        chat_id=user_id, text="✓", reply_markup=_menu(lang, user_id)
     )
     if _dest_phase_is_early(context):
         context.user_data["dest_early_set"] = True
         await context.bot.send_message(
-            user_id,
-            t("new_sub_prompt", lang),
+            chat_id=user_id,
+            text=t("new_sub_prompt", lang),
             reply_markup=_wizard(lang, back=True),
         )
         # Move conversation to CHANNEL if possible.
@@ -4954,7 +4957,7 @@ async def retry_pending_dest_wait(
     class _Msg:
         async def reply_text(self, *a, **k):
             text = a[0] if a else k.get("text", "")
-            await context.bot.send_message(user_id, text, **{
+            await context.bot.send_message(chat_id=user_id, text=text, **{
                 kk: vv for kk, vv in k.items() if kk != "text"
             })
 
