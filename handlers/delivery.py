@@ -1655,6 +1655,7 @@ async def _send_discord_notification(
     bot_data: dict | None = None,
     job_queue=None,
     is_scheduled_repeat: bool = False,
+    test_send: bool = False,
 ) -> bool:
     import discord_webhook as dwh
     import premium as prem
@@ -1801,7 +1802,7 @@ async def _send_discord_notification(
         )
         file_bytes = None
 
-    if sub.delete_previous:
+    if sub.delete_previous and not test_send:
         await _discord_delete_previous(db, sub, webhook_url)
 
     async def _post_once() -> dict[str, Any] | None:
@@ -1860,6 +1861,8 @@ async def _send_discord_notification(
             mid = int(msg["id"])
         except (TypeError, ValueError):
             mid = None
+    if test_send:
+        return True
     if mid is not None:
         db.set_last_message_id(sub.id, mid)
 
@@ -1984,6 +1987,7 @@ async def _send_outbound_webhook_notification(
     bot_data: dict | None = None,
     job_queue=None,
     is_scheduled_repeat: bool = False,
+    test_send: bool = False,
 ) -> bool:
     """POST rendered alert JSON to dest_type=webhook."""
     import outbound_webhook as owh
@@ -2106,6 +2110,8 @@ async def _send_outbound_webhook_notification(
             )
             return False
 
+    if test_send:
+        return True
     if not is_scheduled_repeat:
         suppress_m = prem.effective_suppress_repeat_minutes(sub)
         if suppress_m > 0:
@@ -2221,6 +2227,7 @@ async def _send_max_notification(
     bot_data: dict | None = None,
     job_queue=None,
     is_scheduled_repeat: bool = False,
+    test_send: bool = False,
 ) -> bool:
     """Send rendered alert directly to Max DM/group/channel (dest_type=max)."""
     import max_api
@@ -2342,6 +2349,8 @@ async def _send_max_notification(
             sub.id,
         )
 
+    if test_send:
+        return True
     if not is_scheduled_repeat:
         suppress_m = prem.effective_suppress_repeat_minutes(sub)
         if suppress_m > 0:
@@ -2481,14 +2490,22 @@ async def _send_notification(
     When the Telegram circuit is open, the send is deferred via pending_alert_jobs
     instead of calling the API. After a transport TimedOut/ConnectError the alert
     is also enqueued (rare duplicate possible if Telegram accepted the first try).
+
+    ``test_send=True`` delivers with configured media/template but skips delete/pin,
+    history, cooldown, and repeat side effects (setup test button).
     """
     import telegram_circuit
 
     alert_type = str(kwargs.get("alert_type") or "live")
     stream_id = _notification_stream_id(**kwargs)
+    test_send = bool(kwargs.get("test_send"))
     # Discord / webhook / Max destinations do not use the Telegram circuit.
     dest = getattr(sub, "dest_type", "") or ""
-    if dest not in ("discord", "webhook", "max") and not telegram_circuit.allow_send():
+    if (
+        not test_send
+        and dest not in ("discord", "webhook", "max")
+        and not telegram_circuit.allow_send()
+    ):
         _enqueue_transport_retry_for_sub(
             db, sub, alert_type=alert_type, stream_id=stream_id, kwargs=kwargs
         )
@@ -2515,8 +2532,10 @@ async def _send_notification(
         # handler (unreachable / typo / parse). TimedOut stays here as transport.
         if isinstance(exc, BadRequest):
             raise
-        if dest not in ("discord", "webhook", "max") and telegram_circuit.is_transport_failure(
-            exc
+        if (
+            not test_send
+            and dest not in ("discord", "webhook", "max")
+            and telegram_circuit.is_transport_failure(exc)
         ):
             _enqueue_transport_retry_for_sub(
                 db, sub, alert_type=alert_type, stream_id=stream_id, kwargs=kwargs
@@ -2554,13 +2573,14 @@ async def _send_notification_inner(
     bot_data: dict | None = None,
     job_queue=None,
     is_scheduled_repeat: bool = False,
+    test_send: bool = False,
 ) -> bool:
     import premium as prem
 
     started = time.monotonic()
     # Strip unentitled advanced_mode options for this send (settings stay in DB).
     sub = prem.subscription_for_delivery(db, sub)
-    if _user_notifications_paused(db, sub.owner_id):
+    if not test_send and _user_notifications_paused(db, sub.owner_id):
         return True
     if not sub.destination_ready():
         return True
@@ -2579,6 +2599,7 @@ async def _send_notification_inner(
             bot_data=bot_data,
             job_queue=job_queue,
             is_scheduled_repeat=is_scheduled_repeat,
+            test_send=test_send,
         )
         metrics.record_alert_delivery(
             alert_type=alert_type,
@@ -2601,6 +2622,7 @@ async def _send_notification_inner(
             bot_data=bot_data,
             job_queue=job_queue,
             is_scheduled_repeat=is_scheduled_repeat,
+            test_send=test_send,
         )
         metrics.record_alert_delivery(
             alert_type=alert_type,
@@ -2623,6 +2645,7 @@ async def _send_notification_inner(
             bot_data=bot_data,
             job_queue=job_queue,
             is_scheduled_repeat=is_scheduled_repeat,
+            test_send=test_send,
         )
         metrics.record_alert_delivery(
             alert_type=alert_type,
@@ -2647,7 +2670,8 @@ async def _send_notification_inner(
     # Overlap block: skip new alerts while previous message for this sub still exists.
     # Scheduled repeats use block_repeat_when_last instead (checked by the job).
     if (
-        not is_scheduled_repeat
+        not test_send
+        and not is_scheduled_repeat
         and sub.dest_type != "dm"
         and bool(getattr(sub, "block_overlap", False))
         and getattr(sub, "last_message_id", None)
@@ -2672,7 +2696,7 @@ async def _send_notification_inner(
             return False
         db.set_last_message_id(sub.id, None)
     await _maybe_notify_stored_template_typos(bot, db, sub)
-    if sub.delete_previous and sub.dest_type != "dm":
+    if not test_send and sub.delete_previous and sub.dest_type != "dm":
         await _delete_previous_before_send(bot, db, sub)
 
     image_photo = None
@@ -2928,11 +2952,6 @@ async def _send_notification_inner(
             duration_ms=int((time.monotonic() - started) * 1000),
         ),
     )
-    if sub.dest_type == "dm":
-        from outbound_messages import note_outbound
-
-        note_outbound(sub.owner_id, f"alert_{alert_type}")
-
     if captured_preview is not None:
         from stream_capture import forget_and_unlink
 
@@ -2943,6 +2962,12 @@ async def _send_notification_inner(
         clear_chat_unreachable(db, sub.chat_id)
     if sub.dest_type == "dm" and db.is_bot_blocked(sub.chat_id):
         clear_user_blocked(db, sub.chat_id)
+    if test_send:
+        return True
+    if sub.dest_type == "dm":
+        from outbound_messages import note_outbound
+
+        note_outbound(sub.owner_id, f"alert_{alert_type}")
     # Track message id for every successful send (DM + channel/group) so
     # delete_previous / same-streamer cleanup / overlap / repeats can use it;
     # also drives live preview refresh when the image is dynamic.
@@ -3061,6 +3086,89 @@ async def _send_notification_inner(
             sub.owner_id,
         )
     return True
+
+
+def _stream_dict_from_vod(
+    vod: dict[str, Any],
+    *,
+    login: str,
+    channel: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Map Helix VOD (+ optional channel info) into a stream-shaped payload."""
+    login_key = (login or "").strip().lstrip("@")
+    return {
+        "id": str(vod.get("stream_id") or vod.get("id") or ""),
+        "user_id": str(vod.get("user_id") or ""),
+        "user_login": str(vod.get("user_login") or login_key),
+        "user_name": str(vod.get("user_name") or login_key),
+        "title": str(vod.get("title") or ""),
+        "game_id": str((channel or {}).get("game_id") or ""),
+        "game_name": str((channel or {}).get("game_name") or ""),
+        "thumbnail_url": str(vod.get("thumbnail_url") or ""),
+        "started_at": str(vod.get("created_at") or ""),
+        "type": "live",
+        "viewer_count": 0,
+    }
+
+
+async def resolve_setup_test_stream(
+    twitch: TwitchClient, sub: Subscription
+) -> dict[str, Any] | None:
+    """Live Helix stream, else newest archive VOD as stream-shaped dict, else None."""
+    uid = str(sub.twitch_user_id or "").strip()
+    login = str(sub.twitch_username or "").strip()
+    if not uid.isdigit():
+        return None
+
+    def _fetch() -> dict[str, Any] | None:
+        live = twitch.get_live_streams([uid]).get(uid)
+        if live:
+            return dict(live)
+        videos = twitch.get_videos_by_user(uid, first=1)
+        if not videos:
+            return None
+        channel = twitch.get_channel(uid)
+        return _stream_dict_from_vod(videos[0], login=login, channel=channel)
+
+    try:
+        return await asyncio.to_thread(_fetch)
+    except Exception:
+        logger.exception(
+            "setup test stream lookup failed for sub=%s uid=%s", sub.id, uid
+        )
+        return None
+
+
+# Streamer stream alerts (not game/drops/release/giveaway).
+_STREAM_SETUP_TEST_KINDS = frozenset({"live", "end", "category", "upcoming"})
+
+
+def is_stream_setup_test_kind(kind: str | None) -> bool:
+    """True for live / end / category / upcoming (default empty → live)."""
+    key = (kind or "live").strip().lower() or "live"
+    return key in _STREAM_SETUP_TEST_KINDS
+
+
+def setup_test_alert_type(sub: Subscription) -> str:
+    if getattr(sub, "notify_on_category_change", False):
+        return "category"
+    if getattr(sub, "notify_on_end", False) and not getattr(
+        sub, "notify_on_live", True
+    ):
+        return "end"
+    if getattr(sub, "notify_on_drops", False):
+        return "drops"
+    if int(getattr(sub, "schedule_reminder_minutes", 0) or 0) > 0 and not getattr(
+        sub, "notify_on_live", True
+    ):
+        return "upcoming"
+    return "live"
+
+
+def subscription_allows_setup_test(sub: Subscription) -> bool:
+    from handlers.subscriptions import _alert_type_from_sub
+
+    return is_stream_setup_test_kind(_alert_type_from_sub(sub))
 
 
 async def _send_test(

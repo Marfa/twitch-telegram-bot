@@ -1171,6 +1171,21 @@ def dm_main_menu_keyboard(lang: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[dm_main_menu_button(lang)]])
 
 
+def setup_done_keyboard(sub_id: int, lang: str) -> InlineKeyboardMarkup:
+    """Inline actions on «Setup complete» (test alert + restore main menu)."""
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    btn("setup_test_alert", lang),
+                    callback_data=f"setup_test:{int(sub_id)}",
+                )
+            ],
+            [dm_main_menu_button(lang)],
+        ]
+    )
+
+
 def broadcast_feedback_keyboard(
     broadcast_id: int, up_count: int, down_count: int, lang: str
 ) -> InlineKeyboardMarkup:

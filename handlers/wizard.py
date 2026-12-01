@@ -76,6 +76,7 @@ from i18n import (
     repeat_keyboard,
     schedule_live_add_keyboard,
     schedule_reminder_keyboard,
+    setup_done_keyboard,
     t,
     template_strip_keyboard,
     template_typo_keyboard,
@@ -6545,10 +6546,18 @@ async def _finish_subscription(
             pass
 
     menu_kb = _menu(lang, owner_id)
-    setup_kwargs: dict = {"reply_markup": menu_kb}
+    setup_kwargs: dict = {}
     if telegram_channels_note or "<b>" in text:
         setup_kwargs["parse_mode"] = ParseMode.HTML
         setup_kwargs["disable_web_page_preview"] = True
+    from handlers.delivery import is_stream_setup_test_kind
+
+    # Test button only for stream alerts (live / end / category / upcoming).
+    show_setup_test = bool(sub_id) and is_stream_setup_test_kind(alert_type or "live")
+    if show_setup_test:
+        setup_kwargs["reply_markup"] = setup_done_keyboard(int(sub_id), lang)
+    else:
+        setup_kwargs["reply_markup"] = menu_kb
     await context.bot.send_message(reply_chat_id(update), text, **setup_kwargs)
     if dest_type == "webhook" and webhook_secret_plain:
         await context.bot.send_message(
@@ -6565,4 +6574,124 @@ async def _finish_subscription(
             reply_markup=menu_kb,
         )
     return ConversationHandler.END
+
+
+async def on_setup_test_alert(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Inline «Send test alert» on setup_done — deliver to the saved destination."""
+    query = update.callback_query
+    if query is None or not query.data:
+        return
+    if not is_private_chat(update):
+        await query.answer()
+        return
+    try:
+        sub_id = int(str(query.data).split(":", 1)[1])
+    except (IndexError, ValueError, TypeError):
+        await query.answer()
+        return
+
+    owner_id = int(update.effective_user.id)
+    lang = _user_lang(context, owner_id)
+    db: Database = context.application.bot_data["db"]
+    sub = db.get_subscription(sub_id, owner_id)
+    from handlers.delivery import (
+        _send_notification,
+        _send_test,
+        resolve_setup_test_stream,
+        setup_test_alert_type,
+        subscription_allows_setup_test,
+    )
+
+    if (
+        sub is None
+        or not sub.destination_ready()
+        or not subscription_allows_setup_test(sub)
+    ):
+        await query.answer(t("setup_test_failed", lang), show_alert=True)
+        return
+
+    await query.answer(t("setup_test_sending", lang))
+    twitch: TwitchClient | None = context.application.bot_data.get("twitch")
+
+    stream = None
+    if twitch is not None:
+        stream = await resolve_setup_test_stream(twitch, sub)
+
+    ok = False
+    if stream is None:
+        stub = t(
+            "setup_test_no_stream",
+            lang,
+            twitch_username=sub.twitch_username,
+        )
+        if sub.dest_type in ("discord", "webhook", "max"):
+            ok = await _send_notification(
+                context.bot,
+                db,
+                sub,
+                stub,
+                alert_type="live",
+                stream=None,
+                twitch=twitch,
+                bot_data=context.application.bot_data,
+                test_send=True,
+            )
+        else:
+            from dm_topics import resolve_alert_thread_id
+
+            thread_id = await resolve_alert_thread_id(
+                context.bot, db, sub, setup_test_alert_type(sub)
+            )
+            err = await _send_test(
+                context.bot, sub.chat_id, thread_id, stub, db=db
+            )
+            ok = err is None
+    else:
+        username = str(
+            stream.get("user_login")
+            or stream.get("user_name")
+            or sub.twitch_username
+            or ""
+        )
+        game = str(stream.get("game_name") or "")
+        title = str(stream.get("title") or "")
+        text = _render_sub_template(
+            sub,
+            username,
+            game,
+            title,
+            twitch=twitch,
+            stream=stream,
+            lang=lang,
+        )
+        ok = await _send_notification(
+            context.bot,
+            db,
+            sub,
+            text,
+            alert_type=setup_test_alert_type(sub),
+            stream=stream,
+            stream_id=str(stream.get("id") or ""),
+            twitch=twitch,
+            bot_data=context.application.bot_data,
+            test_send=True,
+        )
+
+    analytics.capture(
+        owner_id,
+        "setup_test_alert",
+        {
+            "subscription_id": sub.id,
+            "dest_type": sub.dest_type,
+            "had_stream": stream is not None,
+            "ok": bool(ok),
+        },
+    )
+    await context.bot.send_message(
+        reply_chat_id(update),
+        t("setup_test_sent" if ok else "setup_test_failed", lang),
+        reply_markup=_menu(lang, owner_id),
+    )
 

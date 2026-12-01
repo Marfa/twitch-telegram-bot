@@ -49,6 +49,7 @@ from i18n import (
     schedule_calendar_days_keyboard,
     schedule_keyboard,
     schedule_month_keyboard,
+    setup_done_keyboard,
     stream_schedule_confirm_keyboard,
     stream_schedule_day_keyboard,
     stream_schedule_duration_keyboard,
@@ -194,6 +195,7 @@ _EXTRA_CALLBACKS: tuple[tuple[str, str], ...] = (
     ("bcf_up", f"bcf:up:{_SAMPLE_SUB}"),
     ("bcf_down", f"bcf:down:{_SAMPLE_SUB}"),
     ("dm_menu", "dm_menu"),
+    ("setup_test", f"setup_test:{_SAMPLE_SUB}"),
     ("premium_month", "premium:month"),
     ("premium_gate", "premium_gate:skip"),
     ("premium_early", "premium_early:continue"),
@@ -466,6 +468,11 @@ def _keyboard_samples() -> list[tuple[str, InlineKeyboardMarkup]]:
         ("language", language_keyboard, {"lang": loc}),
         ("admin_type", admin_type_keyboard, {"lang": loc}),
         ("admin_audience", admin_other_audience_keyboard, {"lang": loc}),
+        (
+            "setup_done",
+            setup_done_keyboard,
+            {"sub_id": _SAMPLE_SUB, "lang": loc},
+        ),
         (
             "schedule",
             schedule_keyboard,

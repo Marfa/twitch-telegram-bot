@@ -565,6 +565,7 @@ from handlers.wizard import (
     _wizard_back_before_dest,
     _wizard_channel,
     on_premium_gate,
+    on_setup_test_alert,
     receive_alert_type,
     receive_advanced_options_next,
     receive_advanced_options_style,
@@ -3091,6 +3092,10 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     )
     app.add_handler(
         CallbackQueryHandler(on_dm_main_menu, pattern=r"^dm_menu$"),
+        group=0,
+    )
+    app.add_handler(
+        CallbackQueryHandler(on_setup_test_alert, pattern=r"^setup_test:\d+$"),
         group=0,
     )
     app.add_handler(CallbackQueryHandler(on_sb_edit_pick, pattern=r"^sb_edit:\d+$"), group=0)

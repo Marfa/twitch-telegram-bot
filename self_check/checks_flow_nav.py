@@ -2112,6 +2112,13 @@ async def _scenario_wizard_finish_after_autosave(db) -> None:
     assert len(edited) == 1 and "создана" in edited[0].lower(), edited
     saved = db.get_subscription(draft_id, _FREE_UID)
     assert saved is not None and saved.enabled is True
+    assert any(
+        (b.callback_data or "") == f"setup_test:{draft_id}"
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ), cap.markups
     cap.assert_turn("wizard_finish_after_autosave_create_ux")
 
     # Dest picker must paint before silent autosave (Extras «Далее» felt stuck).
@@ -2152,6 +2159,182 @@ async def _scenario_wizard_finish_after_autosave(db) -> None:
     # Final dest inline has draft/dest rows; Cancel is reply-pulse elsewhere.
     cap.note_pulse()
     cap.assert_turn("wizard_dest_ui_before_autosave")
+
+
+def _markup_has_setup_test(markups, sub_id: int) -> bool:
+    needle = f"setup_test:{int(sub_id)}"
+    return any(
+        (b.callback_data or "") == needle
+        for m in markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    )
+
+
+async def _scenario_setup_test_alert(db) -> None:
+    """§2 setup_done / edit_updated: test-alert button only for stream alerts."""
+    from telegram.ext import ConversationHandler
+
+    from db.models import WatchPrefs, dump_category_watch_prefs
+    from handlers.delivery import subscription_allows_setup_test
+    from handlers.wizard import _finish_subscription, on_setup_test_alert
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+
+    def _finish_ud(**extra):
+        base = {
+            "twitch_username": "testchan",
+            "twitch_user_id": "7001",
+            "message_template": "Live {streamer}",
+            "dest_type": "dm",
+            "advanced_options_done": True,
+        }
+        base.update(extra)
+        return base
+
+    async def _run_finish(user_data: dict, *, capture: _BotCapture):
+        application, bot = _app(db)
+        capture.wrap(bot)
+        update, _query = _cb_update(_FREE_UID, "dest:done", capture)
+        ctx = _ctx(application, user_data)
+        sent: list[str] = []
+
+        async def _send(chat_id, text, **kwargs):
+            sent.append(str(text))
+            capture.markups.extend(markups_from_call(kwargs))
+            return SimpleNamespace(message_id=len(sent) + 1, chat_id=chat_id)
+
+        bot.send_message = AsyncMock(side_effect=_send)
+        with patch(
+            "handlers.wizard.prem.may_enable_subscription_async",
+            new=AsyncMock(return_value=True),
+        ), patch(
+            "handlers.wizard.prem.alert_type_entitled",
+            new=AsyncMock(return_value=True),
+        ), patch(
+            "handlers.wizard.prem.has_feature",
+            new=AsyncMock(return_value=False),
+        ), patch(
+            "handlers.wizard._deliver_alert_content",
+            new=AsyncMock(),
+        ), patch(
+            "streamer_telegram.prepare_streamer_telegram_for_setup",
+            new=AsyncMock(return_value=""),
+        ):
+            state = await _finish_subscription(
+                update, ctx, _FREE_UID, _FREE_UID, None
+            )
+        return state, sent
+
+    # --- create live: button present ---
+    live_id = db.add_subscription(
+        owner_id=_FREE_UID,
+        twitch_username="testchan",
+        twitch_user_id="7001",
+        message_template="Live {streamer}",
+        dest_type="unset",
+        chat_id=0,
+        thread_id=None,
+        enabled=False,
+        notify_on_live=True,
+    )
+    cap = _BotCapture()
+    state, sent = await _run_finish(
+        _finish_ud(edit_sub_id=live_id, alert_type="live"), capture=cap
+    )
+    assert state == ConversationHandler.END
+    assert any("Настройка завершена" in m for m in sent), sent
+    assert _markup_has_setup_test(cap.markups, live_id), cap.markups
+    cap.assert_turn("setup_test_create_live")
+
+    # --- edit live: button on «Подписка обновлена» ---
+    cap = _BotCapture()
+    state, sent = await _run_finish(
+        _finish_ud(
+            edit_sub_id=live_id,
+            wizard_edit=True,
+            alert_type="live",
+            dest_type="dm",
+        ),
+        capture=cap,
+    )
+    assert state == ConversationHandler.END
+    assert any("обновлена" in m for m in sent), sent
+    assert _markup_has_setup_test(cap.markups, live_id), cap.markups
+    cap.assert_turn("setup_test_edit_live")
+
+    # --- game alert: gate + no button on finish ---
+    game_prefs = dump_category_watch_prefs(
+        WatchPrefs(categories=[{"id": "1", "name": "Art"}])
+    )
+    game_id = db.add_subscription(
+        owner_id=_FREE_UID,
+        twitch_username="Just Chatting",
+        twitch_user_id=f"cw:{_FREE_UID}:setuptest",
+        message_template="Game {game}",
+        dest_type="dm",
+        chat_id=_FREE_UID,
+        thread_id=None,
+        enabled=True,
+        notify_on_live=True,
+        from_watch_suggest=True,
+        category_watch_prefs=game_prefs,
+    )
+    game_sub = db.get_subscription(game_id, _FREE_UID)
+    assert game_sub is not None
+    assert not subscription_allows_setup_test(game_sub)
+    cap = _BotCapture()
+    state, sent = await _run_finish(
+        _finish_ud(
+            edit_sub_id=game_id,
+            wizard_edit=True,
+            alert_type="game",
+            twitch_username="Just Chatting",
+            twitch_user_id=f"cw:{_FREE_UID}:setuptest",
+            message_template="Game {game}",
+            category_watch_prefs=game_prefs,
+            dest_type="dm",
+        ),
+        capture=cap,
+    )
+    assert state == ConversationHandler.END
+    assert any("обновлена" in m for m in sent), sent
+    assert not _markup_has_setup_test(cap.markups, game_id), cap.markups
+    cap.assert_turn("setup_test_edit_game_no_button")
+
+    # --- callback: stub when no streams ---
+    from telegram.constants import ChatType
+
+    application, bot = _app(db)
+    twitch = application.bot_data["twitch"]
+    twitch.get_live_streams = MagicMock(return_value={})
+    twitch.get_videos_by_user = MagicMock(return_value=[])
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, query = _cb_update(_FREE_UID, f"setup_test:{live_id}", cap)
+    update.effective_chat = SimpleNamespace(id=_FREE_UID, type=ChatType.PRIVATE)
+    ctx = _ctx(application)
+    sent = []
+
+    async def _send(chat_id, text, **kwargs):
+        sent.append(str(text))
+        cap.markups.extend(markups_from_call(kwargs))
+        return SimpleNamespace(message_id=len(sent) + 1, chat_id=chat_id)
+
+    bot.send_message = AsyncMock(side_effect=_send)
+    with patch(
+        "handlers.delivery._send_test",
+        new=AsyncMock(return_value=None),
+    ), patch(
+        "dm_topics.resolve_alert_thread_id",
+        new=AsyncMock(return_value=None),
+    ):
+        await on_setup_test_alert(update, ctx)
+    query.answer.assert_awaited()
+    assert any("Тестовое оповещение отправлено" in m for m in sent), sent
+    cap.assert_turn("setup_test_callback_stub")
 
 
 async def _scenario_wizard_custom_buttons(db) -> None:
@@ -6626,6 +6809,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_menu_keeps_session(db)
         await _scenario_wizard_finish(db)
         await _scenario_wizard_finish_after_autosave(db)
+        await _scenario_setup_test_alert(db)
         await _scenario_wizard_dest_streamer_topic(db)
         await _scenario_wizard_dest_discord(db)
         await _scenario_wizard_dest_webhook(db)
