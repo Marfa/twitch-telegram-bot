@@ -578,6 +578,34 @@ def _wizard_dest_ready(data: dict) -> bool:
     return False
 
 
+async def _wizard_dest_early_variant(
+    context: ContextTypes.DEFAULT_TYPE, user_id: int
+) -> str | None:
+    """Cache PostHog wizard-dest-early-skip variant for this wizard session."""
+    key = "wizard_dest_early_variant"
+    if key not in context.user_data:
+        db: Database = context.application.bot_data["db"]
+        # Blocking HTTPS — keep it off the event loop (same as topics flag).
+        variant = await asyncio.to_thread(
+            analytics.wizard_dest_early_variant, user_id, db
+        )
+        context.user_data[key] = variant
+    raw = context.user_data.get(key)
+    return raw if isinstance(raw, str) else None
+
+
+async def _wizard_skip_early_dest(
+    context: ContextTypes.DEFAULT_TYPE, user_id: int
+) -> bool:
+    return await _wizard_dest_early_variant(context, user_id) == "test"
+
+
+async def _wizard_skip_final_dest(
+    context: ContextTypes.DEFAULT_TYPE, user_id: int
+) -> bool:
+    return await _wizard_dest_early_variant(context, user_id) == "early_only"
+
+
 async def _prompt_dest_step(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
@@ -595,9 +623,39 @@ async def _prompt_dest_step(
             phase = "final"
     context.user_data["dest_phase"] = phase
     early = phase == "early"
+    # early_only: when destination was chosen early, skip the final picker and
+    # finish (same path as dest:continue).
+    if (
+        not early
+        and not edit
+        and _wizard_dest_ready(context.user_data)
+        and await _wizard_skip_final_dest(context, update.effective_user.id)
+    ):
+        chat_id = int(
+            context.user_data.get("pending_chat_id")
+            or context.user_data.get("dest_chat_id")
+            or update.effective_user.id
+        )
+        context.user_data["pending_chat_id"] = chat_id
+        if context.user_data.get("dest_type") == "dm":
+            return await _go_streamer_topic_prompt(update, context, lang)
+        return await _prompt_delete_old(update, context, lang)
     show_continue = (not early) and _wizard_dest_ready(context.user_data)
-    prompt_key = "dest_prompt_early" if early else "dest_prompt_final"
-    markup = dest_keyboard(lang, early=early, show_continue=show_continue)
+    # early_only has no final dest step — early choice is mandatory (no Skip).
+    allow_skip = True
+    if early:
+        allow_skip = not await _wizard_skip_final_dest(
+            context, update.effective_user.id
+        )
+    if early:
+        prompt_key = (
+            "dest_prompt_early" if allow_skip else "dest_prompt_early_required"
+        )
+    else:
+        prompt_key = "dest_prompt_final"
+    markup = dest_keyboard(
+        lang, early=early, show_continue=show_continue, allow_skip=allow_skip
+    )
     # Show the picker first — silent draft autosave can lag on DB write and made
     # «Далее» on Extras feel like a no-op until the second tap.
     if update.callback_query:
@@ -2540,6 +2598,9 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         ):
             context.user_data.pop(key, None)
         if keep_early_dest:
+            if await _wizard_skip_early_dest(context, update.effective_user.id):
+                # Test variant never shows early dest — back from channel → type.
+                return await _go_alert_type_prompt(update, context, lang)
             # Re-open early destination step (preserve dest_* if already set).
             return await _prompt_dest_step(update, context, lang, phase="early")
         for key in (
@@ -3475,6 +3536,8 @@ async def receive_alert_type(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if kind == "drops":
         return await _go_drops_catalog_step(update, context, lang)
     if kind in ("live", "end", "category", "upcoming"):
+        if await _wizard_skip_early_dest(context, query.from_user.id):
+            return await _go_channel_prompt(update, context, lang)
         return await _prompt_dest_step(update, context, lang, phase="early")
     return await _go_channel_prompt(update, context, lang)
 
@@ -4762,6 +4825,9 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     if dest_type == "skip":
         if not early:
+            return _wz()["DEST_TYPE"]
+        # early_only: Skip is not offered; ignore stale callbacks.
+        if await _wizard_skip_final_dest(context, query.from_user.id):
             return _wz()["DEST_TYPE"]
         context.user_data.pop("dest_type", None)
         context.user_data.pop("pending_chat_id", None)

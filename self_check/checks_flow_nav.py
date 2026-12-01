@@ -1592,6 +1592,111 @@ async def _scenario_wizard_dest_webhook(db) -> None:
     cap.assert_turn("wizard_dest_webhook")
 
 
+async def _scenario_wizard_dest_test_skip_early(db) -> None:
+    """§2.1b experiment test: no early dest → channel prompt."""
+    from handlers.wizard import _wz, receive_alert_type
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    update, _query = _cb_update(_FREE_UID, "alert_type:live", cap)
+    with (
+        patch(
+            "handlers.wizard._wizard_dest_early_variant",
+            new=AsyncMock(return_value="test"),
+        ),
+        patch(
+            "handlers.wizard._go_channel_prompt",
+            new=AsyncMock(return_value=_wz()["CHANNEL"]),
+        ) as channel,
+        patch(
+            "handlers.wizard._prompt_dest_step",
+            new=AsyncMock(return_value=_wz()["DEST_TYPE"]),
+        ) as dest_early,
+    ):
+        state = await receive_alert_type(update, ctx)
+    assert state == _wz()["CHANNEL"]
+    channel.assert_awaited()
+    dest_early.assert_not_awaited()
+    cap.note_pulse()
+    cap.assert_turn("wizard_dest_test_skip_early")
+
+
+async def _scenario_wizard_dest_early_only(db) -> None:
+    """§2.1b early_only: required early dest (no Skip); final dest auto-finishes."""
+    from handlers.wizard import (
+        _prompt_dest_step,
+        _wz,
+        receive_alert_type,
+        receive_dest_type,
+    )
+    from i18n import t as tr
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    update, query = _cb_update(_FREE_UID, "alert_type:live", cap)
+    with patch(
+        "handlers.wizard._wizard_dest_early_variant",
+        new=AsyncMock(return_value="early_only"),
+    ):
+        state = await receive_alert_type(update, ctx)
+    assert state == _wz()["DEST_TYPE"]
+    assert ctx.user_data.get("dest_phase") == "early"
+    early_text = tr("dest_prompt_early_required", "ru")
+    edited = str(
+        query.edit_message_text.await_args.args[0]
+        if query.edit_message_text.await_args.args
+        else query.edit_message_text.await_args.kwargs.get("text") or ""
+    )
+    assert early_text in edited
+    markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    cbs = [b.callback_data or "" for row in markup.inline_keyboard for b in row]
+    assert "dest:skip" not in cbs
+    assert "dest:dm" in cbs
+    cap.note_pulse()
+    cap.assert_turn("wizard_dest_early_only")
+
+    update, _query = _cb_update(_FREE_UID, "dest:skip", cap)
+    with patch(
+        "handlers.wizard._wizard_dest_early_variant",
+        new=AsyncMock(return_value="early_only"),
+    ):
+        state = await receive_dest_type(update, ctx)
+    assert state == _wz()["DEST_TYPE"]
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(
+        application,
+        {
+            "dest_type": "dm",
+            "pending_chat_id": _FREE_UID,
+            "message_template": "hi {url}",
+            "twitch_username": "streamer",
+            "twitch_user_id": "1",
+            "wizard_dest_early_variant": "early_only",
+        },
+    )
+    update = _msg_update(_FREE_UID, "next", cap)
+    with patch(
+        "handlers.wizard._go_streamer_topic_prompt",
+        new=AsyncMock(return_value=_wz()["DEST_STREAMER_TOPIC"]),
+    ) as finish:
+        state = await _prompt_dest_step(update, ctx, "ru")
+    assert state == _wz()["DEST_STREAMER_TOPIC"]
+    finish.assert_awaited()
+    cap.note_pulse()
+    cap.assert_turn("wizard_dest_early_only_finish")
+
+
 async def _scenario_wizard_dest_early_skip(db) -> None:
     """§2.1b early dest after alert type — Skip → Twitch channel; channel/group bind."""
     from handlers.wizard import _wz, receive_alert_type, receive_dest_type
@@ -1605,7 +1710,13 @@ async def _scenario_wizard_dest_early_skip(db) -> None:
     cap.wrap(bot)
     ctx = _ctx(application)
     update, query = _cb_update(_FREE_UID, "alert_type:live", cap)
-    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+    with (
+        patch(
+            "handlers.wizard._wizard_dest_early_variant",
+            new=AsyncMock(return_value="control"),
+        ),
+        patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)),
+    ):
         state = await receive_alert_type(update, ctx)
     assert state == _wz()["DEST_TYPE"]
     assert ctx.user_data.get("dest_phase") == "early"
@@ -7014,6 +7125,8 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_feedback(db)
         await _scenario_wizard_deep(db)
         await _scenario_wizard_template_typo(db)
+        await _scenario_wizard_dest_test_skip_early(db)
+        await _scenario_wizard_dest_early_only(db)
         await _scenario_wizard_dest_early_skip(db)
         await _scenario_wizard_dest_waiting_bot(db)
         await _scenario_wizard_dest_bind_already_member(db)

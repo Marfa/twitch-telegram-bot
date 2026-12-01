@@ -749,6 +749,7 @@
   "image_after_note": "Cover: at the end",
   "dest_prompt": "Where should notifications be sent?",
   "dest_prompt_early": "Where should notifications be sent? You can skip and change this at the end of setup.",
+  "dest_prompt_early_required": "Where should notifications be sent?",
   "dest_prompt_final": "Where should notifications be sent? You can continue with the destination already set, or choose a channel/group.",
   "dest_skip": "Skip",
   "dest_continue": "✅ Continue",

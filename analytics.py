@@ -201,6 +201,10 @@ def is_enabled() -> bool:
 
 # Multivariate experiment: control = topics off, test = topics on (new users).
 TOPICS_DEFAULT_FLAG_KEY = "topics-default-on"
+# Multivariate dest timing:
+# control = early+final, test = final only, early_only = early then finish (no final).
+WIZARD_DEST_EARLY_FLAG_KEY = "wizard-dest-early-skip"
+WIZARD_DEST_EARLY_VARIANTS = frozenset({"control", "test", "early_only"})
 
 
 def distinct_id(user_id: int) -> str:
@@ -244,6 +248,29 @@ def apply_topics_default_experiment(db: Any, user_id: int) -> str | None:
     if variant == "test":
         return "test"
     return None
+
+
+def wizard_dest_early_variant(user_id: int, db: Any | None = None) -> str | None:
+    """Return control / test / early_only for first-alert users only.
+
+    Users who already have any subscription keep the current wizard (not enrolled).
+    """
+    if db is not None and db.get_subscriptions_by_owner(user_id):
+        return None
+    variant = get_feature_flag(user_id, WIZARD_DEST_EARLY_FLAG_KEY)
+    if variant in WIZARD_DEST_EARLY_VARIANTS:
+        return str(variant)
+    return None
+
+
+def wizard_skip_early_dest(user_id: int, db: Any | None = None) -> bool:
+    """True when wizard-dest-early-skip assigns the test variant (final only)."""
+    return wizard_dest_early_variant(user_id, db) == "test"
+
+
+def wizard_skip_final_dest(user_id: int, db: Any | None = None) -> bool:
+    """True when early_only: finish after extras if early dest is already set."""
+    return wizard_dest_early_variant(user_id, db) == "early_only"
 
 
 def capture(

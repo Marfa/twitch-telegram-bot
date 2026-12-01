@@ -874,6 +874,29 @@ async def _smoke_wizard(db) -> None:
     assert dest_early.await_args.kwargs.get("phase") == "early"
     assert ctx.user_data["alert_type"] == "live"
 
+    # Experiment test: skip early destination → channel prompt.
+    update, _query = _cb_update(_FREE_UID, "alert:live")
+    ctx = _ctx(application)
+    with (
+        patch(
+            "handlers.wizard._wizard_skip_early_dest",
+            new=AsyncMock(return_value=True),
+        ),
+        patch(
+            "handlers.wizard._go_channel_prompt",
+            new=AsyncMock(return_value=_wz()["CHANNEL"]),
+        ) as channel,
+        patch(
+            "handlers.wizard._prompt_dest_step",
+            new=AsyncMock(return_value=_wz()["DEST_TYPE"]),
+        ) as dest_early_skipped,
+    ):
+        state = await receive_alert_type(update, ctx)
+    assert state == _wz()["CHANNEL"]
+    channel.assert_awaited()
+    dest_early_skipped.assert_not_awaited()
+    assert ctx.user_data["alert_type"] == "live"
+
     twitch = MagicMock()
     twitch.parse_username.return_value = "streamer"
     twitch.get_user.return_value = {"id": "1", "login": "streamer", "display_name": "S"}

@@ -159,6 +159,8 @@ def check_button_style_options() -> None:
     )
     adv_cbs = [(b.callback_data or "") for row in adv_off.inline_keyboard for b in row]
     assert "advopt:draft" in adv_cbs
+    assert "advopt:next" in adv_cbs
+    assert adv_cbs.index("advopt:draft") < adv_cbs.index("advopt:next")
     from i18n import dest_keyboard
 
     dest_cbs = [
@@ -175,6 +177,13 @@ def check_button_style_options() -> None:
     ]
     assert "dest:skip" in early_cbs
     assert "dest:draft" not in early_cbs
+    early_required_cbs = [
+        (b.callback_data or "")
+        for row in dest_keyboard("en", early=True, allow_skip=False).inline_keyboard
+        for b in row
+    ]
+    assert "dest:skip" not in early_required_cbs
+    assert "dest:dm" in early_required_cbs
     cont_cbs = [
         (b.callback_data or "")
         for row in dest_keyboard("en", show_continue=True).inline_keyboard

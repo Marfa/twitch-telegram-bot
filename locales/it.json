@@ -730,6 +730,7 @@
   "image_after_note": "Copertina: alla fine",
   "dest_prompt": "Dove devono essere inviate le notifiche?",
   "dest_prompt_early": "Dove devono essere inviate le notifiche? Puoi saltare e cambiarlo alla fine della configurazione.",
+  "dest_prompt_early_required": "Dove devono essere inviate le notifiche?",
   "dest_prompt_final": "Dove devono essere inviate le notifiche? Puoi continuare con la destinazione già impostata oppure indicare canale/gruppo.",
   "dest_skip": "Salta",
   "dest_continue": "✅ Continua",

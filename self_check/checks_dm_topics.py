@@ -84,6 +84,56 @@ def _check_new_user_topics_default_on() -> None:
         assert db.is_topics_enabled(204) is True
 
 
+def _check_wizard_dest_early_experiment() -> None:
+    """wizard-dest-early-skip: first-alert users only; test / early_only branches."""
+    import tempfile
+    from pathlib import Path
+    from unittest.mock import MagicMock
+
+    import analytics
+    from db import open_database
+
+    with patch.object(analytics, "get_feature_flag", return_value="test"):
+        assert analytics.wizard_dest_early_variant(501) == "test"
+        assert analytics.wizard_skip_early_dest(501) is True
+        assert analytics.wizard_skip_final_dest(501) is False
+    with patch.object(analytics, "get_feature_flag", return_value="early_only"):
+        assert analytics.wizard_dest_early_variant(505) == "early_only"
+        assert analytics.wizard_skip_early_dest(505) is False
+        assert analytics.wizard_skip_final_dest(505) is True
+    with patch.object(analytics, "get_feature_flag", return_value="control"):
+        assert analytics.wizard_dest_early_variant(502) == "control"
+        assert analytics.wizard_skip_early_dest(502) is False
+        assert analytics.wizard_skip_final_dest(502) is False
+    with patch.object(analytics, "get_feature_flag", return_value=False):
+        assert analytics.wizard_dest_early_variant(503) is None
+        assert analytics.wizard_skip_early_dest(503) is False
+    with patch.object(analytics, "get_feature_flag", return_value=None):
+        assert analytics.wizard_dest_early_variant(504) is None
+        assert analytics.wizard_skip_final_dest(504) is False
+
+    with tempfile.TemporaryDirectory() as tmp:
+        db = open_database(Path(tmp) / "dest_exp.db")
+        db.upsert_user(600)
+        flag = MagicMock(return_value="test")
+        with patch.object(analytics, "get_feature_flag", flag):
+            assert analytics.wizard_dest_early_variant(600, db) == "test"
+            flag.assert_called()
+        db.add_subscription(
+            owner_id=600,
+            twitch_username="x",
+            twitch_user_id="1",
+            chat_id=600,
+            thread_id=None,
+            message_template="hi",
+            dest_type="dm",
+        )
+        flag.reset_mock()
+        with patch.object(analytics, "get_feature_flag", flag):
+            assert analytics.wizard_dest_early_variant(600, db) is None
+            flag.assert_not_called()
+
+
 def _check_start_offloads_flag_lookup() -> None:
     """The PostHog flag request blocks, so /start must run it off the event loop."""
     import tempfile
@@ -258,6 +308,7 @@ def _check_dm_topic_user_noise_queue() -> None:
 def run() -> None:
     assert "live" in TOPIC_KEYS and "giveaway_watch" in TOPIC_KEYS
     _check_new_user_topics_default_on()
+    _check_wizard_dest_early_experiment()
     _check_start_offloads_flag_lookup()
     _check_dm_topic_user_noise_queue()
     for key in TOPIC_KEYS:

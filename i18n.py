@@ -1862,6 +1862,7 @@ def dest_keyboard(
     *,
     early: bool = False,
     show_continue: bool = False,
+    allow_skip: bool = True,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = [
         [InlineKeyboardButton(t("dest_dm", lang), callback_data="dest:dm")],
@@ -1892,9 +1893,10 @@ def dest_keyboard(
         ],
     ]
     if early:
-        rows.append(
-            [InlineKeyboardButton(t("dest_skip", lang), callback_data="dest:skip")]
-        )
+        if allow_skip:
+            rows.append(
+                [InlineKeyboardButton(t("dest_skip", lang), callback_data="dest:skip")]
+            )
     else:
         rows.append(
             [
@@ -2308,16 +2310,16 @@ def advanced_options_keyboard(
     rows.append(
         [
             InlineKeyboardButton(
-                t("advanced_options_next", lang),
-                callback_data="advopt:next",
+                t("wizard_save_draft", lang),
+                callback_data="advopt:draft",
             )
         ]
     )
     rows.append(
         [
             InlineKeyboardButton(
-                t("wizard_save_draft", lang),
-                callback_data="advopt:draft",
+                t("advanced_options_next", lang),
+                callback_data="advopt:next",
             )
         ]
     )
