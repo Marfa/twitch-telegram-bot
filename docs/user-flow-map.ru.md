@@ -173,7 +173,7 @@ flowchart TD
 | Inline | Далее |
 |---|---|
 | `📩 В личку` | Сохранить dest → канал Twitch |
-| `📢 В канал` / `💬 В группу` | Inline URL «Добавить бота…» (`startchannel`/`startgroup`+admin) + Отменить → `my_chat_member` или `/start bind` в группе (если бот уже там) продолжит; или `@` / ссылка / ID / forward |
+| `📢 В канал` / `💬 В группу` | Inline «Выбрать … (бот уже там)» (Request Chat) + URL «Добавить бота…» (`startchannel`/`startgroup`+admin) + Отменить; если бот уже в чате — pick или private `/start bind` → Request Chat; новый add → `my_chat_member` / group `/start bind`; или `@` / ссылка / ID / forward |
 | Discord / Max / Webhook | Тот же setup URL, затем канал Twitch |
 | `Пропустить` | Канал Twitch без dest |
 

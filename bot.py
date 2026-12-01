@@ -588,6 +588,8 @@ from handlers.wizard import (
     receive_dest_streamer_topic_icon,
     receive_dest_type,
     receive_draft_resume,
+    open_dest_request_chat,
+    resume_dest_bind_after_start,
     retry_pending_dest_wait,
     try_handle_group_dest_bind_start,
     receive_category_filter_callback,
@@ -1167,6 +1169,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         return ConversationHandler.END
     if await handle_pause_sub_start_arg(update, context):
         return ConversationHandler.END
+    # startgroup=bind can surface as private /start bind when the bot is already
+    # in the chat — do not wipe the wizard; offer Request Chat picker instead.
+    if context.args and str(context.args[0]).lower() == "bind":
+        resumed = await resume_dest_bind_after_start(update, context)
+        if resumed is not None:
+            return resumed
     context.user_data.clear()
     db: Database = context.application.bot_data["db"]
     user_id = user.id
@@ -4213,6 +4221,9 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             DEST_CHAT: [
                 _wiz_cancel,
                 _wiz_back,
+                CallbackQueryHandler(
+                    open_dest_request_chat, pattern=r"^dest_req:pick$"
+                ),
                 # After startgroup/my_chat_member bind, delete-old prompt may show while
                 # ConversationHandler is still DEST_CHAT — accept Yes/No here too.
                 CallbackQueryHandler(receive_delete_old, pattern=r"^delete_old:"),

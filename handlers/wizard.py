@@ -60,6 +60,7 @@ from i18n import (
     dest_bind_keyboard,
     dest_keyboard,
     dest_label,
+    dest_request_chat_reply_keyboard,
     draft_resume_keyboard,
     dest_streamer_topic_delete_keyboard,
     dest_streamer_topic_icon_keyboard,
@@ -2693,6 +2694,12 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     if state == _wz()["CHAT_BUTTON_ASK"]:
         return await _wizard_back_before_dest(update, context, lang)
     if state == _wz()["DEST_CHAT"]:
+        if context.user_data.pop("request_chat_kb_shown", None):
+            await context.bot.send_message(
+                reply_chat_id(update),
+                "✓",
+                reply_markup=_menu(lang, update.effective_user.id),
+            )
         context.user_data.pop("pending_dest_add", None)
         return await _go_dest_prompt(update, context, lang)
     if state == _wz()["DELETE_OLD"]:
@@ -4675,6 +4682,65 @@ async def _prompt_request_chat(
     return _wz()["DEST_CHAT"]
 
 
+async def open_dest_request_chat(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    """Inline «Choose … (bot already there)» → temporary Request Chat reply keyboard."""
+    query = update.callback_query
+    if query:
+        await query.answer()
+    lang = _user_lang(context, update.effective_user.id)
+    for_channel = bool(context.user_data.get("request_chat_for_channel"))
+    user_id = update.effective_user.id
+    context.user_data["pending_dest_add"] = {
+        "user_id": user_id,
+        "for_channel": for_channel,
+    }
+    await context.bot.send_message(
+        reply_chat_id(update),
+        t("dest_request_pick_hint", lang),
+        reply_markup=dest_request_chat_reply_keyboard(
+            lang, for_channel=for_channel
+        ),
+    )
+    context.user_data["request_chat_kb_shown"] = True
+    _set_wizard_back(context, _wz()["DEST_CHAT"])
+    return _wz()["DEST_CHAT"]
+
+
+async def resume_dest_bind_after_start(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int | None:
+    """Private ``/start bind`` after startgroup when bot already in chat — keep wizard."""
+    pending = context.user_data.get("pending_dest_add")
+    dest_type = str(context.user_data.get("dest_type") or "").lower()
+    if not pending and dest_type not in ("channel", "group"):
+        return None
+    lang = _user_lang(context, update.effective_user.id)
+    for_channel = bool(
+        (pending or {}).get("for_channel")
+        if pending is not None
+        else context.user_data.get("request_chat_for_channel")
+        or dest_type == "channel"
+    )
+    user_id = update.effective_user.id
+    context.user_data["dest_type"] = "channel" if for_channel else "group"
+    context.user_data["request_chat_for_channel"] = for_channel
+    context.user_data["pending_dest_add"] = {
+        "user_id": user_id,
+        "for_channel": for_channel,
+    }
+    await update.effective_message.reply_text(
+        t("dest_request_pick_hint", lang),
+        reply_markup=dest_request_chat_reply_keyboard(
+            lang, for_channel=for_channel
+        ),
+    )
+    context.user_data["request_chat_kb_shown"] = True
+    _set_wizard_back(context, _wz()["DEST_CHAT"])
+    return _wz()["DEST_CHAT"]
+
+
 async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
@@ -5259,6 +5325,7 @@ async def _bind_telegram_dest(
     context.user_data["webhook_secret"] = ""
     context.user_data.pop("pending_dest_wait", None)
     context.user_data.pop("pending_dest_add", None)
+    context.user_data.pop("request_chat_kb_shown", None)
     await context.bot.send_message(
         reply_chat_id(update),
         "✓",

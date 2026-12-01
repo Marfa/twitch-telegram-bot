@@ -1926,11 +1926,64 @@ def dest_add_bot_url(*, bot_username: str, for_channel: bool) -> str:
             f"https://t.me/{bot}?startchannel&admin="
             "post_messages+delete_messages+pin_messages+manage_chat"
         )
-    # Payload ``bind`` is handled by try_handle_group_dest_bind_start when the
-    # bot is already a member (no my_chat_member — Telegram posts /start bind).
+    # Payload ``bind`` is handled by try_handle_group_dest_bind_start / private
+    # /start bind resume when the bot is already a member.
     return (
         f"https://t.me/{bot}?startgroup=bind&admin="
         "delete_messages+pin_messages+manage_topics+manage_chat"
+    )
+
+
+def _dest_request_chat_admin_rights(*, for_channel: bool):
+    """Admin rights for Request Chat (bot ⊆ user)."""
+    from telegram import ChatAdministratorRights
+
+    return ChatAdministratorRights(
+        is_anonymous=False,
+        can_manage_chat=True,
+        can_delete_messages=True,
+        can_manage_video_chats=False,
+        can_restrict_members=False,
+        can_promote_members=False,
+        can_change_info=False,
+        can_invite_users=False,
+        can_post_stories=False,
+        can_edit_stories=False,
+        can_delete_stories=False,
+        can_post_messages=True if for_channel else None,
+        can_edit_messages=False if for_channel else None,
+        can_pin_messages=None if for_channel else True,
+        can_manage_topics=None if for_channel else True,
+    )
+
+
+def dest_request_chat_reply_keyboard(
+    lang: str, *, for_channel: bool
+) -> ReplyKeyboardMarkup:
+    """Temporary Request Chat picker (existing membership or grant rights)."""
+    from telegram import KeyboardButtonRequestChat
+
+    rights = _dest_request_chat_admin_rights(for_channel=for_channel)
+    label = t(
+        "dest_pick_existing_channel" if for_channel else "dest_pick_existing_group",
+        lang,
+    )
+    request_id = 1 if for_channel else 2
+    kb_btn = KeyboardButton(
+        text=label,
+        request_chat=KeyboardButtonRequestChat(
+            request_id=request_id,
+            chat_is_channel=for_channel,
+            bot_is_member=True,
+            bot_administrator_rights=rights,
+            user_administrator_rights=rights,
+        ),
+    )
+    return ReplyKeyboardMarkup(
+        [[kb_btn]],
+        resize_keyboard=True,
+        is_persistent=False,
+        one_time_keyboard=True,
     )
 
 
@@ -1941,19 +1994,24 @@ def dest_bind_keyboard(
     bot_username: str,
     back: bool = False,
 ) -> InlineKeyboardMarkup:
-    """Inline «Add bot» (startgroup/startchannel URL) + Cancel; Back on final."""
-    label = t(
+    """Pick existing (Request Chat) + Add-bot URL + Cancel; Back on final."""
+    pick_label = t(
+        "dest_pick_existing_channel" if for_channel else "dest_pick_existing_group",
+        lang,
+    )
+    add_label = t(
         "dest_request_channel" if for_channel else "dest_request_group", lang
     )
     rows: list[list[InlineKeyboardButton]] = [
+        [InlineKeyboardButton(pick_label, callback_data="dest_req:pick")],
         [
             InlineKeyboardButton(
-                label,
+                add_label,
                 url=dest_add_bot_url(
                     bot_username=bot_username, for_channel=for_channel
                 ),
             )
-        ]
+        ],
     ]
     nav: list[InlineKeyboardButton] = []
     if back:

@@ -1667,6 +1667,7 @@ async def _scenario_wizard_dest_early_skip(db) -> None:
     urls = [b.url or "" for row in req_markup.inline_keyboard for b in row]
     req_cbs = [b.callback_data or "" for row in req_markup.inline_keyboard for b in row]
     assert any("startchannel" in u for u in urls), urls
+    assert "dest_req:pick" in req_cbs
     assert "wizard_nav:cancel" in req_cbs
     # Early dest: Cancel only (Back is for final phase).
     assert "wizard_nav:back" not in req_cbs
@@ -1684,6 +1685,7 @@ async def _scenario_wizard_dest_early_skip(db) -> None:
     urls = [b.url or "" for row in req_markup.inline_keyboard for b in row]
     req_cbs = [b.callback_data or "" for row in req_markup.inline_keyboard for b in row]
     assert any("startgroup" in u for u in urls), urls
+    assert "dest_req:pick" in req_cbs
     assert "wizard_nav:cancel" in req_cbs
     assert "wizard_nav:back" not in req_cbs
     assert tr("dest_request_group_prompt", "ru") in str(
@@ -1713,6 +1715,7 @@ async def _scenario_wizard_dest_early_skip(db) -> None:
     req_markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
     assert isinstance(req_markup, InlineKeyboardMarkup)
     req_cbs = [b.callback_data or "" for row in req_markup.inline_keyboard for b in row]
+    assert "dest_req:pick" in req_cbs
     assert "wizard_nav:back" in req_cbs
     assert "wizard_nav:cancel" in req_cbs
     cap.assert_turn("wizard_dest_request_group_final")
@@ -1846,6 +1849,99 @@ async def _scenario_wizard_dest_bind_already_member(db) -> None:
     assert (_FREE_UID, _FREE_UID) not in application.bot_data[
         "main_conv"
     ]._conversations
+
+
+async def _scenario_wizard_dest_pick_existing(db) -> None:
+    """§2.1b inline «bot already there» → temporary Request Chat reply keyboard."""
+    from handlers.wizard import _wz, open_dest_request_chat
+    from i18n import t as tr
+    from telegram import ReplyKeyboardMarkup
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(
+        application,
+        {
+            "dest_phase": "early",
+            "alert_type": "live",
+            "dest_type": "group",
+            "request_chat_for_channel": False,
+            "pending_dest_add": {"user_id": _FREE_UID, "for_channel": False},
+        },
+    )
+    update, _query = _cb_update(_FREE_UID, "dest_req:pick", cap)
+    state = await open_dest_request_chat(update, ctx)
+    assert state == _wz()["DEST_CHAT"]
+    assert ctx.user_data.get("request_chat_kb_shown") is True
+    hint = tr("dest_request_pick_hint", "ru")
+    sent = [
+        str(c.args[1] if len(c.args) > 1 else c.kwargs.get("text") or "")
+        for c in bot.send_message.await_args_list
+    ]
+    assert any(hint in s for s in sent), sent
+    reply_kb = None
+    for c in bot.send_message.await_args_list:
+        rm = c.kwargs.get("reply_markup")
+        if isinstance(rm, ReplyKeyboardMarkup):
+            reply_kb = rm
+            break
+    assert isinstance(reply_kb, ReplyKeyboardMarkup)
+    assert reply_kb.is_persistent is False
+    btn0 = reply_kb.keyboard[0][0]
+    assert getattr(btn0, "request_chat", None) is not None
+    assert btn0.request_chat.bot_is_member is True
+    cap.note_pulse()
+    cap.assert_turn("wizard_dest_pick_existing")
+
+
+async def _scenario_wizard_dest_private_start_bind_resume(db) -> None:
+    """Private /start bind must keep wizard and show Request Chat (not wipe)."""
+    from bot import start
+    from handlers.wizard import _wz
+    from i18n import t as tr
+    from telegram import ReplyKeyboardMarkup
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    wizard_ud = {
+        "dest_phase": "final",
+        "alert_type": "live",
+        "twitch_username": "x",
+        "twitch_user_id": "1",
+        "message_template": "{title}",
+        "dest_type": "group",
+        "request_chat_for_channel": False,
+        "pending_dest_add": {"user_id": _FREE_UID, "for_channel": False},
+    }
+    ctx = _ctx(application, dict(wizard_ud))
+    ctx.args = ["bind"]
+    update = _msg_update(_FREE_UID, "/start bind", cap)
+    state = await start(update, ctx)
+    assert state == _wz()["DEST_CHAT"]
+    assert ctx.user_data.get("twitch_username") == "x"
+    assert ctx.user_data.get("pending_dest_add", {}).get("for_channel") is False
+    assert ctx.user_data.get("request_chat_kb_shown") is True
+    hint = tr("dest_request_pick_hint", "ru")
+    replied = [
+        str(c.args[0] if c.args else c.kwargs.get("text") or "")
+        for c in update.effective_message.reply_text.await_args_list
+    ]
+    assert any(hint in s for s in replied), replied
+    reply_kb = None
+    for c in update.effective_message.reply_text.await_args_list:
+        rm = c.kwargs.get("reply_markup")
+        if isinstance(rm, ReplyKeyboardMarkup):
+            reply_kb = rm
+            break
+    assert isinstance(reply_kb, ReplyKeyboardMarkup)
+    cap.note_pulse()
+    cap.assert_turn("wizard_dest_private_start_bind")
 
 
 async def _scenario_wizard_dest_retry_sets_delete_old_state(db) -> None:
@@ -6921,6 +7017,8 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_dest_early_skip(db)
         await _scenario_wizard_dest_waiting_bot(db)
         await _scenario_wizard_dest_bind_already_member(db)
+        await _scenario_wizard_dest_pick_existing(db)
+        await _scenario_wizard_dest_private_start_bind_resume(db)
         await _scenario_wizard_dest_retry_sets_delete_old_state(db)
         await _scenario_wizard_dest_continue(db)
         await _scenario_wizard_draft_resume(db)
