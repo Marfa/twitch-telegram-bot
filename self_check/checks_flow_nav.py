@@ -2033,6 +2033,127 @@ async def _scenario_wizard_finish(db) -> None:
     cap.assert_turn("wizard_finish")
 
 
+async def _scenario_wizard_finish_after_autosave(db) -> None:
+    """§2 create finish after silent draft autosave: one create summary, not two edit_updated."""
+    from telegram.ext import ConversationHandler
+
+    from handlers.wizard import _finish_subscription, _prompt_dest_step, _wz
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    # Pre-create a draft like autosave would (paused), then finish as create UX.
+    draft_id = db.add_subscription(
+        owner_id=_FREE_UID,
+        twitch_username="autosavechan",
+        twitch_user_id="9001",
+        message_template="Live {streamer}",
+        dest_type="unset",
+        chat_id=0,
+        thread_id=None,
+        enabled=False,
+        notify_on_live=True,
+    )
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, query = _cb_update(_FREE_UID, "dest:done", cap)
+    ctx = _ctx(application)
+    ctx.user_data.update(
+        {
+            "edit_sub_id": draft_id,
+            "twitch_username": "autosavechan",
+            "twitch_user_id": "9001",
+            "message_template": "Live {streamer}",
+            "dest_type": "dm",
+            "alert_type": "live",
+            "advanced_options_done": True,
+        }
+    )
+    sent: list[str] = []
+
+    async def _send(chat_id, text, **kwargs):
+        sent.append(str(text))
+        cap.markups.extend(markups_from_call(kwargs))
+        return SimpleNamespace(message_id=len(sent) + 1, chat_id=chat_id)
+
+    bot.send_message = AsyncMock(side_effect=_send)
+    edited: list[str] = []
+
+    async def _edit(text, **kwargs):
+        edited.append(str(text))
+        return None
+
+    query.edit_message_text = AsyncMock(side_effect=_edit)
+
+    with patch(
+        "handlers.wizard.prem.may_enable_subscription_async",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard.prem.alert_type_entitled",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard.prem.has_feature",
+        new=AsyncMock(return_value=False),
+    ), patch(
+        "handlers.wizard._deliver_alert_content",
+        new=AsyncMock(),
+    ), patch(
+        "streamer_telegram.prepare_streamer_telegram_for_setup",
+        new=AsyncMock(return_value=""),
+    ):
+        state = await _finish_subscription(
+            update, ctx, _FREE_UID, _FREE_UID, None
+        )
+    assert state == ConversationHandler.END
+    edit_msgs = [m for m in sent if "обновлена" in m]
+    assert not edit_msgs, edit_msgs
+    assert any("autosavechan" in m for m in sent), sent
+    assert len(edited) == 1 and "создана" in edited[0].lower(), edited
+    saved = db.get_subscription(draft_id, _FREE_UID)
+    assert saved is not None and saved.enabled is True
+    cap.assert_turn("wizard_finish_after_autosave_create_ux")
+
+    # Dest picker must paint before silent autosave (Extras «Далее» felt stuck).
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    order: list[str] = []
+
+    async def _autosave(update, context):
+        order.append("autosave")
+
+    async def _send2(*args, **kwargs):
+        order.append("ui")
+        cap.markups.extend(markups_from_call(kwargs))
+        return SimpleNamespace(message_id=1, chat_id=0)
+
+    async def _edit2(*args, **kwargs):
+        order.append("ui")
+        cap.markups.extend(markups_from_call(kwargs))
+        return None
+
+    bot.send_message = AsyncMock(side_effect=_send2)
+    update, query = _cb_update(_FREE_UID, "x", cap)
+    query.edit_message_text = AsyncMock(side_effect=_edit2)
+    ctx = _ctx(application)
+    ctx.user_data.update(
+        {
+            "twitch_username": "autosavechan",
+            "twitch_user_id": "9001",
+            "message_template": "Live {streamer}",
+            "dest_phase": "final",
+        }
+    )
+    with patch("handlers.wizard._autosave_wizard_draft", new=_autosave):
+        state = await _prompt_dest_step(update, ctx, "ru")
+    assert state == _wz()["DEST_TYPE"]
+    assert order == ["ui", "autosave"], order
+    # Final dest inline has draft/dest rows; Cancel is reply-pulse elsewhere.
+    cap.note_pulse()
+    cap.assert_turn("wizard_dest_ui_before_autosave")
+
+
 async def _scenario_wizard_custom_buttons(db) -> None:
     """§2 custom URL buttons manager — Cancel/Back on the list screen."""
     from handlers.wizard import _go_custom_buttons_step
@@ -6504,6 +6625,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_draft_resume(db)
         await _scenario_wizard_menu_keeps_session(db)
         await _scenario_wizard_finish(db)
+        await _scenario_wizard_finish_after_autosave(db)
         await _scenario_wizard_dest_streamer_topic(db)
         await _scenario_wizard_dest_discord(db)
         await _scenario_wizard_dest_webhook(db)

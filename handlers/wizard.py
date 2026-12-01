@@ -594,11 +594,11 @@ async def _prompt_dest_step(
             phase = "final"
     context.user_data["dest_phase"] = phase
     early = phase == "early"
-    if not early and not edit:
-        await _autosave_wizard_draft(update, context)
     show_continue = (not early) and _wizard_dest_ready(context.user_data)
     prompt_key = "dest_prompt_early" if early else "dest_prompt_final"
     markup = dest_keyboard(lang, early=early, show_continue=show_continue)
+    # Show the picker first — silent draft autosave can lag on DB write and made
+    # «Далее» on Extras feel like a no-op until the second tap.
     if update.callback_query:
         try:
             await update.callback_query.edit_message_text(
@@ -617,6 +617,8 @@ async def _prompt_dest_step(
             reply_markup=markup,
         )
     _set_wizard_back(context, _wz()["DEST_TYPE"])
+    if not early and not edit:
+        await _autosave_wizard_draft(update, context)
     return _wz()["DEST_TYPE"]
 
 async def _go_chat_button_prompt(
@@ -2106,7 +2108,10 @@ async def receive_advanced_options_next(
     await query.answer()
     lang = _user_lang(context, query.from_user.id)
     await _commit_advanced_options_from_checkboxes(context, query.from_user.id)
-    await query.edit_message_text("✓")
+    try:
+        await query.edit_message_text("✓")
+    except BadRequest:
+        pass
     if context.user_data.get("top_donations") and not str(
         context.user_data.get("top_donations_template") or ""
     ).strip():
@@ -5840,6 +5845,8 @@ async def _finish_subscription(
     data = dict(context.user_data)
     edit_sub_id = data.get("edit_sub_id")
     live_addon = bool(data.get("live_addon_pass"))
+    # Silent draft autosave sets edit_sub_id mid-create; that is still a create UX.
+    wizard_edit = bool(data.get("wizard_edit")) and not live_addon
     dest_type = str(data.get("dest_type") or "").strip()
     if not dest_type and not as_draft:
         logger.warning(
@@ -6190,7 +6197,7 @@ async def _finish_subscription(
 
     request_context.annotate(
         subscription_id=int(sub_id),
-        subscription_action="update" if edit_sub_id else "create",
+        subscription_action="update" if wizard_edit else "create",
         alert_type=alert_type or "live",
         twitch_username=str(data.get("twitch_username") or ""),
         dest_type=dest_type,
@@ -6200,18 +6207,42 @@ async def _finish_subscription(
         saved_edit = db.get_subscription(int(edit_sub_id), owner_id)
         if saved_edit is not None and saved_edit.enabled:
             db.toggle_subscription(int(edit_sub_id), owner_id)
-    elif edit_sub_id and (
-        (dest_type == "discord" and discord_webhook)
-        or (dest_type == "webhook" and outbound_webhook_url)
-        or (dest_type == "max" and int(chat_id or 0) != 0)
+    elif (
+        not as_draft
+        and edit_sub_id
+        and not live_addon
+        and (
+            not wizard_edit
+            or (dest_type == "discord" and discord_webhook)
+            or (dest_type == "webhook" and outbound_webhook_url)
+            or (dest_type == "max" and int(chat_id or 0) != 0)
+        )
     ):
+        # Enable paused create-draft on final save; also re-enable external dests on edit.
         can = await prem.may_enable_subscription_async(
             context.bot,
             db,
             owner_id,
             twitch_username=str(data.get("twitch_username") or ""),
         )
+        provisional = SimpleNamespace(
+            notify_on_live=notify_on_live,
+            notify_on_end=notify_on_end,
+            notify_on_category_change=notify_on_category_change,
+            notify_on_drops=notify_on_drops,
+            schedule_reminder_configured=bool(
+                data.get("schedule_reminder_configured")
+            )
+            or int(data.get("schedule_reminder_minutes", 0)) > 0,
+            twitch_username=str(data.get("twitch_username") or ""),
+        )
+        if can and not await prem.alert_type_entitled(
+            context.bot, db, owner_id, provisional
+        ):
+            can = False
         db.clear_delivery_paused(int(edit_sub_id), enabled=can)
+        if not can and not wizard_edit:
+            context.user_data["premium_created_disabled"] = True
 
     if not as_draft and dest_type == "discord" and discord_webhook and sub_id:
         saved = db.get_subscription(int(sub_id), owner_id)
@@ -6263,7 +6294,7 @@ async def _finish_subscription(
 
     analytics.capture(
         owner_id,
-        "subscription_updated" if edit_sub_id else "subscription_created",
+        "subscription_updated" if wizard_edit else "subscription_created",
         {
             "dest_type": dest_type,
             "notify_on_live": notify_on_live,
@@ -6274,7 +6305,7 @@ async def _finish_subscription(
             "live_addon": bool(live_addon),
             "as_draft": as_draft,
         },
-        send_feature_flags=not edit_sub_id,
+        send_feature_flags=not wizard_edit,
     )
 
     if as_draft:
@@ -6306,7 +6337,8 @@ async def _finish_subscription(
         return ConversationHandler.END
 
     schedule_only_pending = (
-        not edit_sub_id
+        not wizard_edit
+        and not live_addon
         and not notify_on_live
         and not notify_on_end
         and not notify_on_category_change
@@ -6314,7 +6346,7 @@ async def _finish_subscription(
     )
 
     async def _prepare_telegram_channels_note() -> str:
-        if edit_sub_id:
+        if wizard_edit:
             return ""
         from streamer_telegram import prepare_streamer_telegram_for_setup
 
@@ -6355,15 +6387,16 @@ async def _finish_subscription(
     created_disabled = bool(context.user_data.pop("premium_created_disabled", False))
     context.user_data.clear()
     telegram_channels_note = ""
+    user_sub_num = _owner_sub_number(db, owner_id, sub_id)
 
-    if edit_sub_id and not live_addon:
-        text = t("edit_updated", lang, sub_id=sub_id)
+    if wizard_edit:
+        # One confirmation with the owner-facing #; callback message → ✓ below.
+        text = t("edit_updated", lang, sub_id=user_sub_num)
     elif schedule_only_pending:
         thread_note = (
             t("thread_note", lang, thread_id=thread_id) if thread_id else ""
         )
         remind = int(data.get("schedule_reminder_minutes", 0))
-        user_sub_num = _owner_sub_number(db, owner_id, sub_id)
         text = t(
             "setup_schedule_only_done",
             lang,
@@ -6458,7 +6491,6 @@ async def _finish_subscription(
                 twitch_username=data["twitch_username"],
             )
         telegram_channels_note = await _prepare_telegram_channels_note()
-        user_sub_num = _owner_sub_number(db, owner_id, sub_id)
         text = t(
             "setup_done",
             lang,
@@ -6502,10 +6534,13 @@ async def _finish_subscription(
 
     if update.callback_query:
         try:
-            msg_key = "sub_created_short" if not edit_sub_id or live_addon else "edit_updated"
-            await update.callback_query.edit_message_text(
-                t(msg_key, lang, sub_id=_owner_sub_number(db, owner_id, sub_id))
+            # Avoid duplicating edit_updated / setup summary on the wizard card.
+            short = (
+                "✓"
+                if wizard_edit
+                else t("sub_created_short", lang, sub_id=user_sub_num)
             )
+            await update.callback_query.edit_message_text(short)
         except BadRequest:
             pass
 
