@@ -1863,45 +1863,34 @@ def dest_keyboard(
     early: bool = False,
     show_continue: bool = False,
 ) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = []
-    if show_continue:
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    t("dest_continue", lang), callback_data="dest:continue"
-                )
-            ]
-        )
-    rows.extend(
+    rows: list[list[InlineKeyboardButton]] = [
+        [InlineKeyboardButton(t("dest_dm", lang), callback_data="dest:dm")],
         [
-            [InlineKeyboardButton(t("dest_dm", lang), callback_data="dest:dm")],
-            [
-                InlineKeyboardButton(
-                    t("dest_channel", lang), callback_data="dest:channel"
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    t("dest_group", lang), callback_data="dest:group"
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    t("dest_discord", lang), callback_data="dest:discord"
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    t("dest_max", lang), callback_data="dest:max"
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    t("dest_webhook", lang), callback_data="dest:webhook"
-                )
-            ],
-        ]
-    )
+            InlineKeyboardButton(
+                t("dest_channel", lang), callback_data="dest:channel"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                t("dest_group", lang), callback_data="dest:group"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                t("dest_discord", lang), callback_data="dest:discord"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                t("dest_max", lang), callback_data="dest:max"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                t("dest_webhook", lang), callback_data="dest:webhook"
+            )
+        ],
+    ]
     if early:
         rows.append(
             [InlineKeyboardButton(t("dest_skip", lang), callback_data="dest:skip")]
@@ -1914,6 +1903,14 @@ def dest_keyboard(
                 )
             ]
         )
+        if show_continue:
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        t("dest_continue", lang), callback_data="dest:continue"
+                    )
+                ]
+            )
     return InlineKeyboardMarkup(rows)
 
 

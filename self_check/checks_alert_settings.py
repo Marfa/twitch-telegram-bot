@@ -180,7 +180,7 @@ def check_button_style_options() -> None:
         for row in dest_keyboard("en", show_continue=True).inline_keyboard
         for b in row
     ]
-    assert cont_cbs[0] == "dest:continue"
+    assert cont_cbs[-2:] == ["dest:draft", "dest:continue"]
     from db.models import Subscription
 
     draft = Subscription(

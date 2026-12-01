@@ -5731,15 +5731,15 @@ async def _receive_max_link_code(
     lang = _user_lang(context, update.effective_user.id)
     raw = (message.text or message.caption or "").strip()
     db: Database = context.application.bot_data["db"]
-    dest, err_key = max_bot.resolve_link_code(db, raw)
-    if err_key or dest is None:
+    dest, err_key, code = max_bot.resolve_link_code(db, raw)
+    if err_key or dest is None or not code:
         await message.reply_text(t(err_key or "max_invalid_code", lang))
         return _wz()["DEST_CHAT"]
     return await _bind_max_destination(
         update,
         context,
         dest=dest,
-        link_code=raw.strip().upper(),
+        link_code=code,
     )
 
 

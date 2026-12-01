@@ -488,12 +488,26 @@ def _check_resolve_link_code(db) -> None:
         dest_id=dest.id,
         expires_at=expires,
     )
-    got, err = max_bot.resolve_link_code(db, "abcd1234")
-    assert err is None and got is not None
+    got, err, code = max_bot.resolve_link_code(db, "abcd1234")
+    assert err is None and got is not None and code == "ABCD1234"
     assert int(got.max_user_id) == 4242
+
+    paste = (
+        "Оповещение уже есть в Telegram — привяжем Max как место доставки.\n\n"
+        "1. В Telegram откройте оповещение → «Куда отправлять» → «В Max».\n"
+        "2. Вставьте этот код связи (ЛС):\n"
+        "ABCD1234\n"
+        "Действует ~30 мин.\n\n"
+        "Группа/канал: добавьте бота туда и напишите /link — код для того чата.\n"
+        "Управление: /list · /unlink N"
+    )
+    assert max_bot.link_code_candidates(paste) == ["ABCD1234"]
+    got_paste, err_paste, code_paste = max_bot.resolve_link_code(db, paste)
+    assert err_paste is None and got_paste is not None and code_paste == "ABCD1234"
+
     assert db.consume_max_link_code("ABCD1234") is True
-    got2, err2 = max_bot.resolve_link_code(db, "ABCD1234")
-    assert got2 is None and err2 == "max_code_used"
+    got2, err2, code2 = max_bot.resolve_link_code(db, "ABCD1234")
+    assert got2 is None and err2 == "max_code_used" and code2 == ""
 
 
 def _check_chat_destination_and_permissions(db) -> None:

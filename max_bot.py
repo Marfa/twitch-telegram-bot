@@ -33,6 +33,8 @@ _MSG_MIN_INTERVAL = 0.55  # ≤2 msg/s per peer
 _BODY_MAX = 256_000
 _PUBLIC_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 _CMD_RE = re.compile(r"^/([a-zA-Z_]+)(?:@\S+)?(?:\s+(.*))?$", re.DOTALL)
+# token_hex(4)=8 chars; rare fallback token_hex(8)=16; allow 6–32 for resolve bounds
+_LINK_CODE_TOKEN_RE = re.compile(r"\b([0-9A-Fa-f]{6,32})\b")
 
 _UPDATE_TYPES = [
     "bot_started",
@@ -1219,14 +1221,28 @@ def our_ingest_public_id_from_url(url: str) -> str | None:
     return parse_ingest_public_id(parts.path or "")
 
 
-def resolve_link_code(
+def link_code_candidates(text: str) -> list[str]:
+    """Hex link codes from a bare paste or a full Max onboarding message."""
+    raw = (text or "").strip()
+    if not raw:
+        return []
+    upper = raw.upper()
+    if re.fullmatch(r"[0-9A-F]{6,32}", upper):
+        return [upper]
+    found: list[str] = []
+    seen: set[str] = set()
+    for match in _LINK_CODE_TOKEN_RE.finditer(raw):
+        code = match.group(1).upper()
+        if code not in seen:
+            seen.add(code)
+            found.append(code)
+    return found
+
+
+def _resolve_one_link_code(
     db: Database, code: str
 ) -> tuple[Any | None, str | None]:
-    """Validate a Max link code.
-
-    Returns ``(destination, None)`` on success, or ``(None, i18n_key)`` on failure.
-    Does not consume the code — caller should call ``consume_max_link_code``.
-    """
+    """Validate a single normalized Max link code (no extraction)."""
     raw = (code or "").strip().upper()
     if not raw or len(raw) < 6 or len(raw) > 32:
         return None, "max_invalid_code"
@@ -1253,6 +1269,28 @@ def resolve_link_code(
     if int(dest.max_user_id) != int(link.max_user_id):
         return None, "max_invalid_code"
     return dest, None
+
+
+def resolve_link_code(
+    db: Database, text: str
+) -> tuple[Any | None, str | None, str]:
+    """Validate a Max link code from a bare code or pasted Max message.
+
+    Returns ``(destination, None, CODE)`` on success, or ``(None, i18n_key, "")``
+    on failure. Does not consume the code — caller should
+    ``consume_max_link_code`` with the returned CODE.
+    """
+    candidates = link_code_candidates(text)
+    if not candidates:
+        return None, "max_invalid_code", ""
+    last_err = "max_invalid_code"
+    for code in candidates:
+        dest, err = _resolve_one_link_code(db, code)
+        if dest is not None:
+            return dest, None, code
+        if err in ("max_code_used", "max_code_expired"):
+            last_err = err
+    return None, last_err, ""
 
 
 def send_plain_dm(max_user_id: int, text: str) -> None:

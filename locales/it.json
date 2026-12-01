@@ -1534,7 +1534,7 @@
   "discord_setup_sample": "✅ Configurazione completata con successo.\nGli avvisi arriveranno in questo canale.",
   "discord_test_failed": "Impossibile pubblicare con questo webhook. Controlla URL e permessi del canale, poi riprova.",
   "delivery_fail_notice_discord": "Impossibile inviare la notifica per l'iscrizione #{sub_id} ({twitch_username}) su Discord ({webhook}).\n\nMotivo: {reason}\n\nQuesta destinazione Discord è in pausa. Aggiorna l'URL del webhook nelle impostazioni dell'avviso per riprendere.",
-  "max_setup": "Gli avvisi andranno su Max (DM, gruppo o canale).\n\n1. Apri il bot Max @{bot} → /start → «Ho già un avviso» (codice DM). In un gruppo/canale aggiungi il bot e invia /link.\n2. Copia il codice di collegamento.\n3. Incolla il codice qui.\n\nIl codice scade in circa 30 minuti. Pin ed eliminazione precedenti non sono disponibili per Max.",
+  "max_setup": "Gli avvisi andranno su Max (DM, gruppo o canale).\n\n1. Apri il bot Max @{bot} → /start → «Ho già un avviso» (codice DM). In un gruppo/canale aggiungi il bot e invia /link.\n2. Copia il codice di collegamento (o tutto il messaggio con il codice).\n3. Incollalo qui.\n\nIl codice scade in circa 30 minuti. Pin ed eliminazione precedenti non sono disponibili per Max.",
   "max_invalid_code": "Codice di collegamento non valido. Su Max: /start → «Ho già un avviso», poi invia un codice nuovo.",
   "max_code_expired": "Il codice di collegamento è scaduto. Su Max: /start → «Ho già un avviso», poi invia il nuovo codice.",
   "max_code_used": "Questo codice è già stato usato. Su Max: /start → «Ho già un avviso», poi invia un nuovo codice.",

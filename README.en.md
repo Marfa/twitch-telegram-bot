@@ -131,7 +131,7 @@ Then the wizard (for stream start / category change / stream end / upcoming):
 7. Delay send (minutes) — if checked; after go-live / category change / offline; Helix re-checked before send
 8. Restart mute (minutes) — if checked; **stream start** only
 9. Repeats (interval minutes, e.g. `15` or `10,30`) — if checked; **stream start** only; `0` = off
-10. **Destination** again — silent auto-draft; if early dest is set — **Continue**; else DM / channel / group / Discord / Max / Webhook (**💾 Save draft**). Cannot enable until a destination is set
+10. **Destination** again — silent auto-draft; DM / channel / group / Discord / Max / Webhook → **💾 Save draft**; if early dest is set — **✅ Continue** below that. Cannot enable until a destination is set
 11. Channel/group — “Choose … (bot already there)” / “Add bot…” or `@` / link / ID / forward; if the bot is not in the chat yet, setup waits for join; Discord — Incoming Webhook URL; Max — link code; Webhook — HTTPS URL + HMAC. JSON contract + sample: [`docs/outbound-webhook.md`](docs/outbound-webhook.md), [`examples/outbound_webhook_receiver.py`](examples/outbound_webhook_receiver.py)
 12. Delete previous bot message? — if checked, before a new alert the bot deletes prior ones for the same streamer in that chat / Discord webhook (type and template do not matter; other streamers are left alone). Pin is not available on Discord, Max, or Webhook; delete-previous is also unavailable for Webhook and Max.
 

@@ -2039,9 +2039,9 @@ async def _scenario_wizard_dest_continue(db) -> None:
         for row in m.inline_keyboard
         for b in row
     ]
-    assert dest_cbs and dest_cbs[0] == "dest:continue"
     assert "dest:channel" in dest_cbs
     assert "dest:group" in dest_cbs
+    assert dest_cbs[-2:] == ["dest:draft", "dest:continue"]
     cap.note_pulse()
     cap.assert_turn("wizard_dest_final_continue_btn")
 

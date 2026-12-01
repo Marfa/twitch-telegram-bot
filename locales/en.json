@@ -1545,7 +1545,7 @@
   "discord_setup_sample": "✅ Setup completed successfully.\nAlerts will be delivered to this channel.",
   "discord_test_failed": "Could not post via this webhook. Check the URL and channel permissions, then try again.",
   "delivery_fail_notice_discord": "Could not send notification for subscription #{sub_id} ({twitch_username}) to Discord ({webhook}).\n\nReason: {reason}\n\nThis Discord destination is paused. Update the webhook URL in the alert settings to resume.",
-  "max_setup": "Alerts will go to Max (DM, group, or channel).\n\n1. Open Max bot @{bot} → /start → «I already have an alert» (DM code). In a group/channel add the bot and send /link.\n2. Copy the link code.\n3. Paste that code here.\n\nCodes expire in about 30 minutes. Pin and delete-previous are not available for Max.",
+  "max_setup": "Alerts will go to Max (DM, group, or channel).\n\n1. Open Max bot @{bot} → /start → «I already have an alert» (DM code). In a group/channel add the bot and send /link.\n2. Copy the link code (or the whole message that contains it).\n3. Paste it here.\n\nCodes expire in about 30 minutes. Pin and delete-previous are not available for Max.",
   "max_invalid_code": "Invalid link code. In Max: /start → «I already have an alert», then paste a fresh code.",
   "max_code_expired": "That link code expired. In Max: /start → «I already have an alert», then paste the new code.",
   "max_code_used": "That link code was already used. In Max: /start → «I already have an alert», then paste a new code.",
