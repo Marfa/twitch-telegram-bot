@@ -339,6 +339,8 @@ def check_web_site_locale_helpers() -> None:
     assert b"/assets/gallery/cards/card-alerts.ru.png" in features
     assert b"/assets/gallery/cards/card-chat.ru.png" in features
     assert b"sw-feature-gallery" in features
+    assert "В боте".encode() not in features
+    assert b"__SHOT:" not in features
     assert b'id="twitch-live"' in features
     assert b"/site/js/twitch-live.js" in features
     assert "Тарифы".encode() in pricing and b"20 Stars" in pricing
@@ -352,6 +354,8 @@ def check_web_site_locale_helpers() -> None:
     assert b'hreflang="en"' not in blog
     assert b'id="twitch-live"' in blog
     assert b"/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru" in blog
+    assert b"sw-post-card" in blog
+    assert b"sw-post-grid" in blog
     post = web_site.blog_post_page(
         "kak-opoveshat-zritelej-o-predstoyashchih-strimah"
     )
@@ -361,6 +365,8 @@ def check_web_site_locale_helpers() -> None:
     assert b"/assets/blog/live-go.ru.png" in post
     assert b"/assets/blog/live-extras.ru.png" in post
     assert b"/assets/blog/when-stream-group.ru.png" in post
+    assert b'id="lightbox"' in post
+    assert b"sw-doc figure img" in post
     assert (web_site.ASSETS_DIR / "blog" / "upcoming-remind.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "blog" / "live-go.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "blog" / "live-extras.ru.png").is_file()

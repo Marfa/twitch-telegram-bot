@@ -270,6 +270,12 @@ body.page-docs > footer ul a:focus {
 
 .doc-content a {
   color: #39b54a;
+  text-decoration: none;
+  border-bottom: 2px solid #39b54a;
+}
+.doc-content a:hover {
+  color: #111;
+  border-bottom-color: #111;
 }
 
 .doc-content nav {

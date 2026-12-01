@@ -165,10 +165,20 @@
 
     .stats:hover strong { color: var(--sw-sage); }
 
-    .footnote a {
-      color: var(--sw-sage);
-      text-decoration: underline;
-      text-underline-offset: 2px;
+    .footnote a,
+    .compare-note a,
+    .hero > p a,
+    .compare-head p a {
+      color: var(--sw-sage-deep);
+      text-decoration: none;
+      border-bottom: 2px solid var(--sw-sage);
+    }
+    .footnote a:hover,
+    .compare-note a:hover,
+    .hero > p a:hover,
+    .compare-head p a:hover {
+      color: var(--sw-ink);
+      border-bottom-color: var(--sw-ink);
     }
 
     .stats strong {
@@ -547,11 +557,6 @@
       max-width: 72ch;
     }
 
-    .compare-note a {
-      color: var(--sw-sage);
-      text-decoration: underline;
-      text-underline-offset: 2px;
-    }
 
     @media (max-width: 1200px) and (min-width: 981px) {
       .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }

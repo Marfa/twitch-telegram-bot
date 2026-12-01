@@ -356,7 +356,7 @@
   "premium_channel_badge_title": "Реклама каналу",
   "premium_channel_badge": "⭐",
   "premium_channel_failed": "Не вдалося підтвердити канал Twitch. Спробуйте знову.",
-  "new_sub_prompt": "Вкажіть канал Twitch: посилання, мобільне посилання або username.\nTwitch Team: посилання виду https://www.twitch.tv/team/імʼя.\n\nДля майданчиків YouTube Live, TikTok, VK Play Live, GoodGame, Kick вкажіть посилання.",
+  "new_sub_prompt": "Вкажіть канал або команду Twitch: посилання, мобільне посилання або username.\n\nДля майданчиків YouTube Live, TikTok, VK Play Live, GoodGame, Kick вкажіть посилання.",
   "channel_found_external": "Канал: {display_name} ({platform})\n\nЗадайте формат повідомлення. Доступні плейсхолдери:\n• <code>{{username}}</code> — ім’я каналу\n• <code>{{url}}</code> — посилання на стрім\n\nНаприклад:\n<code>{{username}} в ефірі: {{url}}</code>",
   "channel_external_live_only": "Посилання на YouTube Live, TikTok, VK Play Live, GoodGame і Kick доступні лише для типу «Початок стріму».",
   "channel_external_not_parsed": "Не вдалося розпізнати посилання. Підтримуються YouTube Live, TikTok, VK Play Live, GoodGame і Kick.",

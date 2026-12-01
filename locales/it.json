@@ -356,7 +356,7 @@
   "premium_channel_badge_title": "Pubblicità canale",
   "premium_channel_badge": "⭐",
   "premium_channel_failed": "Impossibile verificare il canale Twitch. Riprova.",
-  "new_sub_prompt": "Inserisci un canale Twitch: link, link mobile o username.\nTwitch Team: un link come https://www.twitch.tv/team/nome.\n\nPer YouTube Live, TikTok, VK Play Live, GoodGame e Kick inserisci un link.",
+  "new_sub_prompt": "Inserisci un canale o un team Twitch: link, link mobile o username.\n\nPer YouTube Live, TikTok, VK Play Live, GoodGame e Kick inserisci un link.",
   "channel_found_external": "Canale: {display_name} ({platform})\n\nImposta il formato del messaggio. Segnaposto disponibili:\n• <code>{{username}}</code> — nome del canale\n• <code>{{url}}</code> — link allo stream\n\nAd esempio:\n<code>{{username}} è in diretta: {{url}}</code>",
   "channel_external_live_only": "I link a YouTube Live, TikTok, VK Play Live, GoodGame e Kick sono disponibili solo per il tipo «Inizio stream».",
   "channel_external_not_parsed": "Impossibile analizzare il link. Supportati: YouTube Live, TikTok, VK Play Live, GoodGame e Kick.",

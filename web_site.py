@@ -72,12 +72,16 @@ _UI = {
         "features_body": """
 <h2>Alert types</h2>
 <p>Stream start (free), category change, upcoming from Twitch schedule, stream end, Drops, game alerts, release dates (IGDB), and free giveaways.</p>
+__SHOT:alerts__
 <h2>Destinations</h2>
 <p>Private chat, Telegram channel/group with topics, Discord Incoming Webhook, Max DMs, or your own HTTPS JSON webhook with HMAC.</p>
+__SHOT:dest__
 <h2>Settings &amp; sync</h2>
 <p>Language, bot defaults, topics, Premium, Twitch follow import and optional auto-sync.</p>
+__SHOT:settings__
 <h2>History, schedule, chat</h2>
 <p>Alert history (7 days free / 60 on Premium), Twitch schedule tools, and a Mini App to watch and write stream chat from Telegram.</p>
+__SHOTS:history,schedule,chat__
 <p><a href="/guide?lang=en">Read the full guide →</a></p>
 """,
         "pricing_hero": "Pricing",
@@ -104,7 +108,6 @@ _UI = {
 __TWITCH_LIVE_INLINE__
 <p>Plans and checkout live in the bot: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Open bot →</a></p>
 """,
-        "features_gallery_heading": "In the bot",
         "lightbox_label": "Screenshot preview",
         "lightbox_close": "Close",
         "twitch_live_label": "Twitch live",
@@ -162,12 +165,16 @@ __TWITCH_LIVE_INLINE__
         "features_body": """
 <h2>Типы оповещений</h2>
 <p>Старт стрима (бесплатно), смена категории, предстоящий по Twitch schedule, конец эфира, Drops, оповещение по игре, выход релизов (IGDB) и раздачи.</p>
+__SHOT:alerts__
 <h2>Куда слать</h2>
 <p>Личка, канал/группа Telegram с темами, Discord Incoming Webhook, Max или свой HTTPS JSON webhook с HMAC.</p>
+__SHOT:dest__
 <h2>Настройки и sync</h2>
 <p>Язык, настройки по умолчанию, топики, Premium, импорт фолловов Twitch и автосинхронизация.</p>
+__SHOT:settings__
 <h2>История, расписание, чат</h2>
 <p>История оповещений (7 дней бесплатно / 60 на Premium), инструменты расписания Twitch и Mini App чата стрима из Telegram.</p>
+__SHOTS:history,schedule,chat__
 <p><a href="/guide?lang=ru">Читать полную инструкцию →</a></p>
 """,
         "pricing_hero": "Тарифы",
@@ -194,7 +201,6 @@ __TWITCH_LIVE_INLINE__
 __TWITCH_LIVE_INLINE__
 <p>Тарифы и оплата — в боте: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Открыть бота →</a></p>
 """,
-        "features_gallery_heading": "В боте",
         "lightbox_label": "Просмотр скриншота",
         "lightbox_close": "Закрыть",
         "twitch_live_label": "Twitch live",
@@ -242,12 +248,16 @@ __TWITCH_LIVE_INLINE__
         "features_body": """
 <h2>Типи сповіщень</h2>
 <p>Старт стріму (безкоштовно), зміна категорії, майбутній за Twitch schedule, кінець ефіру, Drops, сповіщення за грою, релізи (IGDB) і роздачі.</p>
+__SHOT:alerts__
 <h2>Куди надсилати</h2>
 <p>Особисті, канал/група Telegram з темами, Discord Incoming Webhook, Max або власний HTTPS JSON webhook з HMAC.</p>
+__SHOT:dest__
 <h2>Налаштування і sync</h2>
 <p>Мова, типові налаштування, топіки, Premium, імпорт фоловів Twitch та автосинхронізація.</p>
+__SHOT:settings__
 <h2>Історія, розклад, чат</h2>
 <p>Історія сповіщень (7 днів безкоштовно / 60 на Premium), інструменти розкладу Twitch і Mini App чату стріму з Telegram.</p>
+__SHOTS:history,schedule,chat__
 <p><a href="/guide?lang=uk">Читати повну інструкцію →</a></p>
 """,
         "pricing_hero": "Тарифи",
@@ -274,7 +284,6 @@ __TWITCH_LIVE_INLINE__
 __TWITCH_LIVE_INLINE__
 <p>Тарифи й оплата — в боті: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Відкрити бота →</a></p>
 """,
-        "features_gallery_heading": "У боті",
         "lightbox_label": "Перегляд скріншота",
         "lightbox_close": "Закрити",
         "twitch_live_label": "Twitch live",
@@ -332,12 +341,16 @@ __TWITCH_LIVE_INLINE__
         "features_body": """
 <h2>Tipi di avviso</h2>
 <p>Inizio stream (gratis), cambio categoria, imminente da Twitch schedule, fine live, Drops, avvisi gioco, uscite (IGDB) e giveaway.</p>
+__SHOT:alerts__
 <h2>Destinazioni</h2>
 <p>Chat privata, canale/gruppo Telegram con topic, Discord Incoming Webhook, Max o il tuo HTTPS JSON webhook con HMAC.</p>
+__SHOT:dest__
 <h2>Impostazioni e sync</h2>
 <p>Lingua, default, topic, Premium, import follow Twitch e sync automatico.</p>
+__SHOT:settings__
 <h2>Cronologia, schedule, chat</h2>
 <p>Cronologia avvisi (7 giorni gratis / 60 con Premium), strumenti schedule Twitch e Mini App chat dallo stream in Telegram.</p>
+__SHOTS:history,schedule,chat__
 <p><a href="/guide?lang=it">Leggi la guida completa →</a></p>
 """,
         "pricing_hero": "Prezzi",
@@ -364,7 +377,6 @@ __TWITCH_LIVE_INLINE__
 __TWITCH_LIVE_INLINE__
 <p>Piani e pagamento nel bot: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Apri il bot →</a></p>
 """,
-        "features_gallery_heading": "Nel bot",
         "lightbox_label": "Anteprima screenshot",
         "lightbox_close": "Chiudi",
         "twitch_live_label": "Twitch live",
@@ -743,23 +755,37 @@ def get_blog_post(slug: str) -> BlogPost | None:
 
 
 def _blog_hub_list_html() -> str:
-    items: list[str] = []
+    cards: list[str] = []
     for post in BLOG_POSTS_RU:
         href = html.escape(f"/blog/{post.slug}?lang=ru", quote=True)
         title = html.escape(post.title)
         desc = html.escape(post.description)
         date = html.escape(post.date_published)
-        items.append(
-            f'<li><a href="{href}"><strong>{title}</strong></a>'
-            f"<br><span>{date}</span> — {desc}</li>"
+        img = html.escape(post.og_image, quote=True)
+        cards.append(
+            f"""<article class="sw-post-card">
+  <a class="sw-post-card__img" href="{href}" aria-label="{title}">
+    <img src="{img}" alt="" width="600" height="340" loading="lazy" decoding="async">
+  </a>
+  <div class="sw-post-card__content">
+    <h2 class="sw-post-card__title"><a href="{href}">{title}</a></h2>
+    <p class="sw-post-card__exc">{desc}</p>
+    <div class="sw-post-card__ftr">
+      <time datetime="{date}">{date}</time>
+    </div>
+  </div>
+</article>"""
         )
-    posts = "\n".join(items) if items else "<li>Скоро появятся новые материалы.</li>"
+    posts = (
+        "\n".join(cards)
+        if cards
+        else "<p>Скоро появятся новые материалы.</p>"
+    )
     cta = html.escape(BOT_TELEGRAM_FROM_SITE, quote=True)
     return f"""
-<h2>Опубликовано</h2>
-<ul>
+<div class="sw-post-grid">
 {posts}
-</ul>
+</div>
 <p>Полная справка по боту — в <a href="/guide?lang=ru">инструкции</a>. Также:
 <a href="/features?lang=ru">возможности</a>,
 <a href="/pricing?lang=ru">тарифы</a>,
@@ -903,6 +929,7 @@ def _doc_json_ld(
 # Landing card screenshots (RU UI assets; used on all locales until localized sets exist).
 _FEATURE_CARDS: list[dict[str, object]] = [
     {
+        "id": "alerts",
         "file": "card-alerts.ru.png",
         "guide": "#new",
         "title": {
@@ -919,6 +946,7 @@ _FEATURE_CARDS: list[dict[str, object]] = [
         },
     },
     {
+        "id": "dest",
         "file": "card-dest.ru.png",
         "guide": "#new",
         "title": {
@@ -935,6 +963,7 @@ _FEATURE_CARDS: list[dict[str, object]] = [
         },
     },
     {
+        "id": "settings",
         "file": "card-settings.ru.png",
         "guide": "#settings",
         "title": {
@@ -951,6 +980,7 @@ _FEATURE_CARDS: list[dict[str, object]] = [
         },
     },
     {
+        "id": "history",
         "file": "card-history.ru.png",
         "guide": "#history",
         "title": {
@@ -967,6 +997,7 @@ _FEATURE_CARDS: list[dict[str, object]] = [
         },
     },
     {
+        "id": "schedule",
         "file": "card-schedule.ru.png",
         "guide": "#schedule",
         "title": {
@@ -983,6 +1014,7 @@ _FEATURE_CARDS: list[dict[str, object]] = [
         },
     },
     {
+        "id": "chat",
         "file": "card-chat.ru.png",
         "guide": "#chat",
         "title": {
@@ -1009,44 +1041,79 @@ def _card_zoom_svg() -> str:
     )
 
 
-def feature_cards_html(lang: str) -> str:
-    """Same gallery screenshots as the landing cards."""
-    loc = normalize_lang(lang)
-    u = _ui(loc)
-    esc = html.escape
-    heading = esc(u.get("features_gallery_heading") or "In the bot")
-    cards: list[str] = []
+def _feature_card_by_id(card_id: str) -> dict[str, object] | None:
     for card in _FEATURE_CARDS:
-        titles = card["title"]  # type: ignore[assignment]
-        blurbs = card["blurb"]  # type: ignore[assignment]
-        assert isinstance(titles, dict) and isinstance(blurbs, dict)
-        title = str(titles.get(loc) or titles.get("en") or "")
-        blurb = str(blurbs.get(loc) or blurbs.get("en") or "")
-        file_name = str(card["file"])
-        guide = str(card["guide"])
-        src = f"/assets/gallery/cards/{file_name}"
-        open_label = {
-            "en": f"Open screenshot: {title}",
-            "ru": f"Открыть скриншот: {title}",
-            "uk": f"Відкрити скріншот: {title}",
-            "it": f"Apri screenshot: {title}",
-        }.get(loc, f"Open screenshot: {title}")
-        cards.append(
-            f"""<article class="sw-feature-card">
+        if str(card.get("id") or "") == card_id:
+            return card
+    return None
+
+
+def _feature_shot_card_html(lang: str, card: dict[str, object]) -> str:
+    """One screenshot tile (no separate «In the bot» gallery heading)."""
+    loc = normalize_lang(lang)
+    esc = html.escape
+    titles = card["title"]  # type: ignore[assignment]
+    assert isinstance(titles, dict)
+    title = str(titles.get(loc) or titles.get("en") or "")
+    guide = str(card["guide"])
+    file_name = str(card["file"])
+    src = f"/assets/gallery/cards/{file_name}"
+    open_label = {
+        "en": f"Open screenshot: {title}",
+        "ru": f"Открыть скриншот: {title}",
+        "uk": f"Відкрити скріншот: {title}",
+        "it": f"Apri screenshot: {title}",
+    }.get(loc, f"Open screenshot: {title}")
+    return f"""<article class="sw-feature-card">
   <h3><a href="/guide?lang={esc(loc)}{esc(guide)}">{esc(title)}</a></h3>
-  <p>{esc(blurb)}</p>
   <button type="button" class="card-media" data-lightbox aria-label="{esc(open_label)}">
     <img src="{esc(src)}" alt="{esc(title)}" width="720" height="960" loading="lazy" />
     <span class="card-link" aria-hidden="true">{_card_zoom_svg()}</span>
   </button>
 </article>"""
-        )
+
+
+def feature_shots_html(lang: str, *card_ids: str) -> str:
+    """Inline screenshot(s) for a features-page section."""
+    cards: list[str] = []
+    for card_id in card_ids:
+        card = _feature_card_by_id(card_id)
+        if card is None:
+            continue
+        cards.append(_feature_shot_card_html(lang, card))
+    if not cards:
+        return ""
     return (
-        f'<h2>{heading}</h2>\n'
-        f'<div class="sw-feature-gallery">\n'
+        '<div class="sw-feature-gallery">\n'
         + "\n".join(cards)
         + "\n</div>"
     )
+
+
+def inject_feature_shots(body: str, lang: str) -> str:
+    """Replace __SHOT:id__ / __SHOTS:a,b__ placeholders in features_body."""
+    out = body
+    for card in _FEATURE_CARDS:
+        card_id = str(card.get("id") or "")
+        if not card_id:
+            continue
+        out = out.replace(f"__SHOT:{card_id}__", feature_shots_html(lang, card_id))
+    # Multi-shot sections: __SHOTS:history,schedule,chat__
+    while "__SHOTS:" in out:
+        start = out.index("__SHOTS:")
+        end = out.find("__", start + 8)
+        if end < 0:
+            break
+        token = out[start : end + 2]
+        ids_part = token[len("__SHOTS:") : -2]
+        ids = tuple(part.strip() for part in ids_part.split(",") if part.strip())
+        out = out.replace(token, feature_shots_html(lang, *ids), 1)
+    return out
+
+
+def feature_cards_html(lang: str) -> str:
+    """All feature screenshots (legacy helper; features page uses inject_feature_shots)."""
+    return feature_shots_html(lang, *(str(c["id"]) for c in _FEATURE_CARDS))
 
 
 def lightbox_html(lang: str) -> str:
@@ -1091,6 +1158,22 @@ def lightbox_html(lang: str) -> str:
     el.addEventListener("click", function () {{
       var shot = el.querySelector("img") || el;
       openLightbox(shot.currentSrc || shot.src, shot.alt || "");
+    }});
+  }});
+  document.querySelectorAll(".sw-doc figure img, .sw-doc p > img").forEach(function (img) {{
+    if (img.closest("[data-lightbox]")) return;
+    img.classList.add("sw-lightbox-thumb");
+    img.setAttribute("tabindex", "0");
+    img.setAttribute("role", "button");
+    function openFromImg() {{
+      openLightbox(img.currentSrc || img.src, img.alt || "");
+    }}
+    img.addEventListener("click", openFromImg);
+    img.addEventListener("keydown", function (e) {{
+      if (e.key === "Enter" || e.key === " ") {{
+        e.preventDefault();
+        openFromImg();
+      }}
     }});
   }});
   lb.addEventListener("click", function (e) {{
@@ -1283,7 +1366,7 @@ def footer_html(lang: str) -> str:
 def features_page(lang: str) -> bytes:
     loc = normalize_lang(lang)
     u = _ui(loc)
-    body = u["features_body"].strip() + "\n" + feature_cards_html(loc)
+    body = inject_feature_shots(u["features_body"].strip(), loc)
     return wrap_doc_page(
         lang=loc,
         title=f'{u["brand"]} — {u["features_hero"]}',
@@ -1363,6 +1446,7 @@ def blog_post_page(slug: str) -> bytes | None:
         nav_current="blog",
         path=f"/blog/{post.slug}",
         blog_post=post,
+        include_lightbox=True,
     )
 
 
