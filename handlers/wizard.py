@@ -60,7 +60,6 @@ from i18n import (
     dest_bind_keyboard,
     dest_keyboard,
     dest_label,
-    dest_request_chat_reply_keyboard,
     draft_resume_keyboard,
     dest_streamer_topic_delete_keyboard,
     dest_streamer_topic_icon_keyboard,
@@ -2694,12 +2693,6 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     if state == _wz()["CHAT_BUTTON_ASK"]:
         return await _wizard_back_before_dest(update, context, lang)
     if state == _wz()["DEST_CHAT"]:
-        if context.user_data.pop("request_chat_kb_shown", None):
-            await context.bot.send_message(
-                reply_chat_id(update),
-                "✓",
-                reply_markup=_menu(lang, update.effective_user.id),
-            )
         context.user_data.pop("pending_dest_add", None)
         return await _go_dest_prompt(update, context, lang)
     if state == _wz()["DELETE_OLD"]:
@@ -4682,10 +4675,25 @@ async def _prompt_request_chat(
     return _wz()["DEST_CHAT"]
 
 
+def _dest_bind_inline_markup(
+    context: ContextTypes.DEFAULT_TYPE, lang: str, *, for_channel: bool
+):
+    """Both bind actions stay inline — ReplyKeyboard Request Chat fails on Android."""
+    from config import TELEGRAM_BOT_USERNAME
+
+    back = not _dest_phase_is_early(context)
+    return dest_bind_keyboard(
+        lang,
+        for_channel=for_channel,
+        bot_username=TELEGRAM_BOT_USERNAME,
+        back=back,
+    )
+
+
 async def open_dest_request_chat(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> int:
-    """Inline «Choose … (bot already there)» → temporary Request Chat reply keyboard."""
+    """Inline «Choose … (bot already there)» → ask for @ / link / ID / forward."""
     query = update.callback_query
     if query:
         await query.answer()
@@ -4696,14 +4704,19 @@ async def open_dest_request_chat(
         "user_id": user_id,
         "for_channel": for_channel,
     }
-    await context.bot.send_message(
-        reply_chat_id(update),
-        t("dest_request_pick_hint", lang),
-        reply_markup=dest_request_chat_reply_keyboard(
-            lang, for_channel=for_channel
-        ),
-    )
-    context.user_data["request_chat_kb_shown"] = True
+    text = t("dest_request_pick_hint", lang)
+    markup = _dest_bind_inline_markup(context, lang, for_channel=for_channel)
+    if query:
+        try:
+            await query.edit_message_text(text, reply_markup=markup)
+        except BadRequest:
+            await context.bot.send_message(
+                reply_chat_id(update), text, reply_markup=markup
+            )
+    else:
+        await context.bot.send_message(
+            reply_chat_id(update), text, reply_markup=markup
+        )
     _set_wizard_back(context, _wz()["DEST_CHAT"])
     return _wz()["DEST_CHAT"]
 
@@ -4732,11 +4745,10 @@ async def resume_dest_bind_after_start(
     }
     await update.effective_message.reply_text(
         t("dest_request_pick_hint", lang),
-        reply_markup=dest_request_chat_reply_keyboard(
-            lang, for_channel=for_channel
+        reply_markup=_dest_bind_inline_markup(
+            context, lang, for_channel=for_channel
         ),
     )
-    context.user_data["request_chat_kb_shown"] = True
     _set_wizard_back(context, _wz()["DEST_CHAT"])
     return _wz()["DEST_CHAT"]
 
@@ -5325,7 +5337,6 @@ async def _bind_telegram_dest(
     context.user_data["webhook_secret"] = ""
     context.user_data.pop("pending_dest_wait", None)
     context.user_data.pop("pending_dest_add", None)
-    context.user_data.pop("request_chat_kb_shown", None)
     await context.bot.send_message(
         reply_chat_id(update),
         "✓",

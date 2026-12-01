@@ -1852,10 +1852,10 @@ async def _scenario_wizard_dest_bind_already_member(db) -> None:
 
 
 async def _scenario_wizard_dest_pick_existing(db) -> None:
-    """§2.1b inline «bot already there» → temporary Request Chat reply keyboard."""
+    """§2.1b inline «bot already there» → @/link/forward hint, both bind buttons inline."""
     from handlers.wizard import _wz, open_dest_request_chat
     from i18n import t as tr
-    from telegram import ReplyKeyboardMarkup
+    from telegram import InlineKeyboardMarkup
 
     db.upsert_user(_FREE_UID)
     db.set_user_locale(_FREE_UID, "ru")
@@ -1872,37 +1872,34 @@ async def _scenario_wizard_dest_pick_existing(db) -> None:
             "pending_dest_add": {"user_id": _FREE_UID, "for_channel": False},
         },
     )
-    update, _query = _cb_update(_FREE_UID, "dest_req:pick", cap)
+    update, query = _cb_update(_FREE_UID, "dest_req:pick", cap)
     state = await open_dest_request_chat(update, ctx)
     assert state == _wz()["DEST_CHAT"]
-    assert ctx.user_data.get("request_chat_kb_shown") is True
     hint = tr("dest_request_pick_hint", "ru")
-    sent = [
-        str(c.args[1] if len(c.args) > 1 else c.kwargs.get("text") or "")
-        for c in bot.send_message.await_args_list
-    ]
-    assert any(hint in s for s in sent), sent
-    reply_kb = None
-    for c in bot.send_message.await_args_list:
-        rm = c.kwargs.get("reply_markup")
-        if isinstance(rm, ReplyKeyboardMarkup):
-            reply_kb = rm
-            break
-    assert isinstance(reply_kb, ReplyKeyboardMarkup)
-    assert reply_kb.is_persistent is False
-    btn0 = reply_kb.keyboard[0][0]
-    assert getattr(btn0, "request_chat", None) is not None
-    assert btn0.request_chat.bot_is_member is True
-    cap.note_pulse()
+    edited = ""
+    if query.edit_message_text.await_args:
+        edited = str(
+            query.edit_message_text.await_args.args[0]
+            if query.edit_message_text.await_args.args
+            else query.edit_message_text.await_args.kwargs.get("text") or ""
+        )
+    assert hint in edited
+    markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    assert isinstance(markup, InlineKeyboardMarkup)
+    cbs = [b.callback_data or "" for row in markup.inline_keyboard for b in row]
+    urls = [b.url or "" for row in markup.inline_keyboard for b in row]
+    assert "dest_req:pick" in cbs
+    assert any("startgroup" in u for u in urls), urls
+    assert "wizard_nav:cancel" in cbs
     cap.assert_turn("wizard_dest_pick_existing")
 
 
 async def _scenario_wizard_dest_private_start_bind_resume(db) -> None:
-    """Private /start bind must keep wizard and show Request Chat (not wipe)."""
+    """Private /start bind must keep wizard and show inline bind keyboard (not wipe)."""
     from bot import start
     from handlers.wizard import _wz
     from i18n import t as tr
-    from telegram import ReplyKeyboardMarkup
+    from telegram import InlineKeyboardMarkup
 
     db.upsert_user(_FREE_UID)
     db.set_user_locale(_FREE_UID, "ru")
@@ -1926,21 +1923,24 @@ async def _scenario_wizard_dest_private_start_bind_resume(db) -> None:
     assert state == _wz()["DEST_CHAT"]
     assert ctx.user_data.get("twitch_username") == "x"
     assert ctx.user_data.get("pending_dest_add", {}).get("for_channel") is False
-    assert ctx.user_data.get("request_chat_kb_shown") is True
     hint = tr("dest_request_pick_hint", "ru")
     replied = [
         str(c.args[0] if c.args else c.kwargs.get("text") or "")
         for c in update.effective_message.reply_text.await_args_list
     ]
     assert any(hint in s for s in replied), replied
-    reply_kb = None
+    markup = None
     for c in update.effective_message.reply_text.await_args_list:
         rm = c.kwargs.get("reply_markup")
-        if isinstance(rm, ReplyKeyboardMarkup):
-            reply_kb = rm
+        if isinstance(rm, InlineKeyboardMarkup):
+            markup = rm
             break
-    assert isinstance(reply_kb, ReplyKeyboardMarkup)
-    cap.note_pulse()
+    assert isinstance(markup, InlineKeyboardMarkup)
+    cbs = [b.callback_data or "" for row in markup.inline_keyboard for b in row]
+    urls = [b.url or "" for row in markup.inline_keyboard for b in row]
+    assert "dest_req:pick" in cbs
+    assert any("startgroup" in u for u in urls), urls
+    assert "wizard_nav:back" in cbs
     cap.assert_turn("wizard_dest_private_start_bind")
 
 
