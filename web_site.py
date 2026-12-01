@@ -725,6 +725,20 @@ class BlogPost:
 # Published RU posts (newest first). Bodies: webapp/blog/{slug}.ru.html
 BLOG_POSTS_RU: tuple[BlogPost, ...] = (
     BlogPost(
+        slug="kak-zritelyu-poluchat-opovesheniya-o-strimah",
+        title=(
+            "Как зрителю не пропускать стримы и получать оповещения "
+            "только по нужным играм"
+        ),
+        description=(
+            "Twitch-пуш часто опаздывает или шумит всеми категориями. "
+            "Как зрителю получать старт стрима в Telegram, фильтровать "
+            "игры и синхронизировать фолловы."
+        ),
+        date_published="2026-12-01",
+        og_image="/assets/blog/viewer-category-filter.ru.png",
+    ),
+    BlogPost(
         slug="kak-opoveshat-zritelej-o-predstoyashchih-strimah",
         title=(
             "Как стримеру оповещать зрителей о предстоящих стримах "

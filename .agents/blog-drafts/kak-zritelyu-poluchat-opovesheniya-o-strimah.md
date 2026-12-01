@@ -10,7 +10,7 @@ author: Marfa
 og_title: "Оповещения о стримах для зрителя: Telegram вместо опоздавшего Twitch"
 og_description: "Старт эфира в мессенджере, фильтр категорий и синхронизация фолловов — без надежды, что пуш Twitch придёт вовремя."
 schema_type: BlogPosting
-status: draft
+status: published
 cta_bot: https://t.me/twitchbot_game?start=site
 cta_guide: https://twitchbot.games/guide?lang=ru#new
 related:
@@ -19,6 +19,7 @@ related:
   - https://twitchbot.games/guide?lang=ru#import
 legal: "Бот не аффилирован с Twitch Interactive, Inc."
 igdb: "Games metadata is powered by IGDB.com"
+published_html: webapp/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah.ru.html
 ---
 
 # Как зрителю не пропускать стримы и получать оповещения только по нужным играм

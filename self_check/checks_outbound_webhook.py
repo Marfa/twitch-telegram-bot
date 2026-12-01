@@ -353,6 +353,7 @@ def check_web_site_locale_helpers() -> None:
     assert b'rel="canonical" href="https://twitchbot.games/blog?lang=ru"' in blog
     assert b'hreflang="en"' not in blog
     assert b'id="twitch-live"' in blog
+    assert b"/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah?lang=ru" in blog
     assert b"/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru" in blog
     assert b"sw-post-card" in blog
     assert b"sw-post-grid" in blog
@@ -367,15 +368,29 @@ def check_web_site_locale_helpers() -> None:
     assert b"/assets/blog/when-stream-group.ru.png" in post
     assert b'id="lightbox"' in post
     assert b"sw-doc figure img" in post
+    viewer = web_site.blog_post_page("kak-zritelyu-poluchat-opovesheniya-o-strimah")
+    assert viewer is not None
+    assert b"BlogPosting" in viewer
+    assert b"/assets/blog/viewer-category-change.ru.png" in viewer
+    assert b"/assets/blog/viewer-ignore-keywords.ru.png" in viewer
+    assert b"/assets/blog/viewer-category-filter.ru.png" in viewer
+    assert b"IGDB.com" in viewer
     assert (web_site.ASSETS_DIR / "blog" / "upcoming-remind.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "blog" / "live-go.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "blog" / "live-extras.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "blog" / "when-stream-group.ru.png").is_file()
+    assert (web_site.ASSETS_DIR / "blog" / "viewer-category-change.ru.png").is_file()
+    assert (web_site.ASSETS_DIR / "blog" / "viewer-ignore-keywords.ru.png").is_file()
+    assert (web_site.ASSETS_DIR / "blog" / "viewer-category-filter.ru.png").is_file()
     features_en_nav = web_site.features_page("en")
     assert b'href="/blog?lang=ru"' not in features_en_nav
     sitemap = web_site.sitemap_bytes() or b""
     assert b"/features" in sitemap and b"/pricing" in sitemap
     assert b"https://twitchbot.games/blog?lang=ru" in sitemap
+    assert (
+        b"https://twitchbot.games/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah?lang=ru"
+        in sitemap
+    )
     assert (
         b"https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru"
         in sitemap
