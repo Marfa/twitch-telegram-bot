@@ -2,9 +2,16 @@
 
 Phase 3–4: DM + group/channel destinations, link codes, unlink, send via Max API.
 Never log tokens, update secrets, or per-dest webhook secrets.
+
+Isolation: this module never talks to MAX directly — every outbound call
+goes through ``max_api`` (dedicated ``MAX_PROXY_URL`` egress, fail closed;
+see its docstring), so MAX cannot learn the VPS IP from the bot. Inbound
+updates arrive on the public Cloudflare-proxied origin. Handlers here only
+touch ``max_*`` DB rows; no MAX input is fetched as a URL.
 """
 from __future__ import annotations
 
+import hmac
 import logging
 import re
 import secrets
@@ -70,8 +77,13 @@ def _require_db() -> Database:
 
 
 def updates_callback_url() -> str:
-    from config import PUBLIC_BASE_URL
+    from config import MAX_WEBHOOK_URL, PUBLIC_BASE_URL
 
+    # Dedicated relay/proxied host for MAX inbound, when configured: MAX
+    # subscribes to (and connects to) only that host, not the main origin.
+    override = (MAX_WEBHOOK_URL or "").strip().rstrip("/")
+    if override.startswith("https://"):
+        return override
     base = (PUBLIC_BASE_URL or "").rstrip("/")
     if not base:
         return ""
@@ -116,6 +128,8 @@ def ensure_max_bot_commands() -> bool:
 
     if not (MAX_BOT_TOKEN or "").strip():
         return False
+    if not max_api.egress_configured():
+        return False
     try:
         max_api.set_my_commands(_bot_commands_payload(lang="ru"))
         logger.info("Max bot commands registered")
@@ -131,6 +145,13 @@ def bootstrap_max_subscription() -> bool:
 
     if not (MAX_BOT_TOKEN or "").strip():
         logger.info("MAX_BOT_TOKEN unset — skip Max subscription bootstrap")
+        return False
+    if not max_api.egress_configured():
+        # Fail closed: no direct VPS → MAX connection, ever.
+        logger.warning(
+            "No MAX egress (MAX_PROXY_URL / MAX_PROXY_AUTOPICK) — "
+            "Max disabled (VPS IP not exposed to MAX)"
+        )
         return False
     # Slash menu is independent of webhook subscription — always refresh.
     ensure_max_bot_commands()
@@ -190,7 +211,9 @@ def handle_updates_post(
         got = str(headers.get("X-Max-Bot-Api-Secret") or "").strip()
     except Exception:
         got = ""
-    if not got or got != secret:
+    if not got or not hmac.compare_digest(
+        got.encode("utf-8", "ignore"), secret.encode("utf-8")
+    ):
         return 401, b"unauthorized"
     if len(body) > _BODY_MAX:
         return 413, b"payload too large"
@@ -1182,6 +1205,10 @@ def _throttled_send(
             user_id=user_id,
             chat_id=chat_id,
             attachments=attachments,
+            # MAX must not fetch URLs from alert text itself (link previews
+            # would hand MAX our page URLs + fetch timing; buttons stay
+            # click-only for the user).
+            disable_link_preview=True,
         )
         _last_send_at[peer] = time.monotonic()
         return result

@@ -5,15 +5,45 @@ Base: https://platform-api2.max.ru
 
 TLS: platform-api2.max.ru uses Russian Trusted CA (Mintsifry). Standard
 certifi alone fails; we append ``certs/russian_trusted_root_ca.pem``.
+(That same untrusted-outside-RU chain is why a Cloudflare Worker cannot
+relay this API: Workers cannot trust a custom CA.)
 
-Never log the access token or webhook secret.
+Network isolation (MAX sees as little of this server as possible):
+
+* Every request to MAX — API calls *and* the ``/uploads`` target MAX
+  returns — goes through :func:`_request` and **only** via an egress
+  proxy. MAX then sees the proxy's IP, not the VPS origin IP.
+* Proxy source: a static ``MAX_PROXY_URL`` wins. With
+  ``MAX_PROXY_AUTOPICK=1`` and no static URL, free public proxies are
+  auto-picked (public lists → probe against MAX itself → fastest live
+  one is cached; a dead pick is dropped and re-picked). Free proxies are
+  untrusted and short-lived by nature: TLS keeps the token and alert
+  content hidden from them, but each operator sees this server connect
+  and MAX sees a rotating egress IP — accepted trade-off, opt-in only.
+* No proxy available (none configured, or autopick finds no live one) =
+  **no MAX traffic at all** (fail closed). No direct-connection fallback.
+* The MAX session ignores ambient ``HTTP_PROXY``/``HTTPS_PROXY``
+  (``trust_env=False``), blocks cookies, refuses redirects, and sends a
+  generic User-Agent — nothing about Python/requests, this repo, or the
+  host.
+* Image *downloads* (Twitch/IGDB CDNs, not MAX) use a separate direct
+  session without the MAX proxy; only the upload to MAX is proxied.
+
+Never log the access token, the webhook secret, or the proxy URL
+(it may contain credentials).
 """
 from __future__ import annotations
 
+import ipaddress
+import json
 import logging
 import os
 import re
 import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from http.cookiejar import CookiePolicy
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse, urlunsplit
@@ -28,6 +58,32 @@ _SECRET_RE = re.compile(r"^[a-zA-Z0-9_-]{5,256}$")
 _RU_ROOT = Path(__file__).resolve().parent / "certs" / "russian_trusted_root_ca.pem"
 _verify_path: str | None = None
 _default_session: requests.Session | None = None
+_download_session: requests.Session | None = None
+# Deliberately generic: no Python/requests/repo/host fingerprint for MAX.
+_USER_AGENT = "Mozilla/5.0 (compatible; MessengerBot/1.0)"
+# socks5 (local DNS) is refused on purpose: platform-api2.max.ru must be
+# resolved at the proxy (socks5h / CONNECT), not by this server's resolver.
+_PROXY_SCHEMES = ("http", "https", "socks5h")
+
+
+class _NoCookiePolicy(CookiePolicy):
+    """Refuse every cookie so MAX cannot tag/track this client via Set-Cookie."""
+
+    netscape = True
+    rfc2965 = False
+    hide_cookie2 = False
+
+    def set_ok(self, cookie, request):  # noqa: ANN001, ANN202
+        return False
+
+    def return_ok(self, cookie, request):  # noqa: ANN001, ANN202
+        return False
+
+    def domain_return_ok(self, domain, request):  # noqa: ANN001, ANN202
+        return False
+
+    def path_return_ok(self, path, request):  # noqa: ANN001, ANN202
+        return False
 
 
 class MaxApiError(Exception):
@@ -62,13 +118,356 @@ def _tls_verify() -> str | bool:
     return path
 
 
+def _proxy_url() -> str:
+    return (os.getenv("MAX_PROXY_URL") or "").strip()
+
+
+def _validated_proxy() -> str:
+    """Dedicated MAX egress proxy URL, or raise (never fall back to direct).
+
+    The raw value is never included in errors/logs: it may carry credentials.
+    Prefer ``socks5h://`` / ``https://`` so target DNS resolves at the proxy.
+    """
+    raw = _proxy_url()
+    if not raw:
+        raise MaxApiError(
+            "MAX_PROXY_URL not configured — MAX egress disabled",
+            code="egress_not_configured",
+        )
+    try:
+        parts = urlparse(raw)
+        port = parts.port
+    except ValueError as exc:
+        raise MaxApiError("MAX_PROXY_URL invalid", code="proxy_config") from exc
+    if (
+        parts.scheme.lower() not in _PROXY_SCHEMES
+        or not parts.hostname
+        or parts.fragment
+        or (port is not None and not (1 <= port <= 65535))
+    ):
+        raise MaxApiError("MAX_PROXY_URL invalid", code="proxy_config")
+    return raw
+
+
+def _autopick_enabled() -> bool:
+    return (os.getenv("MAX_PROXY_AUTOPICK") or "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+
+
+def egress_configured() -> bool:
+    """True only when MAX traffic may leave — via a proxy, never direct."""
+    try:
+        _validated_proxy()
+        return True
+    except MaxApiError:
+        return _autopick_enabled()
+
+
+def _current_proxy() -> str:
+    """Static ``MAX_PROXY_URL`` if set, else an auto-picked free proxy."""
+    if _proxy_url():
+        return _validated_proxy()
+    if _autopick_enabled():
+        return _picked_proxy()
+    return _validated_proxy()  # raises egress_not_configured
+
+
+def _proxies() -> dict[str, str]:
+    proxy = _current_proxy()
+    return {"http": proxy, "https": proxy}
+
+
+# --- Free-proxy autopick (opt-in: MAX_PROXY_AUTOPICK=1, no static proxy) ---
+
+_AUTOPICK_TTL_SEC = 600.0
+_AUTOPICK_PROBE_TIMEOUT = 6.0
+_AUTOPICK_MAX_CANDIDATES = 96
+_AUTOPICK_BATCH = 24
+_HOSTPORT_RE = re.compile(r"^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$")
+_AUTOPICK_SOCKS_LISTS = (
+    "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/protocols/socks5.txt",
+    "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&proxy_format=ipport&format=text&protocol=socks5",
+)
+_AUTOPICK_GEONODE_SOCKS = (
+    "https://proxylist.geonode.com/api/proxy-list?limit=100&page=1"
+    "&sort_by=lastChecked&sort_type=desc&protocols=socks5"
+)
+_AUTOPICK_HTTPS_LIST = (
+    "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/protocols/https.txt"
+)
+_autopick_lock = threading.Lock()
+_autopick_cache: tuple[str, float] | None = None
+
+
+def _proxy_from_hostport(host: str, port_raw: str, scheme: str) -> str | None:
+    """``scheme://ip:port`` for a public IP literal only, else None."""
+    try:
+        ip = ipaddress.ip_address((host or "").strip())
+        port = int(port_raw)
+    except ValueError:
+        return None
+    if not ip.is_global or not (1 <= port <= 65535):
+        return None
+    return f"{scheme}://{ip}:{port}"
+
+
+def _parse_proxy_list(text: str, scheme: str) -> list[str]:
+    out: list[str] = []
+    for line in (text or "").splitlines():
+        m = _HOSTPORT_RE.match(line.strip().removeprefix("socks5://"))
+        if m:
+            url = _proxy_from_hostport(m.group(1), m.group(2), scheme)
+            if url:
+                out.append(url)
+    return out
+
+
+def _socks_supported() -> bool:
+    try:
+        import socks  # noqa: F401  (PySocks, present via streamlink)
+    except ImportError:
+        return False
+    return True
+
+
+def _fetch_text(url: str) -> str:
+    """Fetch a proxy list directly (these services may see the VPS IP)."""
+    session = requests.Session()
+    session.trust_env = False
+    try:
+        resp = session.get(
+            url, headers={"User-Agent": _USER_AGENT}, timeout=12
+        )
+        if resp.status_code != 200:
+            return ""
+        return resp.text or ""
+    except requests.RequestException:
+        return ""
+    finally:
+        session.close()
+
+
+def _fetch_candidates() -> list[str]:
+    """Deduped candidate proxy URLs from the public free lists."""
+    out: list[str] = []
+    seen: set[str] = set()
+
+    def _add(url: str | None) -> None:
+        if url and url not in seen:
+            seen.add(url)
+            out.append(url)
+
+    if _socks_supported():
+        # Geonode first: sorted by lastChecked, the freshest of the lists.
+        try:
+            data = json.loads(_fetch_text(_AUTOPICK_GEONODE_SOCKS) or "{}")
+            rows = data.get("data") if isinstance(data, dict) else None
+            for row in rows if isinstance(rows, list) else []:
+                if isinstance(row, dict):
+                    _add(
+                        _proxy_from_hostport(
+                            str(row.get("ip") or ""),
+                            str(row.get("port") or ""),
+                            "socks5h",
+                        )
+                    )
+        except (ValueError, TypeError):
+            pass
+        for source in _AUTOPICK_SOCKS_LISTS:
+            for url in _parse_proxy_list(_fetch_text(source), "socks5h"):
+                _add(url)
+    if len(out) < 24:
+        # HTTP(S) CONNECT proxies as a supplement (usually worse, still MAX-
+        # reachable); they join the same MAX probe as SOCKS candidates.
+        for url in _parse_proxy_list(_fetch_text(_AUTOPICK_HTTPS_LIST), "http"):
+            _add(url)
+    return out[:_AUTOPICK_MAX_CANDIDATES]
+
+
+def _probe_candidate(proxy_url: str) -> tuple[str, float | None]:
+    """(proxy, latency) when MAX answers 401/403 through it, else (proxy, None).
+
+    The probe carries a dummy Authorization value — no bot credential is
+    ever sent to a candidate — but the candidate operator does see this
+    server connect, and MAX sees an unauthenticated hit from its IP.
+    """
+    session = requests.Session()
+    session.trust_env = False
+    started = time.monotonic()
+    try:
+        resp = session.get(
+            f"{API_BASE}/me",
+            headers={
+                "Authorization": "autopick-probe",
+                "User-Agent": _USER_AGENT,
+            },
+            proxies={"http": proxy_url, "https": proxy_url},
+            timeout=_AUTOPICK_PROBE_TIMEOUT,
+            verify=_tls_verify(),
+            allow_redirects=False,
+        )
+    except Exception:
+        return proxy_url, None
+    finally:
+        session.close()
+    if resp.status_code in (401, 403):
+        return proxy_url, time.monotonic() - started
+    return proxy_url, None
+
+
+def _picked_proxy() -> str:
+    """Fastest live free proxy (cached); raises when none is reachable."""
+    global _autopick_cache
+    with _autopick_lock:
+        now = time.monotonic()
+        if _autopick_cache and (now - _autopick_cache[1]) < _AUTOPICK_TTL_SEC:
+            return _autopick_cache[0]
+        candidates = _fetch_candidates()
+        best: str | None = None
+        best_latency = float("inf")
+        # Batch by batch: take the fastest live one from the first batch
+        # that has any — no need to probe the whole list every time.
+        # Free proxies die between probe and use, so the winner must pass
+        # a second confirmation probe before it is cached.
+        for start in range(0, len(candidates), _AUTOPICK_BATCH):
+            batch = candidates[start : start + _AUTOPICK_BATCH]
+            with ThreadPoolExecutor(max_workers=16) as pool:
+                alive = [
+                    (latency, url)
+                    for url, latency in pool.map(_probe_candidate, batch)
+                    if latency is not None
+                ]
+            for latency, url in sorted(alive, key=lambda item: item[0]):
+                _url, confirm = _probe_candidate(url)
+                if confirm is not None:
+                    best, best_latency = url, latency
+                    break
+            if best is not None:
+                break
+        if best is None:
+            _autopick_cache = None
+            raise MaxApiError(
+                "autopick found no live proxy for MAX",
+                code="autopick_empty",
+            )
+        _autopick_cache = (best, time.monotonic())
+        # Never log the proxy address; latency/counts are enough to debug.
+        logger.info(
+            "MAX autopick: egress selected (probe %.1fs, %d candidates)",
+            best_latency,
+            len(candidates),
+        )
+        return best
+
+
+def _invalidate_autopick(proxy_url: str) -> None:
+    """Drop ``proxy_url`` from the autopick cache if it is the cached one."""
+    global _autopick_cache
+    with _autopick_lock:
+        if _autopick_cache and _autopick_cache[0] == proxy_url:
+            _autopick_cache = None
+
+
+def _reset_autopick_for_tests() -> None:
+    global _autopick_cache
+    with _autopick_lock:
+        _autopick_cache = None
+
+
+def _harden(
+    session: requests.Session, *, accept_json: bool = True
+) -> requests.Session:
+    session.trust_env = False
+    try:
+        headers = {"User-Agent": _USER_AGENT}
+        if accept_json:
+            headers["Accept"] = "application/json"
+        session.headers.update(headers)
+        session.cookies.set_policy(_NoCookiePolicy())
+        session.cookies.clear()
+    except Exception:
+        pass
+    return session
+
+
 def _http(session: requests.Session | None = None) -> requests.Session:
     global _default_session
     if session is not None:
         return session
     if _default_session is None:
-        _default_session = requests.Session()
+        _default_session = _harden(requests.Session())
     return _default_session
+
+
+def _image_http(session: requests.Session | None = None) -> requests.Session:
+    """Direct (unproxied) session for Twitch/IGDB image downloads only."""
+    global _download_session
+    if session is not None:
+        return session
+    if _download_session is None:
+        _download_session = _harden(requests.Session(), accept_json=False)
+    return _download_session
+
+
+def _request(
+    method: str,
+    url: str,
+    *,
+    session: requests.Session | None = None,
+    **kwargs: Any,
+) -> requests.Response:
+    """Single egress point for *all* MAX traffic: proxied, no redirects.
+
+    Raises MaxApiError before any socket is opened when the dedicated
+    proxy is missing/invalid — MAX never sees a direct VPS connection.
+    """
+    http = _http(session)
+    kwargs.setdefault("timeout", 30)
+    kwargs.setdefault("verify", _tls_verify())
+    kwargs["allow_redirects"] = False
+    # Retry policy. GETs are idempotent: re-pick + retry when a proxy
+    # died. Writes are retried only on ProxyError (the request never left
+    # the proxy, so MAX cannot have processed it) and only in autopick
+    # mode; otherwise a dead pick is dropped so the *next* call re-picks.
+    autopick_active = not _proxy_url() and _autopick_enabled()
+    is_get = method.upper() == "GET"
+    attempts = 3 if autopick_active else (2 if is_get else 1)
+    for attempt in range(attempts):
+        proxy_url = _current_proxy()
+        kwargs["proxies"] = {"http": proxy_url, "https": proxy_url}
+        try:
+            http.cookies.clear()
+        except Exception:
+            pass
+        try:
+            resp = http.request(method, url, **kwargs)
+        except requests.RequestException as exc:
+            _invalidate_autopick(proxy_url)
+            retryable = is_get or isinstance(
+                exc, requests.exceptions.ProxyError
+            )
+            if retryable and attempt + 1 < attempts:
+                continue
+            # str(exc) can embed the proxy URL (credentials) — type only.
+            raise MaxApiError(
+                f"network error ({type(exc).__name__})"
+            ) from exc
+        try:
+            http.cookies.clear()
+        except Exception:
+            pass
+        if 300 <= resp.status_code < 400:
+            raise MaxApiError(
+                "redirect refused",
+                status_code=resp.status_code,
+                code="redirect",
+            )
+        return resp
+    raise MaxApiError("network error (no attempt)")  # pragma: no cover
 
 
 def _access_token() -> str:
@@ -97,6 +496,10 @@ def _parse_body(resp: requests.Response) -> dict[str, Any]:
 
 
 def _raise_if_failed(resp: requests.Response, data: dict[str, Any]) -> None:
+    if 300 <= resp.status_code < 400:
+        raise MaxApiError(
+            "redirect refused", status_code=resp.status_code, code="redirect"
+        )
     if resp.status_code == 401:
         raise MaxApiError("unauthorized", status_code=401, code="unauthorized")
     # POST/DELETE /subscriptions: HTTP 200 with success:false in body.
@@ -120,16 +523,7 @@ def get_me(
     session: requests.Session | None = None,
 ) -> dict[str, Any]:
     """GET /me — bot identity."""
-    http = _http(session)
-    try:
-        resp = http.get(
-            f"{API_BASE}/me",
-            headers=_headers(token),
-            timeout=30,
-            verify=_tls_verify(),
-        )
-    except requests.RequestException as exc:
-        raise MaxApiError(str(exc)) from exc
+    resp = _request("GET", f"{API_BASE}/me", headers=_headers(token), session=session)
     data = _parse_body(resp)
     _raise_if_failed(resp, data)
     return data
@@ -161,17 +555,13 @@ def set_my_commands(
             if str(c.get("name") or "").strip()
         ]
     }
-    http = _http(session)
-    try:
-        resp = http.patch(
-            f"{API_BASE}/me/commands",
-            headers=_headers(token),
-            json=body,
-            timeout=30,
-            verify=_tls_verify(),
-        )
-    except requests.RequestException as exc:
-        raise MaxApiError(str(exc)) from exc
+    resp = _request(
+        "PATCH",
+        f"{API_BASE}/me/commands",
+        headers=_headers(token),
+        json=body,
+        session=session,
+    )
     data = _parse_body(resp)
     _raise_if_failed(resp, data)
     return data
@@ -256,13 +646,19 @@ def _download_image_to_temp(url: str, *, session: requests.Session | None = None
     href = _trusted_image_url(url)
     if href is None:
         raise MaxApiError("image url not allowed", code="proto.payload")
-    http = _http(session)
+    http = _image_http(session)
     try:
         resp = http.get(
-            href, timeout=30, verify=True, stream=True, allow_redirects=False
+            href,
+            timeout=30,
+            verify=True,
+            stream=True,
+            allow_redirects=False,
+            # Not MAX traffic: never send the image CDN via the MAX proxy.
+            proxies={"http": None, "https": None},
         )
     except requests.RequestException as exc:
-        raise MaxApiError(str(exc)) from exc
+        raise MaxApiError(f"network error ({type(exc).__name__})") from exc
     path: Path | None = None
     try:
         if resp.is_redirect:
@@ -301,6 +697,33 @@ def _download_image_to_temp(url: str, *, session: requests.Session | None = None
         resp.close()
 
 
+def _validated_upload_url(raw: str) -> str:
+    """Upload target MAX returned — trust only ``*.max.ru`` over https:443.
+
+    The multipart POST carries our Authorization header; following an
+    arbitrary URL would let a compromised/malicious MAX response make this
+    server POST the bot token (and a file) to any host, including internal
+    ones. An unexpected host fails here and the caller falls back to a
+    plain URL attachment (MAX fetches the Twitch image itself).
+    """
+    text = (raw or "").strip()
+    try:
+        parts = urlparse(text)
+        _ = parts.port
+    except ValueError as exc:
+        raise MaxApiError("uploads: bad url", code="upload_url") from exc
+    host = (parts.hostname or "").lower().rstrip(".")
+    if (
+        parts.scheme.lower() != "https"
+        or parts.username
+        or parts.password
+        or parts.port not in (None, 443)
+        or not (host == "max.ru" or host.endswith(".max.ru"))
+    ):
+        raise MaxApiError("uploads: untrusted url host", code="upload_url")
+    return text
+
+
 def upload_image_file(
     path: Path | str,
     *,
@@ -312,18 +735,14 @@ def upload_image_file(
     file_path = Path(path)
     if not file_path.is_file() or file_path.stat().st_size <= 0:
         raise MaxApiError("empty image", code="proto.payload")
-    http = _http(session)
     auth = token or _access_token()
-    try:
-        resp = http.post(
-            f"{API_BASE}/uploads",
-            headers={"Authorization": auth},
-            params={"type": "image"},
-            timeout=30,
-            verify=_tls_verify(),
-        )
-    except requests.RequestException as exc:
-        raise MaxApiError(str(exc)) from exc
+    resp = _request(
+        "POST",
+        f"{API_BASE}/uploads",
+        headers={"Authorization": auth},
+        params={"type": "image"},
+        session=session,
+    )
     meta = _parse_body(resp)
     _raise_if_failed(resp, meta)
     early = _extract_upload_token(meta)
@@ -338,17 +757,16 @@ def upload_image_file(
         )
     name = file_path.name[:200] or "image.jpg"
     ctype = content_type or "image/jpeg"
-    try:
-        with file_path.open("rb") as fh:
-            up = http.post(
-                upload_url,
-                headers={"Authorization": auth},
-                files={"data": (name, fh, ctype)},
-                timeout=60,
-                verify=_tls_verify(),
-            )
-    except requests.RequestException as exc:
-        raise MaxApiError(str(exc)) from exc
+    upload_url = _validated_upload_url(upload_url)
+    with file_path.open("rb") as fh:
+        up = _request(
+            "POST",
+            upload_url,
+            headers={"Authorization": auth},
+            files={"data": (name, fh, ctype)},
+            timeout=60,
+            session=session,
+        )
     body = _parse_body(up)
     _raise_if_failed(up, body)
     out = _extract_upload_token(body) or early
@@ -420,18 +838,14 @@ def send_message(
     if attachments is not None:
         body["attachments"] = list(attachments)
 
-    http = _http(session)
-    try:
-        resp = http.post(
-            f"{API_BASE}/messages",
-            headers=_headers(token),
-            params=params,
-            json=body,
-            timeout=30,
-            verify=_tls_verify(),
-        )
-    except requests.RequestException as exc:
-        raise MaxApiError(str(exc)) from exc
+    resp = _request(
+        "POST",
+        f"{API_BASE}/messages",
+        headers=_headers(token),
+        params=params,
+        json=body,
+        session=session,
+    )
     data = _parse_body(resp)
     _raise_if_failed(resp, data)
     return data
@@ -459,18 +873,14 @@ def answer_callback(
             "message or notification required",
             code="proto.payload",
         )
-    http = _http(session)
-    try:
-        resp = http.post(
-            f"{API_BASE}/answers",
-            headers=_headers(token),
-            params={"callback_id": cid},
-            json=body,
-            timeout=30,
-            verify=_tls_verify(),
-        )
-    except requests.RequestException as exc:
-        raise MaxApiError(str(exc)) from exc
+    resp = _request(
+        "POST",
+        f"{API_BASE}/answers",
+        headers=_headers(token),
+        params={"callback_id": cid},
+        json=body,
+        session=session,
+    )
     data = _parse_body(resp)
     _raise_if_failed(resp, data)
     return data
@@ -504,17 +914,13 @@ def subscribe(
             )
         body["secret"] = sec
 
-    http = _http(session)
-    try:
-        resp = http.post(
-            f"{API_BASE}/subscriptions",
-            headers=_headers(token),
-            json=body,
-            timeout=30,
-            verify=_tls_verify(),
-        )
-    except requests.RequestException as exc:
-        raise MaxApiError(str(exc)) from exc
+    resp = _request(
+        "POST",
+        f"{API_BASE}/subscriptions",
+        headers=_headers(token),
+        json=body,
+        session=session,
+    )
     data = _parse_body(resp)
     _raise_if_failed(resp, data)
     return data
@@ -526,16 +932,9 @@ def list_subscriptions(
     session: requests.Session | None = None,
 ) -> list[dict[str, Any]]:
     """GET /subscriptions — current webhook subscriptions."""
-    http = _http(session)
-    try:
-        resp = http.get(
-            f"{API_BASE}/subscriptions",
-            headers=_headers(token),
-            timeout=30,
-            verify=_tls_verify(),
-        )
-    except requests.RequestException as exc:
-        raise MaxApiError(str(exc)) from exc
+    resp = _request(
+        "GET", f"{API_BASE}/subscriptions", headers=_headers(token), session=session
+    )
     data = _parse_body(resp)
     if resp.status_code == 401:
         raise MaxApiError("unauthorized", status_code=401, code="unauthorized")
@@ -561,17 +960,13 @@ def unsubscribe(
     endpoint = (url or "").strip()
     if not endpoint.startswith("https://"):
         raise MaxApiError("url must be https://")
-    http = _http(session)
-    try:
-        resp = http.delete(
-            f"{API_BASE}/subscriptions",
-            headers=_headers(token),
-            params={"url": endpoint},
-            timeout=30,
-            verify=_tls_verify(),
-        )
-    except requests.RequestException as exc:
-        raise MaxApiError(str(exc)) from exc
+    resp = _request(
+        "DELETE",
+        f"{API_BASE}/subscriptions",
+        headers=_headers(token),
+        params={"url": endpoint},
+        session=session,
+    )
     data = _parse_body(resp)
     _raise_if_failed(resp, data)
     return data
@@ -585,16 +980,12 @@ def get_chat_membership(
 ) -> dict[str, Any]:
     """GET /chats/{chatId}/members/me — bot membership + admin permissions."""
     cid = int(chat_id)
-    http = _http(session)
-    try:
-        resp = http.get(
-            f"{API_BASE}/chats/{cid}/members/me",
-            headers=_headers(token),
-            timeout=30,
-            verify=_tls_verify(),
-        )
-    except requests.RequestException as exc:
-        raise MaxApiError(str(exc)) from exc
+    resp = _request(
+        "GET",
+        f"{API_BASE}/chats/{cid}/members/me",
+        headers=_headers(token),
+        session=session,
+    )
     data = _parse_body(resp)
     _raise_if_failed(resp, data)
     return data

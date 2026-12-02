@@ -564,6 +564,10 @@ def _probe_max() -> tuple[int, bytes]:
         return _na()
     if not (MAX_UPDATES_SECRET or "").strip():
         return _fail(b"secret")
+    if not max_api.egress_configured():
+        # Fail closed by design: without a proxy egress (static or
+        # autopick) the bot never talks to MAX directly.
+        return _fail(b"proxy")
     try:
         data = max_api.get_me()
     except max_api.MaxApiError as exc:

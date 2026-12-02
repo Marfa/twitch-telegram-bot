@@ -13,6 +13,8 @@ from token_crypto import encrypt_secret
 
 def run() -> None:
     _check_ca_bundle()
+    _check_max_egress_isolation()
+    _check_max_autopick()
     _check_crud_and_ingest()
     _check_bootstrap_subscribe()
     _check_help_and_commands_payload()
@@ -147,6 +149,208 @@ def _check_image_upload_fallback() -> None:
     )
 
 
+def _check_max_egress_isolation() -> None:
+    """MAX must never be contacted directly from this server (fail closed)."""
+    import os
+    from unittest.mock import MagicMock
+
+    import max_api
+
+    # No proxy → no socket at all, and no credential leak in the error.
+    with patch.dict(os.environ, {"MAX_PROXY_URL": ""}):
+        assert max_api.egress_configured() is False
+        session = MagicMock()
+        try:
+            max_api.get_me(token="t", session=session)
+            raise AssertionError("expected egress MaxApiError")
+        except max_api.MaxApiError as exc:
+            assert exc.code == "egress_not_configured"
+        assert not session.request.called
+
+    # Invalid proxies are refused; socks5 (local DNS) too. Secrets stay hidden.
+    for bad_proxy in (
+        "ftp://proxy.example:21",
+        "socks5://user:pass@proxy.example:1080",
+        "socks5h://:1080",
+        "not-a-url",
+    ):
+        with patch.dict(os.environ, {"MAX_PROXY_URL": bad_proxy}):
+            assert max_api.egress_configured() is False, bad_proxy
+            try:
+                max_api._validated_proxy()
+                raise AssertionError("expected proxy MaxApiError")
+            except max_api.MaxApiError as exc:
+                assert "pass" not in str(exc) and bad_proxy not in str(exc)
+
+    proxy = "socks5h://user:pass@proxy.example:1080"
+    with patch.dict(os.environ, {"MAX_PROXY_URL": proxy}):
+        assert max_api.egress_configured() is True
+        # Redirects from MAX are refused, not followed to an unseen host.
+        session = MagicMock()
+        session.request.return_value = MagicMock(status_code=302, json=lambda: {})
+        try:
+            max_api.get_me(token="t", session=session)
+            raise AssertionError("expected redirect MaxApiError")
+        except max_api.MaxApiError as exc:
+            assert exc.code == "redirect"
+        assert session.request.call_args.kwargs["allow_redirects"] is False
+        assert session.request.call_args.kwargs["proxies"]["https"] == proxy
+
+    # Hardened default session: no env proxies, no cookies, generic UA.
+    http = max_api._http()
+    assert http.trust_env is False
+    assert http.headers.get("User-Agent") == max_api._USER_AGENT
+    assert "python-requests" not in str(http.headers.get("User-Agent"))
+    assert http.cookies._policy.set_ok(MagicMock(), MagicMock()) is False
+
+    # Upload targets: only *.max.ru https:443 may receive our Authorization.
+    assert (
+        max_api._validated_upload_url("https://uploads.max.ru/abc?x=1")
+        == "https://uploads.max.ru/abc?x=1"
+    )
+    for bad_url in (
+        "http://uploads.max.ru/abc",
+        "https://evil.example/abc",
+        "https://max.ru.evil.example/abc",
+        "https://user@uploads.max.ru/abc",
+        "https://uploads.max.ru:8443/abc",
+        "https://127.0.0.1/abc",
+    ):
+        try:
+            max_api._validated_upload_url(bad_url)
+            raise AssertionError(f"expected upload_url rejection: {bad_url}")
+        except max_api.MaxApiError as exc:
+            assert exc.code == "upload_url"
+
+    # Dedicated inbound relay overrides the main origin for MAX, when set.
+    import max_bot
+
+    with patch(
+        "config.MAX_WEBHOOK_URL", "https://hooks.example.com/hooks/max/updates"
+    ):
+        assert (
+            max_bot.updates_callback_url()
+            == "https://hooks.example.com/hooks/max/updates"
+        )
+    with patch("config.MAX_WEBHOOK_URL", ""), patch(
+        "config.PUBLIC_BASE_URL", "https://twitchbot.games"
+    ):
+        assert (
+            max_bot.updates_callback_url()
+            == "https://twitchbot.games/hooks/max/updates"
+        )
+
+    # Bootstrap is fail-closed too: no proxy → MAX API is never called.
+
+    with patch.dict(
+        os.environ, {"MAX_PROXY_URL": "", "MAX_BOT_TOKEN": "tok"}
+    ), patch("config.MAX_BOT_TOKEN", "tok"), patch.object(
+        max_bot.max_api, "list_subscriptions", return_value=[]
+    ) as listing:
+        assert max_bot.bootstrap_max_subscription() is False
+        assert not listing.called
+
+
+def _check_max_autopick() -> None:
+    """Autopick: parse/validate lists, pick fastest MAX-live, rotate dead."""
+    import os
+    from unittest.mock import MagicMock
+
+    import max_api
+
+    # Candidate hygiene: public IP literals only, no internal targets.
+    parsed = max_api._parse_proxy_list(
+        "45.155.204.10:1080\n127.0.0.1:1080\n10.0.0.5:8080\n"
+        "socks5://193.142.146.90:1080\nnot-an-ip:1\n45.155.204.10:99999\n",
+        "socks5h",
+    )
+    assert parsed == [
+        "socks5h://45.155.204.10:1080",
+        "socks5h://193.142.146.90:1080",
+    ], parsed
+
+    max_api._reset_autopick_for_tests()
+    proxies = ["socks5h://45.155.204.10:1080", "socks5h://193.142.146.90:1080"]
+    env = {"MAX_PROXY_URL": "", "MAX_PROXY_AUTOPICK": "1"}
+    with patch.dict(os.environ, env):
+        assert max_api.egress_configured() is True
+        with (
+            patch.object(
+                max_api, "_fetch_candidates", return_value=proxies
+            ) as fetch,
+            patch.object(
+                max_api,
+                "_probe_candidate",
+                side_effect=lambda u: (
+                    u,
+                    0.30 if u == proxies[0] else 0.12,
+                ),
+            ),
+        ):
+            # Fastest MAX-live candidate wins and is cached (no re-fetch).
+            assert max_api._current_proxy() == proxies[1]
+            assert max_api._current_proxy() == proxies[1]
+            assert fetch.call_count == 1
+
+        # Requests actually leave via the picked proxy.
+        session = MagicMock()
+        session.request.return_value = MagicMock(
+            status_code=200, json=lambda: {"user_id": 1}
+        )
+        assert max_api.get_me(token="t", session=session).get("user_id") == 1
+        assert session.request.call_args.kwargs["proxies"] == {
+            "http": proxies[1],
+            "https": proxies[1],
+        }
+
+        # A dead pick is dropped; the next call re-picks.
+        max_api._invalidate_autopick(proxies[1])
+        with (
+            patch.object(
+                max_api, "_fetch_candidates", return_value=proxies
+            ),
+            patch.object(
+                max_api,
+                "_probe_candidate",
+                side_effect=lambda u: (u, 0.05),
+            ),
+        ):
+            assert max_api._current_proxy() == proxies[0]
+
+        # No live candidate → fail closed (egress error, no socket).
+        max_api._reset_autopick_for_tests()
+        with (
+            patch.object(
+                max_api, "_fetch_candidates", return_value=proxies
+            ),
+            patch.object(
+                max_api,
+                "_probe_candidate",
+                side_effect=lambda u: (u, None),
+            ),
+        ):
+            try:
+                max_api._current_proxy()
+                raise AssertionError("expected autopick_empty")
+            except max_api.MaxApiError as exc:
+                assert exc.code == "autopick_empty"
+
+    # Static proxy always wins over autopick; autopick off → fail closed.
+    max_api._reset_autopick_for_tests()
+    with patch.dict(
+        os.environ,
+        {
+            "MAX_PROXY_URL": "socks5h://proxy.example:1080",
+            "MAX_PROXY_AUTOPICK": "1",
+        },
+    ):
+        assert max_api._current_proxy() == "socks5h://proxy.example:1080"
+    with patch.dict(
+        os.environ, {"MAX_PROXY_URL": "", "MAX_PROXY_AUTOPICK": "0"}
+    ):
+        assert max_api.egress_configured() is False
+
+
 def _check_ca_bundle() -> None:
     from pathlib import Path
 
@@ -216,6 +420,8 @@ def _check_crud_and_ingest() -> None:
                 sent_text = send.call_args.kwargs["text"]
             assert "hi" in (sent_text or "")
             assert "<b>" not in (sent_text or "")
+            # MAX itself must not fetch link previews from alert text.
+            assert send.call_args.kwargs.get("disable_link_preview") is True
 
         # Idempotent second delivery
         with patch.object(max_bot.max_api, "send_message", return_value={"ok": True}) as send2:
@@ -262,7 +468,13 @@ def _check_bootstrap_subscribe() -> None:
 
     with patch.object(max_bot, "updates_callback_url", return_value="https://twitchbot.games/hooks/max/updates"):
         with patch.object(max_bot, "updates_secret", return_value="maxupd_" + ("y" * 24)):
-            with patch.dict("os.environ", {"MAX_BOT_TOKEN": "tok"}):
+            with patch.dict(
+                "os.environ",
+                {
+                    "MAX_BOT_TOKEN": "tok",
+                    "MAX_PROXY_URL": "socks5h://proxy.example:1080",
+                },
+            ):
                 with patch("config.MAX_BOT_TOKEN", "tok"):
                     with patch.object(
                         max_bot.max_api, "list_subscriptions", return_value=[]

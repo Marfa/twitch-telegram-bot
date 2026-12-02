@@ -1577,12 +1577,14 @@ def _try_serve_vod_proxy(handler: BaseHTTPRequestHandler, path: str) -> bool:
             handler.end_headers()
             return True
         handler.send_response(200)
-        handler.send_header(
-            "Content-Type", resp.headers.get("Content-Type") or "video/MP2T"
-        )
+        # Upstream header values must stay CRLF-free (response-splitting).
+        ctype = (resp.headers.get("Content-Type") or "video/MP2T").replace(
+            "\r", ""
+        ).replace("\n", "")
+        handler.send_header("Content-Type", ctype or "video/MP2T")
         handler.send_header("Cache-Control", "private, max-age=3600")
-        length = resp.headers.get("Content-Length")
-        if length:
+        length = (resp.headers.get("Content-Length") or "").strip()
+        if length.isdigit():
             handler.send_header("Content-Length", length)
         handler.end_headers()
         if getattr(handler, "command", "GET") == "HEAD":
@@ -1889,6 +1891,13 @@ def _handle_chat_webapp_post(handler: BaseHTTPRequestHandler) -> bool:
 class _HealthHandler(BaseHTTPRequestHandler):
     timeout = 60  # half-open clients must not hold a worker forever
     _response_started = False
+    # No "BaseHTTP/0.6 Python/x.y" fingerprint for webhook callers (incl. MAX)
+    # or any other prober of the public origin.
+    server_version = ""
+    sys_version = ""
+
+    def version_string(self) -> str:
+        return "HTTP"
 
     def _path_only(self) -> str:
         return urlparse(self.path).path

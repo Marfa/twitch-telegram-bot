@@ -180,6 +180,20 @@ POLYLANE_API_HOST = (
 POLYLANE_WORKSPACE_ID = os.getenv("POLYLANE_WORKSPACE_ID", "").strip()
 # Optional: MAX Messenger bot token (platform-api2.max.ru).
 MAX_BOT_TOKEN = os.getenv("MAX_BOT_TOKEN", "").strip()
+# Dedicated egress proxy for ALL MAX traffic (http/https/socks5h URL, may
+# carry credentials — never logged). MAX sees only this proxy's IP.
+# Empty/invalid = MAX outbound disabled entirely (fail closed, no direct
+# connection from the VPS to MAX). See max_api.py.
+MAX_PROXY_URL = os.getenv("MAX_PROXY_URL", "").strip()
+# Opt-in alternative when MAX_PROXY_URL is empty: auto-pick free public
+# proxies (probe against MAX, cache the fastest, rotate on failure).
+# Untrusted/short-lived — see max_api.py. 1 = on.
+MAX_PROXY_AUTOPICK = _env_bool("MAX_PROXY_AUTOPICK", False)
+# Optional dedicated inbound callback for MAX updates (full https URL, e.g. a
+# Cloudflare-proxied host / Worker relay that forwards to
+# {PUBLIC_BASE_URL}/hooks/max/updates). MAX then learns only that relay
+# host, not the main site origin. Empty = {PUBLIC_BASE_URL}/hooks/max/updates.
+MAX_WEBHOOK_URL = os.getenv("MAX_WEBHOOK_URL", "").strip().rstrip("/")
 # Secret for Max → us updates webhook (X-Max-Bot-Api-Secret); charset A–Z a–z 0–9 _ -
 MAX_UPDATES_SECRET = os.getenv("MAX_UPDATES_SECRET", "").strip()
 # Public username / deep link for the Max bot (no @).

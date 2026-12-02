@@ -238,46 +238,57 @@ def check_outbound_webhook_docs_and_example_aligned() -> None:
 
 
 def check_max_api_subscribe_mock() -> None:
-    session = MagicMock()
-    resp = MagicMock()
-    resp.status_code = 200
-    resp.json.return_value = {"success": True}
-    session.post.return_value = resp
-    out = max_api.subscribe(
-        "https://bot.example.com/hooks/max",
-        update_types=["message_created", "bot_started"],
-        secret="abcDE-12",
-        token="test-token",
-        session=session,
-    )
-    assert out.get("success") is True
-    assert session.post.called
-    called_url = session.post.call_args.args[0]
-    assert called_url.endswith("/subscriptions")
-    headers = session.post.call_args.kwargs["headers"]
-    assert headers["Authorization"] == "test-token"
-    body = session.post.call_args.kwargs["json"]
-    assert body["url"].startswith("https://")
-    assert body["secret"] == "abcDE-12"
+    import os
 
-    bad = MagicMock()
-    bad_resp = MagicMock()
-    bad_resp.status_code = 200
-    bad_resp.json.return_value = {
-        "success": False,
-        "code": "proto.payload",
-        "message": "bad",
-    }
-    bad.post.return_value = bad_resp
-    try:
-        max_api.subscribe(
+    proxy = "socks5h://user:pass@proxy.example:1080"
+    with patch.dict(os.environ, {"MAX_PROXY_URL": proxy}):
+        session = MagicMock()
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.json.return_value = {"success": True}
+        session.request.return_value = resp
+        out = max_api.subscribe(
             "https://bot.example.com/hooks/max",
-            token="t",
-            session=bad,
+            update_types=["message_created", "bot_started"],
+            secret="abcDE-12",
+            token="test-token",
+            session=session,
         )
-        assert False, "expected MaxApiError"
-    except max_api.MaxApiError as exc:
-        assert exc.code == "proto.payload"
+        assert out.get("success") is True
+        assert session.request.called
+        # All MAX traffic goes via _request: dedicated proxy, no redirects.
+        assert session.request.call_args.args[0] == "POST"
+        called_url = session.request.call_args.args[1]
+        assert called_url.endswith("/subscriptions")
+        assert session.request.call_args.kwargs["proxies"] == {
+            "http": proxy,
+            "https": proxy,
+        }
+        assert session.request.call_args.kwargs["allow_redirects"] is False
+        headers = session.request.call_args.kwargs["headers"]
+        assert headers["Authorization"] == "test-token"
+        body = session.request.call_args.kwargs["json"]
+        assert body["url"].startswith("https://")
+        assert body["secret"] == "abcDE-12"
+
+        bad = MagicMock()
+        bad_resp = MagicMock()
+        bad_resp.status_code = 200
+        bad_resp.json.return_value = {
+            "success": False,
+            "code": "proto.payload",
+            "message": "bad",
+        }
+        bad.request.return_value = bad_resp
+        try:
+            max_api.subscribe(
+                "https://bot.example.com/hooks/max",
+                token="t",
+                session=bad,
+            )
+            assert False, "expected MaxApiError"
+        except max_api.MaxApiError as exc:
+            assert exc.code == "proto.payload"
 
 
 def check_web_site_locale_helpers() -> None:
