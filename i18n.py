@@ -2206,9 +2206,15 @@ def advanced_options_keyboard(
     show_categories: bool = False,
     show_streamer_topic: bool = False,
     show_apply_defaults: bool = True,
+    advanced_expanded: bool = False,
     locked: frozenset[str] | set[str] | None = None,
 ) -> InlineKeyboardMarkup:
-    from alert_settings import ADVOPT_LABEL_KEY, ALERT_SETTING_ORDER
+    from alert_settings import (
+        ADVOPT_ADVANCED_IDS,
+        ADVOPT_LABEL_KEY,
+        ADVOPT_MAIN_IDS,
+        ALERT_SETTING_ORDER,
+    )
     from custom_buttons import (
         BUTTON_STYLE_CHOICES,
         BUTTON_STYLE_LABEL_KEYS,
@@ -2276,20 +2282,48 @@ def advanced_options_keyboard(
             )
         ]
 
+    def _visible(sid: str) -> bool:
+        if sid in show and not show[sid]:
+            return False
+        return True
+
     rows: list[list[InlineKeyboardButton]] = []
     for sid in ALERT_SETTING_ORDER:
-        if sid in show and not show[sid]:
+        if sid not in ADVOPT_MAIN_IDS or not _visible(sid):
             continue
         rows.append(_row(want[sid], ADVOPT_LABEL_KEY[sid], sid))
-    # Per-streamer DM topic is create-wizard only (not in ALERT_SETTING_ORDER / edit).
+
+    # Any advanced row that would show → section toggle (collapse by default).
+    advanced_ids = [
+        sid
+        for sid in ALERT_SETTING_ORDER
+        if sid in ADVOPT_ADVANCED_IDS and _visible(sid)
+    ]
     if show_streamer_topic:
+        advanced_ids.append("streamer_topic")
+    if advanced_ids:
+        mark = "▼ " if advanced_expanded else "▶ "
         rows.append(
-            _row(
-                want_streamer_topic,
-                "advanced_options_streamer_topic",
-                "streamer_topic",
-            )
+            [
+                InlineKeyboardButton(
+                    mark + t("advanced_options_section_advanced_btn", lang),
+                    callback_data="advopt:section:advanced",
+                )
+            ]
         )
+        if advanced_expanded:
+            for sid in advanced_ids:
+                if sid == "streamer_topic":
+                    rows.append(
+                        _row(
+                            want_streamer_topic,
+                            "advanced_options_streamer_topic",
+                            "streamer_topic",
+                        )
+                    )
+                else:
+                    rows.append(_row(want[sid], ADVOPT_LABEL_KEY[sid], sid))
+
     if want_buttons or want_chat or want_live_remind:
         current = button_style_choice_id(button_style)
         style_row: list[InlineKeyboardButton] = []

@@ -30,6 +30,36 @@ ALERT_SETTING_ORDER: tuple[str, ...] = (
     "multistream",
 )
 
+# Extras keyboard: main rows always visible; advanced rows behind section toggle.
+ADVOPT_MAIN_IDS: frozenset[str] = frozenset(
+    {
+        "image",
+        "strip",
+        "chat",
+        "live_remind",
+        "top_donations",
+        "preview",
+        "schedule_remind",
+        "schedule_block_repeats",
+    }
+)
+ADVOPT_ADVANCED_IDS: frozenset[str] = frozenset(
+    {
+        "ignore",
+        "categories",
+        "delay",
+        "repeat",
+        "repeats",
+        "overlap",
+        "delete",
+        "pin",
+        "buttons",
+        "schedule_cancel",
+        "multistream",
+        "streamer_topic",
+    }
+)
+
 # advopt:toggle:<id> — same as ALERT_SETTING_ORDER ids.
 # edit_f:<sub_id>:<field> for the primary row of each setting.
 EDIT_FIELD: dict[str, str] = {

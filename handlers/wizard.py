@@ -1714,6 +1714,7 @@ async def _advanced_options_markup(
         show_top_donations=show_top_donations,
         show_streamer_topic=show_streamer_topic,
         show_apply_defaults=not external,
+        advanced_expanded=bool(context.user_data.get("advopt_advanced_expanded")),
         locked=await _advopt_locked(context, user_id),
     )
 
@@ -1867,6 +1868,7 @@ async def _go_advanced_options_prompt(
     context.user_data.pop("advanced_options_done", None)
     # Fresh premium-lock snapshot for this screen; toggles reuse the cache.
     context.user_data.pop("advopt_locked_cache", None)
+    context.user_data.setdefault("advopt_advanced_expanded", False)
     chat_id = reply_chat_id(update)
     user_id = update.effective_user.id
     text = _advanced_options_prompt_text(context, lang, user_id)
@@ -1880,6 +1882,24 @@ async def _go_advanced_options_prompt(
             text, reply_markup=markup, parse_mode=ParseMode.HTML
         )
     _set_wizard_back(context, _wz()["ADVANCED_OPTIONS"])
+    return _wz()["ADVANCED_OPTIONS"]
+
+
+async def receive_advanced_options_section(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    """Expand / collapse «Продвинутые настройки» rows on Extras."""
+    query = update.callback_query
+    lang = _user_lang(context, query.from_user.id)
+    await query.answer()
+    context.user_data["advopt_advanced_expanded"] = not bool(
+        context.user_data.get("advopt_advanced_expanded")
+    )
+    await query.edit_message_reply_markup(
+        reply_markup=await _advanced_options_markup(
+            context, lang, query.from_user.id
+        )
+    )
     return _wz()["ADVANCED_OPTIONS"]
 
 

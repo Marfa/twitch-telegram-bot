@@ -3974,6 +3974,25 @@ async def _scenario_wizard_repeats_overlap(db) -> None:
         for row in m.inline_keyboard
         for b in row
     ]
+    assert "advopt:section:advanced" in live_cbs
+    assert "advopt:toggle:repeats" not in live_cbs  # collapsed under section
+    assert "advopt:toggle:overlap" not in live_cbs
+    from handlers.wizard import receive_advanced_options_section
+
+    update, _query = _cb_update(_FREE_UID, "advopt:section:advanced", cap)
+    with patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
+    ), patch("beta.is_enabled", return_value=True):
+        state = await receive_advanced_options_section(update, ctx)
+    assert state == _wz()["ADVANCED_OPTIONS"]
+    assert ctx.user_data.get("advopt_advanced_expanded") is True
+    live_cbs = [
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
     assert "advopt:toggle:repeats" in live_cbs
     assert "advopt:toggle:overlap" in live_cbs
     assert "advopt:toggle:overlap_block" not in live_cbs

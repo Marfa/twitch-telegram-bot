@@ -568,6 +568,7 @@ from handlers.wizard import (
     on_setup_test_alert,
     receive_alert_type,
     receive_advanced_options_next,
+    receive_advanced_options_section,
     receive_advanced_options_style,
     receive_advanced_options_toggle,
     receive_wizard_save_draft,
@@ -3933,8 +3934,12 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 _wiz_cancel,
                 _wiz_back,
                 CallbackQueryHandler(
+                    receive_advanced_options_section,
+                    pattern=r"^advopt:section:advanced$",
+                ),
+                CallbackQueryHandler(
                     receive_advanced_options_toggle,
-                    pattern=r"^advopt:toggle:(image|strip|ignore|categories|delay|repeat|repeats|overlap|delete|pin|buttons|chat|live_remind|top_donations|preview|schedule_block_repeats|schedule_cancel|multistream|apply_defaults)$",
+                    pattern=r"^advopt:toggle:(image|strip|ignore|categories|delay|repeat|repeats|overlap|delete|pin|buttons|chat|live_remind|top_donations|preview|schedule_block_repeats|schedule_cancel|multistream|streamer_topic|apply_defaults)$",
                 ),
                 CallbackQueryHandler(
                     receive_advanced_options_style,

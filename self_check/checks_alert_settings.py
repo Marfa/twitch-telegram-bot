@@ -158,13 +158,38 @@ def check_button_style_options() -> None:
         show_buttons=True,
         show_live_remind=True,
         show_streamer_topic=True,
+        advanced_expanded=False,
     )
     adv_cbs = [(b.callback_data or "") for row in adv_off.inline_keyboard for b in row]
-    assert "advopt:toggle:streamer_topic" in adv_cbs
+    assert "advopt:section:advanced" in adv_cbs
+    assert "advopt:toggle:streamer_topic" not in adv_cbs  # collapsed under section
     assert "advopt:draft" in adv_cbs
     assert "advopt:next" in adv_cbs
     assert adv_cbs.index("advopt:draft") < adv_cbs.index("advopt:next")
-    assert adv_cbs.index("advopt:toggle:streamer_topic") < adv_cbs.index("advopt:draft")
+    adv_open = advanced_options_keyboard(
+        "en",
+        want_image=False,
+        want_strip=False,
+        want_ignore=False,
+        want_delay=False,
+        want_repeat=False,
+        want_delete=False,
+        want_pin=False,
+        want_chat=False,
+        want_buttons=False,
+        want_live_remind=False,
+        want_streamer_topic=False,
+        show_buttons=True,
+        show_live_remind=True,
+        show_streamer_topic=True,
+        advanced_expanded=True,
+    )
+    open_cbs = [(b.callback_data or "") for row in adv_open.inline_keyboard for b in row]
+    assert "advopt:toggle:streamer_topic" in open_cbs
+    assert open_cbs.index("advopt:section:advanced") < open_cbs.index(
+        "advopt:toggle:streamer_topic"
+    )
+    assert open_cbs.index("advopt:toggle:streamer_topic") < open_cbs.index("advopt:draft")
     from i18n import dest_keyboard
 
     dest_cbs = [

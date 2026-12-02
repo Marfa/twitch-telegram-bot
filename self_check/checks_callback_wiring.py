@@ -217,6 +217,8 @@ _EXTRA_CALLBACKS: tuple[tuple[str, str], ...] = (
     ("defedit_save", "defedit:0:save"),
     ("defedit_template", "defedit:0:template"),
     ("advopt_apply_defaults", "advopt:toggle:apply_defaults"),
+    ("advopt_section_advanced", "advopt:section:advanced"),
+    ("advopt_streamer_topic", "advopt:toggle:streamer_topic"),
     ("advopt_locked", "advopt:locked"),
     ("topics_toggle", "topics:toggle"),
     ("topics_intro_toggle", "topics:intro_toggle"),

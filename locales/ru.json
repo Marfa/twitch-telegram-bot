@@ -1099,6 +1099,7 @@
   "advanced_options_prompt": "Дополнительно (можно включить несколько):\nОтметьте нужное и нажмите Далее.",
   "advanced_options_section_main": "<b>Основные возможности</b>",
   "advanced_options_section_advanced": "<b>Продвинутые настройки</b>",
+  "advanced_options_section_advanced_btn": "Продвинутые настройки",
   "advanced_options_hint_image": "• Обложка — картинка или превью в оповещении (в начале или в конце текста)",
   "advanced_options_hint_strip": "• Очистка названия — убирает из названия стрима упоминания стримеров и команды",
   "advanced_options_hint_ignore": "• Игнор ключевых слов ⭐ — не слать, если в названии или категории есть слова из списка",

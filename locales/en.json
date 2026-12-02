@@ -1098,6 +1098,7 @@
   "advanced_options_prompt": "Extras (pick any):\nToggle what you need, then tap Next.",
   "advanced_options_section_main": "<b>Main features</b>",
   "advanced_options_section_advanced": "<b>Advanced settings</b>",
+  "advanced_options_section_advanced_btn": "Advanced settings",
   "advanced_options_hint_image": "• Cover — image or preview on the alert (above or below the text)",
   "advanced_options_hint_strip": "• Clean title — strips streamer mentions and commands from the stream title",
   "advanced_options_hint_ignore": "• Ignore keywords ⭐ — skip the alert if the title or category matches your list",
