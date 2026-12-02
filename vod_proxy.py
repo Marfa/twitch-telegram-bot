@@ -33,9 +33,10 @@ import string
 import threading
 import time
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode, urljoin, urlparse
+from urllib.parse import urlencode, urljoin, urlparse, urlsplit
 
 import requests
 
@@ -267,6 +268,7 @@ def get_vod_info(vod_id: str) -> dict[str, Any] | None:
         {
             "query": (
                 "query($id: ID!) { video(id: $id) { id title lengthSeconds "
+                "createdAt broadcast { id } "
                 "owner { login displayName } game { displayName } "
                 "thumbnailURLs(height: 360, width: 640) } }"
             ),
@@ -286,6 +288,8 @@ def get_vod_info(vod_id: str) -> dict[str, Any] | None:
                 owner.get("displayName") or owner.get("login") or ""
             ).strip(),
             "game": str((video.get("game") or {}).get("displayName") or "").strip(),
+            "stream_id": str((video.get("broadcast") or {}).get("id") or ""),
+            "created_at": _iso_to_ts(video.get("createdAt")),
             "duration_sec": int(video.get("lengthSeconds") or 0),
             "thumbnail": str(thumbs[0]) if thumbs else "",
         }
@@ -504,6 +508,8 @@ _PAGE_TEXT = {
         "watch": "Watch VOD",
         "quality": "Quality",
         "auto": "Auto",
+        "theatre": "Theatre mode",
+        "chapters": "Categories",
         "created_with": "This page was created with the ",
         "expires": "This page link is valid for 24 hours from creation.",
         "via": "Video from Twitch.tv — watch the original",
@@ -515,6 +521,8 @@ _PAGE_TEXT = {
         "watch": "Смотреть VOD",
         "quality": "Качество",
         "auto": "Авто",
+        "theatre": "Режим кинотеатра",
+        "chapters": "Категории",
         "created_with": "Страница создана с помощью бота ",
         "expires": "Ссылка на эту страницу действует 24 часа с момента создания.",
         "via": "Видео с Twitch.tv — смотреть оригинал",
@@ -526,6 +534,8 @@ _PAGE_TEXT = {
         "watch": "Дивитися VOD",
         "quality": "Якість",
         "auto": "Авто",
+        "theatre": "Режим кінотеатру",
+        "chapters": "Категорії",
         "created_with": "Цю сторінку створено за допомогою бота ",
         "expires": "Посилання на цю сторінку діє 24 години з моменту створення.",
         "via": "Відео з Twitch.tv — дивитися оригінал",
@@ -537,6 +547,8 @@ _PAGE_TEXT = {
         "watch": "Guarda VOD",
         "quality": "Qualità",
         "auto": "Auto",
+        "theatre": "Modalità cinema",
+        "chapters": "Categorie",
         "created_with": "Questa pagina è stata creata con il bot ",
         "expires": "Il link a questa pagina è valido per 24 ore dalla creazione.",
         "via": "Video da Twitch.tv — guarda l'originale",
@@ -551,6 +563,208 @@ _HLS_JS_URL = "https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"
 
 def page_text(lang: str) -> dict[str, str]:
     return _PAGE_TEXT.get((lang or "en")[:2].lower(), _PAGE_TEXT["en"])
+
+
+def _iso_to_ts(value: Any) -> float | None:
+    if isinstance(value, (int, float)):
+        return float(value)
+    s = str(value or "").strip()
+    if not s:
+        return None
+    try:
+        return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+_STORYBOARD_CACHE_TTL_SEC = 3600
+_storyboard_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
+
+
+def _fetch_storyboard(vod_id: str) -> dict[str, Any] | None:
+    """Twitch seek-preview storyboard (sprite sheets), "high" preferred.
+
+    Twitch serves it from the same per-VOD CDN directory as the segments:
+    ``{vod_dir}storyboards/{vod_id}-info.json``. None when absent.
+    """
+    vid = str(vod_id or "").strip()
+    now = time.monotonic()
+    with _lock:
+        hit = _storyboard_cache.get(vid)
+        if hit and hit[0] > now:
+            return hit[1]
+    result: dict[str, Any] | None = None
+    try:
+        playback = get_playback(vid)
+        if playback.variants:
+            parts = urlsplit(playback.variants[0]["uri"])
+            segs = [s for s in parts.path.split("/") if s]
+            if len(segs) >= 2:
+                info_url = (
+                    f"{parts.scheme}://{parts.netloc}/"
+                    + "/".join(segs[:-2])
+                    + f"/storyboards/{vid}-info.json"
+                )
+                resp = _session.get(
+                    info_url, headers={"User-Agent": _UA}, timeout=15
+                )
+                if resp.status_code == 200:
+                    boards = resp.json()
+                    if isinstance(boards, list) and boards:
+                        pick = next(
+                            (
+                                b
+                                for b in boards
+                                if isinstance(b, dict)
+                                and b.get("quality") == "high"
+                            ),
+                            boards[0],
+                        )
+                        if isinstance(pick, dict) and pick.get("images"):
+                            result = {
+                                "info_url": info_url,
+                                "interval": int(pick.get("interval") or 0),
+                                "width": int(pick.get("width") or 0),
+                                "height": int(pick.get("height") or 0),
+                                "cols": int(pick.get("cols") or 0),
+                                "rows": int(pick.get("rows") or 0),
+                                "count": int(pick.get("count") or 0),
+                                "images": [
+                                    str(i) for i in pick.get("images") or []
+                                ],
+                            }
+    except Exception:
+        logger.exception("vod storyboard fetch failed vod=%s", vid)
+        result = None
+    with _lock:
+        _storyboard_cache[vid] = (now + _STORYBOARD_CACHE_TTL_SEC, result)
+    return result
+
+
+def build_storyboard_json(vod_id: str, seg_prefix: str) -> str | None:
+    """Storyboard JSON for the player; sprite URLs routed via the seg proxy."""
+    board = _fetch_storyboard(vod_id)
+    if not board or not board["interval"] or not board["images"]:
+        return None
+    images = [
+        seg_prefix + encode_segment_ref(urljoin(board["info_url"], name))
+        for name in board["images"]
+    ]
+    return json.dumps(
+        {
+            "interval": board["interval"],
+            "width": board["width"],
+            "height": board["height"],
+            "cols": board["cols"],
+            "rows": board["rows"],
+            "count": board["count"],
+            "images": images,
+        }
+    )
+
+
+def build_chapters(
+    marks: Any,
+    *,
+    stream_start_ts: float | None,
+    duration_sec: int,
+    fallback_game: str = "",
+) -> list[dict[str, Any]]:
+    """Player chapters from the bot's own stream_category_marks.
+
+    Coverage exists only for broadcasts the poller tracked live, and
+    change offsets are poll-detection times. Returns [] unless at least
+    one real category change is known — a single-category VOD gets no
+    chapter UI.
+    """
+    if not marks or not duration_sec or duration_sec <= 0:
+        return []
+
+    def _get(mark: Any, key: str) -> Any:
+        if isinstance(mark, dict):
+            return mark.get(key)
+        return getattr(mark, key, "")
+
+    rows = []
+    for mark in marks:
+        ts = _iso_to_ts(_get(mark, "marked_at"))
+        if ts is not None:
+            rows.append((ts, mark))
+    if not rows:
+        return []
+    t0 = stream_start_ts
+    if t0 is None:
+        starts = [ts for ts, m in rows if str(_get(m, "kind") or "") == "start"]
+        t0 = min(starts) if starts else min(ts for ts, _m in rows)
+    points: list[tuple[int, str]] = []
+    has_change = False
+    for ts, mark in sorted(rows, key=lambda r: r[0]):
+        kind = str(_get(mark, "kind") or "")
+        label = str(_get(mark, "game_name") or "").strip()
+        offset = int(round(ts - float(t0)))
+        if kind == "change":
+            has_change = True
+            prev = str(_get(mark, "prev_game_name") or "").strip()
+            if prev and not points:
+                points.append((0, prev))
+            if label:
+                points.append((max(0, offset), label))
+        elif kind == "start" and label:
+            points.append((max(0, offset), label))
+    if not has_change:
+        return []
+    chapters: list[tuple[int, str]] = []
+    for offset, label in sorted(points):
+        if offset >= duration_sec:
+            continue
+        if chapters and offset == chapters[-1][0]:
+            chapters[-1] = (offset, label)
+            continue
+        if chapters and offset < chapters[-1][0]:
+            continue
+        if chapters and chapters[-1][1] == label:
+            continue
+        chapters.append((offset, label))
+    if len(chapters) < 2:
+        return []
+    if chapters[0][0] > 0:
+        first_label = fallback_game.strip() or chapters[0][1]
+        chapters[0] = (0, first_label)
+    return [{"start": off, "label": label} for off, label in chapters]
+
+
+def chapters_html(
+    chapters: list[dict[str, Any]], *, duration_sec: int, heading: str
+) -> str:
+    """Server-rendered chapter strip + list for the player template."""
+    if not chapters or duration_sec <= 0:
+        return ""
+    esc = html.escape
+    segs: list[str] = []
+    items: list[str] = []
+    for i, ch in enumerate(chapters):
+        start = int(ch.get("start") or 0)
+        end = (
+            int(chapters[i + 1].get("start") or 0)
+            if i + 1 < len(chapters)
+            else duration_sec
+        )
+        pct = max(0.0, (end - start) / duration_sec * 100)
+        label = esc(str(ch.get("label") or ""))
+        segs.append(
+            f'<button type="button" class="chseg" data-start="{start}" '
+            f'style="width:{pct:.2f}%" title="{label}"></button>'
+        )
+        items.append(
+            f'<li><button type="button" class="chitem" data-start="{start}">'
+            f'<span class="chtime">{esc(format_duration(start))}</span> '
+            f"{label}</button></li>"
+        )
+    return (
+        f'<h2 class="chhead">{esc(heading)}</h2>'
+        f'<div class="chbar">{"".join(segs)}</div>'
+        f'<ul class="chlist">{"".join(items)}</ul>'
+    )
 
 
 _TEMPLATE_PATH = Path(__file__).resolve().parent / "webapp" / "vod" / "player.html"
@@ -575,7 +789,13 @@ def _load_player_template() -> str:
         _template_cache = (mtime, _TEMPLATE_PATH.read_text(encoding="utf-8"))
     return _template_cache[1]
 
-def vod_page_html(*, info: dict[str, Any], token: str, lang: str) -> bytes:
+def vod_page_html(
+    *,
+    info: dict[str, Any],
+    token: str,
+    lang: str,
+    chapters: list[dict[str, Any]] | None = None,
+) -> bytes:
     txt = page_text(lang)
     esc = html.escape
     title = str(info.get("title") or txt["watch"])
@@ -601,6 +821,13 @@ def vod_page_html(*, info: dict[str, Any], token: str, lang: str) -> bytes:
         "%%AUTO%%": esc(txt["auto"]),
         "%%CHANNEL_HTML%%": channel_html,
         "%%DURATION%%": esc(duration),
+        "%%VOD_ID%%": esc(vod_id, quote=True),
+        "%%THEATRE%%": esc(txt["theatre"]),
+        "%%CHAPTERS_HTML%%": chapters_html(
+            chapters or [],
+            duration_sec=int(info.get("duration_sec") or 0),
+            heading=txt["chapters"],
+        ),
         "%%CREATED_WITH%%": esc(txt["created_with"]),
         "%%EXPIRES%%": esc(txt["expires"]),
         "%%ORIGINAL_URL%%": original_url,

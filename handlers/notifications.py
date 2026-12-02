@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 
 from telegram.error import BadRequest, Forbidden
@@ -1530,6 +1531,7 @@ async def check_streams(context: ContextTypes.DEFAULT_TYPE) -> None:
                     end_stream = dict(end_stream)
                     end_stream["ended_at"] = ended_at
                 offline_end_streams[uid] = end_stream
+            prev_game_names_snapshot = dict(last_game_names)
             category_changed = [
                 uid
                 for uid in category_change_events(
@@ -1549,6 +1551,18 @@ async def check_streams(context: ContextTypes.DEFAULT_TYPE) -> None:
                 if sid:
                     last_stream_ids[uid] = sid
             context.application.bot_data["last_live_primed"] = True
+            # Persist the category timeline; Proxy VOD builds player
+            # chapters from these marks for broadcasts the bot tracked.
+            _record_stream_category_marks(
+                db,
+                went_live=went_live,
+                stream_restarts=stream_restarts,
+                category_changed=category_changed,
+                live_streams=live_streams,
+                prev_game_names=prev_game_names_snapshot,
+                now_iso=ended_at,
+                bot_data=context.application.bot_data,
+            )
 
             # End alerts for stream-id restarts (old broadcast), then live for new id.
             for uid in stream_restarts:
@@ -2937,6 +2951,67 @@ def _with_top_donations_suffix(
     if not block:
         return text
     return f"{text.rstrip()}\n\n{block}"
+
+
+_CATEGORY_MARKS_RETENTION_DAYS = 60  # max VOD availability window on Twitch
+
+
+def _record_stream_category_marks(
+    db,
+    *,
+    went_live,
+    stream_restarts,
+    category_changed,
+    live_streams,
+    prev_game_names,
+    now_iso: str,
+    bot_data=None,
+) -> None:
+    """Persist broadcast category start/change marks (Proxy VOD chapters).
+
+    Best effort: marks exist only for broadcasts the poller actually saw,
+    and change times are poll-detection times (accurate to the poll
+    interval). Prunes marks older than the retention window hourly.
+    """
+    try:
+        for uid in dict.fromkeys([*went_live, *stream_restarts]):
+            stream = live_streams.get(uid) or {}
+            if not stream.get("id"):
+                continue
+            db.add_stream_category_mark(
+                twitch_user_id=str(uid),
+                login=str(stream.get("user_login") or ""),
+                stream_id=str(stream.get("id") or ""),
+                kind="start",
+                marked_at=str(stream.get("started_at") or now_iso),
+                game_id=str(stream.get("game_id") or ""),
+                game_name=str(stream.get("game_name") or ""),
+            )
+        for uid in category_changed:
+            stream = live_streams.get(uid) or {}
+            if not stream.get("id"):
+                continue
+            db.add_stream_category_mark(
+                twitch_user_id=str(uid),
+                login=str(stream.get("user_login") or ""),
+                stream_id=str(stream.get("id") or ""),
+                kind="change",
+                marked_at=now_iso,
+                game_id=str(stream.get("game_id") or ""),
+                game_name=str(stream.get("game_name") or ""),
+                prev_game_name=str(prev_game_names.get(uid) or ""),
+            )
+        if bot_data is not None:
+            last = float(bot_data.get("category_marks_pruned_ts") or 0)
+            if time.time() - last > 3600:
+                bot_data["category_marks_pruned_ts"] = time.time()
+                cutoff = (
+                    datetime.now(timezone.utc)
+                    - timedelta(days=_CATEGORY_MARKS_RETENTION_DAYS)
+                ).isoformat()
+                db.prune_stream_category_marks(cutoff)
+    except Exception:
+        logger.exception("stream category marks failed")
 
 
 def category_change_events(

@@ -1219,6 +1219,26 @@ class ChannelStatsSample:
 
 
 @dataclass
+class StreamCategoryMark:
+    """One observed stream category (game) start/change during a broadcast.
+
+    Recorded by the stream poller for every tracked login; Proxy VOD uses
+    the marks of one broadcast (stream_id) as player chapters. Rows are
+    pruned after 60 days (the max Twitch VOD availability window).
+    """
+
+    id: int
+    twitch_user_id: str
+    login: str
+    stream_id: str
+    kind: str  # "start" | "change"
+    game_id: str
+    game_name: str
+    prev_game_name: str
+    marked_at: str
+
+
+@dataclass
 class MaxUser:
     max_user_id: int
     username: str
@@ -1417,6 +1437,23 @@ def _row_to_channel_stats_track(row: Any) -> ChannelStatsTrack:
         display_name=str(row["display_name"] or ""),
         linked_at=str(linked) if linked else None,
         last_sample_at=str(last) if last else None,
+    )
+
+
+def _row_to_stream_category_mark(row: Any) -> StreamCategoryMark:
+    marked = row["marked_at"]
+    if marked is not None and not isinstance(marked, str):
+        marked = marked.isoformat()
+    return StreamCategoryMark(
+        id=int(row["id"]),
+        twitch_user_id=str(row["twitch_user_id"] or ""),
+        login=str(row["login"] or ""),
+        stream_id=str(row["stream_id"] or ""),
+        kind=str(row["kind"] or ""),
+        game_id=str(row["game_id"] or ""),
+        game_name=str(row["game_name"] or ""),
+        prev_game_name=str(row["prev_game_name"] or ""),
+        marked_at=str(marked or ""),
     )
 
 

@@ -13,19 +13,47 @@ h1 { font-size:20px; margin:12px 0 4px; }
 .meta { color:#adadb8; font-size:14px; }
 .meta a, .foot a { color:#bf94ff; }
 .bar { display:flex; gap:8px; align-items:center; margin:10px 0; flex-wrap:wrap; }
-select { background:#1f1f23; color:#efeff1; border:1px solid #343438; border-radius:6px; padding:6px 8px; }
+select, button { background:#1f1f23; color:#efeff1; border:1px solid #343438; border-radius:6px; padding:6px 8px; }
+button { cursor:pointer; }
+button[aria-pressed="true"] { background:#9147ff; border-color:#9147ff; color:#fff; }
+body.theatre .wrap { max-width:none; padding:8px 12px; }
+body.theatre video { max-height:calc(100vh - 190px); }
 .foot { color:#84848c; font-size:13px; margin-top:12px; line-height:1.5; }
+.chhead { font-size:16px; margin:18px 0 8px; }
+.chbar { display:flex; gap:2px; margin:0 0 10px; }
+.chseg { height:10px; background:#343438; border:none; border-radius:3px; padding:0; cursor:pointer; }
+.chseg.active { background:#9147ff; }
+.chlist { list-style:none; margin:0 0 6px; padding:0; }
+.chitem { background:none; border:none; color:#efeff1; font-size:14px; padding:5px 6px; cursor:pointer; text-align:left; border-radius:6px; }
+.chitem:hover { background:#1f1f23; }
+.chitem.active { color:#bf94ff; }
+.chtime { color:#adadb8; font-variant-numeric:tabular-nums; margin-right:6px; }
+.seek { position:relative; height:16px; margin-top:2px; cursor:pointer; }
+.seek-track { position:absolute; left:0; right:0; top:6px; height:4px; background:#343438; border-radius:2px; }
+.seek-played { position:absolute; left:0; top:6px; height:4px; background:#9147ff; border-radius:2px; width:0; }
+.seek-preview { display:none; position:absolute; bottom:20px; transform:translateX(-50%); background:#18181b; border:1px solid #343438; border-radius:8px; padding:4px; text-align:center; pointer-events:none; z-index:5; }
+.seek:hover .seek-preview { display:block; }
+.seek-frame { background-repeat:no-repeat; border-radius:4px; margin:0 auto; background-color:#000; }
+.seek-time { font-size:12px; color:#efeff1; margin-top:3px; font-variant-numeric:tabular-nums; }
+.chitem.active .chtime { color:#bf94ff; }
 </style>
 </head>
 <body>
 <div class="wrap">
 <video id="video" controls playsinline%%POSTER_ATTR%%></video>
+<div class="seek" id="seek">
+<div class="seek-track"></div>
+<div class="seek-played" id="seekPlayed"></div>
+<div class="seek-preview" id="seekPreview"><div class="seek-frame" id="seekFrame"></div><div class="seek-time" id="seekTime">0:00</div></div>
+</div>
 <div class="bar">
 <label for="quality">%%QUALITY%%:</label>
 <select id="quality"><option value="-1">%%AUTO%%</option></select>
+<button id="theatre" type="button" aria-pressed="false">%%THEATRE%%</button>
 </div>
 <h1>%%TITLE%%</h1>
 <p class="meta">%%CHANNEL_HTML%% · ⏱ %%DURATION%%</p>
+%%CHAPTERS_HTML%%
 <p class="foot">%%CREATED_WITH%%<a href="https://twitchbot.games/" target="_blank" rel="noopener noreferrer">Twitch X Telegram</a><br>
 %%EXPIRES%%<br>
 <a href="%%ORIGINAL_URL%%" rel="noopener noreferrer">%%VIA%%</a> · %%NOT_AFFILIATED%%</p>
@@ -35,6 +63,125 @@ select { background:#1f1f23; color:#efeff1; border:1px solid #343438; border-rad
 (function () {
   var video = document.getElementById("video");
   var select = document.getElementById("quality");
+  var theatreBtn = document.getElementById("theatre");
+  function setTheatre(on) {
+    document.body.classList.toggle("theatre", on);
+    theatreBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    try { localStorage.setItem("vod-theatre", on ? "1" : "0"); } catch (e) {}
+  }
+  var theatreOn = false;
+  try { theatreOn = localStorage.getItem("vod-theatre") === "1"; } catch (e) {}
+  if (theatreOn) setTheatre(true);
+  theatreBtn.addEventListener("click", function () {
+    setTheatre(!document.body.classList.contains("theatre"));
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "t" && e.key !== "T") return;
+    var tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    setTheatre(!document.body.classList.contains("theatre"));
+  });
+  var chBtns = Array.prototype.slice.call(document.querySelectorAll("[data-start]"));
+  chBtns.forEach(function (b) {
+    b.addEventListener("click", function () {
+      video.currentTime = parseFloat(b.getAttribute("data-start")) || 0;
+      tryPlay();
+    });
+  });
+  function markChapter() {
+    var t = video.currentTime || 0, cur = "0";
+    chBtns.forEach(function (b) {
+      if ((parseFloat(b.getAttribute("data-start")) || 0) <= t) {
+        cur = b.getAttribute("data-start");
+      }
+    });
+    chBtns.forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-start") === cur);
+    });
+  }
+  video.addEventListener("timeupdate", markChapter);
+  // Custom seek bar with storyboard frame preview (Twitch storyboards).
+  var seek = document.getElementById("seek");
+  var seekPlayed = document.getElementById("seekPlayed");
+  var seekPreview = document.getElementById("seekPreview");
+  var seekFrame = document.getElementById("seekFrame");
+  var seekTime = document.getElementById("seekTime");
+  var board = null, boardLoading = false;
+  function fmt(t) {
+    t = Math.max(0, Math.floor(t));
+    var h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+    return (h ? h + ":" + String(m).padStart(2, "0") : String(m)) + ":" + String(s).padStart(2, "0");
+  }
+  function seekRatio(e) {
+    var r = seek.getBoundingClientRect();
+    return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  }
+  function loadBoard() {
+    if (board || boardLoading) return;
+    boardLoading = true;
+    fetch(location.pathname + "/storyboard.json")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { board = j; boardLoading = false; })
+      .catch(function () { boardLoading = false; });
+  }
+  function showFrame(t) {
+    var idx = Math.min(board.count - 1, Math.floor(t / board.interval));
+    var per = board.cols * board.rows;
+    var cell = idx % per, col = cell % board.cols, row = Math.floor(cell / board.cols);
+    seekFrame.style.width = board.width + "px";
+    seekFrame.style.height = board.height + "px";
+    seekFrame.style.backgroundImage = "url(" + board.images[Math.floor(idx / per)] + ")";
+    seekFrame.style.backgroundSize = (board.cols * 100) + "% " + (board.rows * 100) + "%";
+    seekFrame.style.backgroundPosition =
+      (board.cols > 1 ? col / (board.cols - 1) * 100 : 0) + "% " +
+      (board.rows > 1 ? row / (board.rows - 1) * 100 : 0) + "%";
+  }
+  seek.addEventListener("mousemove", function (e) {
+    if (!video.duration) return;
+    var ratio = seekRatio(e), t = ratio * video.duration;
+    seekPreview.style.left = Math.min(96, Math.max(4, ratio * 100)) + "%";
+    seekTime.textContent = fmt(t);
+    if (board) showFrame(t); else loadBoard();
+  });
+  seek.addEventListener("click", function (e) {
+    if (video.duration) {
+      video.currentTime = seekRatio(e) * video.duration;
+      tryPlay();
+    }
+  });
+  // Remember the stop point per VOD (restored on the next visit).
+  var posKey = "vod-pos-%%VOD_ID%%";
+  var lastSave = 0;
+  function savePos() {
+    try {
+      if (!video.duration) return;
+      if (video.currentTime > 5 && video.currentTime < video.duration - 10) {
+        localStorage.setItem(posKey, String(Math.floor(video.currentTime)));
+      } else if (video.currentTime >= video.duration - 10) {
+        localStorage.removeItem(posKey);
+      }
+    } catch (e) {}
+  }
+  video.addEventListener("loadedmetadata", function () {
+    try {
+      var saved = parseFloat(localStorage.getItem(posKey) || "0");
+      if (saved > 5 && video.duration && saved < video.duration - 10) {
+        video.currentTime = saved;
+      }
+    } catch (e) {}
+  });
+  video.addEventListener("pause", savePos);
+  video.addEventListener("ended", function () {
+    try { localStorage.removeItem(posKey); } catch (e) {}
+  });
+  window.addEventListener("beforeunload", savePos);
+  video.addEventListener("timeupdate", function () {
+    if (video.duration) {
+      seekPlayed.style.width = (video.currentTime / video.duration * 100) + "%";
+    }
+    var now = Date.now();
+    if (now - lastSave > 5000) { lastSave = now; savePos(); }
+  });
   var src = location.pathname + "/master.m3u8";
   function tryPlay() {
     var p = video.play();

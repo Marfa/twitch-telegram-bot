@@ -1449,7 +1449,7 @@ def _safe_compilation_token(raw: str) -> str | None:
 
 _VOD_PROXY_PATH_RE = re.compile(
     r"^/vod/p/([A-Za-z0-9_.\-]{10,300})"
-    r"(?:/(master\.m3u8|v/(\d{1,2})\.m3u8|seg/([A-Za-z0-9_.\-]{10,4200})))?$"
+    r"(?:/(master\.m3u8|storyboard\.json|v/(\d{1,2})\.m3u8|seg/([A-Za-z0-9_.\-]{10,4200})))?$"
 )
 
 
@@ -1517,12 +1517,46 @@ def _try_serve_vod_proxy(handler: BaseHTTPRequestHandler, path: str) -> bool:
                 status=404,
             )
             return True
+        # Chapters from the bot's own category marks, when this broadcast
+        # was tracked live (stream_id comes from GQL broadcast{id}).
+        chapters: list = []
+        with _COMPILATION_DB_LOCK:
+            vod_db = _compilation_db
+        if vod_db is not None and info.get("stream_id"):
+            try:
+                marks = vod_db.list_stream_category_marks(
+                    stream_id=str(info["stream_id"])
+                )
+                chapters = vod_proxy.build_chapters(
+                    marks,
+                    stream_start_ts=info.get("created_at"),
+                    duration_sec=int(info.get("duration_sec") or 0),
+                    fallback_game=str(info.get("game") or ""),
+                )
+            except Exception:
+                logger.exception("vod chapters failed vod=%s", vod_id)
         _send_vod_html(
-            handler, vod_proxy.vod_page_html(info=info, token=token, lang=lang)
+            handler,
+            vod_proxy.vod_page_html(
+                info=info, token=token, lang=lang, chapters=chapters
+            ),
         )
         return True
     base = f"/vod/p/{token}"
     try:
+        if sub == "storyboard.json":
+            body_json = vod_proxy.build_storyboard_json(vod_id, f"{base}/seg/")
+            if body_json is None:
+                handler.send_response(404)
+                handler.end_headers()
+                return True
+            _send_bytes(
+                handler,
+                body_json.encode("utf-8"),
+                content_type="application/json; charset=utf-8",
+                cache_control="private, max-age=3600",
+            )
+            return True
         if sub == "master.m3u8":
             body = vod_proxy.build_master_playlist(vod_id, base).encode("utf-8")
             _send_bytes(

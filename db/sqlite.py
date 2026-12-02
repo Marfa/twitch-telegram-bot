@@ -22,6 +22,7 @@ from .models import (
     DropsAuth,
     ChannelStatsSample,
     ChannelStatsTrack,
+    StreamCategoryMark,
     MaxDestination,
     MaxLinkCode,
     MaxUser,
@@ -51,6 +52,7 @@ from .models import (
     _row_to_chat_auth,
     _row_to_channel_stats_sample,
     _row_to_channel_stats_track,
+    _row_to_stream_category_mark,
     _row_to_max_destination,
     _row_to_max_link_code,
     _row_to_max_user,
@@ -988,6 +990,33 @@ class SqliteDatabase:
             """
             CREATE INDEX IF NOT EXISTS idx_channel_stats_samples_owner
             ON channel_stats_samples(owner_id, sampled_at)
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS stream_category_marks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                twitch_user_id TEXT NOT NULL DEFAULT '',
+                login TEXT NOT NULL DEFAULT '',
+                stream_id TEXT NOT NULL DEFAULT '',
+                kind TEXT NOT NULL DEFAULT '',
+                game_id TEXT NOT NULL DEFAULT '',
+                game_name TEXT NOT NULL DEFAULT '',
+                prev_game_name TEXT NOT NULL DEFAULT '',
+                marked_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_stream_category_marks_stream
+            ON stream_category_marks(stream_id, marked_at)
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_stream_category_marks_marked
+            ON stream_category_marks(marked_at)
             """
         )
         conn.execute(
@@ -7356,6 +7385,62 @@ owner_id, twitch_username, twitch_user_id,
         with self._conn() as conn:
             cur = conn.execute(
                 "DELETE FROM channel_stats_samples WHERE sampled_at < ?",
+                (before_iso,),
+            )
+            conn.commit()
+            return int(cur.rowcount or 0)
+
+    def add_stream_category_mark(
+        self,
+        *,
+        twitch_user_id: str,
+        login: str,
+        stream_id: str,
+        kind: str,
+        marked_at: str,
+        game_id: str = "",
+        game_name: str = "",
+        prev_game_name: str = "",
+    ) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO stream_category_marks (
+                    twitch_user_id, login, stream_id, kind,
+                    game_id, game_name, prev_game_name, marked_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    twitch_user_id or "",
+                    login or "",
+                    stream_id or "",
+                    kind or "",
+                    game_id or "",
+                    game_name or "",
+                    prev_game_name or "",
+                    marked_at,
+                ),
+            )
+            conn.commit()
+
+    def list_stream_category_marks(
+        self, *, stream_id: str
+    ) -> list[StreamCategoryMark]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM stream_category_marks
+                WHERE stream_id = ?
+                ORDER BY marked_at ASC, id ASC
+                """,
+                (stream_id,),
+            ).fetchall()
+        return [_row_to_stream_category_mark(r) for r in rows]
+
+    def prune_stream_category_marks(self, before_iso: str) -> int:
+        with self._conn() as conn:
+            cur = conn.execute(
+                "DELETE FROM stream_category_marks WHERE marked_at < ?",
                 (before_iso,),
             )
             conn.commit()

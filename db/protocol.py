@@ -15,6 +15,7 @@ from .models import (
     DonationAlertsAuth,
     DropsAuth,
     ChannelStatsSample,
+    StreamCategoryMark,
     ChannelStatsTrack,
     MaxDestination,
     MaxLinkCode,
@@ -939,6 +940,25 @@ class Database(Protocol):
     ) -> list[ChannelStatsSample]: ...
 
     def prune_channel_stats_samples(self, before_iso: str) -> int: ...
+
+    def add_stream_category_mark(
+        self,
+        *,
+        twitch_user_id: str,
+        login: str,
+        stream_id: str,
+        kind: str,
+        marked_at: str,
+        game_id: str = "",
+        game_name: str = "",
+        prev_game_name: str = "",
+    ) -> None: ...
+
+    def list_stream_category_marks(
+        self, *, stream_id: str
+    ) -> list[StreamCategoryMark]: ...
+
+    def prune_stream_category_marks(self, before_iso: str) -> int: ...
 
     def upsert_max_user(
         self,

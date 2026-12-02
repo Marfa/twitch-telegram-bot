@@ -238,8 +238,8 @@ def _check_vod_proxy() -> None:
         token_value="t",
         signature="s",
         variants=[
-            {"bandwidth": 6350000, "resolution": "1920x1080", "codecs": "avc1.1", "frame_rate": "59.966", "uri": "https://d1.cloudfront.net/x/chunked.m3u8"},
-            {"bandwidth": 1440000, "resolution": "852x480", "codecs": "avc1.2", "frame_rate": "30.0", "uri": "https://d1.cloudfront.net/x/480p.m3u8"},
+            {"bandwidth": 6350000, "resolution": "1920x1080", "codecs": "avc1.1", "frame_rate": "59.966", "uri": "https://d1.cloudfront.net/x/voddir/chunked/index.m3u8"},
+            {"bandwidth": 1440000, "resolution": "852x480", "codecs": "avc1.2", "frame_rate": "30.0", "uri": "https://d1.cloudfront.net/x/voddir/480p/index.m3u8"},
         ],
         cache_until=9e18,
     )
@@ -280,10 +280,136 @@ def _check_vod_proxy() -> None:
     assert "Видео с Twitch.tv — смотреть оригинал" in _page
     assert "Не аффилировано с Twitch." in _page
     assert "T &lt;x&gt;" in _page
+    # Theatre mode toggle (button + hotkey + persisted choice in template JS).
+    assert 'id="theatre"' in _page and "Режим кинотеатра" in _page
+    assert "vod-theatre" in _page and "body.theatre" in _page
+    assert vod_proxy.page_text("en")["theatre"] == "Theatre mode"
     for _lang in ("en", "uk", "it"):
         _p = vod_proxy.vod_page_html(info=_info, token=token, lang=_lang).decode()
         assert "%%" not in _p and "Twitch X Telegram" in _p
         assert vod_proxy.page_text(_lang)["created_with"].strip()
+
+    # Chapters from bot category marks: build + render + DB roundtrip.
+    from datetime import datetime as _dt_vp, timezone as _tz_vp
+
+    def _iso(ts: float) -> str:
+        return _dt_vp.fromtimestamp(ts, tz=_tz_vp.utc).isoformat()
+
+    _t0 = 1_700_000_000.0
+    _marks = [
+        {"kind": "start", "game_name": "Just Chatting", "prev_game_name": "",
+         "marked_at": _iso(_t0)},
+        {"kind": "change", "game_name": "GTA V", "prev_game_name": "Just Chatting",
+         "marked_at": _iso(_t0 + 600)},
+        {"kind": "change", "game_name": "GTA V", "prev_game_name": "GTA V",
+         "marked_at": _iso(_t0 + 900)},
+        {"kind": "change", "game_name": "Minecraft", "prev_game_name": "GTA V",
+         "marked_at": _iso(_t0 + 1800)},
+    ]
+    _ch = vod_proxy.build_chapters(
+        _marks, stream_start_ts=_t0, duration_sec=3600, fallback_game="X"
+    )
+    assert _ch == [
+        {"start": 0, "label": "Just Chatting"},
+        {"start": 600, "label": "GTA V"},
+        {"start": 1800, "label": "Minecraft"},
+    ], _ch
+    # No real change -> no chapters; change-only marks keep the prev label first.
+    assert vod_proxy.build_chapters(
+        _marks[:1], stream_start_ts=_t0, duration_sec=3600
+    ) == []
+    _ch2 = vod_proxy.build_chapters(
+        _marks[1:], stream_start_ts=_t0, duration_sec=3600
+    )
+    assert _ch2[0] == {"start": 0, "label": "Just Chatting"}, _ch2
+    _page_ch = vod_proxy.vod_page_html(
+        info=_info, token=token, lang="ru", chapters=_ch
+    ).decode()
+    assert "%%" not in _page_ch and 'data-start="600"' in _page_ch
+    assert "Категории" in _page_ch and "GTA V" in _page_ch
+    assert 'class="chbar"' not in _page
+    import tempfile as _tf_marks
+
+    from db.sqlite import SqliteDatabase as _SqliteDb
+
+    with _tf_marks.TemporaryDirectory() as _td:
+        _db = _SqliteDb(_VpPath(_td) / "marks.db")
+        _db.add_stream_category_mark(
+            twitch_user_id="1", login="chan", stream_id="S1", kind="start",
+            marked_at=_iso(_t0), game_name="Just Chatting",
+        )
+        _db.add_stream_category_mark(
+            twitch_user_id="1", login="chan", stream_id="S1", kind="change",
+            marked_at=_iso(_t0 + 60), game_name="GTA V",
+            prev_game_name="Just Chatting",
+        )
+        _db.add_stream_category_mark(
+            twitch_user_id="2", login="other", stream_id="S2", kind="start",
+            marked_at=_iso(_t0), game_name="Dota 2",
+        )
+        _rows = _db.list_stream_category_marks(stream_id="S1")
+        assert [r.kind for r in _rows] == ["start", "change"]
+        assert _rows[1].prev_game_name == "Just Chatting"
+        assert vod_proxy.build_chapters(
+            _rows, stream_start_ts=_t0, duration_sec=3600
+        ) == [
+            {"start": 0, "label": "Just Chatting"},
+            {"start": 60, "label": "GTA V"},
+        ]
+        assert _db.prune_stream_category_marks(_iso(_t0 + 30)) == 2
+        assert len(_db.list_stream_category_marks(stream_id="S1")) == 1
+
+    # Marks retention = max VOD availability (60 days).
+    from handlers.notifications import _CATEGORY_MARKS_RETENTION_DAYS
+
+    assert _CATEGORY_MARKS_RETENTION_DAYS == 60
+
+    # Seek bar + storyboard preview + stop-point memory in the player page.
+    assert 'id="seek"' in _page and "vod-pos-" in _page
+    assert "storyboard.json" in _page and "seekFrame" in _page
+    assert _VOD_PROXY_PATH_RE.match(f"/vod/p/{token}/storyboard.json")
+
+    # Storyboard JSON: sprite URLs rewritten via the seg proxy (allowlisted).
+    _fake_board = [
+        {"count": 4, "width": 160, "height": 90, "cols": 2, "rows": 2,
+         "interval": 60, "quality": "low", "images": ["2925935344-low-0.jpg"]},
+        {"count": 4, "width": 220, "height": 124, "cols": 2, "rows": 2,
+         "interval": 60, "quality": "high",
+         "images": ["2925935344-high-0.jpg", "2925935344-high-1.jpg"]},
+    ]
+
+    class _FakeResp:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return _fake_board
+
+    class _FakeSession:
+        @staticmethod
+        def get(url, **_kw):
+            assert url.endswith("/storyboards/2925935344-info.json"), url
+            return _FakeResp()
+
+    _saved_session = vod_proxy._session
+    _saved_playback = vod_proxy.get_playback
+    vod_proxy._session = _FakeSession()  # type: ignore[misc]
+    vod_proxy.get_playback = lambda _vid, force=False: fake  # type: ignore[misc]
+    vod_proxy._storyboard_cache.clear()
+    try:
+        _sb_raw = vod_proxy.build_storyboard_json("2925935344", "/vod/p/T/seg/")
+    finally:
+        vod_proxy._session = _saved_session  # type: ignore[misc]
+        vod_proxy.get_playback = _saved_playback  # type: ignore[misc]
+        vod_proxy._storyboard_cache.clear()
+    assert _sb_raw is not None
+    _sb = json.loads(_sb_raw)
+    assert _sb["interval"] == 60 and _sb["width"] == 220  # "high" preferred
+    assert len(_sb["images"]) == 2
+    _sb_ref = _sb["images"][0].rsplit("/seg/", 1)[1]
+    assert vod_proxy.decode_segment_ref(_sb_ref) == (
+        "https://d1.cloudfront.net/x/voddir/storyboards/2925935344-high-0.jpg"
+    )
 
     # Template hot reload: editing the file changes the next render (no restart).
     import os as _os_vp
