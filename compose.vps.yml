@@ -26,6 +26,8 @@ services:
       - bot-data:/data
       # Hot-reload UI strings via /reload_locales without image rebuild
       - ./locales:/app/locales:ro
+      # Hot-editable Proxy VOD player page (re-read on mtime change)
+      - ./webapp/vod:/app/webapp/vod:ro
     depends_on:
       db:
         condition: service_healthy

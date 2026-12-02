@@ -261,6 +261,49 @@ def _check_vod_proxy() -> None:
     assert _VOD_PROXY_PATH_RE.match(f"/vod/p/{token}/seg/{ref}")
     assert not _VOD_PROXY_PATH_RE.match("/vod/p/short")
 
+    # Player page: hot-editable template file + footer (bot credit, 24h note).
+    assert vod_proxy._TEMPLATE_PATH.is_file()
+    _info = {
+        "title": "T <x>",
+        "display_name": "Chan",
+        "login": "chan",
+        "vod_id": "2925935344",
+        "duration_sec": 65,
+        "thumbnail": "",
+    }
+    _page = vod_proxy.vod_page_html(info=_info, token=token, lang="ru").decode()
+    assert "%%" not in _page
+    assert "Страница создана с помощью бота" in _page
+    assert 'href="https://twitchbot.games/"' in _page
+    assert ">Twitch X Telegram</a>" in _page
+    assert "Ссылка на эту страницу действует 24 часа с момента создания." in _page
+    assert "Видео с Twitch.tv — смотреть оригинал" in _page
+    assert "Не аффилировано с Twitch." in _page
+    assert "T &lt;x&gt;" in _page
+    for _lang in ("en", "uk", "it"):
+        _p = vod_proxy.vod_page_html(info=_info, token=token, lang=_lang).decode()
+        assert "%%" not in _p and "Twitch X Telegram" in _p
+        assert vod_proxy.page_text(_lang)["created_with"].strip()
+
+    # Template hot reload: editing the file changes the next render (no restart).
+    import os as _os_vp
+    import tempfile as _tf_vp
+
+    _tmp = _VpPath(_tf_vp.mkdtemp()) / "player.html"
+    _tmp.write_text("V1 %%TITLE%%", encoding="utf-8")
+    _saved_path, _saved_cache = vod_proxy._TEMPLATE_PATH, vod_proxy._template_cache
+    try:
+        vod_proxy._TEMPLATE_PATH = _tmp  # type: ignore[misc]
+        vod_proxy._template_cache = None
+        assert vod_proxy.vod_page_html(info=_info, token=token, lang="ru").startswith(b"V1")
+        _tmp.write_text("V2 %%TITLE%%", encoding="utf-8")
+        _st = _tmp.stat()
+        _os_vp.utime(_tmp, (_st.st_atime, _st.st_mtime + 2))
+        assert vod_proxy.vod_page_html(info=_info, token=token, lang="ru").startswith(b"V2")
+    finally:
+        vod_proxy._TEMPLATE_PATH = _saved_path  # type: ignore[misc]
+        vod_proxy._template_cache = _saved_cache
+
 
 def check_core() -> None:
     import analytics as analytics_mod

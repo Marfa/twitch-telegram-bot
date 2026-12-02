@@ -33,6 +33,7 @@ import string
 import threading
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urljoin, urlparse
 
@@ -503,6 +504,7 @@ _PAGE_TEXT = {
         "watch": "Watch VOD",
         "quality": "Quality",
         "auto": "Auto",
+        "created_with": "This page was created with the ",
         "expires": "This page link is valid for 24 hours from creation.",
         "via": "Video from Twitch.tv — watch the original",
         "not_affiliated": "Not affiliated with Twitch.",
@@ -513,6 +515,7 @@ _PAGE_TEXT = {
         "watch": "Смотреть VOD",
         "quality": "Качество",
         "auto": "Авто",
+        "created_with": "Страница создана с помощью бота ",
         "expires": "Ссылка на эту страницу действует 24 часа с момента создания.",
         "via": "Видео с Twitch.tv — смотреть оригинал",
         "not_affiliated": "Не аффилировано с Twitch.",
@@ -523,6 +526,7 @@ _PAGE_TEXT = {
         "watch": "Дивитися VOD",
         "quality": "Якість",
         "auto": "Авто",
+        "created_with": "Цю сторінку створено за допомогою бота ",
         "expires": "Посилання на цю сторінку діє 24 години з моменту створення.",
         "via": "Відео з Twitch.tv — дивитися оригінал",
         "not_affiliated": "Не афілійовано з Twitch.",
@@ -533,6 +537,7 @@ _PAGE_TEXT = {
         "watch": "Guarda VOD",
         "quality": "Qualità",
         "auto": "Auto",
+        "created_with": "Questa pagina è stata creata con il bot ",
         "expires": "Il link a questa pagina è valido per 24 ore dalla creazione.",
         "via": "Video da Twitch.tv — guarda l'originale",
         "not_affiliated": "Non affiliato a Twitch.",
@@ -547,6 +552,28 @@ _HLS_JS_URL = "https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"
 def page_text(lang: str) -> dict[str, str]:
     return _PAGE_TEXT.get((lang or "en")[:2].lower(), _PAGE_TEXT["en"])
 
+
+_TEMPLATE_PATH = Path(__file__).resolve().parent / "webapp" / "vod" / "player.html"
+_template_cache: tuple[float, str] | None = None
+
+
+def _load_player_template() -> str:
+    """Player page template, re-read from disk when the file changes.
+
+    On the VPS ``webapp/vod`` is bind-mounted read-only (like ``locales``),
+    so page markup/text can be edited without rebuilding or restarting
+    the bot; the mtime check picks the new version up on the next request.
+    """
+    global _template_cache
+    try:
+        mtime = _TEMPLATE_PATH.stat().st_mtime
+    except OSError:
+        if _template_cache is not None:
+            return _template_cache[1]
+        raise
+    if _template_cache is None or _template_cache[0] != mtime:
+        _template_cache = (mtime, _TEMPLATE_PATH.read_text(encoding="utf-8"))
+    return _template_cache[1]
 
 def vod_page_html(*, info: dict[str, Any], token: str, lang: str) -> bytes:
     txt = page_text(lang)
@@ -564,87 +591,24 @@ def vod_page_html(*, info: dict[str, Any], token: str, lang: str) -> bytes:
         else esc(channel)
     )
     original_url = f"https://www.twitch.tv/videos/{esc(vod_id, quote=True)}"
-    page = f"""<!DOCTYPE html>
-<html lang="{esc((lang or 'en')[:2])}">
-<head>
-<meta charset="utf-8">
-<title>{esc(title)} — {esc(txt["watch"])}</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
-<style>
-body {{ margin:0; background:#0e0e10; color:#efeff1; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }}
-.wrap {{ max-width:960px; margin:0 auto; padding:16px; }}
-video {{ width:100%; background:#000; aspect-ratio:16/9; }}
-h1 {{ font-size:20px; margin:12px 0 4px; }}
-.meta {{ color:#adadb8; font-size:14px; }}
-.meta a, .foot a {{ color:#bf94ff; }}
-.bar {{ display:flex; gap:8px; align-items:center; margin:10px 0; flex-wrap:wrap; }}
-select {{ background:#1f1f23; color:#efeff1; border:1px solid #343438; border-radius:6px; padding:6px 8px; }}
-.foot {{ color:#84848c; font-size:13px; margin-top:12px; }}
-</style>
-</head>
-<body>
-<div class="wrap">
-<video id="video" controls playsinline{poster_attr}></video>
-<div class="bar">
-<label for="quality">{esc(txt["quality"])}:</label>
-<select id="quality"><option value="-1">{esc(txt["auto"])}</option></select>
-</div>
-<h1>{esc(title)}</h1>
-<p class="meta">{channel_html} · ⏱ {esc(duration)}</p>
-<p class="foot">{esc(txt["expires"])}
-<a href="{original_url}" rel="noopener noreferrer">{esc(txt["via"])}</a> ·
-{esc(txt["not_affiliated"])}</p>
-</div>
-<script src="{_HLS_JS_URL}"></script>
-<script>
-(function () {{
-  var video = document.getElementById("video");
-  var select = document.getElementById("quality");
-  var src = location.pathname + "/master.m3u8";
-  function tryPlay() {{
-    var p = video.play();
-    if (p && p.catch) p.catch(function () {{ video.muted = true; video.play().catch(function () {{}}); }});
-  }}
-  if (window.Hls && Hls.isSupported()) {{
-    var hls = new Hls({{ maxBufferLength: 30 }});
-    hls.loadSource(src);
-    hls.attachMedia(video);
-    hls.on(Hls.Events.MANIFEST_PARSED, function () {{
-      var levels = hls.levels || [];
-      var order = levels.map(function (lv, i) {{ return i; }}).sort(function (a, b) {{
-        return (levels[b].height - levels[a].height) || (levels[b].bitrate - levels[a].bitrate);
-      }});
-      order.forEach(function (i) {{
-        var lv = levels[i];
-        var opt = document.createElement("option");
-        opt.value = String(i);
-        var fps = lv.frameRate && lv.frameRate > 31 ? Math.round(lv.frameRate) : "";
-        opt.textContent = (lv.height ? lv.height + "p" + fps : lv.width + "x" + lv.height)
-          + " · " + (lv.bitrate / 1000000).toFixed(2) + " Mbps" + (i === order[0] ? " (source)" : "");
-        select.appendChild(opt);
-      }});
-      tryPlay();
-    }});
-    select.addEventListener("change", function () {{
-      hls.currentLevel = parseInt(select.value, 10);
-    }});
-    var retries = 0;
-    hls.on(Hls.Events.ERROR, function (_e, data) {{
-      if (data && data.fatal && data.type === Hls.ErrorTypes.NETWORK_ERROR && retries < 5) {{
-        retries++;
-        setTimeout(function () {{ hls.startLoad(); }}, 1000 * retries);
-      }}
-    }});
-  }} else if (video.canPlayType("application/vnd.apple.mpegurl")) {{
-    video.src = src;
-    video.addEventListener("loadedmetadata", tryPlay);
-  }}
-}})();
-</script>
-</body>
-</html>
-"""
+    page = _load_player_template()
+    for key, value in {
+        "%%LANG%%": esc((lang or "en")[:2]),
+        "%%TITLE%%": esc(title),
+        "%%WATCH%%": esc(txt["watch"]),
+        "%%POSTER_ATTR%%": poster_attr,
+        "%%QUALITY%%": esc(txt["quality"]),
+        "%%AUTO%%": esc(txt["auto"]),
+        "%%CHANNEL_HTML%%": channel_html,
+        "%%DURATION%%": esc(duration),
+        "%%CREATED_WITH%%": esc(txt["created_with"]),
+        "%%EXPIRES%%": esc(txt["expires"]),
+        "%%ORIGINAL_URL%%": original_url,
+        "%%VIA%%": esc(txt["via"]),
+        "%%NOT_AFFILIATED%%": esc(txt["not_affiliated"]),
+        "%%HLS_JS_URL%%": _HLS_JS_URL,
+    }.items():
+        page = page.replace(key, value)
     return page.encode("utf-8")
 
 

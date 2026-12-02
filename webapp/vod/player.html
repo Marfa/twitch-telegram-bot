@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="%%LANG%%">
+<head>
+<meta charset="utf-8">
+<title>%%TITLE%% — %%WATCH%%</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<style>
+body { margin:0; background:#0e0e10; color:#efeff1; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:960px; margin:0 auto; padding:16px; }
+video { width:100%; background:#000; aspect-ratio:16/9; }
+h1 { font-size:20px; margin:12px 0 4px; }
+.meta { color:#adadb8; font-size:14px; }
+.meta a, .foot a { color:#bf94ff; }
+.bar { display:flex; gap:8px; align-items:center; margin:10px 0; flex-wrap:wrap; }
+select { background:#1f1f23; color:#efeff1; border:1px solid #343438; border-radius:6px; padding:6px 8px; }
+.foot { color:#84848c; font-size:13px; margin-top:12px; line-height:1.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<video id="video" controls playsinline%%POSTER_ATTR%%></video>
+<div class="bar">
+<label for="quality">%%QUALITY%%:</label>
+<select id="quality"><option value="-1">%%AUTO%%</option></select>
+</div>
+<h1>%%TITLE%%</h1>
+<p class="meta">%%CHANNEL_HTML%% · ⏱ %%DURATION%%</p>
+<p class="foot">%%CREATED_WITH%%<a href="https://twitchbot.games/" target="_blank" rel="noopener noreferrer">Twitch X Telegram</a><br>
+%%EXPIRES%%<br>
+<a href="%%ORIGINAL_URL%%" rel="noopener noreferrer">%%VIA%%</a> · %%NOT_AFFILIATED%%</p>
+</div>
+<script src="%%HLS_JS_URL%%"></script>
+<script>
+(function () {
+  var video = document.getElementById("video");
+  var select = document.getElementById("quality");
+  var src = location.pathname + "/master.m3u8";
+  function tryPlay() {
+    var p = video.play();
+    if (p && p.catch) p.catch(function () { video.muted = true; video.play().catch(function () {}); });
+  }
+  if (window.Hls && Hls.isSupported()) {
+    var hls = new Hls({ maxBufferLength: 30 });
+    hls.loadSource(src);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, function () {
+      var levels = hls.levels || [];
+      var order = levels.map(function (lv, i) { return i; }).sort(function (a, b) {
+        return (levels[b].height - levels[a].height) || (levels[b].bitrate - levels[a].bitrate);
+      });
+      order.forEach(function (i) {
+        var lv = levels[i];
+        var opt = document.createElement("option");
+        opt.value = String(i);
+        var fps = lv.frameRate && lv.frameRate > 31 ? Math.round(lv.frameRate) : "";
+        opt.textContent = (lv.height ? lv.height + "p" + fps : lv.width + "x" + lv.height)
+          + " · " + (lv.bitrate / 1000000).toFixed(2) + " Mbps" + (i === order[0] ? " (source)" : "");
+        select.appendChild(opt);
+      });
+      tryPlay();
+    });
+    select.addEventListener("change", function () {
+      hls.currentLevel = parseInt(select.value, 10);
+    });
+    var retries = 0;
+    hls.on(Hls.Events.ERROR, function (_e, data) {
+      if (data && data.fatal && data.type === Hls.ErrorTypes.NETWORK_ERROR && retries < 5) {
+        retries++;
+        setTimeout(function () { hls.startLoad(); }, 1000 * retries);
+      }
+    });
+  } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+    video.src = src;
+    video.addEventListener("loadedmetadata", tryPlay);
+  }
+})();
+</script>
+</body>
+</html>

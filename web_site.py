@@ -82,8 +82,6 @@ __SHOT:settings__
 <h2>History, schedule, chat</h2>
 <p>Alert history (7 days free / 60 on Premium), Twitch schedule tools, and a Mini App to watch and write stream chat from Telegram.</p>
 __SHOTS:history,schedule,chat__
-<h2>Proxy VOD</h2>
-<p>Watch public Twitch VODs through the bot server when Twitch is unavailable in your country: Other → Proxy VOD, send a VOD link, and get a personal player page for 24 hours — quality up to source, switchable in the player (Premium / à la carte).</p>
 <p><a href="/guide?lang=en">Read the full guide →</a></p>
 """,
         "pricing_hero": "Pricing",
@@ -178,8 +176,6 @@ __SHOT:settings__
 <h2>История, расписание, чат</h2>
 <p>История оповещений (7 дней бесплатно / 60 на Premium), инструменты расписания Twitch и Mini App чата стрима из Telegram.</p>
 __SHOTS:history,schedule,chat__
-<h2>Proxy VOD</h2>
-<p>Просмотр публичных VOD Twitch через сервер бота, если Twitch недоступен в вашей стране: Прочее → Proxy VOD, пришлите ссылку на VOD — бот сделает личную страницу плеера на 24 часа; качество до исходного, в плеере можно выбрать другое (Premium / а-ля карт).</p>
 <p><a href="/guide?lang=ru">Читать полную инструкцию →</a></p>
 """,
         "pricing_hero": "Тарифы",
@@ -264,8 +260,6 @@ __SHOT:settings__
 <h2>Історія, розклад, чат</h2>
 <p>Історія сповіщень (7 днів безкоштовно / 60 на Premium), інструменти розкладу Twitch і Mini App чату стріму з Telegram.</p>
 __SHOTS:history,schedule,chat__
-<h2>Proxy VOD</h2>
-<p>Перегляд публічних VOD Twitch через сервер бота, якщо Twitch недоступний у вашій країні: Інше → Proxy VOD, надішліть посилання на VOD — бот створить особисту сторінку плеєра на 24 години; якість до вихідної, у плеєрі можна вибрати іншу (Premium / а-ля карт).</p>
 <p><a href="/guide?lang=uk">Читати повну інструкцію →</a></p>
 """,
         "pricing_hero": "Тарифи",
@@ -360,8 +354,6 @@ __SHOT:settings__
 <h2>Cronologia, schedule, chat</h2>
 <p>Cronologia avvisi (7 giorni gratis / 60 con Premium), strumenti schedule Twitch e Mini App chat dallo stream in Telegram.</p>
 __SHOTS:history,schedule,chat__
-<h2>Proxy VOD</h2>
-<p>Guarda i VOD pubblici di Twitch tramite il server del bot se Twitch non è disponibile nel tuo paese: Altro → Proxy VOD, invia un link VOD e ricevi una pagina player personale per 24 ore — qualità fino alla sorgente, selezionabile nel player (Premium / à la carte).</p>
 <p><a href="/guide?lang=it">Leggi la guida completa →</a></p>
 """,
         "pricing_hero": "Prezzi",
