@@ -279,12 +279,21 @@ def _status_text(
 def premium_benefits_text(lang: str) -> str:
     """Shared Premium benefit list (full plan screen + à la carte feature names)."""
     free_limit = prem.free_active_limit()
-    lines = [
+    main = [
         f"• {t(prem.feature_label_key(fid), lang, free_limit=free_limit)}"
         for fid in prem.purchasable_feature_ids()
+        if fid != "advanced_mode"
     ]
-    lines.append(f"• {t('premium_channel_benefit', lang)}")
-    return "\n".join(lines)
+    main.append(f"• {t('premium_channel_benefit', lang)}")
+    return "\n".join(
+        [
+            t("premium_section_main", lang),
+            *main,
+            "",
+            t("premium_section_advanced", lang),
+            t("premium_advanced_settings_list", lang),
+        ]
+    )
 
 
 def premium_screen_text(

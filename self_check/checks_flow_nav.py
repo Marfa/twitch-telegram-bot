@@ -1447,18 +1447,10 @@ async def _scenario_wizard_template_typo(db) -> None:
     ), patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=False)), patch(
         "bot_helpers._pulse_reply_keyboard", new=_pulse
     ):
-        from handlers.wizard import receive_dest_streamer_topic, receive_dest_type
+        from handlers.wizard import receive_dest_type
 
+        # Extras «Создать топик» off → skip streamer-topic step, finish on DM.
         await receive_dest_type(update, ctx)
-        cap.assert_turn("wizard_template_typo_no_dest_topic")
-        # Default checkbox OFF — Done finishes without Premium / topic create.
-        update, _query = _cb_update(_FREE_UID, "dest_topic:done", cap)
-        cap.wrap(bot)
-        with patch(
-            "handlers.wizard.prem.can_enable_more_async",
-            new=AsyncMock(return_value=True),
-        ):
-            await receive_dest_streamer_topic(update, ctx)
     cap.assert_turn("wizard_template_typo_no_dest")
 
 
@@ -1480,6 +1472,7 @@ async def _scenario_wizard_dest_streamer_topic(db) -> None:
             "twitch_user_id": "100",
             "message_template": "Live {username}",
             "alert_type": "live",
+            "adv_want_streamer_topic": True,
         },
     )
 
@@ -1491,17 +1484,17 @@ async def _scenario_wizard_dest_streamer_topic(db) -> None:
         state = await receive_dest_type(update, ctx)
     assert state == _wz()["DEST_STREAMER_TOPIC"]
     assert ctx.user_data.get("dest_type") == "dm"
-    assert ctx.user_data.get("streamer_topic_enabled") is False
+    assert ctx.user_data.get("streamer_topic_enabled") is True
     markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
     assert markup is not None
     cbs = [b.callback_data or "" for row in markup.inline_keyboard for b in row]
     assert "dest_topic:back" in cbs
     assert "dest_topic:done" in cbs
-    assert "dest_topic:icon" not in cbs  # icon only when checkbox on
+    assert "dest_topic:icon" in cbs  # Extras checkbox seeds enabled → icon row
     assert cbs.index("dest_topic:back") < cbs.index("dest_topic:done")
     cap.assert_turn("wizard_dest_streamer_topic")
 
-    # Toggle ON without Premium → upsell, stay on step.
+    # Toggle OFF (was seeded on) without Premium — just unchecks.
     update, _query = _cb_update(_FREE_UID, "dest_topic:toggle", cap)
     cap.wrap(bot)
     with patch(
@@ -1517,6 +1510,47 @@ async def _scenario_wizard_dest_streamer_topic(db) -> None:
     state = await receive_dest_streamer_topic(update, ctx)
     assert state == _wz()["DEST_TYPE"]
     assert ctx.user_data.get("dest_type") in (None, "unset")
+
+
+async def _scenario_wizard_dest_streamer_topic_skipped(db) -> None:
+    """§2.11 DM without Extras «Создать топик» — skip streamer-topic step, finish."""
+    from telegram.ext import ConversationHandler
+
+    from handlers.wizard import receive_dest_type
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(
+        application,
+        {
+            "twitch_username": "streamer",
+            "twitch_user_id": "100",
+            "message_template": "Live {username}",
+            "alert_type": "live",
+            "advanced_options_done": True,
+            "adv_want_streamer_topic": False,
+        },
+    )
+
+    update, _query = _cb_update(_FREE_UID, "dest:dm", cap)
+    cap.wrap(bot)
+
+    async def _pulse(*_a, **_k):
+        cap.note_pulse()
+
+    with patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=False)
+    ), patch(
+        "handlers.wizard.prem.can_enable_more_async",
+        new=AsyncMock(return_value=True),
+    ), patch("bot_helpers._pulse_reply_keyboard", new=_pulse):
+        state = await receive_dest_type(update, ctx)
+    assert state == ConversationHandler.END
+    # Finish clears user_data; must not have stayed on DEST_STREAMER_TOPIC.
+    assert ctx.user_data.get("streamer_topic_enabled") is not True
+    cap.note_pulse()
+    cap.assert_turn("wizard_dest_streamer_topic_skipped")
 
 
 async def _scenario_wizard_dest_discord(db) -> None:
@@ -1683,6 +1717,7 @@ async def _scenario_wizard_dest_early_only(db) -> None:
             "twitch_username": "streamer",
             "twitch_user_id": "1",
             "wizard_dest_early_variant": "early_only",
+            "adv_want_streamer_topic": True,
         },
     )
     update = _msg_update(_FREE_UID, "next", cap)
@@ -2131,6 +2166,7 @@ async def _scenario_wizard_dest_continue(db) -> None:
             "pending_chat_id": _FREE_UID,
             "dest_early_set": True,
             "advanced_options_done": True,
+            "adv_want_streamer_topic": True,
             "strip_name_mentions": False,
             "attach_chat_button": False,
             "disable_link_preview": True,
@@ -2346,13 +2382,10 @@ async def _scenario_wizard_finish(db) -> None:
     with patch(
         "handlers.wizard.prem.can_enable_more_async", new=AsyncMock(return_value=True)
     ), patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=False)):
-        from handlers.wizard import receive_dest_streamer_topic
+        from handlers.wizard import receive_dest_type
 
+        # Extras «Создать топик» off → finish without streamer-topic step.
         await receive_dest_type(update, ctx)
-        # Default checkbox OFF — Done finishes without Premium / topic create.
-        update, _query = _cb_update(_FREE_UID, "dest_topic:done", cap)
-        cap.wrap(bot)
-        await receive_dest_streamer_topic(update, ctx)
     cap.assert_turn("wizard_finish")
 
 
@@ -7140,6 +7173,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_finish_after_autosave(db)
         await _scenario_setup_test_alert(db)
         await _scenario_wizard_dest_streamer_topic(db)
+        await _scenario_wizard_dest_streamer_topic_skipped(db)
         await _scenario_wizard_dest_discord(db)
         await _scenario_wizard_dest_webhook(db)
         await _scenario_wizard_custom_buttons(db)

@@ -154,13 +154,17 @@ def check_button_style_options() -> None:
         want_chat=False,
         want_buttons=False,
         want_live_remind=False,
+        want_streamer_topic=False,
         show_buttons=True,
         show_live_remind=True,
+        show_streamer_topic=True,
     )
     adv_cbs = [(b.callback_data or "") for row in adv_off.inline_keyboard for b in row]
+    assert "advopt:toggle:streamer_topic" in adv_cbs
     assert "advopt:draft" in adv_cbs
     assert "advopt:next" in adv_cbs
     assert adv_cbs.index("advopt:draft") < adv_cbs.index("advopt:next")
+    assert adv_cbs.index("advopt:toggle:streamer_topic") < adv_cbs.index("advopt:draft")
     from i18n import dest_keyboard
 
     dest_cbs = [

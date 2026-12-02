@@ -2185,6 +2185,7 @@ def advanced_options_keyboard(
     want_categories: bool = False,
     want_repeats: bool = False,
     want_overlap: bool = False,
+    want_streamer_topic: bool = False,
     want_apply_defaults: bool = False,
     button_style: str = "",
     show_strip: bool = True,
@@ -2203,6 +2204,7 @@ def advanced_options_keyboard(
     show_multistream: bool = False,
     show_top_donations: bool = False,
     show_categories: bool = False,
+    show_streamer_topic: bool = False,
     show_apply_defaults: bool = True,
     locked: frozenset[str] | set[str] | None = None,
 ) -> InlineKeyboardMarkup:
@@ -2236,6 +2238,7 @@ def advanced_options_keyboard(
         "schedule_block_repeats": want_schedule_block_repeats,
         "schedule_cancel": want_schedule_cancel,
         "multistream": want_multistream,
+        "streamer_topic": want_streamer_topic,
     }
     show = {
         "strip": show_strip,
@@ -2254,6 +2257,7 @@ def advanced_options_keyboard(
         "schedule_block_repeats": show_schedule_block_repeats,
         "schedule_cancel": show_schedule_cancel,
         "multistream": show_multistream,
+        "streamer_topic": show_streamer_topic,
     }
 
     def _row(flag: bool, label_key: str, toggle: str) -> list[InlineKeyboardButton]:
@@ -2277,6 +2281,15 @@ def advanced_options_keyboard(
         if sid in show and not show[sid]:
             continue
         rows.append(_row(want[sid], ADVOPT_LABEL_KEY[sid], sid))
+    # Per-streamer DM topic is create-wizard only (not in ALERT_SETTING_ORDER / edit).
+    if show_streamer_topic:
+        rows.append(
+            _row(
+                want_streamer_topic,
+                "advanced_options_streamer_topic",
+                "streamer_topic",
+            )
+        )
     if want_buttons or want_chat or want_live_remind:
         current = button_style_choice_id(button_style)
         style_row: list[InlineKeyboardButton] = []

@@ -638,7 +638,7 @@ async def _prompt_dest_step(
         )
         context.user_data["pending_chat_id"] = chat_id
         if context.user_data.get("dest_type") == "dm":
-            return await _go_streamer_topic_prompt(update, context, lang)
+            return await _continue_after_dm_dest(update, context, lang)
         return await _prompt_delete_old(update, context, lang)
     show_continue = (not early) and _wizard_dest_ready(context.user_data)
     # early_only has no final dest step — early choice is mandatory (no Skip).
@@ -1361,6 +1361,7 @@ _ADVOPT_FEATURE = {
     "buttons": "custom_buttons",
     "schedule_cancel": "schedule_cancel",
     "multistream": "multistream",
+    "streamer_topic": "advanced_mode",
 }
 
 
@@ -1664,6 +1665,7 @@ async def _advanced_options_markup(
         and beta_features.is_enabled(db, user_id, da.BETA_FEATURE_ID)
     )
     show_categories = (not external) and _show_category_filter_option(context)
+    show_streamer_topic = not external
     import alert_repeats as alert_reps
 
     show_reps = (alert == "live" or not alert) and beta_features.is_enabled(
@@ -1692,6 +1694,7 @@ async def _advanced_options_markup(
         want_multistream=bool(context.user_data.get("adv_want_multistream")),
         want_top_donations=bool(context.user_data.get("adv_want_top_donations")),
         want_preview=bool(context.user_data.get("adv_want_preview")),
+        want_streamer_topic=bool(context.user_data.get("adv_want_streamer_topic")),
         want_apply_defaults=bool(context.user_data.get("use_stream_defaults")),
         button_style=str(context.user_data.get("button_style") or ""),
         show_strip=not external,
@@ -1709,6 +1712,7 @@ async def _advanced_options_markup(
         show_schedule_cancel=show_schedule_cancel,
         show_multistream=show_multistream,
         show_top_donations=show_top_donations,
+        show_streamer_topic=show_streamer_topic,
         show_apply_defaults=not external,
         locked=await _advopt_locked(context, user_id),
     )
@@ -1730,47 +1734,59 @@ def _advanced_options_prompt_text(
     alert = context.user_data.get("alert_type")
     external = _is_external_wizard(context)
     db: Database = context.application.bot_data["db"]
-    lines = [
-        t("advanced_options_prompt", lang),
-        "",
-        t("advanced_options_hint_image", lang),
-    ]
+    main: list[str] = [t("advanced_options_hint_image", lang)]
+    advanced: list[str] = []
     if not external:
-        lines.append(t("advanced_options_hint_strip", lang))
-        lines.append(t("advanced_options_hint_ignore", lang))
+        main.append(t("advanced_options_hint_strip", lang))
+        advanced.append(t("advanced_options_hint_ignore", lang))
         if _show_category_filter_option(context):
-            lines.append(t("advanced_options_hint_categories", lang))
+            advanced.append(t("advanced_options_hint_categories", lang))
     if alert != "upcoming":
-        lines.append(t("advanced_options_hint_delay", lang))
+        advanced.append(t("advanced_options_hint_delay", lang))
     if alert == "live" or not alert:
-        lines.append(t("advanced_options_hint_repeat", lang))
+        advanced.append(t("advanced_options_hint_repeat", lang))
         import alert_repeats as alert_reps
 
         if beta_features.is_enabled(db, user_id, alert_reps.BETA_FEATURE_ID):
-            lines.append(t("advanced_options_hint_repeats", lang))
-            lines.append(t("advanced_options_hint_overlap", lang))
-    lines.append(t("advanced_options_hint_delete", lang))
-    lines.append(t("advanced_options_hint_pin", lang))
+            advanced.append(t("advanced_options_hint_repeats", lang))
+            advanced.append(t("advanced_options_hint_overlap", lang))
+    advanced.append(t("advanced_options_hint_delete", lang))
+    advanced.append(t("advanced_options_hint_pin", lang))
     if beta_features.is_enabled(db, user_id, cbtn.BETA_FEATURE_ID):
-        lines.append(t("advanced_options_hint_buttons", lang))
+        advanced.append(t("advanced_options_hint_buttons", lang))
     if not external:
-        lines.append(t("advanced_options_hint_chat", lang))
+        main.append(t("advanced_options_hint_chat", lang))
         if alert == "upcoming" and beta_features.is_enabled(
             db, user_id, "live-remind-button"
         ):
-            lines.append(t("advanced_options_hint_live_remind", lang))
+            main.append(t("advanced_options_hint_live_remind", lang))
         if alert == "upcoming":
-            lines.append(t("advanced_options_hint_schedule_block_repeats", lang))
-            lines.append(t("advanced_options_hint_schedule_cancel", lang))
+            main.append(t("advanced_options_hint_schedule_block_repeats", lang))
+            advanced.append(t("advanced_options_hint_schedule_cancel", lang))
         if alert == "live" or not alert:
-            lines.append(t("advanced_options_hint_multistream", lang))
+            advanced.append(t("advanced_options_hint_multistream", lang))
         if alert == "end" and beta_features.is_enabled(db, user_id, da.BETA_FEATURE_ID):
-            lines.append(t("advanced_options_hint_top_donations", lang))
-    lines.append(t("advanced_options_hint_button_style", lang))
+            main.append(t("advanced_options_hint_top_donations", lang))
+        advanced.append(t("advanced_options_hint_streamer_topic", lang))
+    main.append(t("advanced_options_hint_button_style", lang))
     if (not external) and template_has_link(
         str(context.user_data.get("message_template") or "")
     ):
-        lines.append(t("advanced_options_hint_preview", lang))
+        main.append(t("advanced_options_hint_preview", lang))
+    lines = [
+        t("advanced_options_prompt", lang),
+        "",
+        t("advanced_options_section_main", lang),
+        *main,
+    ]
+    if advanced:
+        lines.extend(
+            [
+                "",
+                t("advanced_options_section_advanced", lang),
+                *advanced,
+            ]
+        )
     return "\n".join(lines)
 
 
@@ -1796,6 +1812,7 @@ async def _go_advanced_options_prompt(
         context.user_data.pop("adv_want_schedule_block_repeats", None)
         context.user_data.pop("adv_want_schedule_cancel", None)
         context.user_data.pop("adv_want_top_donations", None)
+        context.user_data.pop("adv_want_streamer_topic", None)
         context.user_data["use_stream_defaults"] = False
     else:
         context.user_data.setdefault(
@@ -1807,6 +1824,7 @@ async def _go_advanced_options_prompt(
         else:
             context.user_data.pop("adv_want_categories", None)
         context.user_data.setdefault("adv_want_chat", False)
+        context.user_data.setdefault("adv_want_streamer_topic", False)
     context.user_data.setdefault("adv_want_delay", False)
     context.user_data.setdefault("adv_want_repeat", False)
     context.user_data.setdefault("adv_want_repeats", False)
@@ -1854,9 +1872,13 @@ async def _go_advanced_options_prompt(
     text = _advanced_options_prompt_text(context, lang, user_id)
     markup = await _advanced_options_markup(context, lang, user_id)
     if update.callback_query:
-        await context.bot.send_message(chat_id, text, reply_markup=markup)
+        await context.bot.send_message(
+            chat_id, text, reply_markup=markup, parse_mode=ParseMode.HTML
+        )
     else:
-        await update.effective_message.reply_text(text, reply_markup=markup)
+        await update.effective_message.reply_text(
+            text, reply_markup=markup, parse_mode=ParseMode.HTML
+        )
     _set_wizard_back(context, _wz()["ADVANCED_OPTIONS"])
     return _wz()["ADVANCED_OPTIONS"]
 
@@ -1918,6 +1940,7 @@ async def receive_advanced_options_toggle(
         "schedule_block_repeats": "adv_want_schedule_block_repeats",
         "schedule_cancel": "adv_want_schedule_cancel",
         "multistream": "adv_want_multistream",
+        "streamer_topic": "adv_want_streamer_topic",
     }.get(flag)
     if not key:
         await query.answer()
@@ -2074,10 +2097,13 @@ async def _commit_advanced_options_from_checkboxes(
         ("buttons", "adv_want_buttons"),
         ("schedule_cancel", "adv_want_schedule_cancel"),
         ("multistream", "adv_want_multistream"),
+        ("streamer_topic", "adv_want_streamer_topic"),
     ):
         if toggle in locked:
             context.user_data[ud_key] = False
     context.user_data["advanced_options_done"] = True
+    if not context.user_data.get("adv_want_streamer_topic"):
+        context.user_data["streamer_topic_enabled"] = False
     if not context.user_data.get("adv_want_ignore"):
         context.user_data["ignore_keywords"] = ""
         context.user_data["use_global_ignore"] = False
@@ -4857,7 +4883,7 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         )
         context.user_data["pending_chat_id"] = chat_id
         if context.user_data.get("dest_type") == "dm":
-            return await _go_streamer_topic_prompt(
+            return await _continue_after_dm_dest(
                 update, context, lang, edit_query=query
             )
         return await _prompt_delete_old(update, context, lang)
@@ -4908,7 +4934,7 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             except BadRequest:
                 pass
             return await _continue_after_dest_bound(update, context, lang)
-        return await _go_streamer_topic_prompt(
+        return await _continue_after_dm_dest(
             update, context, lang, edit_query=query
         )
 
@@ -4975,11 +5001,13 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 
 def _streamer_topic_init_flags(context: ContextTypes.DEFAULT_TYPE, db: Database, user_id: int) -> None:
-    """Default checkbox OFF for new streamers; keep existing enabled/icon when set."""
+    """Seed from Extras checkbox / existing topic; keep icon from DB when set."""
     twitch_uid = str(context.user_data.get("twitch_user_id") or "").strip()
     row = db.get_streamer_topic(user_id, twitch_uid) if twitch_uid else None
     if "streamer_topic_enabled" not in context.user_data:
-        if row is not None:
+        if context.user_data.get("adv_want_streamer_topic"):
+            context.user_data["streamer_topic_enabled"] = True
+        elif row is not None:
             context.user_data["streamer_topic_enabled"] = bool(row.get("enabled"))
         else:
             context.user_data["streamer_topic_enabled"] = False
@@ -4987,6 +5015,32 @@ def _streamer_topic_init_flags(context: ContextTypes.DEFAULT_TYPE, db: Database,
         context.user_data["streamer_topic_icon"] = (
             str(row.get("icon_emoji") or "") if row else ""
         )
+
+
+async def _continue_after_dm_dest(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    lang: str,
+    *,
+    edit_query=None,
+) -> int:
+    """After dest=DM: streamer-topic step only if Extras «Создать топик» is on."""
+    if context.user_data.get("adv_want_streamer_topic"):
+        return await _go_streamer_topic_prompt(
+            update, context, lang, edit_query=edit_query
+        )
+    context.user_data["streamer_topic_enabled"] = False
+    if edit_query is not None:
+        try:
+            await edit_query.edit_message_text("✓")
+        except BadRequest:
+            pass
+    user_id = update.effective_user.id
+    chat_id = context.user_data.get("pending_chat_id", user_id)
+    thread_id = context.user_data.get("pending_thread_id")
+    return await _finish_subscription(
+        update, context, user_id, chat_id, thread_id
+    )
 
 
 async def _go_streamer_topic_prompt(

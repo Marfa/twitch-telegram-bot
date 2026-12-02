@@ -518,17 +518,21 @@ def check_handlers() -> None:
         channel="marfapr",
         status="s",
     )
-    assert "Продвинутые опции оповещений" in _pt
+    assert "Основные возможности" in _pt
+    assert "Продвинутые настройки" in _pt
+    assert "Отдельный топик в личке на стримера" in _pt
     assert "мини-приложении" not in _pt
     assert "Реклама канала" in _pt
     assert "рекомендация" in _pt
-    # Full plan + à la carte share the same feature labels.
+    # Full plan: main FEATURE_IDS as bullets; advanced_mode expanded under its section.
     for fid in FEATURE_IDS:
         if prem.premium_feature_in_unreleased_beta(fid):
             continue
+        assert tr(prem.feature_desc_key(fid), "ru", free_limit=5)
+        if fid == "advanced_mode":
+            continue
         label = tr(prem.feature_label_key(fid), "ru", free_limit=5)
         assert f"• {label}" in _pt
-        assert tr(prem.feature_desc_key(fid), "ru", free_limit=5)
     assert tr("btn_premium", "en")
     assert "Пробный" in tr("btn_premium_trial", "ru") or "триал" in tr(
         "btn_premium_trial", "ru"
