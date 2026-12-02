@@ -442,6 +442,7 @@ def other_menu(lang: str, *, user_id: int | None = None) -> ReplyKeyboardMarkup:
     keys = [
         "follow_monitor",
         "ai_clips",
+        "vod_proxy",
         "whisper_alerts",
         "create_schedule",
         "watch",
@@ -481,6 +482,7 @@ def other_menu_inline(
     keys = [
         "follow_monitor",
         "ai_clips",
+        "vod_proxy",
         "whisper_alerts",
         "create_schedule",
         "watch",
@@ -2972,6 +2974,7 @@ def new_sub_other_keyboard(
     keys = [
         "follow_monitor",
         "ai_clips",
+        "vod_proxy",
         "whisper_alerts",
         "create_schedule",
         "watch",

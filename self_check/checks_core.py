@@ -158,6 +158,110 @@ def _check_metrics() -> None:
         ) = saved
 
 
+def _check_vod_proxy() -> None:
+    import vod_proxy
+
+    # Gray-area guardrail: GQL only for public-VOD playback token + metadata.
+    from pathlib import Path as _VpPath
+
+    _vp_src = (
+        _VpPath(__file__).resolve().parents[1] / "vod_proxy.py"
+    ).read_text(encoding="utf-8")
+    assert "videoPlaybackAccessToken" in _vp_src
+    assert "Upgrade path" in _vp_src
+
+    assert vod_proxy.parse_vod_id("https://www.twitch.tv/videos/2925935344") == "2925935344"
+    assert vod_proxy.parse_vod_id("https://www.twitch.tv/videos/123?t=1h2m3s") == "123"
+    assert vod_proxy.parse_vod_id("12345") == "12345"
+    assert vod_proxy.parse_vod_id("https://www.twitch.tv/kinomaks") is None
+    assert vod_proxy.parse_vod_id("https://clips.twitch.tv/SomeClip") is None
+    assert vod_proxy.parse_vod_id("") is None
+    assert vod_proxy.format_duration(12862) == "3:34:22"
+    assert vod_proxy.format_duration(65) == "1:05"
+
+    # Page token: roundtrip, 24h expiry, tamper-proof.
+    token = vod_proxy.create_page_token("2925935344", 42, lang="ru", now=1_000_000)
+    payload = vod_proxy.parse_page_token(token, now=1_000_100)
+    assert payload is not None
+    assert payload["v"] == "2925935344" and payload["o"] == 42
+    assert payload["e"] == 1_000_000 + vod_proxy.PAGE_TTL_SEC
+    _payload, expired = vod_proxy.parse_page_token_detailed(
+        token, now=1_000_000 + vod_proxy.PAGE_TTL_SEC + 1
+    )
+    assert expired
+    assert vod_proxy.parse_page_token(token, now=1_000_000 + vod_proxy.PAGE_TTL_SEC + 1) is None
+    assert vod_proxy.parse_page_token(token + "x", now=1_000_100) is None
+    assert vod_proxy.parse_page_token("not-a-token", now=1_000_100) is None
+
+    # Segment refs: signed + Twitch-CDN allowlist only (no open proxy).
+    seg = "https://dgeft87wbj63p.cloudfront.net/abc/0.ts?Expires=1&Signature=x"
+    ref = vod_proxy.encode_segment_ref(seg)
+    assert vod_proxy.decode_segment_ref(ref) == seg
+    assert vod_proxy.decode_segment_ref(ref + "x") is None
+    assert (
+        vod_proxy.decode_segment_ref(
+            vod_proxy.encode_segment_ref("https://evil.example.com/0.ts")
+        )
+        is None
+    )
+    assert (
+        vod_proxy.decode_segment_ref(
+            vod_proxy.encode_segment_ref("http://d1.cloudfront.net/0.ts")
+        )
+        is None
+    )
+
+    # Variant playlist rewrite: relative + absolute segments and MAP go via us.
+    variant_url = "https://d1.cloudfront.net/vod/abc/480p/index.m3u8"
+    text = (
+        "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:10\n"
+        '#EXT-X-MAP:URI="init.mp4"\n'
+        "#EXTINF:10.0,\nseg0.ts\n"
+        "#EXTINF:10.0,\nhttps://d1.cloudfront.net/vod/abc/480p/seg1.ts?sig=1\n"
+    )
+    out = vod_proxy.rewrite_variant_playlist(text, variant_url, "/vod/p/T/seg/")
+    out_lines = [ln for ln in out.splitlines() if "/seg/" in ln]
+    assert len(out_lines) == 3
+    import re as _re_vp
+
+    decoded = [
+        vod_proxy.decode_segment_ref(_re_vp.search(r"seg/([A-Za-z0-9_.\-]+)", ln).group(1))
+        for ln in out_lines
+    ]
+    assert decoded[0] == "https://d1.cloudfront.net/vod/abc/480p/init.mp4"
+    assert decoded[1] == "https://d1.cloudfront.net/vod/abc/480p/seg0.ts"
+    assert decoded[2] == "https://d1.cloudfront.net/vod/abc/480p/seg1.ts?sig=1"
+    assert "#EXT-X-TARGETDURATION:10" in out
+
+    # Master playlist: every variant exposed, no upstream host, no quality cap.
+    fake = vod_proxy._Playback(
+        token_value="t",
+        signature="s",
+        variants=[
+            {"bandwidth": 6350000, "resolution": "1920x1080", "codecs": "avc1.1", "frame_rate": "59.966", "uri": "https://d1.cloudfront.net/x/chunked.m3u8"},
+            {"bandwidth": 1440000, "resolution": "852x480", "codecs": "avc1.2", "frame_rate": "30.0", "uri": "https://d1.cloudfront.net/x/480p.m3u8"},
+        ],
+        cache_until=9e18,
+    )
+    saved = vod_proxy.get_playback
+    vod_proxy.get_playback = lambda _vid, force=False: fake  # type: ignore[misc]
+    try:
+        master = vod_proxy.build_master_playlist("2925935344", "/vod/p/T")
+    finally:
+        vod_proxy.get_playback = saved  # type: ignore[misc]
+    assert "/vod/p/T/v/0.m3u8" in master and "/vod/p/T/v/1.m3u8" in master
+    assert "1920x1080" in master and "cloudfront" not in master
+
+    # HTTP route shape (health.py): page / master / variant / segment.
+    from health import _VOD_PROXY_PATH_RE
+
+    assert _VOD_PROXY_PATH_RE.match(f"/vod/p/{token}")
+    assert _VOD_PROXY_PATH_RE.match(f"/vod/p/{token}/master.m3u8")
+    assert _VOD_PROXY_PATH_RE.match(f"/vod/p/{token}/v/0.m3u8")
+    assert _VOD_PROXY_PATH_RE.match(f"/vod/p/{token}/seg/{ref}")
+    assert not _VOD_PROXY_PATH_RE.match("/vod/p/short")
+
+
 def check_core() -> None:
     import analytics as analytics_mod
 
@@ -166,6 +270,7 @@ def check_core() -> None:
     analytics_mod.capture(1, "self_check_noop")
     analytics_mod.capture_exception(RuntimeError("self_check"), user_id=1)
     _check_metrics()
+    _check_vod_proxy()
 
     from ai_clips import (
         CHAT_LAG_SEC,
@@ -2207,16 +2312,15 @@ def check_core() -> None:
         other_kb = other_menu(loc).keyboard
         assert [[b.text for b in row] for row in other_kb] == [
             [btn("follow_monitor", loc), btn("ai_clips", loc)],
-            [btn("whisper_alerts", loc), btn("create_schedule", loc)],
-            [btn("watch", loc), btn("chat", loc)],
-            [btn("game_info", loc), btn("channel_stats", loc)],
-            [btn("back", loc)],
+            [btn("vod_proxy", loc), btn("whisper_alerts", loc)],
+            [btn("create_schedule", loc), btn("watch", loc)],
+            [btn("chat", loc), btn("game_info", loc)],
+            [btn("channel_stats", loc), btn("back", loc)],
         ]
-        for i, row in enumerate(other_kb[:-1]):
+        for i, row in enumerate(other_kb):
             assert len(row) == 2, (
                 f"other_menu row {i} must be paired: {[b.text for b in row]}"
             )
-        assert [b.text for b in other_kb[-1]] == [btn("back", loc)]
         from i18n import subscriptions_menu_inline, wizard_nav_inline
 
         subs_kb = subscriptions_menu(loc).keyboard

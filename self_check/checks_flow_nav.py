@@ -6269,6 +6269,132 @@ async def _scenario_follow_monitor(db) -> None:
     _ = FEATURE_ID
 
 
+async def _scenario_vod_proxy(db) -> None:
+    """§1.4 Other → Proxy VOD: Premium gate, link prompt, Cancel, ready page."""
+    from handlers.vod_proxy import (
+        cancel_vod_proxy_callback,
+        receive_vod_proxy_link,
+        start_vod_proxy,
+        _wz,
+    )
+    from i18n import other_menu_inline
+    from telegram.ext import ConversationHandler
+
+    # Static: button present in Other panels (inline + new-sub Other).
+    assert any(
+        (b.callback_data or "") == "menu_other:vod_proxy"
+        for row in other_menu_inline("ru").inline_keyboard
+        for b in row
+    )
+    assert any(
+        (b.callback_data or "") == "new_sub_other:vod_proxy"
+        for row in new_sub_other_keyboard("ru").inline_keyboard
+        for b in row
+    )
+    assert btn("vod_proxy", "ru") in [
+        b.text for row in other_menu("ru").keyboard for b in row
+    ]
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+
+    # Without Premium: premium screen, conversation ends.
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("vod_proxy", "ru"), cap)
+    ctx = _ctx(application)
+    with (
+        patch(
+            "handlers.vod_proxy.prem.has_feature",
+            new=AsyncMock(return_value=False),
+        ),
+        patch("premium_handlers.send_premium_screen", new=AsyncMock()) as upsell,
+    ):
+        state = await start_vod_proxy(update, ctx)
+    assert state == ConversationHandler.END
+    upsell.assert_awaited()
+    assert upsell.await_args.kwargs.get("feature") == "vod_proxy"
+
+    # Entitled: prompt with Cancel, then a bad link keeps the state.
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("vod_proxy", "ru"), cap)
+    ctx = _ctx(application)
+    with patch(
+        "handlers.vod_proxy.prem.has_feature",
+        new=AsyncMock(return_value=True),
+    ):
+        state = await start_vod_proxy(update, ctx)
+    assert state == _wz()["VOD_PROXY_LINK"]
+    assert any(
+        getattr(m, "inline_keyboard", None)
+        and any(
+            (b.callback_data or "") == "vod_proxy:cancel"
+            for row in m.inline_keyboard
+            for b in row
+        )
+        for m in cap.markups
+    )
+    cap.assert_turn("other_vod_proxy_prompt")
+
+    update = _msg_update(_FREE_UID, "не ссылка", cap)
+    state = await receive_vod_proxy_link(update, ctx)
+    assert state == _wz()["VOD_PROXY_LINK"]
+    cap.assert_turn("other_vod_proxy_invalid_link")
+
+    # Valid public VOD: ready message with the signed 24h page URL.
+    info = {
+        "vod_id": "2925935344",
+        "title": "Test VOD",
+        "login": "kinomaks",
+        "display_name": "Kinomaks",
+        "duration_sec": 3661,
+    }
+    update = _msg_update(
+        _FREE_UID, "https://www.twitch.tv/videos/2925935344", cap
+    )
+    with (
+        patch(
+            "handlers.vod_proxy.prem.has_feature",
+            new=AsyncMock(return_value=True),
+        ),
+        patch(
+            "handlers.vod_proxy.vod_proxy.validate_vod", return_value=info
+        ),
+        patch("config.PUBLIC_BASE_URL", "https://twitchbot.games"),
+    ):
+        state = await receive_vod_proxy_link(update, ctx)
+    assert state == ConversationHandler.END
+    ready_texts = [
+        str(c.args[0]) if c.args else ""
+        for c in update.effective_message.reply_text.await_args_list
+    ]
+    assert any("/vod/p/" in txt for txt in ready_texts)
+    assert any(
+        getattr(m, "inline_keyboard", None)
+        and any(
+            (b.url or "").startswith("https://twitchbot.games/vod/p/")
+            for row in m.inline_keyboard
+            for b in row
+        )
+        for m in cap.markups
+    )
+    cap.assert_turn("other_vod_proxy_ready")
+
+    # Cancel exits to the main menu.
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    update, query = _cb_update(_FREE_UID, "vod_proxy:cancel", cap)
+    update.effective_message = query.message
+    state = await cancel_vod_proxy_callback(update, ctx)
+    assert state == ConversationHandler.END
+    cap.assert_turn("other_vod_proxy_cancel")
+
+
 async def _scenario_ai_clips(db) -> None:
     """§1.4 Other → AI clips: Premium gate and VOD pick Cancel escape."""
     from handlers.ai_clips import (
@@ -7242,6 +7368,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_settings_stream_defaults_template(db)
         await _scenario_follow_monitor(db)
         await _scenario_ai_clips(db)
+        await _scenario_vod_proxy(db)
 
 
 def check_flow_nav() -> None:

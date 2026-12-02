@@ -506,6 +506,11 @@ from handlers.game_info import (
     receive_game_info_text,
     start_game_info,
 )
+from handlers.vod_proxy import (
+    cancel_vod_proxy_callback,
+    receive_vod_proxy_link,
+    start_vod_proxy,
+)
 from handlers.giveaways import (
     GIVEAWAYS_DISCOUNT,
     cancel_giveaways_discount,
@@ -896,7 +901,8 @@ logger = logging.getLogger(__name__)
     GIVEAWAY_WATCH_DISCOUNT,
     GAME_INFO_SEARCH,
     GAME_INFO_PICK,
-) = range(92)
+    VOD_PROXY_LINK,
+) = range(93)
 
 def _delay_current_label(minutes: int, lang: str) -> str:
     if minutes <= 0:
@@ -957,6 +963,7 @@ def _help_text(lang: str) -> str:
         btn_chat=btn("chat", lang),
         btn_game_info=btn("game_info", lang),
         btn_channel_stats=btn("channel_stats", lang),
+        btn_vod_proxy=btn("vod_proxy", lang),
         btn_settings=btn("settings", lang),
         btn_feedback=btn("feedback", lang),
         alert_type_game=t("alert_type_game", lang),
@@ -3726,7 +3733,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             ),
             CallbackQueryHandler(
                 dm_only_conv_entry(on_menu_other_conv_entry),
-                pattern=r"^menu_other:(create_schedule|watch|game_info)$",
+                pattern=r"^menu_other:(create_schedule|watch|game_info|vod_proxy)$",
             ),
             MessageHandler(
                 _btn_filter("language"), dm_only_conv_entry(start_language_change)
@@ -3863,7 +3870,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 ),
                 CallbackQueryHandler(
                     receive_new_sub_other,
-                    pattern=r"^new_sub_other:(back|follow_monitor|ai_clips|whisper_alerts|create_schedule|watch|chat|game_info|channel_stats)$",
+                    pattern=r"^new_sub_other:(back|follow_monitor|ai_clips|whisper_alerts|create_schedule|watch|chat|game_info|channel_stats|vod_proxy)$",
                 ),
                 CallbackQueryHandler(
                     receive_alert_type,
@@ -4551,6 +4558,15 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 CallbackQueryHandler(
                     receive_game_info_pick,
                     pattern=r"^ginfo:(pick:\d+|page:\d+|page:noop|cancel)$",
+                ),
+            ],
+            VOD_PROXY_LINK: [
+                _wiz_cancel,
+                CallbackQueryHandler(
+                    cancel_vod_proxy_callback, pattern=r"^vod_proxy:cancel$"
+                ),
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND, receive_vod_proxy_link
                 ),
             ],
         },

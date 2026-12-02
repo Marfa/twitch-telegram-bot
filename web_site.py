@@ -82,6 +82,8 @@ __SHOT:settings__
 <h2>History, schedule, chat</h2>
 <p>Alert history (7 days free / 60 on Premium), Twitch schedule tools, and a Mini App to watch and write stream chat from Telegram.</p>
 __SHOTS:history,schedule,chat__
+<h2>Proxy VOD</h2>
+<p>Watch public Twitch VODs through the bot server when Twitch is unavailable in your country: Other → Proxy VOD, send a VOD link, and get a personal player page for 24 hours — quality up to source, switchable in the player (Premium / à la carte).</p>
 <p><a href="/guide?lang=en">Read the full guide →</a></p>
 """,
         "pricing_hero": "Pricing",
@@ -101,6 +103,7 @@ __SHOTS:history,schedule,chat__
 <li>Full plan <strong>100 Stars</strong> (≈$1.50) / month</li>
 <li>Year <strong>1000 Stars</strong> (≈$15) · lifetime <strong>2000 Stars</strong> (≈$30)</li>
 <li>All alert types, Twitch follow sync, advanced options, AI clips, longer history, schedule publish, and more</li>
+<li>Proxy VOD — watch VODs via proxy when Twitch is unavailable in your country</li>
 </ul>
 <h2>Channel advertising (for streamers)</h2>
 <p>Make every bot interaction with your Twitch channel free for users, stay visible in Game alert search when you match, and get recommended to new bot users (including the welcome demo). Cost: <strong>300 Stars</strong> (≈$4.50) / month — checkout in the bot after OAuth ownership check.</p>
@@ -175,6 +178,8 @@ __SHOT:settings__
 <h2>История, расписание, чат</h2>
 <p>История оповещений (7 дней бесплатно / 60 на Premium), инструменты расписания Twitch и Mini App чата стрима из Telegram.</p>
 __SHOTS:history,schedule,chat__
+<h2>Proxy VOD</h2>
+<p>Просмотр публичных VOD Twitch через сервер бота, если Twitch недоступен в вашей стране: Прочее → Proxy VOD, пришлите ссылку на VOD — бот сделает личную страницу плеера на 24 часа; качество до исходного, в плеере можно выбрать другое (Premium / а-ля карт).</p>
 <p><a href="/guide?lang=ru">Читать полную инструкцию →</a></p>
 """,
         "pricing_hero": "Тарифы",
@@ -194,6 +199,7 @@ __SHOTS:history,schedule,chat__
 <li>Полный план <strong>100 Stars</strong> (≈150&nbsp;₽) / мес</li>
 <li>Год <strong>1000 Stars</strong> (≈1&nbsp;500&nbsp;₽) · навсегда <strong>2000 Stars</strong> (≈3&nbsp;000&nbsp;₽)</li>
 <li>Все типы оповещений, sync фолловов Twitch, продвинутые опции, AI-клипы, длинная история, публикация расписания и другие extras</li>
+<li>Proxy VOD — просмотр VOD через прокси, если Twitch недоступен в вашей стране</li>
 </ul>
 <h2>Реклама канала (для стримеров)</h2>
 <p>Любые взаимодействия с вашим Twitch-каналом для пользователей бота — бесплатно; канал всегда в выдаче «оповещение по игре» при совпадении и рекомендуется новым пользователям (включая демо при старте). Стоимость: <strong>300 Stars</strong> (≈450&nbsp;₽) / мес — оплата в боте после OAuth-подтверждения владения.</p>
@@ -258,6 +264,8 @@ __SHOT:settings__
 <h2>Історія, розклад, чат</h2>
 <p>Історія сповіщень (7 днів безкоштовно / 60 на Premium), інструменти розкладу Twitch і Mini App чату стріму з Telegram.</p>
 __SHOTS:history,schedule,chat__
+<h2>Proxy VOD</h2>
+<p>Перегляд публічних VOD Twitch через сервер бота, якщо Twitch недоступний у вашій країні: Інше → Proxy VOD, надішліть посилання на VOD — бот створить особисту сторінку плеєра на 24 години; якість до вихідної, у плеєрі можна вибрати іншу (Premium / а-ля карт).</p>
 <p><a href="/guide?lang=uk">Читати повну інструкцію →</a></p>
 """,
         "pricing_hero": "Тарифи",
@@ -277,6 +285,7 @@ __SHOTS:history,schedule,chat__
 <li>Повний план <strong>100 Stars</strong> (≈$1.50) / міс</li>
 <li>Рік <strong>1000 Stars</strong> (≈$15) · назавжди <strong>2000 Stars</strong> (≈$30)</li>
 <li>Усі типи сповіщень, sync фоловів Twitch, розширені опції, AI-кліпи, довша історія, публікація розкладу та інші extras</li>
+<li>Proxy VOD — перегляд VOD через проксі, якщо Twitch недоступний у вашій країні</li>
 </ul>
 <h2>Реклама каналу (для стрімерів)</h2>
 <p>Будь-які взаємодії з вашим Twitch-каналом для користувачів бота — безкоштовно; канал завжди у видачі «сповіщення за грою» при збігу і рекомендується новим користувачам (включно з демо на старті). Вартість: <strong>300 Stars</strong> (≈$4.50) / міс — оплата в боті після OAuth.</p>
@@ -351,6 +360,8 @@ __SHOT:settings__
 <h2>Cronologia, schedule, chat</h2>
 <p>Cronologia avvisi (7 giorni gratis / 60 con Premium), strumenti schedule Twitch e Mini App chat dallo stream in Telegram.</p>
 __SHOTS:history,schedule,chat__
+<h2>Proxy VOD</h2>
+<p>Guarda i VOD pubblici di Twitch tramite il server del bot se Twitch non è disponibile nel tuo paese: Altro → Proxy VOD, invia un link VOD e ricevi una pagina player personale per 24 ore — qualità fino alla sorgente, selezionabile nel player (Premium / à la carte).</p>
 <p><a href="/guide?lang=it">Leggi la guida completa →</a></p>
 """,
         "pricing_hero": "Prezzi",
@@ -370,6 +381,7 @@ __SHOTS:history,schedule,chat__
 <li>Piano completo <strong>100 Stars</strong> (≈$1.50) / mese</li>
 <li>Anno <strong>1000 Stars</strong> (≈$15) · lifetime <strong>2000 Stars</strong> (≈$30)</li>
 <li>Tutti i tipi di avviso, sync follow Twitch, opzioni avanzate, AI clip, cronologia più lunga, pubblicazione schedule e altri extra</li>
+<li>Proxy VOD — guarda i VOD tramite proxy se Twitch non è disponibile nel tuo paese</li>
 </ul>
 <h2>Pubblicità canale (per streamer)</h2>
 <p>Rendi gratuite per gli utenti del bot tutte le interazioni con il tuo canale Twitch, resta visibile in Avviso di gioco quando corrisponde e vieni consigliato ai nuovi utenti (incluso il demo di benvenuto). Costo: <strong>300 Stars</strong> (≈$4.50) / mese — pagamento nel bot dopo OAuth.</p>

@@ -1089,6 +1089,7 @@ async def receive_new_sub_other(
     from handlers.ai_clips import start_ai_clips
     from handlers.game_info import start_game_info
     from handlers.settings import open_stream_chat, open_whisper_alerts_menu
+    from handlers.vod_proxy import start_vod_proxy
     from handlers.stream_schedule import start_stream_schedule
     from handlers.watch import start_watch_lucky
     from i18n import new_sub_other_keyboard
@@ -1123,6 +1124,7 @@ async def receive_new_sub_other(
         "chat",
         "game_info",
         "channel_stats",
+        "vod_proxy",
     ):
         markup = new_sub_other_keyboard(lang, user_id=query.from_user.id)
         await query.edit_message_reply_markup(reply_markup=markup)
@@ -1148,6 +1150,8 @@ async def receive_new_sub_other(
     if action == "channel_stats":
         await start_channel_stats(update, context)
         return ConversationHandler.END
+    if action == "vod_proxy":
+        return await start_vod_proxy(update, context)
     return await start_stream_schedule(update, context)
 
 async def _go_template_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str) -> int:

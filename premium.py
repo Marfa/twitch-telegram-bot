@@ -46,6 +46,7 @@ FEATURE_IDS: tuple[str, ...] = (
     "follow_monitor",
     "ai_clips",
     "channel_stats",
+    "vod_proxy",
 )
 
 # Wizard steps bundled into advanced_mode (legacy à la carte ids still honored).
@@ -103,6 +104,7 @@ _FEATURE_LABEL_KEYS = {
     "follow_monitor": "premium_feat_follow_monitor",
     "ai_clips": "premium_feat_ai_clips",
     "channel_stats": "premium_feat_channel_stats",
+    "vod_proxy": "premium_feat_vod_proxy",
 }
 
 def deleted_subscriptions_cart_days(db: "Database", user_id: int) -> int:

@@ -47,6 +47,8 @@ _HTTP_RL_HOOKS_LIMIT = 300
 _HTTP_RL_HOOKS_WINDOW_SEC = 60.0
 _HTTP_RL_MEDIA_LIMIT = 30
 _HTTP_RL_MEDIA_WINDOW_SEC = 60.0
+_HTTP_RL_VOD_LIMIT = 600
+_HTTP_RL_VOD_WINDOW_SEC = 60.0
 _HTTP_RL_MAX_KEYS = 10_000
 _COMPILATION_TOKEN_RE = re.compile(r"^/media/compilations/([A-Za-z0-9_-]{20,64})\.mp4$")
 _compilation_db: Any | None = None
@@ -177,6 +179,9 @@ def _enforce_http_rate_limit(handler: BaseHTTPRequestHandler, path: str) -> bool
     elif path.startswith("/media/"):
         limit, window = _HTTP_RL_MEDIA_LIMIT, _HTTP_RL_MEDIA_WINDOW_SEC
         kind = "media"
+    elif path.startswith("/vod/"):
+        limit, window = _HTTP_RL_VOD_LIMIT, _HTTP_RL_VOD_WINDOW_SEC
+        kind = "vod"
     else:
         return False
     key = f"{kind}:{_http_client_ip(handler)}"
@@ -1442,6 +1447,167 @@ def _safe_compilation_token(raw: str) -> str | None:
     return "".join(out)
 
 
+_VOD_PROXY_PATH_RE = re.compile(
+    r"^/vod/p/([A-Za-z0-9_.\-]{10,300})"
+    r"(?:/(master\.m3u8|v/(\d{1,2})\.m3u8|seg/([A-Za-z0-9_.\-]{10,4200})))?$"
+)
+
+
+def _send_vod_html(
+    handler: BaseHTTPRequestHandler, body: bytes, *, status: int = 200
+) -> None:
+    handler.send_response(status)
+    handler.send_header("Content-Type", "text/html; charset=utf-8")
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("X-Robots-Tag", "noindex, nofollow")
+    handler.send_header("Content-Length", str(len(body)))
+    handler.end_headers()
+    if getattr(handler, "command", "GET") != "HEAD":
+        handler.wfile.write(body)
+
+
+def _try_serve_vod_proxy(handler: BaseHTTPRequestHandler, path: str) -> bool:
+    """Serve Proxy VOD pages/playlists/segments. True if handled."""
+    m = _VOD_PROXY_PATH_RE.match(path)
+    if not m:
+        return False
+    import vod_proxy
+
+    token = m.group(1)
+    payload, expired = vod_proxy.parse_page_token_detailed(token)
+    lang = str((payload or {}).get("l") or "en")
+    txt = vod_proxy.page_text(lang)
+    if payload is None:
+        _send_vod_html(
+            handler,
+            vod_proxy.message_page_html(lang=lang, message=txt["unavailable"]),
+            status=404,
+        )
+        return True
+    if expired:
+        if m.group(2) is None:
+            _send_vod_html(
+                handler,
+                vod_proxy.message_page_html(
+                    lang=lang, message=txt["expired"], title=txt["expired"]
+                ),
+                status=410,
+            )
+        else:
+            handler.send_response(410)
+            handler.end_headers()
+        return True
+    vod_id = str(payload.get("v") or "")
+    sub = m.group(2)
+    if sub is None:
+        try:
+            info = vod_proxy.get_vod_info(vod_id)
+        except Exception:
+            logger.exception("vod proxy info failed vod=%s", vod_id)
+            _send_vod_html(
+                handler,
+                vod_proxy.message_page_html(lang=lang, message=txt["unavailable"]),
+                status=502,
+            )
+            return True
+        if info is None:
+            _send_vod_html(
+                handler,
+                vod_proxy.message_page_html(lang=lang, message=txt["unavailable"]),
+                status=404,
+            )
+            return True
+        _send_vod_html(
+            handler, vod_proxy.vod_page_html(info=info, token=token, lang=lang)
+        )
+        return True
+    base = f"/vod/p/{token}"
+    try:
+        if sub == "master.m3u8":
+            body = vod_proxy.build_master_playlist(vod_id, base).encode("utf-8")
+            _send_bytes(
+                handler,
+                body,
+                content_type="application/vnd.apple.mpegurl; charset=utf-8",
+                cache_control="no-store",
+            )
+            return True
+        if m.group(3) is not None:
+            body = vod_proxy.build_variant_playlist(
+                vod_id, int(m.group(3)), f"{base}/seg/"
+            ).encode("utf-8")
+            _send_bytes(
+                handler,
+                body,
+                content_type="application/vnd.apple.mpegurl; charset=utf-8",
+                cache_control="no-store",
+            )
+            return True
+    except vod_proxy.VodUnavailable as exc:
+        handler.send_response(403 if exc.reason == "forbidden" else 404)
+        handler.end_headers()
+        return True
+    except IndexError:
+        handler.send_response(404)
+        handler.end_headers()
+        return True
+    except Exception:
+        logger.exception("vod proxy playlist failed vod=%s sub=%s", vod_id, sub)
+        handler.send_response(502)
+        handler.end_headers()
+        return True
+    # Segment stream.
+    url = vod_proxy.decode_segment_ref(m.group(4) or "")
+    if url is None:
+        handler.send_response(403)
+        handler.end_headers()
+        return True
+    if not vod_proxy.acquire_segment_slot():
+        handler.send_response(503)
+        handler.send_header("Retry-After", "5")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+        return True
+    resp = None
+    try:
+        resp = vod_proxy.open_segment(url)
+        if resp.status_code != 200:
+            handler.send_response(resp.status_code)
+            handler.send_header("Content-Length", "0")
+            handler.end_headers()
+            return True
+        handler.send_response(200)
+        handler.send_header(
+            "Content-Type", resp.headers.get("Content-Type") or "video/MP2T"
+        )
+        handler.send_header("Cache-Control", "private, max-age=3600")
+        length = resp.headers.get("Content-Length")
+        if length:
+            handler.send_header("Content-Length", length)
+        handler.end_headers()
+        if getattr(handler, "command", "GET") == "HEAD":
+            return True
+        for chunk in resp.iter_content(chunk_size=64 * 1024):
+            if chunk:
+                handler.wfile.write(chunk)
+        return True
+    except (BrokenPipeError, ConnectionResetError):
+        return True
+    except Exception:
+        logger.exception("vod proxy segment failed vod=%s", vod_id)
+        if not handler._response_started:
+            handler.send_response(502)
+            handler.end_headers()
+        return True
+    finally:
+        if resp is not None:
+            try:
+                resp.close()
+            except Exception:
+                pass
+        vod_proxy.release_segment_slot()
+
+
 def _try_serve_clip_compilation(handler: BaseHTTPRequestHandler, path: str) -> bool:
     """Stream /media/compilations/{token}.mp4 if done and not expired. True if handled."""
     m = _COMPILATION_TOKEN_RE.match(path)
@@ -1784,6 +1950,9 @@ class _HealthHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if path.startswith("/vod/p/"):
+            if _try_serve_vod_proxy(self, path):
+                return
         if _try_serve_clip_compilation(self, path):
             return
         if _try_serve_site_static(self, path):

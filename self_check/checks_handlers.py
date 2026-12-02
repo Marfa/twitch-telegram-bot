@@ -1875,6 +1875,13 @@ def check_handlers() -> None:
     assert tr("premium_feat_channel_stats", "ru")
     assert tr("premium_feat_channel_stats_desc", "en")
     assert tr("btn_channel_stats", "ru")
+    assert "vod_proxy" in FEATURE_IDS
+    assert "vod_proxy" in prem.purchasable_feature_ids()
+    assert not prem.premium_feature_in_unreleased_beta("vod_proxy")
+    assert tr("premium_feat_vod_proxy", "ru")
+    assert tr("premium_feat_vod_proxy_desc", "en")
+    assert tr("btn_vod_proxy", "ru")
+    assert "24" in tr("vod_proxy_prompt", "ru")
     from handlers.channel_stats import (
         FEATURE_ID as _CS_FID,
         aggregate_samples,

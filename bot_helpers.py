@@ -517,7 +517,7 @@ GROUP_SETUP_CALLBACK_PATTERN = (
     r"dup:|dest:|strip_name:|image_ask:|image_pos:|ignore_keywords:|"
     r"template_typo:|stored_typo_fix:|list_type:|delete_|enable_all|toggle:|sub_toggle:|alert_pause:|"
     r"sys_updates:|sys_availability:|sys_other:|sys_promo:|sys_sync:|sys_beta:|"
-    r"whisper_alerts:|follow_monitor:|ai_clips:|beta_mode:|premium:|alert_history:|lang:(?!cancel)|"
+    r"whisper_alerts:|follow_monitor:|ai_clips:|vod_proxy:|beta_mode:|premium:|alert_history:|lang:(?!cancel)|"
     r"sb_edit:|sb_sched:|import_oauth:|twitch_link:|gv:|topics:|setup_test:)"
 )
 

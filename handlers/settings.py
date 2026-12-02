@@ -624,6 +624,7 @@ async def on_menu_other_conv_entry(
 ) -> int:
     from handlers.game_info import start_game_info
     from handlers.stream_schedule import start_stream_schedule
+    from handlers.vod_proxy import start_vod_proxy
     from handlers.watch import start_watch_lucky
 
     query = update.callback_query
@@ -640,6 +641,8 @@ async def on_menu_other_conv_entry(
         return await start_watch_lucky(update, context)
     if action == "game_info":
         return await start_game_info(update, context)
+    if action == "vod_proxy":
+        return await start_vod_proxy(update, context)
     return await start_stream_schedule(update, context)
 
 
