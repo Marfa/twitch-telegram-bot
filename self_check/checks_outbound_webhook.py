@@ -353,10 +353,20 @@ def check_web_site_locale_helpers() -> None:
     assert b'rel="canonical" href="https://twitchbot.games/blog?lang=ru"' in blog
     assert b'hreflang="en"' not in blog
     assert b'id="twitch-live"' in blog
+    assert b"/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota?lang=ru" in blog
     assert b"/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah?lang=ru" in blog
     assert b"/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru" in blog
     assert b"sw-post-card" in blog
     assert b"sw-post-grid" in blog
+    schedule = web_site.blog_post_page(
+        "kak-upravlyat-raspisaniem-twitch-cherez-bota"
+    )
+    assert schedule is not None
+    assert b"BlogPosting" in schedule
+    assert b"/assets/gallery/cards/card-schedule.ru.png" in schedule
+    assert b"/assets/blog/schedule-slots-day.ru.png" in schedule
+    assert (web_site.ASSETS_DIR / "blog" / "schedule-slots-day.ru.png").is_file()
+    assert b'id="lightbox"' in schedule
     post = web_site.blog_post_page(
         "kak-opoveshat-zritelej-o-predstoyashchih-strimah"
     )
@@ -387,6 +397,10 @@ def check_web_site_locale_helpers() -> None:
     sitemap = web_site.sitemap_bytes() or b""
     assert b"/features" in sitemap and b"/pricing" in sitemap
     assert b"https://twitchbot.games/blog?lang=ru" in sitemap
+    assert (
+        b"https://twitchbot.games/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota?lang=ru"
+        in sitemap
+    )
     assert (
         b"https://twitchbot.games/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah?lang=ru"
         in sitemap

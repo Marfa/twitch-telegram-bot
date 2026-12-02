@@ -725,6 +725,20 @@ class BlogPost:
 # Published RU posts (newest first). Bodies: webapp/blog/{slug}.ru.html
 BLOG_POSTS_RU: tuple[BlogPost, ...] = (
     BlogPost(
+        slug="kak-upravlyat-raspisaniem-twitch-cherez-bota",
+        title=(
+            "Как управлять расписанием Twitch через бота "
+            "(и не мучиться с панелью)"
+        ),
+        description=(
+            "Панель Twitch для слотов медленная; без Affiliate ещё уже. "
+            "Как набрать неделю текстом в боте, опубликовать на Twitch "
+            "и для Affiliate выложить будущие даты."
+        ),
+        date_published="2026-12-02",
+        og_image="/assets/gallery/cards/card-schedule.ru.png",
+    ),
+    BlogPost(
         slug="kak-zritelyu-poluchat-opovesheniya-o-strimah",
         title=(
             "Как зрителю не пропускать стримы и получать оповещения "
