@@ -2836,7 +2836,12 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         try:
             from max_bot import bootstrap_max_subscription
 
-            await asyncio.to_thread(bootstrap_max_subscription)
+            # No proxy probing at startup: with free-proxy autopick the
+            # bootstrap is deferred to the first MAX alert send
+            # (ensure_max_ready_for_send); a static proxy bootstraps now.
+            await asyncio.to_thread(
+                bootstrap_max_subscription, allow_autopick_probe=False
+            )
         except Exception:
             logger.exception("Max subscription bootstrap failed")
         redirect_uri = twitch_oauth_redirect_uri()

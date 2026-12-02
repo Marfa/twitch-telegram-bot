@@ -17,6 +17,7 @@ def run() -> None:
     _check_max_autopick()
     _check_crud_and_ingest()
     _check_bootstrap_subscribe()
+    _check_bootstrap_deferred_startup()
     _check_help_and_commands_payload()
     _check_payload_plain_text_no_redos()
     _check_parse_ingest_path()
@@ -461,6 +462,46 @@ def _check_crud_and_ingest() -> None:
                 )
                 assert st2 == 200
                 assert onboard.called
+
+
+def _check_bootstrap_deferred_startup() -> None:
+    """Startup must not probe proxies; bootstrap runs at first send."""
+    import os
+
+    import max_bot
+
+    max_bot._reset_max_ready_for_tests()
+    # Autopick-only egress + startup mode: no MAX API calls at all.
+    with patch.dict(
+        os.environ, {"MAX_PROXY_URL": "", "MAX_PROXY_AUTOPICK": "1"}
+    ), patch("config.MAX_BOT_TOKEN", "tok"), patch(
+        "config.MAX_PROXY_URL", ""
+    ), patch.object(
+        max_bot.max_api, "set_my_commands", return_value={}
+    ) as cmds, patch.object(
+        max_bot.max_api, "list_subscriptions", return_value=[]
+    ) as listing:
+        assert (
+            max_bot.bootstrap_max_subscription(allow_autopick_probe=False)
+            is False
+        )
+        assert not cmds.called and not listing.called
+        # First send readiness runs the bootstrap exactly once.
+        with patch.object(
+            max_bot, "bootstrap_max_subscription", return_value=True
+        ) as boot:
+            assert max_bot.ensure_max_ready_for_send() is True
+            assert max_bot.ensure_max_ready_for_send() is True
+            assert boot.call_count == 1
+    max_bot._reset_max_ready_for_tests()
+    # _throttled_send ensures readiness before hitting the MAX API.
+    with patch.object(
+        max_bot, "ensure_max_ready_for_send", return_value=True
+    ) as ready, patch.object(
+        max_bot.max_api, "send_message", return_value={"ok": True}
+    ):
+        max_bot._throttled_send(user_id=1, chat_id=None, text="hi")
+        assert ready.called
 
 
 def _check_bootstrap_subscribe() -> None:

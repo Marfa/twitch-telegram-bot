@@ -139,12 +139,39 @@ def ensure_max_bot_commands() -> bool:
         return False
 
 
-def bootstrap_max_subscription() -> bool:
-    """Ensure Max delivers updates to our HTTPS endpoint. Returns True if ok/skipped."""
+def _static_max_proxy_configured() -> bool:
+    from config import MAX_PROXY_URL
+
+    return bool((MAX_PROXY_URL or "").strip())
+
+
+def bootstrap_max_subscription(*, allow_autopick_probe: bool = True) -> bool:
+    """Ensure Max delivers updates to our HTTPS endpoint. Returns True if ok/skipped.
+
+    With ``allow_autopick_probe=False`` (bot startup) no proxy probing or
+    MAX network I/O happens when egress would need the free-proxy
+    autopick: probing can take a minute and must not stall startup /
+    health readiness. The bootstrap then runs lazily via
+    :func:`ensure_max_ready_for_send` right before the first alert send.
+    A static ``MAX_PROXY_URL`` never needs probing, so startup bootstrap
+    proceeds immediately in that case.
+    """
     from config import MAX_BOT_TOKEN
 
     if not (MAX_BOT_TOKEN or "").strip():
         logger.info("MAX_BOT_TOKEN unset — skip Max subscription bootstrap")
+        return False
+    if not allow_autopick_probe and not _static_max_proxy_configured():
+        if max_api.egress_configured():
+            logger.info(
+                "Max bootstrap deferred to first send "
+                "(no proxy probing at startup)"
+            )
+        else:
+            logger.warning(
+                "No MAX egress (MAX_PROXY_URL / MAX_PROXY_AUTOPICK) — "
+                "Max disabled (VPS IP not exposed to MAX)"
+            )
         return False
     if not max_api.egress_configured():
         # Fail closed: no direct VPS → MAX connection, ever.
@@ -195,6 +222,35 @@ def bootstrap_max_subscription() -> bool:
     except max_api.MaxApiError:
         logger.exception("Max subscribe failed")
         return False
+
+
+_max_ready_lock = threading.Lock()
+_max_ready_done = False
+
+
+def ensure_max_ready_for_send() -> bool:
+    """Run the deferred MAX bootstrap once, right before an alert send.
+
+    This is where free-proxy autopick probing belongs: at send time, not
+    at bot startup. Idempotent; a failed attempt is retried on the next
+    send (the bootstrap itself re-checks existing subscriptions).
+    """
+    global _max_ready_done
+    if _max_ready_done:
+        return True
+    with _max_ready_lock:
+        if _max_ready_done:
+            return True
+        if bootstrap_max_subscription():
+            _max_ready_done = True
+            return True
+        return False
+
+
+def _reset_max_ready_for_tests() -> None:
+    global _max_ready_done
+    with _max_ready_lock:
+        _max_ready_done = False
 
 
 def handle_updates_post(
@@ -1194,6 +1250,9 @@ def _throttled_send(
     attachments: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     peer = f"u:{user_id}" if user_id is not None else f"c:{chat_id}"
+    # Egress (proxy probe/pick + commands/subscription bootstrap) is
+    # ensured here, immediately before sending — never at bot startup.
+    ensure_max_ready_for_send()
     with _throttle_lock:
         now = time.monotonic()
         last = _last_send_at.get(peer, 0.0)
