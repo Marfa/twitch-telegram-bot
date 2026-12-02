@@ -346,6 +346,54 @@ def check_alert_setting_order() -> None:
     assert set(EDIT_FIELD) == set(ALERT_SETTING_ORDER)
     assert EDIT_FIELD["categories"] == "category_filter"
 
+    from alert_settings import ADVOPT_ADVANCED_IDS, ADVOPT_MAIN_IDS
+
+    adv_collapsed = advanced_options_keyboard(
+        "en",
+        want_image=False,
+        want_strip=False,
+        want_ignore=False,
+        want_categories=False,
+        want_delay=False,
+        want_repeat=False,
+        want_overlap=True,
+        want_delete=False,
+        want_pin=False,
+        want_chat=False,
+        want_buttons=False,
+        want_live_remind=False,
+        want_top_donations=False,
+        want_preview=False,
+        want_schedule_block_repeats=False,
+        want_schedule_cancel=False,
+        want_multistream=False,
+        show_categories=True,
+        show_delay=True,
+        show_repeat=True,
+        show_repeats=True,
+        show_overlap=True,
+        show_buttons=True,
+        show_live_remind=True,
+        show_top_donations=True,
+        show_preview=True,
+        show_schedule_remind=False,
+        show_schedule_block_repeats=True,
+        show_schedule_cancel=True,
+        show_multistream=True,
+        advanced_expanded=False,
+    )
+    collapsed_cbs = [
+        b.callback_data or ""
+        for row in adv_collapsed.inline_keyboard
+        for b in row
+    ]
+    assert "advopt:section:advanced" in collapsed_cbs
+    assert _advopt_ids(adv_collapsed) == [
+        sid
+        for sid in ALERT_SETTING_ORDER
+        if sid in ADVOPT_MAIN_IDS and sid != "schedule_remind"
+    ]
+
     adv = advanced_options_keyboard(
         "en",
         want_image=False,
@@ -378,10 +426,19 @@ def check_alert_setting_order() -> None:
         show_schedule_block_repeats=True,
         show_schedule_cancel=True,
         show_multistream=True,
+        advanced_expanded=True,
     )
-    assert _advopt_ids(adv) == [
-        sid for sid in ALERT_SETTING_ORDER if sid != "schedule_remind"
+    # Expanded keyboard: main toggles first, then advanced (each group keeps ALERT_SETTING_ORDER).
+    expected_expanded = [
+        sid
+        for sid in ALERT_SETTING_ORDER
+        if sid in ADVOPT_MAIN_IDS and sid != "schedule_remind"
+    ] + [
+        sid
+        for sid in ALERT_SETTING_ORDER
+        if sid in ADVOPT_ADVANCED_IDS and sid != "schedule_remind"
     ]
+    assert _advopt_ids(adv) == expected_expanded
 
     edit = edit_options_keyboard(
         1,
