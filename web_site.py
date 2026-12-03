@@ -741,6 +741,20 @@ class BlogPost:
 # Published RU posts (newest first). Bodies: webapp/blog/{slug}.ru.html
 BLOG_POSTS_RU: tuple[BlogPost, ...] = (
     BlogPost(
+        slug="gta6-life-prilozhenie-kompanon",
+        title=(
+            "GTA 6 Life: неофициальный справочник, "
+            "чтобы пройти GTA VI на 100%"
+        ),
+        description=(
+            "Неофициальный компаньон GTA 6 Life: интерактивная карта "
+            "штата Леонида, прохождение миссия за миссией, трофеи "
+            "и чит-коды для PS5 и Xbox. Бесплатно в Google Play."
+        ),
+        date_published="2026-12-03",
+        og_image="/assets/blog/gta6-life-companion-banner.ru.jpg",
+    ),
+    BlogPost(
         slug="kak-uznat-o-twitch-drops-cherez-bota",
         title=(
             "Как узнать о Twitch Drops и не пропустить стримы, "
