@@ -1988,10 +1988,14 @@ async def _smoke_delivery_and_helpers(db) -> None:
     assert sched_kwargs["stop_before"].endswith("Z")
     twitch_sched.resolve_game_description.assert_called()
     assert twitch_sched.resolve_game_description.call_args.args[0] == "493057"
-    sent = bot.send_message.await_args.kwargs.get("text") or ""
-    assert "ATOM RPG" in sent
-    assert "Post-apocalyptic RPG" in sent
-    assert "—" not in sent
+    # Reminder may be followed by one-shot premium trial offer DM.
+    sent_texts = [
+        str(c.kwargs.get("text") or "") for c in bot.send_message.await_args_list
+    ]
+    assert any("ATOM RPG" in text for text in sent_texts)
+    assert any("Post-apocalyptic RPG" in text for text in sent_texts)
+    reminder_text = next(t for t in sent_texts if "ATOM RPG" in t)
+    assert "—" not in reminder_text
 
     # No Helix category → {game} uses segment title as on the Twitch schedule.
     title_only_uid = _FREE_UID + 41
@@ -2101,7 +2105,12 @@ async def _smoke_delivery_and_helpers(db) -> None:
     ctx = _ctx(application)
     ctx.job = None
     await check_schedule_reminders(ctx)
-    assert bot.send_message.await_count == 1
+    # Reminder (+ optional one-shot trial offer after first alert).
+    assert bot.send_message.await_count >= 1
+    assert any(
+        "Remind" in str(c.kwargs.get("text") or "")
+        for c in bot.send_message.await_args_list
+    )
     block_sub = db.get_subscription(block_sub_id, block_uid)
     assert block_sub is not None
     assert block_sub.last_schedule_reminder_segment_id == "seg-day-a"
