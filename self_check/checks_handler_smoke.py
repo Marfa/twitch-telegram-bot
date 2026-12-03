@@ -1391,10 +1391,20 @@ async def _smoke_premium_and_menus(db) -> None:
         ctx = _ctx(application)
         await successful_premium_payment(update, ctx)
 
+    # Plans/trial need ≥1 delivered alert (conversion gate).
+    for _uid in (_FREE_UID, _FREE_UID + 7):
+        db.upsert_user(_uid)
+        db.set_user_locale(_uid, "ru")
+        db.add_alert_history(
+            _uid,
+            subscription_id=None,
+            twitch_username="smoke",
+            alert_type="live",
+            message_text="smoke alert",
+        )
+
     # Trial confirm callback
     update, query = _cb_update(_FREE_UID + 7, "premium:trial_confirm")
-    db.upsert_user(_FREE_UID + 7)
-    db.set_user_locale(_FREE_UID + 7, "ru")
     ctx = _ctx(application)
     await on_premium_callback(update, ctx)
     query.answer.assert_awaited()
