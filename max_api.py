@@ -22,6 +22,9 @@ Network isolation (MAX sees as little of this server as possible):
   and MAX sees a rotating egress IP — accepted trade-off, opt-in only.
 * No proxy available (none configured, or autopick finds no live one) =
   **no MAX traffic at all** (fail closed). No direct-connection fallback.
+* Health probes (``get_me(reproxy=False)`` / ``has_egress_ready``) never
+  run the free-proxy scan — same deferral as startup; only a cached or
+  static proxy is checked.
 * The MAX session ignores ambient ``HTTP_PROXY``/``HTTPS_PROXY``
   (``trust_env=False``), blocks cookies, refuses redirects, and sends a
   generic User-Agent — nothing about Python/requests, this repo, or the
@@ -165,6 +168,28 @@ def egress_configured() -> bool:
         return True
     except MaxApiError:
         return _autopick_enabled()
+
+
+def has_egress_ready() -> bool:
+    """True when MAX can be reached without running a free-proxy scan.
+
+    Static ``MAX_PROXY_URL`` is ready when valid. Autopick is ready only
+    while a previously confirmed proxy is still cached — cheap checks
+    (health probes) must not call :func:`_picked_proxy`.
+    """
+    if _proxy_url():
+        try:
+            _validated_proxy()
+            return True
+        except MaxApiError:
+            return False
+    if not _autopick_enabled():
+        return False
+    with _autopick_lock:
+        cached = _autopick_cache
+    if not cached:
+        return False
+    return (time.monotonic() - cached[1]) < _AUTOPICK_TTL_SEC
 
 
 def _current_proxy() -> str:
@@ -418,12 +443,16 @@ def _request(
     url: str,
     *,
     session: requests.Session | None = None,
+    reproxy: bool = True,
     **kwargs: Any,
 ) -> requests.Response:
     """Single egress point for *all* MAX traffic: proxied, no redirects.
 
     Raises MaxApiError before any socket is opened when the dedicated
     proxy is missing/invalid — MAX never sees a direct VPS connection.
+
+    ``reproxy=False`` (health probes): one attempt via the current proxy
+    only — never scan free lists or rotate picks from a monitor poll.
     """
     http = _http(session)
     kwargs.setdefault("timeout", 30)
@@ -435,9 +464,25 @@ def _request(
     # mode; otherwise a dead pick is dropped so the *next* call re-picks.
     autopick_active = not _proxy_url() and _autopick_enabled()
     is_get = method.upper() == "GET"
-    attempts = 3 if autopick_active else (2 if is_get else 1)
+    if not reproxy:
+        attempts = 1
+    else:
+        attempts = 3 if autopick_active else (2 if is_get else 1)
     for attempt in range(attempts):
-        proxy_url = _current_proxy()
+        if reproxy:
+            proxy_url = _current_proxy()
+        elif _proxy_url():
+            proxy_url = _validated_proxy()
+        else:
+            # Cached autopick only — never call _picked_proxy from health.
+            with _autopick_lock:
+                cached = _autopick_cache
+            if not cached or (time.monotonic() - cached[1]) >= _AUTOPICK_TTL_SEC:
+                raise MaxApiError(
+                    "autopick deferred — no cached proxy",
+                    code="autopick_deferred",
+                )
+            proxy_url = cached[0]
         kwargs["proxies"] = {"http": proxy_url, "https": proxy_url}
         try:
             http.cookies.clear()
@@ -447,14 +492,15 @@ def _request(
             resp = http.request(method, url, **kwargs)
         except requests.RequestException as exc:
             _invalidate_autopick(proxy_url)
-            retryable = is_get or isinstance(
-                exc, requests.exceptions.ProxyError
+            retryable = reproxy and (
+                is_get or isinstance(exc, requests.exceptions.ProxyError)
             )
             if retryable and attempt + 1 < attempts:
                 continue
             # str(exc) can embed the proxy URL (credentials) — type only.
             raise MaxApiError(
-                f"network error ({type(exc).__name__})"
+                f"network error ({type(exc).__name__})",
+                code="network",
             ) from exc
         try:
             http.cookies.clear()
@@ -467,7 +513,7 @@ def _request(
                 code="redirect",
             )
         return resp
-    raise MaxApiError("network error (no attempt)")  # pragma: no cover
+    raise MaxApiError("network error (no attempt)", code="network")  # pragma: no cover
 
 
 def _access_token() -> str:
@@ -521,9 +567,20 @@ def get_me(
     *,
     token: str | None = None,
     session: requests.Session | None = None,
+    reproxy: bool = True,
 ) -> dict[str, Any]:
-    """GET /me — bot identity."""
-    resp = _request("GET", f"{API_BASE}/me", headers=_headers(token), session=session)
+    """GET /me — bot identity.
+
+    ``reproxy=False`` for health probes: one shot via the current/cached
+    proxy, no free-list scan or pick rotation.
+    """
+    resp = _request(
+        "GET",
+        f"{API_BASE}/me",
+        headers=_headers(token),
+        session=session,
+        reproxy=reproxy,
+    )
     data = _parse_body(resp)
     _raise_if_failed(resp, data)
     return data

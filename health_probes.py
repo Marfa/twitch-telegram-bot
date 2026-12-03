@@ -554,7 +554,13 @@ def _probe_clips_oauth() -> tuple[int, bytes]:
 
 
 def _probe_max() -> tuple[int, bytes]:
-    """MAX Bot API: GET /me when MAX_BOT_TOKEN is set."""
+    """MAX Bot API: GET /me when MAX_BOT_TOKEN is set.
+
+    Free-proxy autopick is deferred (same as bot startup): PingZen must
+    not scan public proxy lists or rotate picks. With no cached pick yet,
+    report ok — a real send establishes egress later. With a cached or
+    static proxy, one ``/me`` attempt (no reproxy thrash).
+    """
     from config import MAX_BOT_TOKEN, MAX_UPDATES_SECRET
 
     import max_api
@@ -568,12 +574,20 @@ def _probe_max() -> tuple[int, bytes]:
         # Fail closed by design: without a proxy egress (static or
         # autopick) the bot never talks to MAX directly.
         return _fail(b"proxy")
+    if not max_api.has_egress_ready():
+        return _ok()
     try:
-        data = max_api.get_me()
+        data = max_api.get_me(reproxy=False)
     except max_api.MaxApiError as exc:
+        if exc.code == "autopick_deferred":
+            return _ok()
         if exc.status_code in (401, 403):
             return _fail(b"auth")
-        logger.warning("health probe max failed status=%s", exc.status_code)
+        logger.warning(
+            "health probe max failed status=%s code=%s",
+            exc.status_code,
+            exc.code,
+        )
         return _fail(b"http" if exc.status_code else b"net")
     except Exception:
         logger.exception("health probe max failed")

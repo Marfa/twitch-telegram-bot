@@ -15,6 +15,7 @@ def run() -> None:
     _check_ca_bundle()
     _check_max_egress_isolation()
     _check_max_autopick()
+    _check_max_health_probe_defers_autopick()
     _check_crud_and_ingest()
     _check_bootstrap_subscribe()
     _check_bootstrap_deferred_startup()
@@ -158,7 +159,11 @@ def _check_max_egress_isolation() -> None:
     import max_api
 
     # No proxy → no socket at all, and no credential leak in the error.
-    with patch.dict(os.environ, {"MAX_PROXY_URL": ""}):
+    # Clear AUTOPICK too: a loaded .env with MAX_PROXY_AUTOPICK=1 would
+    # otherwise make egress look configured.
+    with patch.dict(
+        os.environ, {"MAX_PROXY_URL": "", "MAX_PROXY_AUTOPICK": "0"}
+    ):
         assert max_api.egress_configured() is False
         session = MagicMock()
         try:
@@ -175,7 +180,10 @@ def _check_max_egress_isolation() -> None:
         "socks5h://:1080",
         "not-a-url",
     ):
-        with patch.dict(os.environ, {"MAX_PROXY_URL": bad_proxy}):
+        with patch.dict(
+            os.environ,
+            {"MAX_PROXY_URL": bad_proxy, "MAX_PROXY_AUTOPICK": "0"},
+        ):
             assert max_api.egress_configured() is False, bad_proxy
             try:
                 max_api._validated_proxy()
@@ -244,7 +252,12 @@ def _check_max_egress_isolation() -> None:
     # Bootstrap is fail-closed too: no proxy → MAX API is never called.
 
     with patch.dict(
-        os.environ, {"MAX_PROXY_URL": "", "MAX_BOT_TOKEN": "tok"}
+        os.environ,
+        {
+            "MAX_PROXY_URL": "",
+            "MAX_PROXY_AUTOPICK": "0",
+            "MAX_BOT_TOKEN": "tok",
+        },
     ), patch("config.MAX_BOT_TOKEN", "tok"), patch.object(
         max_bot.max_api, "list_subscriptions", return_value=[]
     ) as listing:
@@ -462,6 +475,64 @@ def _check_crud_and_ingest() -> None:
                 )
                 assert st2 == 200
                 assert onboard.called
+
+
+def _check_max_health_probe_defers_autopick() -> None:
+    """PingZen /health/c/max must not scan free proxies or rotate picks."""
+    import os
+    import time
+
+    import health_probes as probes
+    import max_api
+    from health_probes import clear_probe_cache_for_tests
+
+    max_api._reset_autopick_for_tests()
+    clear_probe_cache_for_tests()
+    env = {"MAX_PROXY_URL": "", "MAX_PROXY_AUTOPICK": "1"}
+    with (
+        patch.dict(os.environ, env),
+        patch("config.MAX_BOT_TOKEN", "tok"),
+        patch("config.MAX_UPDATES_SECRET", "maxupd_secret"),
+        patch.object(max_api, "_picked_proxy") as pick,
+        patch.object(max_api, "get_me") as get_me,
+    ):
+        assert max_api.has_egress_ready() is False
+        assert probes._probe_max() == (200, b"ok")
+        assert not pick.called
+        assert not get_me.called
+
+    # Cached pick: one /me without reproxy thrash; never call _picked_proxy.
+    max_api._autopick_cache = ("socks5h://45.155.204.10:1080", time.monotonic())
+    clear_probe_cache_for_tests()
+    with (
+        patch.dict(os.environ, env),
+        patch("config.MAX_BOT_TOKEN", "tok"),
+        patch("config.MAX_UPDATES_SECRET", "maxupd_secret"),
+        patch.object(max_api, "_picked_proxy") as pick,
+        patch.object(max_api, "get_me", return_value={"user_id": 1}) as get_me,
+    ):
+        assert max_api.has_egress_ready() is True
+        assert probes._probe_max() == (200, b"ok")
+        assert not pick.called
+        assert get_me.call_count == 1
+        assert get_me.call_args.kwargs.get("reproxy") is False
+
+    # Dead cached pick → net, and invalidate leaves the next probe deferred.
+    clear_probe_cache_for_tests()
+    with (
+        patch.dict(os.environ, env),
+        patch("config.MAX_BOT_TOKEN", "tok"),
+        patch("config.MAX_UPDATES_SECRET", "maxupd_secret"),
+        patch.object(
+            max_api,
+            "get_me",
+            side_effect=max_api.MaxApiError(
+                "network error (ProxyError)", code="network"
+            ),
+        ),
+    ):
+        assert probes._probe_max() == (503, b"net")
+    max_api._reset_autopick_for_tests()
 
 
 def _check_bootstrap_deferred_startup() -> None:
