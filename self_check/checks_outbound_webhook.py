@@ -317,6 +317,8 @@ def check_web_site_locale_helpers() -> None:
     assert card.is_file()
     assert (web_site.ASSETS_DIR / "gallery" / "cards" / "card-settings.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "gallery" / "cards" / "card-chat.ru.png").is_file()
+    assert (web_site.ASSETS_DIR / "gallery" / "cards" / "card-drops-catalog.ru.png").is_file()
+    assert (web_site.ASSETS_DIR / "gallery" / "cards" / "card-drops-streams.ru.png").is_file()
     landing = web_site.landing_page() or b""
     assert b'url("/site/images/hero-bg.jpg")' in landing
     assert b'rel="preload"' in landing and b"hero-bg.jpg" in landing
@@ -325,6 +327,8 @@ def check_web_site_locale_helpers() -> None:
     assert b"GTM-M26XCRLZ" in landing
     assert b"/site/css/stillwater.css" in landing
     assert b"/assets/gallery/cards/card-alerts.ru.png" in landing
+    assert b"/assets/gallery/cards/card-drops-catalog.ru.png" in landing
+    assert b"/assets/gallery/cards/card-drops-streams.ru.png" in landing
     assert b"/assets/gallery/cards/card-settings.ru.png" in landing
     assert b"/assets/gallery/cards/card-chat.ru.png" in landing
     assert b'href="/features?lang=ru"' in landing
@@ -349,6 +353,9 @@ def check_web_site_locale_helpers() -> None:
     assert b'rel="canonical" href="https://twitchbot.games/features?lang=en"' not in features_en
     assert b"/assets/gallery/cards/card-alerts.ru.png" in features
     assert b"/assets/gallery/cards/card-chat.ru.png" in features
+    assert b"/assets/gallery/cards/card-drops-catalog.ru.png" in features
+    assert b"/assets/gallery/cards/card-drops-streams.ru.png" in features
+    assert "Twitch Drops".encode() in features
     assert b"sw-feature-gallery" in features
     assert "В боте".encode() not in features
     assert b"__SHOT:" not in features
@@ -364,11 +371,18 @@ def check_web_site_locale_helpers() -> None:
     assert b'rel="canonical" href="https://twitchbot.games/blog?lang=ru"' in blog
     assert b'hreflang="en"' not in blog
     assert b'id="twitch-live"' in blog
+    assert b"/blog/kak-uznat-o-twitch-drops-cherez-bota?lang=ru" in blog
     assert b"/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota?lang=ru" in blog
     assert b"/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah?lang=ru" in blog
     assert b"/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru" in blog
     assert b"sw-post-card" in blog
     assert b"sw-post-grid" in blog
+    drops = web_site.blog_post_page("kak-uznat-o-twitch-drops-cherez-bota")
+    assert drops is not None
+    assert b"BlogPosting" in drops
+    assert b"/assets/gallery/cards/card-drops-catalog.ru.png" in drops
+    assert b"/assets/gallery/cards/card-drops-streams.ru.png" in drops
+    assert b"twitchdrops.app" in drops
     schedule = web_site.blog_post_page(
         "kak-upravlyat-raspisaniem-twitch-cherez-bota"
     )
@@ -408,6 +422,10 @@ def check_web_site_locale_helpers() -> None:
     sitemap = web_site.sitemap_bytes() or b""
     assert b"/features" in sitemap and b"/pricing" in sitemap
     assert b"https://twitchbot.games/blog?lang=ru" in sitemap
+    assert (
+        b"https://twitchbot.games/blog/kak-uznat-o-twitch-drops-cherez-bota?lang=ru"
+        in sitemap
+    )
     assert (
         b"https://twitchbot.games/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota?lang=ru"
         in sitemap

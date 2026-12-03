@@ -73,6 +73,9 @@ _UI = {
 <h2>Alert types</h2>
 <p>Stream start (free), category change, upcoming from Twitch schedule, stream end, Drops, game alerts, release dates (IGDB), and free giveaways.</p>
 __SHOT:alerts__
+<h2>Twitch Drops</h2>
+<p>Browse active drop campaigns in chat, subscribe to new Drops digests, and get live streams where the reward can be earned — without hunting campaign pages by hand. Premium: alert types beyond stream start.</p>
+__SHOTS:drops-catalog,drops-streams__
 <h2>Destinations</h2>
 <p>Private chat, Telegram channel/group with topics, Discord Incoming Webhook, Max DMs, or your own HTTPS JSON webhook with HMAC.</p>
 __SHOT:dest__
@@ -167,6 +170,9 @@ __TWITCH_LIVE_INLINE__
 <h2>Типы оповещений</h2>
 <p>Старт стрима (бесплатно), смена категории, предстоящий по Twitch schedule, конец эфира, Drops, оповещение по игре, выход релизов (IGDB) и раздачи.</p>
 __SHOT:alerts__
+<h2>Twitch Drops</h2>
+<p>Каталог активных кампаний в чате, дайджест новых Drops и оповещения о стримах, где награду можно получить — без ручного мониторинга сайтов. Premium: «Типы кроме старта стрима».</p>
+__SHOTS:drops-catalog,drops-streams__
 <h2>Куда слать</h2>
 <p>Личка, канал/группа Telegram с темами, Discord Incoming Webhook, Max или свой HTTPS JSON webhook с HMAC.</p>
 __SHOT:dest__
@@ -251,6 +257,9 @@ __TWITCH_LIVE_INLINE__
 <h2>Типи сповіщень</h2>
 <p>Старт стріму (безкоштовно), зміна категорії, майбутній за Twitch schedule, кінець ефіру, Drops, сповіщення за грою, релізи (IGDB) і роздачі.</p>
 __SHOT:alerts__
+<h2>Twitch Drops</h2>
+<p>Каталог активних кампаній у чаті, дайджест нових Drops і сповіщення про стріми, де можна отримати нагороду — без ручного моніторингу сайтів. Premium: «Типи крім старту стріму».</p>
+__SHOTS:drops-catalog,drops-streams__
 <h2>Куди надсилати</h2>
 <p>Особисті, канал/група Telegram з темами, Discord Incoming Webhook, Max або власний HTTPS JSON webhook з HMAC.</p>
 __SHOT:dest__
@@ -345,6 +354,9 @@ __TWITCH_LIVE_INLINE__
 <h2>Tipi di avviso</h2>
 <p>Inizio stream (gratis), cambio categoria, imminente da Twitch schedule, fine live, Drops, avvisi gioco, uscite (IGDB) e giveaway.</p>
 __SHOT:alerts__
+<h2>Twitch Drops</h2>
+<p>Catalogo delle campagne attive in chat, digest dei nuovi Drops e avvisi sugli stream dove puoi ottenere la ricompensa — senza cercare le pagine a mano. Premium: tipi di avviso oltre all’inizio stream.</p>
+__SHOTS:drops-catalog,drops-streams__
 <h2>Destinazioni</h2>
 <p>Chat privata, canale/gruppo Telegram con topic, Discord Incoming Webhook, Max o il tuo HTTPS JSON webhook con HMAC.</p>
 __SHOT:dest__
@@ -729,6 +741,20 @@ class BlogPost:
 # Published RU posts (newest first). Bodies: webapp/blog/{slug}.ru.html
 BLOG_POSTS_RU: tuple[BlogPost, ...] = (
     BlogPost(
+        slug="kak-uznat-o-twitch-drops-cherez-bota",
+        title=(
+            "Как узнать о Twitch Drops и не пропустить стримы, "
+            "где их выдают"
+        ),
+        description=(
+            "Сложно уследить, какие Drops есть и где их фармить. "
+            "Как в боте открыть каталог кампаний, подписаться на новые "
+            "и получать стримы с тегом Drops в Telegram."
+        ),
+        date_published="2026-12-03",
+        og_image="/assets/gallery/cards/card-drops-catalog.ru.png",
+    ),
+    BlogPost(
         slug="kak-upravlyat-raspisaniem-twitch-cherez-bota",
         title=(
             "Как управлять расписанием Twitch через бота "
@@ -975,6 +1001,40 @@ _FEATURE_CARDS: list[dict[str, object]] = [
             "ru": "Старт стрима, смена категории, schedule, конец эфира, Drops, игра, релизы и раздачи.",
             "uk": "Старт стріму, зміна категорії, schedule, кінець ефіру, Drops, гра, релізи і роздачі.",
             "it": "Inizio stream, cambio categoria, schedule, fine live, Drops, gioco, uscite e giveaway.",
+        },
+    },
+    {
+        "id": "drops-catalog",
+        "file": "card-drops-catalog.ru.png",
+        "guide": "#new",
+        "title": {
+            "en": "Drops catalog",
+            "ru": "Каталог Drops",
+            "uk": "Каталог Drops",
+            "it": "Catalogo Drops",
+        },
+        "blurb": {
+            "en": "Active campaigns in chat plus an optional digest when new Drops appear.",
+            "ru": "Активные кампании в чате и опциональный дайджест, когда появляются новые Drops.",
+            "uk": "Активні кампанії в чаті й опційний дайджест, коли з’являються нові Drops.",
+            "it": "Campagne attive in chat e digest opzionale quando compaiono nuovi Drops.",
+        },
+    },
+    {
+        "id": "drops-streams",
+        "file": "card-drops-streams.ru.png",
+        "guide": "#new",
+        "title": {
+            "en": "Drops streams",
+            "ru": "Стримы с Drops",
+            "uk": "Стріми з Drops",
+            "it": "Stream con Drops",
+        },
+        "blurb": {
+            "en": "Live channels for a campaign, how-to-earn notes, and a link to campaign details.",
+            "ru": "Live по кампании, блок «как получить» и ссылка на подробности.",
+            "uk": "Live за кампанією, блок «як отримати» і посилання на деталі.",
+            "it": "Live della campagna, note su come ottenere e link ai dettagli.",
         },
     },
     {
