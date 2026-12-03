@@ -66,10 +66,22 @@ _ADMIN_UID = 1
 class _BotCapture:
     def __init__(self) -> None:
         self.markups: list = []
+        self.texts: list[str] = []
         self.pulsed_wizard = False
+
+    @staticmethod
+    def _text_from_call(args, kwargs) -> str | None:
+        if "text" in kwargs and kwargs["text"] is not None:
+            return str(kwargs["text"])
+        if args and len(args) >= 2 and args[1] is not None:
+            return str(args[1])
+        return None
 
     def wrap(self, bot: AsyncMock) -> AsyncMock:
         async def _send_message(*args, **kwargs):
+            text = self._text_from_call(args, kwargs)
+            if text is not None:
+                self.texts.append(text)
             self.markups.extend(markups_from_call(kwargs))
             return SimpleNamespace(message_id=len(self.markups) + 1, chat_id=0)
 
@@ -82,6 +94,9 @@ class _BotCapture:
 
     def wrap_message(self, msg: MagicMock) -> MagicMock:
         async def _reply_text(*args, **kwargs):
+            text = self._text_from_call(args, kwargs)
+            if text is not None:
+                self.texts.append(text)
             self.markups.extend(markups_from_call(kwargs))
             return SimpleNamespace(message_id=len(self.markups) + 1, chat_id=0)
 
@@ -90,6 +105,9 @@ class _BotCapture:
 
     def wrap_query(self, query: AsyncMock) -> AsyncMock:
         async def _edit_message_text(*args, **kwargs):
+            text = self._text_from_call(args, kwargs)
+            if text is not None:
+                self.texts.append(text)
             self.markups.extend(markups_from_call(kwargs))
             return None
 
@@ -114,6 +132,7 @@ class _BotCapture:
             f"got markups={self.markups!r}, pulsed_wizard={self.pulsed_wizard}"
         )
         self.markups.clear()
+        self.texts.clear()
         self.pulsed_wizard = False
 
 
@@ -742,20 +761,48 @@ async def _scenario_subscriptions(db) -> None:
     ]
     assert any(cb.startswith("list_del:") for cb in restored_cbs)
 
+    # Cart shows the same detail cards as «Мои подписки» (type, settings, dest).
+    cart_sub_id = db.add_subscription(
+        owner_id=_FREE_UID,
+        twitch_username="cartchan",
+        twitch_user_id="101",
+        message_template="cart {streamer}",
+        dest_type="dm",
+        chat_id=_FREE_UID,
+        thread_id=None,
+        delay_minutes=15,
+        attach_chat_button=True,
+        enabled=True,
+    )
+    assert db.delete_subscription(cart_sub_id, _FREE_UID, to_cart=True)
+
     application, bot = _app(db)
     cap = _BotCapture()
     cap.wrap(bot)
     update = _msg_update(_FREE_UID, btn("cart", "ru"), cap)
     ctx = _ctx(application)
     with patch(
-        "handlers.subscriptions.beta_features.is_enabled",
-        side_effect=lambda _db, _uid, feat: feat == "deleted-subscriptions-cart",
+        "handlers.subscriptions._deleted_subscriptions_cart_enabled",
+        return_value=True,
     ), patch(
         "handlers.subscriptions.prem.deleted_subscriptions_cart_days",
         return_value=10,
     ):
         await open_cart_menu(update, ctx)
-    cap.assert_turn("subscriptions_cart")
+    cart_blob = "\n".join(cap.texts)
+    assert "cartchan" in cart_blob
+    assert "• Оповещение: начало стрима" in cart_blob
+    assert "• Кнопка чата: да" in cart_blob
+    cart_cbs = [
+        (b.callback_data or "")
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert any(cb.startswith("delete_cart_sel:") for cb in cart_cbs)
+    assert "delete_cart_restore_go" in cart_cbs
+    cap.assert_turn("subscriptions_cart_details")
 
     application, bot = _app(db)
     cap = _BotCapture()

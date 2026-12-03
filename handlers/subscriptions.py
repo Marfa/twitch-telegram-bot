@@ -61,6 +61,7 @@ from db.models import (
     dump_category_watch_prefs,
     migrate_sub_fields_for_alert_type,
     parse_category_watch_prefs,
+    subscription_from_cart_snapshot,
 )
 from handlers.delivery import _resolve_chat_display_name
 from handlers.monitoring import _is_unchanged_message_edit
@@ -771,8 +772,15 @@ async def open_cart_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         user_id, days=days, is_demo=is_demo, limit=100
     )
     types, kind, view = _store_delete_cart_state(
-        context, items, days=days, kind=None, selected=set()
+        context,
+        items,
+        days=days,
+        kind=None,
+        selected=set(),
+        owner_id=user_id,
     )
+    parse_mode = None
+    disable_preview = False
     if not items:
         text = t("cart_empty", lang, days=days)
         markup = None
@@ -780,16 +788,31 @@ async def open_cart_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         text = t("cart_type_pick", lang)
         markup = _alert_type_pick_keyboard(lang, types, "delete_cart_type")
     else:
-        text = t("cart_prompt", lang, days=days)
         if not view:
             text = t("cart_empty", lang, days=days)
             markup = None
         else:
-            markup = _delete_cart_keyboard(lang, view, set())
+            text, markup = await _compose_delete_cart_message(
+                context.bot,
+                context,
+                lang,
+                view,
+                set(),
+                days=days,
+                owner_id=user_id,
+            )
+            parse_mode = ParseMode.HTML
+            disable_preview = True
     await _pulse_reply_keyboard(
         context.bot, chat_id, _menu(lang, user_id), user_id=user_id, lang=lang
     )
-    await context.bot.send_message(chat_id, text, reply_markup=markup)
+    await context.bot.send_message(
+        chat_id,
+        text,
+        reply_markup=markup,
+        parse_mode=parse_mode,
+        disable_web_page_preview=disable_preview,
+    )
 
 
 async def on_menu_subs_cart(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -5369,17 +5392,24 @@ def _delete_cart_view(items: list, kind: str | None) -> tuple[list[str], str | N
     return types, kind, view
 
 
+def _cart_item_display_name(item) -> str:
+    return str(getattr(item, "twitch_username", "") or "") or str(
+        getattr(item, "twitch_user_id", "") or ""
+    )
+
+
 def _delete_cart_keyboard(
     lang: str,
-    items: list,
+    numbered_items: list[tuple[int, object]],
     selected: set[int],
+    *,
+    page: int = 0,
+    total_pages: int = 1,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
-    for idx, item in enumerate(items, 1):
+    for idx, item in numbered_items:
         cart_id = int(item.cart_id)
-        display = str(getattr(item, "twitch_username", "") or "") or str(
-            getattr(item, "twitch_user_id", "") or ""
-        )
+        display = _cart_item_display_name(item)
         mark = "✅ " if cart_id in selected else ""
         rows.append(
             [
@@ -5389,6 +5419,8 @@ def _delete_cart_keyboard(
                 )
             ]
         )
+    if total_pages > 1:
+        rows.append(_subs_page_nav_row("delete_cart_page", page, total_pages))
     if selected:
         rows.append(
             [
@@ -5409,6 +5441,141 @@ def _delete_cart_keyboard(
     return InlineKeyboardMarkup(rows)
 
 
+async def _format_cart_overview_lines(
+    bot,
+    lang: str,
+    items: list,
+    *,
+    owner_id: int = 0,
+) -> list[tuple[str, object]]:
+    """Same detail cards as «Мои подписки», keyed by cart index."""
+    from discord_webhook import mask_webhook_url
+    from token_crypto import try_decrypt_secret
+
+    chat_names: dict[int, str] = {}
+    unique_tg: dict[int, Subscription] = {}
+    numbered: list[tuple[int, object, Subscription]] = []
+    for idx, item in enumerate(items, 1):
+        snap = getattr(item, "snapshot", None) or {}
+        sub = subscription_from_cart_snapshot(
+            snap, sub_id=idx, owner_id=owner_id
+        )
+        numbered.append((idx, item, sub))
+        if sub.dest_type in ("discord", "webhook", "max"):
+            continue
+        if sub.chat_id and sub.chat_id not in unique_tg:
+            unique_tg[sub.chat_id] = sub
+    if unique_tg:
+        sem = asyncio.Semaphore(_CHAT_NAME_FETCH_CONCURRENCY)
+
+        async def _prefetch(sample: Subscription) -> None:
+            async with sem:
+                await _resolve_chat_display_name(bot, sample, cache=chat_names)
+
+        await asyncio.gather(*(_prefetch(s) for s in unique_tg.values()))
+
+    blocks: list[tuple[str, object]] = []
+    for idx, item, sub in numbered:
+        try:
+            if sub.dest_type == "discord":
+                plain = try_decrypt_secret(str(sub.discord_webhook or ""))
+                chat_display = (
+                    mask_webhook_url(plain or "")
+                    if plain
+                    else dest_label("discord", lang)
+                )
+            elif sub.dest_type == "webhook":
+                import outbound_webhook as owh
+
+                plain = try_decrypt_secret(str(sub.webhook_url or ""))
+                chat_display = (
+                    owh.mask_webhook_url(plain or "")
+                    if plain
+                    else dest_label("webhook", lang)
+                )
+            elif sub.dest_type == "max":
+                chat_display = dest_label("max", lang)
+            else:
+                chat_display = await _resolve_chat_display_name(
+                    bot, sub, cache=chat_names
+                )
+            line = _format_sub_line(
+                sub, lang, idx, chat_display=chat_display
+            )
+        except Exception:
+            logger.exception(
+                "Failed to format cart item %s for list", getattr(item, "cart_id", "?")
+            )
+            uname = html.escape(_cart_item_display_name(item))
+            line = f"♻️ #{idx} — {uname}"
+        blocks.append((line, item))
+    return blocks
+
+
+def _build_cart_list_pages(
+    title: str,
+    numbered_blocks: list[tuple[str, int, object]],
+) -> list[tuple[str, list[tuple[int, object]]]]:
+    """Paginate cart detail text the same way as the subscriptions list."""
+    pages: list[tuple[str, list[tuple[int, object]]]] = []
+    buf = title
+    page_items: list[tuple[int, object]] = []
+    for block, idx, item in numbered_blocks:
+        candidate = f"{buf}\n{block}" if buf else block
+        if buf and page_items and len(candidate) > _SUBS_LIST_PAGE_LIMIT:
+            pages.append((buf, page_items))
+            buf = f"{title}{block}" if title else block
+            page_items = [(idx, item)]
+            if len(buf) > _SUBS_LIST_PAGE_LIMIT:
+                buf = buf[: _SUBS_LIST_PAGE_LIMIT - 1].rstrip() + "…"
+        else:
+            buf = (
+                candidate
+                if len(candidate) <= _SUBS_LIST_PAGE_LIMIT
+                else candidate[: _SUBS_LIST_PAGE_LIMIT - 1].rstrip() + "…"
+            )
+            page_items.append((idx, item))
+    if buf or page_items:
+        pages.append((buf, page_items))
+    return pages or [(title.strip() or "—", [])]
+
+
+async def _compose_delete_cart_message(
+    bot,
+    context: ContextTypes.DEFAULT_TYPE,
+    lang: str,
+    view: list,
+    selected: set[int],
+    *,
+    days: int,
+    page: int = 0,
+    owner_id: int = 0,
+) -> tuple[str, InlineKeyboardMarkup]:
+    owner_id = int(
+        owner_id or context.user_data.get("delete_cart_owner_id") or 0
+    )
+    title = t("cart_prompt", lang, days=days) + "\n\n"
+    line_blocks = await _format_cart_overview_lines(
+        bot, lang, view, owner_id=owner_id
+    )
+    numbered_blocks = [
+        (line, pos, item) for pos, (line, item) in enumerate(line_blocks, 1)
+    ]
+    pages = _build_cart_list_pages(title, numbered_blocks)
+    page = max(0, min(int(page), len(pages) - 1))
+    text, page_items = pages[page]
+    context.user_data["delete_cart_pages"] = pages
+    context.user_data["delete_cart_page"] = page
+    markup = _delete_cart_keyboard(
+        lang,
+        page_items,
+        selected,
+        page=page,
+        total_pages=len(pages),
+    )
+    return text, markup
+
+
 def _store_delete_cart_state(
     context: ContextTypes.DEFAULT_TYPE,
     items: list,
@@ -5416,6 +5583,7 @@ def _store_delete_cart_state(
     days: int,
     kind: str | None,
     selected: set[int] | None = None,
+    owner_id: int | None = None,
 ) -> tuple[list[str], str | None, list]:
     types, kind, view = _delete_cart_view(items, kind)
     context.user_data["delete_cart_days"] = days
@@ -5424,6 +5592,8 @@ def _store_delete_cart_state(
     context.user_data["delete_cart_type"] = kind
     context.user_data["delete_cart_order"] = [int(i.cart_id) for i in view]
     context.user_data["delete_cart_selected"] = set(selected or ())
+    if owner_id is not None:
+        context.user_data["delete_cart_owner_id"] = int(owner_id)
     return types, kind, view
 
 
@@ -5455,10 +5625,19 @@ async def _show_delete_cart(
     kind: str | None,
     selected: set[int],
     prefix: str = "",
+    page: int = 0,
 ) -> None:
+    owner_id = int(query.from_user.id) if query and query.from_user else 0
     types, kind, view = _store_delete_cart_state(
-        context, items, days=days, kind=kind, selected=selected
+        context,
+        items,
+        days=days,
+        kind=kind,
+        selected=selected,
+        owner_id=owner_id,
     )
+    parse_mode = None
+    disable_preview = False
     if not items:
         text = t("cart_empty", lang, days=days)
         markup = None
@@ -5466,13 +5645,52 @@ async def _show_delete_cart(
         text = t("cart_type_pick", lang)
         markup = _alert_type_pick_keyboard(lang, types, "delete_cart_type")
     else:
-        text = t("cart_prompt", lang, days=days)
         if not view:
             text = t("cart_empty", lang, days=days)
-        markup = _delete_cart_keyboard(lang, view, selected)
+            markup = None
+        else:
+            text, markup = await _compose_delete_cart_message(
+                context.bot,
+                context,
+                lang,
+                view,
+                selected,
+                days=days,
+                page=page,
+                owner_id=owner_id,
+            )
+            parse_mode = ParseMode.HTML
+            disable_preview = True
     if prefix:
         text = prefix + text
-    await query.edit_message_text(text, reply_markup=markup)
+    await query.edit_message_text(
+        text,
+        reply_markup=markup,
+        parse_mode=parse_mode,
+        disable_web_page_preview=disable_preview,
+    )
+
+
+def _current_cart_page_keyboard(
+    context: ContextTypes.DEFAULT_TYPE,
+    lang: str,
+    selected: set[int],
+) -> InlineKeyboardMarkup:
+    pages = context.user_data.get("delete_cart_pages") or []
+    page = int(context.user_data.get("delete_cart_page") or 0)
+    if pages:
+        page = max(0, min(page, len(pages) - 1))
+        page_items = pages[page][1]
+        return _delete_cart_keyboard(
+            lang,
+            page_items,
+            selected,
+            page=page,
+            total_pages=len(pages),
+        )
+    items = context.user_data.get("delete_cart_items") or []
+    numbered = list(enumerate(items, 1))
+    return _delete_cart_keyboard(lang, numbered, selected)
 
 
 async def on_delete_cart_type(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -5521,11 +5739,26 @@ async def on_delete_cart_sel(update: Update, context: ContextTypes.DEFAULT_TYPE)
         )
         kind = context.user_data.get("delete_cart_type")
         _, kind, items = _store_delete_cart_state(
-            context, all_items, days=days, kind=kind, selected=selected
+            context,
+            all_items,
+            days=days,
+            kind=kind,
+            selected=selected,
+            owner_id=user_id,
         )
+        if items and not context.user_data.get("delete_cart_pages"):
+            await _compose_delete_cart_message(
+                context.bot,
+                context,
+                lang,
+                items,
+                selected,
+                days=days,
+                owner_id=user_id,
+            )
 
     await query.edit_message_reply_markup(
-        reply_markup=_delete_cart_keyboard(lang, items, selected)
+        reply_markup=_current_cart_page_keyboard(context, lang, selected)
     )
 
 
@@ -5538,10 +5771,74 @@ async def on_delete_cart_clear(update: Update, context: ContextTypes.DEFAULT_TYP
     if not _deleted_subscriptions_cart_enabled(db, user_id):
         return
     context.user_data["delete_cart_selected"] = set()
-    items = context.user_data.get("delete_cart_items") or []
     await query.edit_message_reply_markup(
-        reply_markup=_delete_cart_keyboard(lang, items, set())
+        reply_markup=_current_cart_page_keyboard(context, lang, set())
     )
+
+
+async def on_delete_cart_page(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    query = update.callback_query
+    await query.answer()
+    user_id = query.from_user.id
+    lang = _user_lang(context, user_id)
+    db: Database = context.application.bot_data["db"]
+    if not _deleted_subscriptions_cart_enabled(db, user_id):
+        return
+    raw = (query.data or "").split(":", 1)[-1]
+    if raw == "noop":
+        return
+    try:
+        page = int(raw)
+    except ValueError:
+        return
+    pages = context.user_data.get("delete_cart_pages") or []
+    view = context.user_data.get("delete_cart_items") or []
+    days = int(context.user_data.get("delete_cart_days") or 10)
+    selected: set[int] = set(context.user_data.get("delete_cart_selected") or ())
+    if not pages and view:
+        text, markup = await _compose_delete_cart_message(
+            context.bot,
+            context,
+            lang,
+            view,
+            selected,
+            days=days,
+            page=page,
+            owner_id=user_id,
+        )
+    elif pages:
+        page = max(0, min(page, len(pages) - 1))
+        text, page_items = pages[page]
+        context.user_data["delete_cart_page"] = page
+        markup = _delete_cart_keyboard(
+            lang,
+            page_items,
+            selected,
+            page=page,
+            total_pages=len(pages),
+        )
+    else:
+        return
+    try:
+        await query.edit_message_text(
+            text,
+            reply_markup=markup,
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
+        )
+    except BadRequest as exc:
+        if not _is_unchanged_message_edit(exc):
+            raise
+
+
+async def on_delete_cart_page_noop(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    query = update.callback_query
+    if query:
+        await query.answer()
 
 
 async def on_delete_cart_restore_go(

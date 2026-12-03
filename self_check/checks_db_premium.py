@@ -2001,6 +2001,15 @@ def check_db_premium() -> None:
         assert "Изображение: нет" not in line
         assert "Игнорировать ключевые слова: нет" not in line
         assert "<a href" not in line
+        # Cart list reuses the same card via snapshot → Subscription rebuild.
+        from db.models import subscription_from_cart_snapshot
+
+        cart_sub = subscription_from_cart_snapshot(snap, sub_id=1, owner_id=9001)
+        cart_line = _format_sub_line(cart_sub, "ru", 1)
+        assert "• Оповещение: начало стрима" in cart_line
+        assert "• Кнопка чата: да" in cart_line
+        assert cart_sub.delay_minutes == 15
+        assert cart_sub.twitch_username == "sharechan"
         kb_rows = _subs_toggle_keyboard(share_db, 9001, "ru", [src])
         assert len(kb_rows) >= 2
         assert [b.callback_data for b in kb_rows[0]] == [

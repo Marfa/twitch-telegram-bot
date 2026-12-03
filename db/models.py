@@ -620,6 +620,8 @@ class DeletedSubscriptionCartItem:
     twitch_username: str
     twitch_user_id: str
     alert_type: str = "live"
+    # Full restore snapshot — used to render the same details as «Мои подписки».
+    snapshot: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -838,6 +840,78 @@ def _cart_item_from_row(row_id: int, deleted_at: object, subscription_json: obje
         twitch_username=str(payload.get("twitch_username") or ""),
         twitch_user_id=str(payload.get("twitch_user_id") or ""),
         alert_type=alert_type_from_payload(payload),
+        snapshot=dict(payload),
+    )
+
+
+def subscription_from_cart_snapshot(
+    payload: dict[str, Any] | None,
+    *,
+    sub_id: int = 0,
+    owner_id: int = 0,
+) -> Subscription:
+    """Build a display/restore Subscription from a cart snapshot dict."""
+    p = payload if isinstance(payload, dict) else {}
+    thread_raw = p.get("thread_id")
+    try:
+        thread_id = int(thread_raw) if thread_raw not in (None, "") else None
+    except (TypeError, ValueError):
+        thread_id = None
+    return Subscription(
+        id=int(sub_id),
+        owner_id=int(owner_id),
+        twitch_username=str(p.get("twitch_username") or ""),
+        twitch_user_id=str(p.get("twitch_user_id") or ""),
+        message_template=str(p.get("message_template") or ""),
+        dest_type=str(p.get("dest_type") or "dm"),
+        chat_id=int(p.get("chat_id") or owner_id or 0),
+        thread_id=thread_id,
+        enabled=bool(p.get("enabled", True)),
+        delete_previous=bool(p.get("delete_previous")),
+        notify_delete_fail=bool(p.get("notify_delete_fail")),
+        disable_link_preview=bool(p.get("disable_link_preview")),
+        strip_name_mentions=bool(p.get("strip_name_mentions")),
+        attach_chat_button=bool(p.get("attach_chat_button")),
+        attach_live_remind_button=bool(p.get("attach_live_remind_button")),
+        custom_buttons=str(p.get("custom_buttons") or "[]"),
+        multistream_channels=str(p.get("multistream_channels") or "[]"),
+        delay_minutes=int(p.get("delay_minutes") or 0),
+        suppress_repeat_minutes=int(p.get("suppress_repeat_minutes") or 0),
+        schedule_reminder_minutes=int(p.get("schedule_reminder_minutes") or 0),
+        schedule_reminder_configured=bool(p.get("schedule_reminder_configured")),
+        notify_on_live=bool(p.get("notify_on_live", True)),
+        notify_on_end=bool(p.get("notify_on_end")),
+        notify_on_category_change=bool(p.get("notify_on_category_change")),
+        notify_on_drops=bool(p.get("notify_on_drops")),
+        drops_game_id=str(p.get("drops_game_id") or ""),
+        ignore_keywords=str(p.get("ignore_keywords") or ""),
+        use_global_ignore=bool(p.get("use_global_ignore")),
+        category_filter=str(p.get("category_filter") or ""),
+        image_file_id=p.get("image_file_id") or None,
+        image_position=str(p.get("image_position") or ""),
+        schedule_reminder_block_repeats=bool(
+            p.get("schedule_reminder_block_repeats")
+        ),
+        from_twitch_sync=bool(p.get("from_twitch_sync")),
+        from_watch_suggest=bool(p.get("from_watch_suggest")),
+        category_watch_prefs=str(p.get("category_watch_prefs") or ""),
+        release_watch_prefs=str(p.get("release_watch_prefs") or ""),
+        giveaway_watch_prefs=str(p.get("giveaway_watch_prefs") or ""),
+        delete_other_alerts=bool(p.get("delete_other_alerts")),
+        pin_message=bool(p.get("pin_message")),
+        top_donations=bool(p.get("top_donations")),
+        top_donations_template=str(p.get("top_donations_template") or ""),
+        is_demo=bool(p.get("is_demo")),
+        button_style=str(p.get("button_style") or ""),
+        notify_on_schedule_cancel=bool(p.get("notify_on_schedule_cancel")),
+        schedule_cancel_template=str(p.get("schedule_cancel_template") or ""),
+        use_stream_defaults=bool(p.get("use_stream_defaults")),
+        repeat_notify_minutes=str(p.get("repeat_notify_minutes") or ""),
+        block_overlap=bool(p.get("block_overlap")),
+        block_repeat_when_last=bool(p.get("block_repeat_when_last")),
+        discord_webhook=str(p.get("discord_webhook") or ""),
+        webhook_url=str(p.get("webhook_url") or ""),
+        webhook_secret=str(p.get("webhook_secret") or ""),
     )
 
 

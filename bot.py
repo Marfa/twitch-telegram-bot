@@ -710,6 +710,8 @@ from handlers.subscriptions import (
     migrate_import_sync_subscriptions,
     on_delete_cart_clear,
     on_delete_cart_open,
+    on_delete_cart_page,
+    on_delete_cart_page_noop,
     on_delete_cart_restore_go,
     on_delete_cart_sel,
     on_delete_cart_type,
@@ -3548,6 +3550,16 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     )
     app.add_handler(
         CallbackQueryHandler(on_delete_cart_clear, pattern=r"^delete_cart_clear$"),
+        group=0,
+    )
+    app.add_handler(
+        CallbackQueryHandler(on_delete_cart_page, pattern=r"^delete_cart_page:\d+$"),
+        group=0,
+    )
+    app.add_handler(
+        CallbackQueryHandler(
+            on_delete_cart_page_noop, pattern=r"^delete_cart_page:noop$"
+        ),
         group=0,
     )
     app.add_handler(CallbackQueryHandler(on_watch_again, pattern=r"^watch:again$"), group=0)
