@@ -23,6 +23,7 @@ from .models import (
     ChannelStatsSample,
     ChannelStatsTrack,
     StreamCategoryMark,
+    VodProxyLink,
     MaxDestination,
     MaxLinkCode,
     MaxUser,
@@ -53,6 +54,7 @@ from .models import (
     _row_to_channel_stats_sample,
     _row_to_channel_stats_track,
     _row_to_stream_category_mark,
+    _row_to_vod_proxy_link,
     _row_to_max_destination,
     _row_to_max_link_code,
     _row_to_max_user,
@@ -1040,6 +1042,25 @@ class SqliteDatabase:
             """
             CREATE INDEX IF NOT EXISTS idx_stream_category_marks_marked
             ON stream_category_marks(marked_at)
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS vod_proxy_links (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                vod_id TEXT NOT NULL DEFAULT '',
+                title TEXT NOT NULL DEFAULT '',
+                token TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL DEFAULT 0,
+                expires_at INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_vod_proxy_links_user
+            ON vod_proxy_links(user_id, expires_at)
             """
         )
         conn.execute(
@@ -7552,6 +7573,57 @@ owner_id, twitch_username, twitch_user_id,
             )
             conn.commit()
             return int(cur.rowcount or 0)
+
+    def add_vod_proxy_link(
+        self,
+        *,
+        user_id: int,
+        vod_id: str,
+        title: str,
+        token: str,
+        created_at: int,
+        expires_at: int,
+    ) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "DELETE FROM vod_proxy_links WHERE user_id = ? AND expires_at <= ?",
+                (int(user_id), int(created_at)),
+            )
+            conn.execute(
+                """
+                INSERT INTO vod_proxy_links (
+                    user_id, vod_id, title, token, created_at, expires_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    int(user_id),
+                    vod_id or "",
+                    title or "",
+                    token or "",
+                    int(created_at),
+                    int(expires_at),
+                ),
+            )
+            conn.commit()
+
+    def list_active_vod_proxy_links(
+        self, user_id: int, *, now: int
+    ) -> list[VodProxyLink]:
+        with self._conn() as conn:
+            conn.execute(
+                "DELETE FROM vod_proxy_links WHERE user_id = ? AND expires_at <= ?",
+                (int(user_id), int(now)),
+            )
+            conn.commit()
+            rows = conn.execute(
+                """
+                SELECT * FROM vod_proxy_links
+                WHERE user_id = ? AND expires_at > ?
+                ORDER BY created_at DESC, id DESC
+                """,
+                (int(user_id), int(now)),
+            ).fetchall()
+        return [_row_to_vod_proxy_link(r) for r in rows]
 
     def list_follow_monitor_followers(
         self, owner_id: int, *, limit: int = 5000, offset: int = 0

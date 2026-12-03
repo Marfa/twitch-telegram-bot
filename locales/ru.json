@@ -1541,6 +1541,7 @@
   "vod_proxy_failed": "Не удалось проверить VOD. Попробуйте позже или отмените.",
   "vod_proxy_ready": "✅ <b>Страница просмотра готова</b>\n\n<b>{title}</b>\n{channel} · ⏱ {duration}\n\n<a href=\"{url}\">Смотреть VOD</a>\nСсылка доступна в течение 24 часов.",
   "vod_proxy_watch": "▶️ Смотреть VOD",
+  "vod_proxy_links_heading": "Сгенерированные ссылки:",
   "channel_stats_oauth_prompt": "Подтвердите, что это ваш Twitch-канал — войдите через Twitch. Статистика строится только для подтверждённого аккаунта.",
   "channel_stats_oauth_button": "Подтвердить канал Twitch",
   "channel_stats_oauth_unavailable": "OAuth Twitch сейчас недоступен. Попробуйте позже.",

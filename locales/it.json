@@ -1508,6 +1508,7 @@
   "vod_proxy_failed": "Impossibile verificare il VOD. Riprova più tardi o annulla.",
   "vod_proxy_ready": "✅ <b>La pagina di visione è pronta</b>\n\n<b>{title}</b>\n{channel} · ⏱ {duration}\n\n<a href=\"{url}\">Guarda VOD</a>\nIl link è disponibile per 24 ore.",
   "vod_proxy_watch": "▶️ Guarda VOD",
+  "vod_proxy_links_heading": "Link generati:",
   "channel_stats_oauth_prompt": "Conferma che questo è il tuo canale Twitch — accedi con Twitch. Le statistiche valgono solo per l’account confermato.",
   "channel_stats_oauth_button": "Conferma canale Twitch",
   "channel_stats_oauth_unavailable": "OAuth Twitch non disponibile. Riprova più tardi.",

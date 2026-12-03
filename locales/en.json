@@ -1540,6 +1540,7 @@
   "vod_proxy_failed": "Could not check the VOD. Try again later or cancel.",
   "vod_proxy_ready": "✅ <b>Your viewing page is ready</b>\n\n<b>{title}</b>\n{channel} · ⏱ {duration}\n\n<a href=\"{url}\">Watch VOD</a>\nThe link is available for 24 hours.",
   "vod_proxy_watch": "▶️ Watch VOD",
+  "vod_proxy_links_heading": "Generated links:",
   "channel_stats_oauth_prompt": "Confirm this is your Twitch channel — sign in with Twitch. Stats are built only for the confirmed account.",
   "channel_stats_oauth_button": "Confirm Twitch channel",
   "channel_stats_oauth_unavailable": "Twitch OAuth is unavailable right now. Try again later.",

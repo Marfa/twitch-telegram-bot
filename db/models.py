@@ -1313,6 +1313,23 @@ class StreamCategoryMark:
 
 
 @dataclass
+class VodProxyLink:
+    """One generated Proxy VOD player link (24h signed page token).
+
+    Stored so the Proxy VOD screen can list the user's still-active
+    links; expired rows are pruned on read/write.
+    """
+
+    id: int
+    user_id: int
+    vod_id: str
+    title: str
+    token: str
+    created_at: int
+    expires_at: int
+
+
+@dataclass
 class MaxUser:
     max_user_id: int
     username: str
@@ -1528,6 +1545,18 @@ def _row_to_stream_category_mark(row: Any) -> StreamCategoryMark:
         game_name=str(row["game_name"] or ""),
         prev_game_name=str(row["prev_game_name"] or ""),
         marked_at=str(marked or ""),
+    )
+
+
+def _row_to_vod_proxy_link(row: Any) -> VodProxyLink:
+    return VodProxyLink(
+        id=int(row["id"]),
+        user_id=int(row["user_id"]),
+        vod_id=str(row["vod_id"] or ""),
+        title=str(row["title"] or ""),
+        token=str(row["token"] or ""),
+        created_at=int(row["created_at"] or 0),
+        expires_at=int(row["expires_at"] or 0),
     )
 
 

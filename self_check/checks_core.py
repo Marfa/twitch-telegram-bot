@@ -359,6 +359,25 @@ def _check_vod_proxy() -> None:
         assert _db.prune_stream_category_marks(_iso(_t0 + 30)) == 2
         assert len(_db.list_stream_category_marks(stream_id="S1")) == 1
 
+        # Generated VOD links: only the owner's unexpired links are listed.
+        _now = 1_700_100_000
+        _db.add_vod_proxy_link(
+            user_id=7, vod_id="111", title="Old VOD", token="tok-old",
+            created_at=_now - 200, expires_at=_now - 1,
+        )
+        _db.add_vod_proxy_link(
+            user_id=7, vod_id="222", title="Live VOD", token="tok-live",
+            created_at=_now - 100, expires_at=_now + 1000,
+        )
+        _db.add_vod_proxy_link(
+            user_id=8, vod_id="333", title="Other user", token="tok-other",
+            created_at=_now - 100, expires_at=_now + 1000,
+        )
+        _links = _db.list_active_vod_proxy_links(7, now=_now)
+        assert [(x.vod_id, x.title, x.token) for x in _links] == [
+            ("222", "Live VOD", "tok-live")
+        ]
+
     # Marks retention = max VOD availability (60 days).
     from handlers.notifications import _CATEGORY_MARKS_RETENTION_DAYS
 
@@ -367,6 +386,12 @@ def _check_vod_proxy() -> None:
     # Seek bar + storyboard preview + stop-point memory in the player page.
     assert 'id="seek"' in _page and "vod-pos-" in _page
     assert "storyboard.json" in _page and "seekFrame" in _page
+    # Exactly one seek bar: native timeline hidden outside fullscreen
+    # (in Firefox the custom bar is hidden instead).
+    assert "-webkit-media-controls-timeline" in _page
+    assert "-moz-appearance" in _page and ":fullscreen" in _page
+    # Audio on by default: autoplay rejection must not force-mute.
+    assert "video.muted = false" in _page and "video.muted = true" not in _page
     assert _VOD_PROXY_PATH_RE.match(f"/vod/p/{token}/storyboard.json")
 
     # Storyboard JSON: sprite URLs rewritten via the seg proxy (allowlisted).

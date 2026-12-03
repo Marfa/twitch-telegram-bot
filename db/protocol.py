@@ -16,6 +16,7 @@ from .models import (
     DropsAuth,
     ChannelStatsSample,
     StreamCategoryMark,
+    VodProxyLink,
     ChannelStatsTrack,
     MaxDestination,
     MaxLinkCode,
@@ -973,6 +974,21 @@ class Database(Protocol):
     ) -> list[StreamCategoryMark]: ...
 
     def prune_stream_category_marks(self, before_iso: str) -> int: ...
+
+    def add_vod_proxy_link(
+        self,
+        *,
+        user_id: int,
+        vod_id: str,
+        title: str,
+        token: str,
+        created_at: int,
+        expires_at: int,
+    ) -> None: ...
+
+    def list_active_vod_proxy_links(
+        self, user_id: int, *, now: int
+    ) -> list[VodProxyLink]: ...
 
     def upsert_max_user(
         self,

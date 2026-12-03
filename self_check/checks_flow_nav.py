@@ -6453,6 +6453,33 @@ async def _scenario_vod_proxy(db) -> None:
     )
     cap.assert_turn("other_vod_proxy_ready")
 
+    # Reopening the screen lists the still-active generated link.
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("vod_proxy", "ru"), cap)
+    ctx = _ctx(application)
+    with (
+        patch(
+            "handlers.vod_proxy.prem.has_feature",
+            new=AsyncMock(return_value=True),
+        ),
+        patch("config.PUBLIC_BASE_URL", "https://twitchbot.games"),
+    ):
+        state = await start_vod_proxy(update, ctx)
+    assert state == _wz()["VOD_PROXY_LINK"]
+    prompt_texts = [
+        c.args[1] if len(c.args) > 1 else c.kwargs.get("text")
+        for c in bot.send_message.await_args_list
+    ]
+    assert any(
+        "Сгенерированные ссылки:" in str(txt)
+        and "Test VOD" in str(txt)
+        and "/vod/p/" in str(txt)
+        for txt in prompt_texts
+    ), prompt_texts
+    cap.assert_turn("other_vod_proxy_prompt_with_links")
+
     # Cancel exits to the main menu.
     application, bot = _app(db)
     cap = _BotCapture()

@@ -1519,6 +1519,7 @@
   "vod_proxy_failed": "Не вдалося перевірити VOD. Спробуйте пізніше або скасуйте.",
   "vod_proxy_ready": "✅ <b>Сторінка перегляду готова</b>\n\n<b>{title}</b>\n{channel} · ⏱ {duration}\n\n<a href=\"{url}\">Дивитися VOD</a>\nПосилання доступне протягом 24 годин.",
   "vod_proxy_watch": "▶️ Дивитися VOD",
+  "vod_proxy_links_heading": "Згенеровані посилання:",
   "channel_stats_oauth_prompt": "Підтвердьте, що це ваш Twitch-канал — увійдіть через Twitch. Статистика лише для підтвердженого акаунта.",
   "channel_stats_oauth_button": "Підтвердити канал Twitch",
   "channel_stats_oauth_unavailable": "OAuth Twitch зараз недоступний. Спробуйте пізніше.",

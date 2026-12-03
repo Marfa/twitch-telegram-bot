@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
+import time
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
@@ -30,6 +31,30 @@ def _wz() -> dict[str, int]:
     from bot import VOD_PROXY_LINK
 
     return {"VOD_PROXY_LINK": VOD_PROXY_LINK}
+
+
+def _active_links_section(db: Database, user_id: int, lang: str) -> str:
+    """«Сгенерированные ссылки» block for the prompt; empty when none active."""
+    try:
+        from config import PUBLIC_BASE_URL
+
+        if not PUBLIC_BASE_URL:
+            return ""
+        links = db.list_active_vod_proxy_links(user_id, now=int(time.time()))
+    except Exception:
+        logger.exception("vod proxy list links failed user=%s", user_id)
+        return ""
+    if not links:
+        return ""
+    lines = [f"<b>{html.escape(t('vod_proxy_links_heading', lang))}</b>"]
+    for link in links:
+        url = f"{PUBLIC_BASE_URL}/vod/p/{link.token}"
+        name = html.escape(link.title or link.vod_id)
+        lines.append(
+            f'{name} - <a href="{html.escape(url, quote=True)}">'
+            f"{html.escape(t('vod_proxy_watch', lang))}</a>"
+        )
+    return "\n\n" + "\n".join(lines)
 
 
 def _cancel_markup(lang: str) -> InlineKeyboardMarkup:
@@ -68,7 +93,7 @@ async def start_vod_proxy(
         return ConversationHandler.END
     await context.bot.send_message(
         chat_id,
-        t("vod_proxy_prompt", lang),
+        t("vod_proxy_prompt", lang) + _active_links_section(db, user_id, lang),
         reply_markup=_cancel_markup(lang),
         parse_mode=ParseMode.HTML,
         disable_web_page_preview=True,
@@ -139,6 +164,23 @@ async def receive_vod_proxy_link(
         return _wz()["VOD_PROXY_LINK"]
     token = vod_proxy.create_page_token(vod_id, user_id, lang=lang)
     url = f"{PUBLIC_BASE_URL}/vod/p/{token}"
+    try:
+        _now = int(time.time())
+        db.add_vod_proxy_link(
+            user_id=user_id,
+            vod_id=vod_id,
+            title=str(
+                info.get("title")
+                or info.get("display_name")
+                or info.get("login")
+                or vod_id
+            ),
+            token=token,
+            created_at=_now,
+            expires_at=_now + vod_proxy.PAGE_TTL_SEC,
+        )
+    except Exception:
+        logger.exception("vod proxy save link failed vod=%s", vod_id)
     import analytics
 
     analytics.capture(user_id, "vod_proxy_link_created", {"vod_id": vod_id})

@@ -9,6 +9,14 @@
 body { margin:0; background:#0e0e10; color:#efeff1; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
 .wrap { max-width:960px; margin:0 auto; padding:16px; }
 video { width:100%; background:#000; aspect-ratio:16/9; }
+/* One seek bar only: the native timeline duplicates the custom .seek bar.
+   Hide it while windowed (the custom bar adds the storyboard preview);
+   restore it in fullscreen, where .seek is not rendered. Firefox cannot
+   hide the native timeline, so there the custom bar is hidden instead. */
+video::-webkit-media-controls-timeline { display:none !important; }
+video:fullscreen::-webkit-media-controls-timeline,
+video:-webkit-full-screen::-webkit-media-controls-timeline { display:flex !important; }
+@supports (-moz-appearance:none) { .seek { display:none; } }
 h1 { font-size:20px; margin:12px 0 4px; }
 .meta { color:#adadb8; font-size:14px; }
 .meta a, .foot a { color:#bf94ff; }
@@ -183,9 +191,14 @@ body.theatre video { max-height:calc(100vh - 190px); }
     if (now - lastSave > 5000) { lastSave = now; savePos(); }
   });
   var src = location.pathname + "/master.m3u8";
+  // Audio on by default: never force-mute. Browsers may block autoplay
+  // with sound; then the video stays paused and a manual Play (or a seek /
+  // chapter click, which calls tryPlay from a user gesture) starts it
+  // with sound instead of silently muted.
+  video.muted = false;
   function tryPlay() {
     var p = video.play();
-    if (p && p.catch) p.catch(function () { video.muted = true; video.play().catch(function () {}); });
+    if (p && p.catch) p.catch(function () {});
   }
   if (window.Hls && Hls.isSupported()) {
     var hls = new Hls({ maxBufferLength: 30 });
