@@ -7304,6 +7304,13 @@ async def _scenario_premium_promo_step(db) -> None:
     uid = _FREE_UID + 31
     db.upsert_user(uid)
     db.set_user_locale(uid, "ru")
+    db.add_alert_history(
+        uid,
+        subscription_id=None,
+        twitch_username="promo",
+        alert_type="live",
+        message_text="promo alert",
+    )
 
     application, bot = _app(db)
     cap = _BotCapture()
@@ -7388,6 +7395,13 @@ async def _scenario_premium_stars_invoice(db) -> None:
     uid = _FREE_UID + 32
     db.upsert_user(uid)
     db.set_user_locale(uid, "ru")
+    db.add_alert_history(
+        uid,
+        subscription_id=None,
+        twitch_username="stars",
+        alert_type="live",
+        message_text="stars alert",
+    )
     application, bot = _app(db)
     cap = _BotCapture()
     cap.wrap(bot)
@@ -7422,6 +7436,13 @@ async def _scenario_premium_stars_invoice(db) -> None:
     uid_en = _FREE_UID + 33
     db.upsert_user(uid_en)
     db.set_user_locale(uid_en, "en")
+    db.add_alert_history(
+        uid_en,
+        subscription_id=None,
+        twitch_username="stars_en",
+        alert_type="live",
+        message_text="stars alert",
+    )
     application, bot = _app(db)
     cap = _BotCapture()
     cap.wrap(bot)
