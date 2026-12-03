@@ -776,7 +776,7 @@
   "dest_request_group": "💬 Add bot to group",
   "dest_pick_existing_channel": "📢 Choose channel (bot already there)",
   "dest_pick_existing_group": "💬 Choose group (bot already there)",
-  "dest_request_pick_hint": "Bot already in the chat — send @username, a link, an ID, or forward a message from that channel/group.",
+  "dest_request_pick_hint": "Bot already in the chat — send @username, a link, a topic link, an ID, or forward a message from that channel/group.",
   "dest_request_channel_prompt": "If the bot is already in the channel — “Choose channel (bot already there)” and send @username / a link / forward a post.\nIf not — “Add bot to channel”.\nOr send @username, a link, or forward a message from the channel right away.",
   "dest_request_group_prompt": "If the bot is already in the group — “Choose group (bot already there)” and send @username / a link / an ID / forward a message.\nIf not — “Add bot to group”.\nOr send @username, a link, an ID, or forward a message from the group right away.",
   "dest_waiting_bot": "Waiting for the bot to join the chat with the required rights. Setup will continue automatically once it is added.",

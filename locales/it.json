@@ -741,7 +741,7 @@
   "dest_request_group": "💬 Aggiungi bot al gruppo",
   "dest_pick_existing_channel": "📢 Scegli canale (bot già lì)",
   "dest_pick_existing_group": "💬 Scegli gruppo (bot già lì)",
-  "dest_request_pick_hint": "Il bot è già nella chat — invia @username, un link, un ID o inoltra un messaggio da quel canale/gruppo.",
+  "dest_request_pick_hint": "Il bot è già nella chat — invia @username, un link, un link a un topic, un ID o inoltra un messaggio da quel canale/gruppo.",
   "dest_request_channel_prompt": "Se il bot è già nel canale — “Scegli canale (bot già lì)” e invia @username / un link / inoltra un post.\nSe non c’è — “Aggiungi bot al canale”.\nOppure invia subito @username, un link o inoltra un messaggio dal canale.",
   "dest_request_group_prompt": "Se il bot è già nel gruppo — “Scegli gruppo (bot già lì)” e invia @username / un link / un ID / inoltra un messaggio.\nSe non c’è — “Aggiungi bot al gruppo”.\nOppure invia subito @username, un link, un ID o inoltra un messaggio dal gruppo.",
   "dest_waiting_bot": "In attesa che il bot entri nella chat con i diritti necessari. La configurazione continuerà automaticamente dopo l’aggiunta.",
