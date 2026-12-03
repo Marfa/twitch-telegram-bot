@@ -345,7 +345,12 @@ def _check_external_transport_retry() -> None:
             ):
                 await notifications._send_transport_retry_notification(_context("live"))
             assert twitch.get_live_streams.call_count == 0, "ext: ids must not reach Helix"
-            assert bot.send_message.await_count == 1, "the deferred alert must reach the chat"
+            # Alert (+ optional one-shot premium trial offer after first delivery).
+            assert bot.send_message.await_count >= 1, "the deferred alert must reach the chat"
+            assert any(
+                "sl4mtv" in str(c.args[1] if len(c.args) > 1 else c.kwargs.get("text") or "")
+                for c in bot.send_message.await_args_list
+            )
 
             # The channel ended while Telegram was down: nothing to send, still no Helix.
             bot.send_message.reset_mock()
