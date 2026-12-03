@@ -227,11 +227,9 @@ def check_handlers() -> None:
     assert "premium_cancel_reason_ask" in cancel_block
     assert "premium_cancel_reason_ask" in feat_cancel_block
     assert "premium_cancel_reason_ask" in channel_cancel_block
-    assert 't("premium_cancel_failed"' in cancel_reason_block or (
-        't("premium_cancel_failed"' in ph_src
-        and "_execute_premium_cancel" in cancel_reason_block
-    )
     assert "_execute_premium_cancel" in cancel_reason_block
+    assert 't(err, lang)' in cancel_reason_block
+    assert '"premium_cancel_failed"' in ph_src
     assert "set_premium_channel_canceled" in ph_src
     assert "premium_cancel_reason" in cancel_reason_block
     assert "premium_cancel_reason_other_ask" in cancel_reason_block
