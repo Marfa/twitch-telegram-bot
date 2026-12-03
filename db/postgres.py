@@ -1139,6 +1139,34 @@ class PostgresDatabase:
             )
             cur.execute(
                 """
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS premium_trial_offer_sent
+                BOOLEAN NOT NULL DEFAULT FALSE
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS premium_pay_started_at
+                BIGINT NOT NULL DEFAULT 0
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS premium_pay_started_kind
+                TEXT NOT NULL DEFAULT ''
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS premium_pay_abandon_reminded
+                BOOLEAN NOT NULL DEFAULT FALSE
+                """
+            )
+            cur.execute(
+                """
                 CREATE TABLE IF NOT EXISTS whisper_alerts (
                     owner_id BIGINT PRIMARY KEY,
                     enabled BOOLEAN NOT NULL DEFAULT FALSE,
@@ -6119,6 +6147,98 @@ owner_id, twitch_username, twitch_user_id,
                 """,
                 (json.dumps(clean, ensure_ascii=False), user_id),
             )
+
+    def get_premium_trial_offer_sent(self, user_id: int) -> bool:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                "SELECT premium_trial_offer_sent FROM users WHERE user_id = %s",
+                (user_id,),
+            )
+            row = cur.fetchone()
+        if not row:
+            return False
+        try:
+            return bool(row["premium_trial_offer_sent"])
+        except (KeyError, IndexError, TypeError):
+            return False
+
+    def set_premium_trial_offer_sent(self, user_id: int, sent: bool = True) -> None:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                UPDATE users SET premium_trial_offer_sent = %s WHERE user_id = %s
+                """,
+                (bool(sent), user_id),
+            )
+
+    def set_premium_pay_started(
+        self, user_id: int, *, kind: str, at_unix: int
+    ) -> None:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                UPDATE users SET
+                    premium_pay_started_at = %s,
+                    premium_pay_started_kind = %s,
+                    premium_pay_abandon_reminded = FALSE
+                WHERE user_id = %s
+                """,
+                (max(0, int(at_unix)), str(kind or "")[:64], user_id),
+            )
+
+    def clear_premium_pay_started(self, user_id: int) -> None:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                UPDATE users SET
+                    premium_pay_started_at = 0,
+                    premium_pay_started_kind = '',
+                    premium_pay_abandon_reminded = FALSE
+                WHERE user_id = %s
+                """,
+                (user_id,),
+            )
+
+    def claim_premium_pay_abandon_reminders(
+        self, *, now_unix: int | None = None, after_seconds: int = 86400
+    ) -> list[tuple[int, str]]:
+        import time
+
+        now = int(time.time() if now_unix is None else now_unix)
+        cutoff = now - max(0, int(after_seconds))
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT user_id, COALESCE(premium_pay_started_kind, '') AS kind
+                FROM users
+                WHERE COALESCE(premium_pay_started_at, 0) > 0
+                  AND COALESCE(premium_pay_started_at, 0) <= %s
+                  AND COALESCE(premium_pay_abandon_reminded, FALSE) = FALSE
+                  AND COALESCE(bot_blocked, FALSE) = FALSE
+                ORDER BY user_id
+                """,
+                (cutoff,),
+            )
+            rows = cur.fetchall()
+            out: list[tuple[int, str]] = []
+            for row in rows:
+                uid = int(row["user_id"])
+                kind = str(row["kind"] or "")
+                cur.execute(
+                    """
+                    UPDATE users SET premium_pay_abandon_reminded = TRUE
+                    WHERE user_id = %s
+                      AND COALESCE(premium_pay_abandon_reminded, FALSE) = FALSE
+                    """,
+                    (uid,),
+                )
+                out.append((uid, kind))
+            return out
 
     def list_users_with_premium_features(self) -> list[tuple[int, str]]:
         with self._conn() as conn:

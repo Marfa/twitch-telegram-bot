@@ -3460,7 +3460,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             on_premium_callback_router,
-            pattern=r"^premium:(pay|month|year|life|cancel|cancel_feat:.+|cancel_channel:.+|owned|marfapr|marfapr_check|marfapr_sub|channel|channel_confirm|channel_pay|trial|trial_confirm|features|feat_back|feat_pay|feat_toggle:.+|gift|gift_month|gift_year|gift_life|promo_skip|promo_enter|promo_cancel|restore_pay)$",
+            pattern=r"^premium:(pay|month|year|life|cancel|cancel_feat:.+|cancel_channel:.+|cancel_reason:.+|owned|marfapr|marfapr_check|marfapr_sub|channel|channel_confirm|channel_pay|trial|trial_confirm|trial_offer_dismiss|features|feat_back|feat_pay|feat_toggle:.+|gift|gift_month|gift_year|gift_life|promo_skip|promo_enter|promo_cancel|restore_pay)$",
         ),
         group=0,
     )
@@ -3897,7 +3897,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             PREMIUM_GATE: [
                 _wiz_cancel,
                 CallbackQueryHandler(
-                    on_premium_gate, pattern=r"^premium_gate:(get|skip|cancel)$"
+                    on_premium_gate, pattern=r"^premium_gate:(get|skip|cancel|buy_feat)$"
                 ),
             ],
             CHANNEL: [

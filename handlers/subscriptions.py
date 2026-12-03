@@ -2251,12 +2251,12 @@ async def open_sync_settings(update: Update, context: ContextTypes.DEFAULT_TYPE)
     lang = _user_lang(context, user_id)
     db: Database = context.application.bot_data["db"]
     if not await prem.has_feature(context.bot, db, user_id, "twitch_sync"):
-        from premium_handlers import send_premium_screen
+        from premium_handlers import open_premium_intent_screen
 
         await update.effective_message.reply_text(
             t("premium_gate", lang, action=t("premium_gate_action_cancel", lang))
         )
-        await send_premium_screen(
+        await open_premium_intent_screen(
             context.bot,
             user_id,
             lang,

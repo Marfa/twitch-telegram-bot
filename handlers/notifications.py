@@ -1256,11 +1256,25 @@ async def _notify_premium_expiries(
             if db.is_bot_blocked(user_id):
                 continue
             lang = _user_lang(context, user_id) or DEFAULT_LOCALE
+            from i18n import premium_trial_winback_keyboard
+            from premium_handlers import _period_alert_count
+            import analytics as _analytics
+
+            alerts = _period_alert_count(db, user_id)
+            show_month = prem.user_has_delivered_alert(db, user_id)
+            _analytics.capture(
+                user_id,
+                "premium_trial_winback_shown",
+                {"alerts": alerts},
+            )
             await _send_dm_html(
                 context.bot,
                 db,
                 user_id,
-                t("premium_trial_expired", lang),
+                t("premium_trial_expired_winback", lang, alerts=alerts),
+                reply_markup=premium_trial_winback_keyboard(
+                    lang, show_month=show_month
+                ),
                 outbound_kind="trial_expiry",
             )
 
@@ -1283,6 +1297,52 @@ async def _notify_premium_expiries(
                 continue
             lang = _user_lang(context, user_id) or DEFAULT_LOCALE
             await send_stars_grace_dm(context.bot, db, user_id, lang)
+
+    claim_abandon = getattr(db, "claim_premium_pay_abandon_reminders", None)
+    abandon: list[tuple[int, str]] = []
+    if callable(claim_abandon):
+        abandon = await asyncio.to_thread(
+            claim_abandon,
+            now_unix=int(datetime.now(timezone.utc).timestamp()),
+            after_seconds=int(prem.PAY_ABANDON_REMIND_SECONDS),
+        )
+    if abandon:
+        import analytics as _analytics
+        from i18n import dm_main_menu_keyboard
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+        logger.info("Premium pay abandon reminder(s): %s", len(abandon))
+        for user_id, kind in abandon:
+            if db.is_bot_blocked(user_id):
+                continue
+            st = prem.get_status(db, user_id)
+            if st.has_full_plan or st.trial_active:
+                continue
+            if not prem.user_has_delivered_alert(db, user_id):
+                continue
+            lang = _user_lang(context, user_id) or DEFAULT_LOCALE
+            _analytics.capture(
+                user_id,
+                "premium_pay_abandon_reminded",
+                {"kind": kind},
+            )
+            rows = [
+                [
+                    InlineKeyboardButton(
+                        t("btn_premium_features", lang),
+                        callback_data="premium:features",
+                    )
+                ]
+            ]
+            rows.extend(dm_main_menu_keyboard(lang).inline_keyboard)
+            await _send_dm_html(
+                context.bot,
+                db,
+                user_id,
+                t("premium_pay_abandon_remind", lang),
+                reply_markup=InlineKeyboardMarkup(rows),
+                outbound_kind="premium_pay_abandon",
+            )
 
 
 def _team_extra(meta: dict, member_login: str) -> dict[str, str]:

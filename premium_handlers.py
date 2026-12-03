@@ -25,11 +25,14 @@ from i18n import (
     is_menu_button,
     main_menu,
     premium_actions_keyboard,
+    premium_cancel_reason_keyboard,
     premium_early_keyboard,
     premium_features_keyboard,
     premium_gift_keyboard,
     premium_owned_keyboard,
     premium_promo_keyboard,
+    premium_trial_offer_keyboard,
+    premium_trial_winback_keyboard,
     t,
 )
 
@@ -370,14 +373,24 @@ def _premium_markup(
     full = st.has_full_plan and not st.in_stars_grace
     show_owned = bool(
         st.has_active_features
-        or (st.stars_active and st.stars_charge_id)
+        or (
+            st.stars_active
+            and st.stars_charge_id
+            and not prem.is_lucky_charge(st.stars_charge_id)
+        )
         or has_owned_channels
     )
+    # Full plans / trial only after first delivered alert (or Stars grace renew).
+    has_value = prem.user_has_delivered_alert(db, user_id) or st.in_stars_grace
     # Full plan → no purchases. À la carte → more features only (not month/year/life).
-    show_plans = not full and not st.has_active_features
+    show_plans = not full and not st.has_active_features and has_value
     show_features = not full
     show_trial = (
-        not st.trial_used and not full and not st.has_active_features and not free_chat
+        not st.trial_used
+        and not full
+        and not st.has_active_features
+        and not free_chat
+        and has_value
     )
     return premium_actions_keyboard(
         lang,
@@ -415,7 +428,10 @@ async def _show_owned_subscriptions(
     st = prem.get_status(db, user_id)
     lines: list[str] = []
     stars_cancelable = bool(
-        st.stars_active and st.stars_charge_id and not st.stars_canceled
+        st.stars_active
+        and st.stars_charge_id
+        and not st.stars_canceled
+        and not prem.is_lucky_charge(st.stars_charge_id)
     )
     if st.stars_active:
         key = (
@@ -533,6 +549,175 @@ async def send_premium_screen(
         reply_markup=markup,
         parse_mode=ParseMode.HTML,
         disable_web_page_preview=True,
+    )
+
+
+def _period_alert_count(db: Database, user_id: int) -> int:
+    """Alerts delivered in the last 30 days (renew / win-back proof)."""
+    from datetime import datetime, timedelta, timezone
+
+    since = datetime.now(timezone.utc) - timedelta(days=30)
+    try:
+        items = db.list_alert_history(user_id, since=since, limit=500)
+        return len(items or [])
+    except Exception:
+        return 0
+
+
+def _blocks_plans_until_first_alert(db: Database, user_id: int) -> bool:
+    """True when month/year/life/trial must wait for a delivered alert."""
+    if _demo_force_free(user_id):
+        return False
+    st = prem.get_status(db, user_id)
+    if st.in_stars_grace:
+        return False
+    return not prem.user_has_delivered_alert(db, user_id)
+
+
+async def open_premium_intent_screen(
+    bot,
+    user_id: int,
+    lang: str,
+    db: Database,
+    *,
+    context: ContextTypes.DEFAULT_TYPE | None = None,
+    edit_message=None,
+    update=None,
+    source: str = "",
+    feature: str = "",
+) -> None:
+    """Feature-first Premium entry for gate/browse intent; else full screen."""
+    fid = prem.intent_feature_to_purchasable(feature)
+    if not fid:
+        await send_premium_screen(
+            bot,
+            user_id,
+            lang,
+            db,
+            edit_message=edit_message,
+            update=update,
+            context=context,
+            source=source,
+            feature=feature,
+        )
+        return
+    if context is not None and source:
+        remember_premium_attribution(
+            context, user_id, source=source, feature=feature or fid
+        )
+        analytics.capture(
+            user_id,
+            "premium_opened",
+            {"source": source, "feature": feature or fid, "intent": fid},
+        )
+    prem.ensure_trial_expired(db, user_id)
+    st = prem.get_status(db, user_id)
+    if _blocks_feature_purchase(db, user_id):
+        await send_premium_screen(
+            bot,
+            user_id,
+            lang,
+            db,
+            edit_message=edit_message,
+            update=update,
+            context=context,
+            source=source,
+            feature=feature,
+        )
+        return
+    owned = set() if _demo_force_free(user_id) else set(_owned_features(st))
+    if fid in owned:
+        await send_premium_screen(
+            bot,
+            user_id,
+            lang,
+            db,
+            edit_message=edit_message,
+            update=update,
+            context=context,
+            source=source,
+            feature=feature,
+        )
+        return
+    selected = {fid}
+    if context is not None:
+        context.user_data["premium_feat_sel"] = sorted(selected)
+    pay_stars = _feat_checkout(user_id, selected, st)[0]
+    markup = premium_features_keyboard(
+        lang,
+        selected,
+        user_id=user_id,
+        owned=owned,
+        pay_stars=pay_stars,
+    )
+    # Append "all plans" under Back — replace last back row.
+    rows = list(markup.inline_keyboard)
+    rows.append(
+        [
+            InlineKeyboardButton(
+                btn("premium_intent_all_plans", lang),
+                callback_data="premium:feat_back",
+            )
+        ]
+    )
+    markup = InlineKeyboardMarkup(rows)
+    text = _premium_feat_pick_text(lang, user_id)
+    if edit_message is not None:
+        await edit_message.edit_text(
+            text,
+            reply_markup=markup,
+            parse_mode=ParseMode.HTML,
+        )
+        return
+    from bot_helpers import reply_chat_id
+
+    chat_id = reply_chat_id(update) if update is not None else user_id
+    await bot.send_message(
+        chat_id,
+        text,
+        reply_markup=markup,
+        parse_mode=ParseMode.HTML,
+    )
+
+
+async def start_feature_invoice(
+    query,
+    context: ContextTypes.DEFAULT_TYPE,
+    *,
+    user_id: int,
+    lang: str,
+    feature_ids: list[str],
+) -> None:
+    """Invoice for one or more à la carte features (gate one-tap / feat_pay)."""
+    if _blocks_feature_purchase(
+        context.application.bot_data["db"], user_id
+    ):
+        await query.answer(t("premium_plans_blocked", lang), show_alert=True)
+        return
+    db: Database = context.application.bot_data["db"]
+    st = prem.get_status(db, user_id)
+    selected = [
+        fid for fid in feature_ids if fid in prem.purchasable_feature_ids()
+    ]
+    if not selected:
+        await query.answer(t("premium_pay_failed", lang), show_alert=True)
+        return
+    charge, period, prorate_until, monthly = _feat_checkout(user_id, selected, st)
+    surcharge = prem.refund_surcharge_for_features(db, user_id, selected)
+    await _begin_pay_with_promo(
+        query,
+        context,
+        user_id=user_id,
+        lang=lang,
+        title=t("premium_pay_feat_title", lang),
+        description_key="premium_pay_feat_description",
+        description_kwargs={"stars": monthly},
+        payload=prem.invoice_payload(user_id, "feat", selected),
+        stars=charge,
+        kind="feat",
+        surcharge_stars=surcharge,
+        subscription_period=period,
+        prorate_until=prorate_until,
     )
 
 
@@ -703,6 +888,17 @@ async def _send_invoice_link(
         }
         props.update(attr)
         analytics.capture(user_id, "premium_pay_started", props)
+        db = (context.application.bot_data or {}).get("db")
+        if (
+            db is not None
+            and prem.user_has_delivered_alert(db, int(user_id))
+            and callable(getattr(db, "set_premium_pay_started", None))
+        ):
+            db.set_premium_pay_started(
+                int(user_id),
+                kind=str(kind or "unknown"),
+                at_unix=int(time.time()),
+            )
     from i18n import premium_invoice_link_keyboard
 
     await query.edit_message_text(
@@ -944,20 +1140,12 @@ async def on_premium_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
                 show_alert=True,
             )
             return
-        charge_id = st.feature_charge_id(fid)
-        if charge_id:
-            ok = await _cancel_telegram_star_subscription(
-                context.bot, user_id, charge_id, log_label=f"feat={fid}"
-            )
-            if not ok:
-                await query.answer()
-                await query.edit_message_text(t("premium_cancel_failed", lang))
-                return
-        db.set_premium_feature_canceled(user_id, fid)
-        until = _fmt_until(st.feature_until(fid))
         await query.answer()
         await query.edit_message_text(
-            t("premium_cancel_done", lang, until=until)
+            t("premium_cancel_reason_ask", lang),
+            reply_markup=premium_cancel_reason_keyboard(
+                lang, kind="feat", target=fid
+            ),
         )
         return
 
@@ -981,22 +1169,97 @@ async def on_premium_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
                 show_alert=True,
             )
             return
-        if ch.charge_id:
-            ok = await _cancel_telegram_star_subscription(
-                context.bot,
-                user_id,
-                ch.charge_id,
-                log_label=f"channel={ch.twitch_login}",
-            )
-            if not ok:
-                await query.answer()
-                await query.edit_message_text(t("premium_cancel_failed", lang))
-                return
-        db.set_premium_channel_canceled(tid, True)
-        until = _fmt_until(ch.until_unix)
         await query.answer()
         await query.edit_message_text(
-            t("premium_cancel_done", lang, until=until)
+            t("premium_cancel_reason_ask", lang),
+            reply_markup=premium_cancel_reason_keyboard(
+                lang, kind="channel", target=tid
+            ),
+        )
+        return
+
+    if data.startswith("premium:cancel_reason:"):
+        # premium:cancel_reason:{kind}:{target}:{reason}
+        parts = data.split(":")
+        if len(parts) < 5:
+            await query.answer()
+            return
+        kind = parts[2]
+        target = parts[3]
+        reason = parts[4]
+        if reason not in ("price", "no_value", "temporary", "other"):
+            await query.answer()
+            return
+        await query.answer()
+        st = prem.get_status(db, user_id)
+        until_txt = ""
+        if kind == "stars":
+            if (
+                not st.stars_charge_id
+                or not st.stars_active
+                or prem.is_lucky_charge(st.stars_charge_id)
+            ):
+                await query.edit_message_text(t("premium_cancel_none", lang))
+                return
+            ok = await _cancel_telegram_star_subscription(
+                context.bot, user_id, st.stars_charge_id
+            )
+            if not ok:
+                await query.edit_message_text(t("premium_cancel_failed", lang))
+                return
+            db.set_premium_stars_canceled(user_id, True)
+            until_txt = _fmt_until(st.stars_until)
+        elif kind == "feat":
+            fid = target
+            if not st.feature_active(fid):
+                await query.edit_message_text(t("premium_cancel_none", lang))
+                return
+            charge_id = st.feature_charge_id(fid)
+            if charge_id and not prem.is_lucky_charge(charge_id):
+                ok = await _cancel_telegram_star_subscription(
+                    context.bot, user_id, charge_id, log_label=f"feat={fid}"
+                )
+                if not ok:
+                    await query.edit_message_text(t("premium_cancel_failed", lang))
+                    return
+            db.set_premium_feature_canceled(user_id, fid)
+            until_txt = _fmt_until(st.feature_until(fid))
+        elif kind == "channel":
+            ch = db.get_premium_channel(target)
+            if (
+                ch is None
+                or int(ch.owner_telegram_id) != int(user_id)
+                or not ch.is_active()
+            ):
+                await query.edit_message_text(t("premium_cancel_none", lang))
+                return
+            if ch.charge_id and not prem.is_lucky_charge(ch.charge_id):
+                ok = await _cancel_telegram_star_subscription(
+                    context.bot,
+                    user_id,
+                    ch.charge_id,
+                    log_label=f"channel={ch.twitch_login}",
+                )
+                if not ok:
+                    await query.edit_message_text(t("premium_cancel_failed", lang))
+                    return
+            db.set_premium_channel_canceled(target, True)
+            until_txt = _fmt_until(ch.until_unix)
+        else:
+            await query.edit_message_text(t("premium_cancel_none", lang))
+            return
+        analytics.capture(
+            user_id,
+            "premium_cancel_reason",
+            {
+                "reason": reason,
+                "kind": kind,
+                "target": target,
+                "lucky": False,
+            },
+        )
+        await query.edit_message_text(
+            t("premium_cancel_done", lang, until=until_txt)
         )
         return
 
@@ -1057,6 +1320,14 @@ async def on_premium_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         if _blocks_plan_purchase(db, user_id):
             await query.answer(t("premium_plans_blocked", lang), show_alert=True)
             return
+        if _blocks_plans_until_first_alert(db, user_id):
+            await query.answer(t("premium_need_first_alert", lang), show_alert=True)
+            return
+
+    if action == "trial_offer_dismiss":
+        await query.answer()
+        await query.edit_message_text("✓")
+        return
 
     if action == "trial_confirm":
         ok, reason = prem.start_trial(db, user_id)
@@ -1186,18 +1457,18 @@ async def on_premium_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     if action == "cancel":
         st = prem.get_status(db, user_id)
-        if not st.stars_charge_id or not st.stars_active:
+        if (
+            not st.stars_charge_id
+            or not st.stars_active
+            or prem.is_lucky_charge(st.stars_charge_id)
+        ):
             await query.edit_message_text(t("premium_cancel_none", lang))
             return
-        ok = await _cancel_telegram_star_subscription(
-            context.bot, user_id, st.stars_charge_id
-        )
-        if not ok:
-            await query.edit_message_text(t("premium_cancel_failed", lang))
-            return
-        db.set_premium_stars_canceled(user_id, True)
         await query.edit_message_text(
-            t("premium_cancel_done", lang, until=_fmt_until(st.stars_until))
+            t("premium_cancel_reason_ask", lang),
+            reply_markup=premium_cancel_reason_keyboard(
+                lang, kind="stars", target=""
+            ),
         )
         return
 
@@ -2217,6 +2488,7 @@ async def send_stars_grace_dm(bot, db: Database, user_id: int, lang: str) -> str
 
     Returns the delivery outcome for this user ("sent" / "blocked" / "failed").
     """
+    alerts = _period_alert_count(db, user_id)
     if prem.stars_plan_kind(db, user_id) == "year":
         created = await _year_extend_invoice(
             bot, db, user_id, lang, source="stars_grace"
@@ -2227,7 +2499,7 @@ async def send_stars_grace_dm(bot, db: Database, user_id: int, lang: str) -> str
                 bot,
                 db,
                 user_id,
-                t("premium_stars_grace_warn_year", lang),
+                t("premium_stars_grace_warn_year", lang, alerts=alerts),
                 reply_markup=_pay_remind_url_markup(
                     lang,
                     label=t("btn_premium_stars_extend_year", lang, stars=total),
@@ -2240,7 +2512,7 @@ async def send_stars_grace_dm(bot, db: Database, user_id: int, lang: str) -> str
         bot,
         db,
         user_id,
-        t("premium_stars_grace_warn", lang),
+        t("premium_stars_grace_warn", lang, alerts=alerts),
         reply_markup=_stars_pay_restore_markup(lang),
         disable_web_page_preview=True,
         outbound_kind="stars_premium_grace",
@@ -2266,11 +2538,18 @@ async def send_pay_reminder_dm(
             )
             if created:
                 link, stars, total = created
+                alerts = _period_alert_count(db, reminder.user_id)
                 return await _send_dm_html(
                     bot,
                     db,
                     reminder.user_id,
-                    t("premium_stars_pay_remind_year", lang, until=until, stars=stars),
+                    t(
+                        "premium_stars_pay_remind_year",
+                        lang,
+                        until=until,
+                        stars=stars,
+                        alerts=alerts,
+                    ),
                     reply_markup=_pay_remind_url_markup(
                         lang,
                         label=t("btn_premium_stars_extend_year", lang, stars=total),
@@ -2279,11 +2558,12 @@ async def send_pay_reminder_dm(
                     disable_web_page_preview=True,
                     outbound_kind="stars_pay_remind",
                 )
+        alerts = _period_alert_count(db, reminder.user_id)
         return await _send_dm_html(
             bot,
             db,
             reminder.user_id,
-            t("premium_stars_pay_remind", lang, until=until),
+            t("premium_stars_pay_remind", lang, until=until, alerts=alerts),
             reply_markup=_dm_menu_only_markup(lang),
             disable_web_page_preview=True,
             outbound_kind="stars_pay_remind",
@@ -2329,6 +2609,7 @@ async def send_pay_reminder_dm(
                         until=until,
                         features=features_txt,
                         stars=monthly,
+                        alerts=_period_alert_count(db, reminder.user_id),
                     ),
                     reply_markup=_pay_remind_url_markup(
                         lang,
@@ -2347,6 +2628,7 @@ async def send_pay_reminder_dm(
                 lang,
                 until=until,
                 features=features_txt,
+                alerts=_period_alert_count(db, reminder.user_id),
             ),
             reply_markup=_dm_menu_only_markup(lang),
             disable_web_page_preview=True,

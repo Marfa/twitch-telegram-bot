@@ -27,6 +27,7 @@ from i18n import (
     new_sub_other_keyboard,
     other_menu,
     partner_menu,
+    premium_cancel_reason_keyboard,
     premium_early_keyboard,
     premium_gate_keyboard,
     premium_gift_keyboard,
@@ -303,6 +304,19 @@ def _check_inline_wizard_keyboards() -> None:
             ("new_sub_other_keyboard", new_sub_other_keyboard(loc)),
             ("premium_gate_first", premium_gate_keyboard(loc, first_step=True)),
             ("premium_gate_later", premium_gate_keyboard(loc, first_step=False)),
+            (
+                "premium_gate_buy_feat",
+                premium_gate_keyboard(
+                    loc,
+                    first_step=True,
+                    buy_feature_id="alert_types",
+                    buy_stars=20,
+                ),
+            ),
+            (
+                "premium_cancel_reason",
+                premium_cancel_reason_keyboard(loc, kind="stars", target=""),
+            ),
             ("premium_early_soft", premium_early_keyboard(loc)),
             ("premium_promo", premium_promo_keyboard(loc)),
             ("stream_schedule_confirm", stream_schedule_confirm_keyboard(loc)),
@@ -7118,6 +7132,25 @@ async def _scenario_premium_channel_ad(db) -> None:
     cap.assert_turn("premium_channel_ad_owned")
 
     update, query = _cb_update(uid, "premium:cancel_channel:flow_ch_ad", cap)
+    with patch("config.show_premium_ui", return_value=True):
+        await on_premium_callback(update, ctx)
+    reason_markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    assert reason_markup is not None
+    assert markup_has_escape_hatch(reason_markup), "cancel reason missing Back"
+    reason_cbs = {
+        cell.callback_data
+        for row in reason_markup.inline_keyboard
+        for cell in row
+        if cell.callback_data
+    }
+    assert "premium:cancel_reason:channel:flow_ch_ad:price" in reason_cbs
+    assert "premium:owned" in reason_cbs
+    ch = db.get_premium_channel("flow_ch_ad")
+    assert ch is not None and ch.canceled is False
+
+    update, query = _cb_update(
+        uid, "premium:cancel_reason:channel:flow_ch_ad:price", cap
+    )
     with patch("config.show_premium_ui", return_value=True), patch(
         "premium_handlers._cancel_telegram_star_subscription",
         new=AsyncMock(return_value=True),
@@ -7126,6 +7159,141 @@ async def _scenario_premium_channel_ad(db) -> None:
     ch = db.get_premium_channel("flow_ch_ad")
     assert ch is not None and ch.canceled is True
     query.edit_message_text.assert_awaited()
+    cap.assert_turn("premium_channel_ad_cancel_reason")
+
+
+async def _scenario_premium_gate_buy_feat(db) -> None:
+    """§8 Premium gate — buy_feat invoice; get opens intent screen."""
+    from telegram.ext import ConversationHandler
+
+    from handlers.wizard import on_premium_gate
+    import premium as prem
+
+    uid = _FREE_UID + 34
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+
+    markup = premium_gate_keyboard(
+        "ru",
+        first_step=True,
+        buy_feature_id="alert_types",
+        buy_stars=prem.stars_feature_price(uid),
+    )
+    assert markup_has_escape_hatch(markup)
+    cbs = {
+        cell.callback_data
+        for row in markup.inline_keyboard
+        for cell in row
+        if cell.callback_data
+    }
+    assert "premium_gate:buy_feat" in cbs
+    assert "premium_gate:get" in cbs
+    assert "premium_gate:cancel" in cbs
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, query = _cb_update(uid, "premium_gate:buy_feat", cap)
+    ctx = _ctx(
+        application,
+        user_data={
+            "premium_gate_feature": "alert_type",
+            "premium_gate_first": True,
+        },
+    )
+    with patch("config.show_premium_ui", return_value=True), patch(
+        "premium_handlers.start_feature_invoice", new=AsyncMock()
+    ) as inv:
+        state = await on_premium_gate(update, ctx)
+    inv.assert_awaited()
+    assert inv.await_args.kwargs.get("feature_ids") == ["alert_types"]
+    assert state == ConversationHandler.END
+    cap.assert_turn("premium_gate_buy_feat")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, query = _cb_update(uid, "premium_gate:get", cap)
+    ctx = _ctx(
+        application,
+        user_data={
+            "premium_gate_feature": "alert_type",
+            "premium_gate_first": True,
+        },
+    )
+    with patch("config.show_premium_ui", return_value=True), patch(
+        "premium_handlers.open_premium_intent_screen", new=AsyncMock()
+    ) as intent:
+        state = await on_premium_gate(update, ctx)
+    intent.assert_awaited()
+    assert intent.await_args.kwargs.get("source") == "premium_gate"
+    assert intent.await_args.kwargs.get("feature") == "alert_type"
+    assert state == ConversationHandler.END
+    cap.assert_turn("premium_gate_get_intent")
+
+
+async def _scenario_premium_cancel_reason(db) -> None:
+    """§8 Premium — Stars cancel asks reason, then cancels on pick."""
+    import time
+
+    import premium as prem
+    from premium_handlers import on_premium_callback
+
+    uid = _FREE_UID + 35
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+    db.set_premium_stars(
+        uid,
+        charge_id="chg_flow_stars_cancel",
+        until_unix=int(time.time()) + 86400,
+        canceled=False,
+    )
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, query = _cb_update(uid, "premium:cancel", cap)
+    ctx = _ctx(application)
+    with patch("config.show_premium_ui", return_value=True):
+        await on_premium_callback(update, ctx)
+    markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    assert markup is not None
+    assert markup_has_escape_hatch(markup), "stars cancel reason missing Back"
+    cbs = {
+        cell.callback_data
+        for row in markup.inline_keyboard
+        for cell in row
+        if cell.callback_data
+    }
+    assert "premium:cancel_reason:stars::price" in cbs
+    assert "premium:owned" in cbs
+    assert markup_has_escape_hatch(
+        premium_cancel_reason_keyboard("ru", kind="stars", target="")
+    )
+    assert prem.get_status(db, uid).stars_canceled is False
+    ask_text = query.edit_message_text.await_args.args[0]
+    assert ask_text == t("premium_cancel_reason_ask", "ru")
+    cap.assert_turn("premium_cancel_reason_ask")
+
+    update, query = _cb_update(uid, "premium:cancel_reason:stars::price", cap)
+    with patch("config.show_premium_ui", return_value=True), patch(
+        "premium_handlers._cancel_telegram_star_subscription",
+        new=AsyncMock(return_value=True),
+    ), patch("premium_handlers.analytics.capture") as capture:
+        await on_premium_callback(update, ctx)
+    assert prem.get_status(db, uid).stars_canceled is True
+    capture.assert_any_call(
+        uid,
+        "premium_cancel_reason",
+        {
+            "reason": "price",
+            "kind": "stars",
+            "target": "",
+            "lucky": False,
+        },
+    )
+    done_text = query.edit_message_text.await_args.args[0]
+    assert "Автопродление" in done_text
 
 
 async def _scenario_premium_promo_step(db) -> None:
@@ -7338,6 +7506,8 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_premium_stars_invoice(db)
         await _scenario_premium_marfapr_wizard(db)
         await _scenario_premium_channel_ad(db)
+        await _scenario_premium_gate_buy_feat(db)
+        await _scenario_premium_cancel_reason(db)
         await _scenario_wizard_channel_step(db)
         await _scenario_wizard_external_channel(db)
         await _scenario_wizard_team_channel(db)

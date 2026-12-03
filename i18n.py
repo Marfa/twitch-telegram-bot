@@ -1026,10 +1026,42 @@ def premium_owned_keyboard(
     return InlineKeyboardMarkup(rows)
 
 
-def premium_gate_keyboard(lang: str, *, first_step: bool) -> InlineKeyboardMarkup:
-    rows = [
-        [InlineKeyboardButton(btn("premium_get", lang), callback_data="premium_gate:get")],
-    ]
+def premium_gate_keyboard(
+    lang: str,
+    *,
+    first_step: bool,
+    buy_feature_id: str | None = None,
+    buy_stars: int | None = None,
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    if buy_feature_id and buy_stars is not None:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    t(
+                        "btn_premium_gate_buy_feat",
+                        lang,
+                        stars=int(buy_stars),
+                    ),
+                    callback_data="premium_gate:buy_feat",
+                )
+            ]
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    btn("premium_get", lang), callback_data="premium_gate:get"
+                )
+            ]
+        )
+    else:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    btn("premium_get", lang), callback_data="premium_gate:get"
+                )
+            ]
+        )
     if first_step:
         rows.append(
             [
@@ -1047,6 +1079,101 @@ def premium_gate_keyboard(lang: str, *, first_step: bool) -> InlineKeyboardMarku
             ]
         )
     return InlineKeyboardMarkup(rows)
+
+
+def premium_cancel_reason_keyboard(
+    lang: str, *, kind: str, target: str = ""
+) -> InlineKeyboardMarkup:
+    """kind: stars | feat | channel. target: feature_id or twitch_user_id."""
+    prefix = f"premium:cancel_reason:{kind}:{target}:"
+    rows = [
+        [
+            InlineKeyboardButton(
+                btn("premium_cancel_reason_price", lang),
+                callback_data=f"{prefix}price",
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                btn("premium_cancel_reason_no_value", lang),
+                callback_data=f"{prefix}no_value",
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                btn("premium_cancel_reason_temporary", lang),
+                callback_data=f"{prefix}temporary",
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                btn("premium_cancel_reason_other", lang),
+                callback_data=f"{prefix}other",
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                btn("premium_feat_back", lang), callback_data="premium:owned"
+            )
+        ],
+    ]
+    return InlineKeyboardMarkup(rows)
+
+
+def premium_trial_offer_keyboard(lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    btn("premium_trial", lang),
+                    callback_data="premium:trial",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    btn("premium_trial_offer_later", lang),
+                    callback_data="premium:trial_offer_dismiss",
+                )
+            ],
+            [dm_main_menu_button(lang)],
+        ]
+    )
+
+
+def premium_trial_winback_keyboard(
+    lang: str, *, show_month: bool = False
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = [
+        [
+            InlineKeyboardButton(
+                btn("premium_features", lang),
+                callback_data="premium:features",
+            )
+        ]
+    ]
+    if show_month:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    btn("premium_get", lang),
+                    callback_data="premium:month",
+                )
+            ]
+        )
+    rows.append([dm_main_menu_button(lang)])
+    return InlineKeyboardMarkup(rows)
+
+
+def premium_intent_all_plans_keyboard(lang: str) -> list[list[InlineKeyboardButton]]:
+    """Footer row for feature-first intent screen."""
+    return [
+        [
+            InlineKeyboardButton(
+                btn("premium_intent_all_plans", lang),
+                callback_data="premium:feat_back",
+            )
+        ]
+    ]
 
 
 def import_mode_keyboard(lang: str) -> InlineKeyboardMarkup:

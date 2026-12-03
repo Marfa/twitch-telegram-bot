@@ -219,12 +219,17 @@ def check_handlers() -> None:
     )[1].split('if data.startswith("premium:cancel_channel:")', 1)[0]
     channel_cancel_block = ph_src.split(
         'if data.startswith("premium:cancel_channel:")', 1
+    )[1].split('if data.startswith("premium:cancel_reason:")', 1)[0]
+    cancel_reason_block = ph_src.split(
+        'if data.startswith("premium:cancel_reason:")', 1
     )[1].split('if data == "premium:feat_pay":', 1)[0]
     assert 't("import_failed"' not in cancel_block
-    assert 't("premium_cancel_failed"' in cancel_block
-    assert 't("premium_cancel_failed"' in feat_cancel_block
-    assert 't("premium_cancel_failed"' in channel_cancel_block
-    assert "set_premium_channel_canceled" in channel_cancel_block
+    assert "premium_cancel_reason_ask" in cancel_block
+    assert "premium_cancel_reason_ask" in feat_cancel_block
+    assert "premium_cancel_reason_ask" in channel_cancel_block
+    assert 't("premium_cancel_failed"' in cancel_reason_block
+    assert "set_premium_channel_canceled" in cancel_reason_block
+    assert "premium_cancel_reason" in cancel_reason_block
     channel_pay_block = ph_src.split('if action == "channel_pay":', 1)[1].split(
         "async def complete_premium_channel_oauth", 1
     )[0]
@@ -234,6 +239,7 @@ def check_handlers() -> None:
     assert "refund_star_payment" not in cancel_block
     assert "refund_star_payment" not in feat_cancel_block
     assert "refund_star_payment" not in channel_cancel_block
+    assert "refund_star_payment" not in cancel_reason_block
     cancel_helper = ph_src.split(
         "async def _cancel_telegram_star_subscription", 1
     )[1].split("async def ", 1)[0]
@@ -302,6 +308,26 @@ def check_handlers() -> None:
     with tempfile.TemporaryDirectory() as d:
         db = SqliteDatabase(Path(d) / "pay_btns.db")
         db.upsert_user(249097744)
+        kb_no_alert = _premium_markup(
+            db, 249097744, "ru", free_chat=True, force_free=False
+        )
+        if kb_no_alert is not None:
+            cb_no = {
+                b.callback_data
+                for row in kb_no_alert.inline_keyboard
+                for b in row
+                if b.callback_data
+            }
+            assert "premium:month" not in cb_no
+            assert "premium:trial" not in cb_no
+            assert "premium:features" in cb_no
+        db.add_alert_history(
+            249097744,
+            subscription_id=None,
+            twitch_username="x",
+            alert_type="live",
+            message_text="hi",
+        )
         kb = _premium_markup(
             db, 249097744, "ru", free_chat=True, force_free=False
         )

@@ -1032,6 +1032,40 @@ async def _maybe_offer_topics_intro(bot, db: Database, owner_id: int) -> None:
         )
 
 
+async def _maybe_offer_premium_trial(bot, db: Database, owner_id: int) -> None:
+    """One-shot trial offer after the user has received a delivered alert."""
+    import premium as prem
+    import analytics
+    from i18n import premium_trial_offer_keyboard
+
+    if db.is_bot_blocked(owner_id):
+        return
+    if not callable(getattr(db, "get_premium_trial_offer_sent", None)):
+        return
+    if db.get_premium_trial_offer_sent(owner_id):
+        return
+    prem.ensure_trial_expired(db, owner_id)
+    st = prem.get_status(db, owner_id)
+    if st.trial_used or st.trial_active or st.has_full_plan or st.has_active_features:
+        return
+    if not prem.user_has_delivered_alert(db, owner_id):
+        return
+    db.set_premium_trial_offer_sent(owner_id, True)
+    lang = db.get_user_locale(owner_id) or DEFAULT_LOCALE
+    analytics.capture(owner_id, "premium_trial_offer_shown", {})
+    try:
+        await bot.send_message(
+            owner_id,
+            t("premium_trial_offer", lang, days=prem.trial_days()),
+            reply_markup=premium_trial_offer_keyboard(lang),
+            disable_web_page_preview=True,
+        )
+    except (BadRequest, Forbidden) as exc:
+        logger.warning(
+            "Cannot send premium trial offer to owner %s: %s", owner_id, exc
+        )
+
+
 async def _maybe_notify_stored_template_typos(
     bot,
     db: Database,
@@ -3086,6 +3120,14 @@ async def _send_notification_inner(
     except Exception:
         logger.exception(
             "topics intro failed after alert sub=%s owner=%s",
+            sub.id,
+            sub.owner_id,
+        )
+    try:
+        await _maybe_offer_premium_trial(bot, db, sub.owner_id)
+    except Exception:
+        logger.exception(
+            "premium trial offer failed after alert sub=%s owner=%s",
             sub.id,
             sub.owner_id,
         )

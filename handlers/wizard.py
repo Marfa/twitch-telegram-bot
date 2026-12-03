@@ -447,7 +447,14 @@ async def _show_premium_gate(
         lang,
     )
     text = _premium_gate_text(lang, feature, action)
-    markup = premium_gate_keyboard(lang, first_step=first_step)
+    buy_fid = prem.intent_feature_to_purchasable(str(feature or ""))
+    buy_stars = prem.stars_feature_price(user_id) if buy_fid else None
+    markup = premium_gate_keyboard(
+        lang,
+        first_step=first_step,
+        buy_feature_id=buy_fid,
+        buy_stars=buy_stars,
+    )
     if update.callback_query:
         await update.callback_query.edit_message_text(text, reply_markup=markup)
     else:
@@ -475,7 +482,11 @@ def _premium_gate_text(lang: str, feature: str, action: str) -> str:
     return t("premium_gate", lang, action=action)
 
 async def on_premium_gate(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    from premium_handlers import send_premium_screen
+    from premium_handlers import (
+        open_premium_intent_screen,
+        remember_premium_attribution,
+        start_feature_invoice,
+    )
 
     query = update.callback_query
     await query.answer()
@@ -486,6 +497,44 @@ async def on_premium_gate(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     first = bool(context.user_data.get("premium_gate_first"))
     db: Database = context.application.bot_data["db"]
 
+    if action == "buy_feat":
+        fid = prem.intent_feature_to_purchasable(str(feature or ""))
+        analytics.capture(
+            user_id,
+            "premium_gate_buy_feat",
+            {"feature": str(feature or ""), "intent": fid or "", "first_step": bool(first)},
+        )
+        if not fid:
+            await query.edit_message_text("✓")
+            await open_premium_intent_screen(
+                context.bot,
+                user_id,
+                lang,
+                db,
+                update=update,
+                context=context,
+                source="premium_gate",
+                feature=str(feature or ""),
+            )
+        else:
+            remember_premium_attribution(
+                context, user_id, source="premium_gate", feature=str(feature or "")
+            )
+            await start_feature_invoice(
+                query,
+                context,
+                user_id=user_id,
+                lang=lang,
+                feature_ids=[fid],
+            )
+        await context.bot.send_message(
+            reply_chat_id(update),
+            t("menu_settings", lang),
+            reply_markup=_settings_inline(lang, db, user_id),
+        )
+        context.user_data.clear()
+        return ConversationHandler.END
+
     if action == "get":
         analytics.capture(
             user_id,
@@ -493,7 +542,7 @@ async def on_premium_gate(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             {"feature": str(feature or ""), "first_step": bool(first)},
         )
         await query.edit_message_text("✓")
-        await send_premium_screen(
+        await open_premium_intent_screen(
             context.bot,
             user_id,
             lang,
@@ -2036,10 +2085,10 @@ async def receive_advanced_options_toggle(
                 db, query.from_user.id, has_advanced_mode=entitled
             )
         if not entitled:
-            from premium_handlers import send_premium_screen
+            from premium_handlers import open_premium_intent_screen
 
             await query.answer(t("advanced_options_premium_only", lang), show_alert=True)
-            await send_premium_screen(
+            await open_premium_intent_screen(
                 context.bot,
                 query.from_user.id,
                 lang,

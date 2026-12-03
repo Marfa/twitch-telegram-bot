@@ -275,9 +275,9 @@ async def on_follow_monitor_toggle(
                 t("follow_monitor_beta_required", lang),
             )
         else:
-            from premium_handlers import send_premium_screen
+            from premium_handlers import open_premium_intent_screen
 
-            await send_premium_screen(
+            await open_premium_intent_screen(
                 context.bot,
                 user_id,
                 lang,

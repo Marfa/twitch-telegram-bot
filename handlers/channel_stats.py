@@ -546,9 +546,9 @@ async def start_channel_stats(
         await maybe_pause_channel_stats(
             context.bot, db, user_id, job_queue=context.application.job_queue
         )
-        from premium_handlers import send_premium_screen
+        from premium_handlers import open_premium_intent_screen
 
-        await send_premium_screen(
+        await open_premium_intent_screen(
             context.bot,
             user_id,
             lang,
@@ -615,9 +615,9 @@ async def complete_channel_stats_oauth(
         )
         return
     if not await prem.has_feature(application.bot, db, owner_id, FEATURE_ID):
-        from premium_handlers import send_premium_screen
+        from premium_handlers import open_premium_intent_screen
 
-        await send_premium_screen(
+        await open_premium_intent_screen(
             application.bot,
             owner_id,
             lang,

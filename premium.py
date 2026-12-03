@@ -312,6 +312,60 @@ def purchasable_feature_ids() -> tuple[str, ...]:
     )
 
 
+def is_lucky_charge(charge_id: str | None) -> bool:
+    """True for synthetic lucky/promo Stars charge ids (not Telegram renewals)."""
+    return str(charge_id or "").startswith("lucky:")
+
+
+def user_has_delivered_alert(db: "Database", user_id: int) -> bool:
+    """True when the user has received at least one delivered alert."""
+    hist = getattr(db, "list_alert_history", None)
+    if not callable(hist):
+        return False
+    try:
+        return bool(hist(int(user_id), limit=1) or [])
+    except TypeError:
+        return bool(hist(int(user_id)) or [])
+
+
+# Gate / browse tokens → purchasable FEATURE_IDS (à la carte invoice).
+_INTENT_FEATURE_ALIASES: dict[str, str] = {
+    "alert_type": "alert_types",
+    "alert_types": "alert_types",
+    "active_limit": "extra_alerts",
+    "extra_alerts": "extra_alerts",
+    "sync": "twitch_sync",
+    "twitch_sync": "twitch_sync",
+    "advanced_mode": "advanced_mode",
+    "advanced_options": "advanced_mode",
+    "schedule_publish": "schedule_publish",
+    "alert_history": "alert_history",
+    "deleted_subscriptions_cart": "deleted_subscriptions_cart",
+    "follow_monitor": "follow_monitor",
+    "ai_clips": "ai_clips",
+    "channel_stats": "channel_stats",
+    "channel_stats_oauth": "channel_stats",
+    "vod_proxy": "vod_proxy",
+}
+
+
+def intent_feature_to_purchasable(feature: str | None) -> str | None:
+    """Map gate/browse feature token to a purchasable FEATURE_IDS id."""
+    raw = str(feature or "").strip()
+    if not raw:
+        return None
+    if raw in ADVANCED_MODE_FEATURE_IDS:
+        mapped = "advanced_mode"
+    else:
+        mapped = _INTENT_FEATURE_ALIASES.get(raw, raw)
+    if mapped in purchasable_feature_ids():
+        return mapped
+    return None
+
+
+PAY_ABANDON_REMIND_SECONDS = 24 * 3600
+
+
 def invoice_payload(
     user_id: int,
     kind: str = "month",
@@ -1067,6 +1121,9 @@ def apply_stars_payment(
     )
     db.set_premium_stars_grace_until(user_id, 0)
     db.set_premium_stars_pay_reminded_until(user_id, 0)
+    clear = getattr(db, "clear_premium_pay_started", None)
+    if callable(clear):
+        clear(user_id)
     if credit_referral:
         credit_referral_commission(
             db,
@@ -1088,6 +1145,9 @@ def apply_lifetime_payment(
     db.set_premium_permanent(user_id, True)
     db.set_premium_stars_grace_until(user_id, 0)
     db.set_premium_stars_pay_reminded_until(user_id, 0)
+    clear = getattr(db, "clear_premium_pay_started", None)
+    if callable(clear):
+        clear(user_id)
     if credit_referral:
         credit_referral_commission(
             db,
@@ -1122,6 +1182,9 @@ def apply_features_payment(
         charge_id=charge_id,
     )
     clear_feat_pay_reminded_for(db, user_id, ids)
+    clear = getattr(db, "clear_premium_pay_started", None)
+    if callable(clear):
+        clear(user_id)
     if "advanced_mode" in ids:
         db.set_advanced_mode_setting(user_id, True)
     credit_referral_commission(
