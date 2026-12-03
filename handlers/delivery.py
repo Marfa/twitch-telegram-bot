@@ -128,6 +128,7 @@ async def _deliver_alert_content(
     animation_bytes: bytes | None = None,
     video_bytes: bytes | None = None,
     disable_link_preview: bool = False,
+    disable_notification: bool = False,
     reply_markup=None,
     parse_mode: str | None = None,
     prefer_media_message_id: bool = False,
@@ -155,6 +156,7 @@ async def _deliver_alert_content(
             animation_bytes=animation_bytes,
             video_bytes=video_bytes,
             disable_link_preview=disable_link_preview,
+            disable_notification=disable_notification,
             reply_markup=reply_markup,
             parse_mode=parse_mode,
             prefer_media_message_id=prefer_media_message_id,
@@ -179,6 +181,7 @@ async def _deliver_alert_content_plain(
     animation_bytes: bytes | None = None,
     video_bytes: bytes | None = None,
     disable_link_preview: bool = False,
+    disable_notification: bool = False,
     reply_markup=None,
     parse_mode: str | None = None,
     prefer_media_message_id: bool = False,
@@ -188,6 +191,9 @@ async def _deliver_alert_content_plain(
     thread_kwargs: dict = {}
     if thread_id:
         thread_kwargs["message_thread_id"] = thread_id
+    silent_kwargs: dict = {}
+    if disable_notification:
+        silent_kwargs["disable_notification"] = True
     markup_kwargs: dict = {}
     if reply_markup is not None:
         # Reply keyboards belong in General only — never attach to alert topics.
@@ -276,6 +282,7 @@ async def _deliver_alert_content_plain(
             **thread_kwargs,
             **markup_kwargs,
             **parse_kwargs,
+            **silent_kwargs,
             **extra,
         }
         if disable_link_preview:
@@ -298,6 +305,7 @@ async def _deliver_alert_content_plain(
                 **thread_kwargs,
                 **markup_kwargs,
                 **parse_kwargs,
+                **silent_kwargs,
             )
         except BadRequest as exc:
             if _is_topic_closed_error(exc):
@@ -310,6 +318,7 @@ async def _deliver_alert_content_plain(
                         show_caption_above_media=(position == "after"),
                         **thread_kwargs,
                         **markup_kwargs,
+                        **silent_kwargs,
                     )
                 except BadRequest as exc2:
                     if _is_topic_closed_error(exc2):
@@ -331,7 +340,7 @@ async def _deliver_alert_content_plain(
     elif has_media:
         if position == "before":
             try:
-                media_msg = await _send_media(**thread_kwargs)
+                media_msg = await _send_media(**thread_kwargs, **silent_kwargs)
             except BadRequest as exc:
                 if _is_topic_closed_error(exc):
                     raise
@@ -348,7 +357,7 @@ async def _deliver_alert_content_plain(
         else:
             msg = await _send_text()
             try:
-                media_msg = await _send_media(**thread_kwargs)
+                media_msg = await _send_media(**thread_kwargs, **silent_kwargs)
             except BadRequest as exc:
                 if _is_topic_closed_error(exc):
                     raise
@@ -2893,6 +2902,7 @@ async def _send_notification_inner(
             animation_bytes=animation_bytes,
             video_bytes=video_bytes,
             disable_link_preview=preview_off,
+            disable_notification=bool(getattr(sub, "disable_notification", False)),
             reply_markup=chat_markup,
             parse_mode=alert_parse_mode,
             prefer_media_message_id=prefer_media_id,
@@ -2928,6 +2938,9 @@ async def _send_notification_inner(
                 animation_bytes=animation_bytes,
                 video_bytes=video_bytes,
                 disable_link_preview=preview_off,
+                disable_notification=bool(
+                    getattr(sub, "disable_notification", False)
+                ),
                 reply_markup=chat_markup,
                 parse_mode=alert_parse_mode,
                 prefer_media_message_id=prefer_media_id,

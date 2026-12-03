@@ -595,6 +595,8 @@ class Subscription:
     # Non-Twitch live alerts: youtube|tiktok|vkplay|goodgame|kick (else twitch).
     stream_platform: str = "twitch"
     stream_url: str = ""
+    # Telegram alerts sent with disable_notification (no sound).
+    disable_notification: bool = False
 
     def destination_ready(self) -> bool:
         """True when delivery target is complete enough to enable the alert."""
@@ -870,6 +872,7 @@ def subscription_from_cart_snapshot(
         delete_previous=bool(p.get("delete_previous")),
         notify_delete_fail=bool(p.get("notify_delete_fail")),
         disable_link_preview=bool(p.get("disable_link_preview")),
+        disable_notification=bool(p.get("disable_notification")),
         strip_name_mentions=bool(p.get("strip_name_mentions")),
         attach_chat_button=bool(p.get("attach_chat_button")),
         attach_live_remind_button=bool(p.get("attach_live_remind_button")),
@@ -952,6 +955,7 @@ def _subscription_cart_snapshot(sub: Subscription) -> dict[str, Any]:
         "delete_previous": bool(sub.delete_previous),
         "notify_delete_fail": bool(sub.notify_delete_fail),
         "disable_link_preview": bool(sub.disable_link_preview),
+        "disable_notification": bool(getattr(sub, "disable_notification", False)),
         "strip_name_mentions": bool(sub.strip_name_mentions),
         "attach_chat_button": bool(sub.attach_chat_button),
         "attach_live_remind_button": bool(sub.attach_live_remind_button),
@@ -1695,6 +1699,9 @@ def _row_to_sub(row: Any) -> Subscription:
         delete_previous=bool(row["delete_previous"]),
         notify_delete_fail=bool(row["notify_delete_fail"]),
         disable_link_preview=bool(row["disable_link_preview"]),
+        disable_notification=bool(row["disable_notification"])
+        if "disable_notification" in keys
+        else False,
         discord_webhook=str(row["discord_webhook"] or "")
         if "discord_webhook" in keys
         else "",

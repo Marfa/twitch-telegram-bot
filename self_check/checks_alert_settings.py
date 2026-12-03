@@ -89,6 +89,7 @@ def _sample_sub(**overrides: object) -> Subscription:
         "delete_previous": True,
         "notify_delete_fail": False,
         "disable_link_preview": False,
+        "disable_notification": False,
         "strip_name_mentions": True,
         "attach_chat_button": True,
         "attach_live_remind_button": False,

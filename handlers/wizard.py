@@ -60,6 +60,7 @@ from i18n import (
     dest_bind_keyboard,
     dest_keyboard,
     dest_label,
+    dest_silent_keyboard,
     draft_resume_keyboard,
     dest_streamer_topic_delete_keyboard,
     dest_streamer_topic_icon_keyboard,
@@ -611,6 +612,15 @@ async def _prompt_schedule_reminder_ask(
     _set_wizard_back(context, _wz()["SCHEDULE_REMINDER_ASK"])
     return _wz()["SCHEDULE_REMINDER_ASK"]
 
+def _wizard_dest_is_telegram(data: dict) -> bool:
+    """True when the picked destination is a Telegram chat we can post to."""
+    return (
+        str(data.get("dest_type") or "").strip().lower()
+        in ("dm", "chat", "channel", "group")
+        and _wizard_dest_ready(data)
+    )
+
+
 def _wizard_dest_ready(data: dict) -> bool:
     """True when wizard user_data already has a completable destination."""
     dest = str(data.get("dest_type") or "").strip().lower()
@@ -702,8 +712,15 @@ async def _prompt_dest_step(
         )
     else:
         prompt_key = "dest_prompt_final"
+    if not early:
+        context.user_data.pop("dest_silent_screen", None)
     markup = dest_keyboard(
-        lang, early=early, show_continue=show_continue, allow_skip=allow_skip
+        lang,
+        early=early,
+        show_continue=show_continue,
+        allow_skip=allow_skip,
+        telegram=(not early) and _wizard_dest_is_telegram(context.user_data),
+        silent=bool(context.user_data.get("disable_notification")),
     )
     # Show the picker first — silent draft autosave can lag on DB write and made
     # «Далее» on Extras feel like a no-op until the second tap.
@@ -2672,6 +2689,7 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
             "notify_on_schedule_cancel",
             "schedule_cancel_template",
             "disable_link_preview",
+            "disable_notification",
             "strip_name_mentions",
             "attach_chat_button",
             "attach_live_remind_button",
@@ -4698,6 +4716,7 @@ _LIVE_ADDON_CLEAR_KEYS = (
     "ignore_keywords",
     "use_global_ignore",
     "disable_link_preview",
+    "disable_notification",
     "strip_name_mentions",
     "attach_chat_button",
     "attach_live_remind_button",
@@ -4961,6 +4980,33 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             )
         return await _prompt_delete_old(update, context, lang)
 
+    if dest_type == "silent":
+        if not _wizard_dest_is_telegram(context.user_data):
+            return _wz()["DEST_TYPE"]
+        context.user_data["disable_notification"] = not bool(
+            context.user_data.get("disable_notification")
+        )
+        if context.user_data.get("dest_silent_screen"):
+            return await _show_dest_silent_screen(update, context, lang)
+        await _prompt_dest_step(update, context, lang, edit=True)
+        return _wz()["DEST_TYPE"]
+
+    if dest_type == "silent_back":
+        context.user_data.pop("dest_silent_screen", None)
+        await _prompt_dest_step(update, context, lang, edit=True)
+        return _wz()["DEST_TYPE"]
+
+    if dest_type == "silent_continue":
+        context.user_data.pop("dest_silent_screen", None)
+        if not _wizard_dest_ready(context.user_data):
+            return _wz()["DEST_TYPE"]
+        context.user_data.setdefault("pending_chat_id", query.from_user.id)
+        if context.user_data.get("dest_type") == "dm":
+            return await _continue_after_dm_dest(
+                update, context, lang, edit_query=query
+            )
+        return await _prompt_delete_old(update, context, lang)
+
     context.user_data["dest_type"] = dest_type
 
     if dest_type == "dm":
@@ -5007,6 +5053,9 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             except BadRequest:
                 pass
             return await _continue_after_dest_bound(update, context, lang)
+        # Final step: show the «Беззвучная публикация» checkbox before finishing.
+        if context.user_data.get("dest_phase") == "final":
+            return await _show_dest_silent_screen(update, context, lang)
         return await _continue_after_dm_dest(
             update, context, lang, edit_query=query
         )
@@ -5088,6 +5137,31 @@ def _streamer_topic_init_flags(context: ContextTypes.DEFAULT_TYPE, db: Database,
         context.user_data["streamer_topic_icon"] = (
             str(row.get("icon_emoji") or "") if row else ""
         )
+
+
+async def _show_dest_silent_screen(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
+    """Checkbox step after a Telegram destination was picked."""
+    context.user_data["dest_silent_screen"] = True
+    text = t("dest_silent_prompt", lang)
+    markup = dest_silent_keyboard(
+        lang, enabled=bool(context.user_data.get("disable_notification"))
+    )
+    query = update.callback_query
+    try:
+        if query is not None:
+            await query.edit_message_text(text, reply_markup=markup)
+        else:
+            await context.bot.send_message(
+                reply_chat_id(update), text, reply_markup=markup
+            )
+    except BadRequest:
+        await context.bot.send_message(
+            reply_chat_id(update), text, reply_markup=markup
+        )
+    _set_wizard_back(context, _wz()["DEST_TYPE"])
+    return _wz()["DEST_TYPE"]
 
 
 async def _continue_after_dm_dest(
@@ -6245,6 +6319,12 @@ async def _finish_subscription(
         bool(data.get("pin_message", False) or data.get("adv_want_pin", False))
         and dest_type not in ("dm", "discord", "webhook", "max", "unset")
     )
+    disable_notification = bool(data.get("disable_notification")) and dest_type in (
+        "dm",
+        "chat",
+        "channel",
+        "group",
+    )
     discord_webhook = (
         str(data.get("discord_webhook") or "").strip() if dest_type == "discord" else ""
     )
@@ -6346,6 +6426,7 @@ async def _finish_subscription(
                 disable_link_preview=bool(data.get("disable_link_preview", False))
                 or bool(data.get("image_file_id"))
                 or bool(data.get("attach_chat_button")),
+                disable_notification=disable_notification,
                 strip_name_mentions=bool(data.get("strip_name_mentions")),
                 attach_chat_button=bool(data.get("attach_chat_button")),
                 attach_live_remind_button=False,
@@ -6393,6 +6474,7 @@ async def _finish_subscription(
                 notify_delete_fail=notify_delete_fail,
                 delete_other_alerts=delete_other_alerts,
                 pin_message=pin_message,
+                disable_notification=disable_notification,
                 discord_webhook=discord_webhook,
                 webhook_url=outbound_webhook_url,
                 webhook_secret=outbound_webhook_secret,
@@ -6454,6 +6536,7 @@ async def _finish_subscription(
                 disable_link_preview=bool(data.get("disable_link_preview", False))
                 or bool(data.get("image_file_id"))
                 or bool(data.get("attach_chat_button")),
+                disable_notification=disable_notification,
                 strip_name_mentions=bool(data.get("strip_name_mentions")),
                 attach_chat_button=bool(data.get("attach_chat_button")),
                 attach_live_remind_button=(

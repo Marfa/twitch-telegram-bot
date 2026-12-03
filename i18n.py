@@ -2020,6 +2020,8 @@ def dest_keyboard(
     early: bool = False,
     show_continue: bool = False,
     allow_skip: bool = True,
+    telegram: bool = False,
+    silent: bool = False,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = [
         [InlineKeyboardButton(t("dest_dm", lang), callback_data="dest:dm")],
@@ -2049,6 +2051,15 @@ def dest_keyboard(
             )
         ],
     ]
+    if telegram:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    t("dest_silent_on" if silent else "dest_silent_off", lang),
+                    callback_data="dest:silent",
+                )
+            ]
+        )
     if early:
         if allow_skip:
             rows.append(
@@ -2071,6 +2082,33 @@ def dest_keyboard(
                 ]
             )
     return InlineKeyboardMarkup(rows)
+
+
+def dest_silent_keyboard(lang: str, *, enabled: bool) -> InlineKeyboardMarkup:
+    """Checkbox + Continue after a Telegram destination was picked."""
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    t("dest_silent_on" if enabled else "dest_silent_off", lang),
+                    callback_data="dest:silent",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    t("dest_continue", lang), callback_data="dest:silent_continue"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    btn("wizard_back", lang), callback_data="dest:silent_back"
+                ),
+                InlineKeyboardButton(
+                    btn("wizard_cancel", lang), callback_data="wizard_nav:cancel"
+                ),
+            ],
+        ]
+    )
 
 
 def dest_add_bot_url(*, bot_username: str, for_channel: bool) -> str:

@@ -228,6 +228,7 @@ class PostgresDatabase:
                     enabled BOOLEAN NOT NULL DEFAULT TRUE,
                     delete_previous BOOLEAN NOT NULL DEFAULT FALSE,
                     disable_link_preview BOOLEAN NOT NULL DEFAULT FALSE,
+                    disable_notification BOOLEAN NOT NULL DEFAULT FALSE,
                     delay_minutes INTEGER NOT NULL DEFAULT 0,
                     last_message_id BIGINT,
                     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -253,6 +254,12 @@ class PostgresDatabase:
                     locale TEXT,
                     first_seen TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 )
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE subscriptions
+                ADD COLUMN IF NOT EXISTS disable_notification BOOLEAN NOT NULL DEFAULT FALSE
                 """
             )
             cur.execute(
@@ -2166,6 +2173,7 @@ class PostgresDatabase:
         delete_previous: bool = False,
         notify_delete_fail: bool = False,
         disable_link_preview: bool = False,
+        disable_notification: bool = False,
         strip_name_mentions: bool = False,
         attach_chat_button: bool = False,
         attach_live_remind_button: bool = False,
@@ -2264,8 +2272,8 @@ owner_id, twitch_username, twitch_user_id,
                     top_donations, top_donations_template, is_demo,
                     notify_on_schedule_cancel, schedule_cancel_template,
                     use_stream_defaults, discord_webhook, webhook_url, webhook_secret,
-                    stream_platform, stream_url
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    stream_platform, stream_url, disable_notification
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id
                 """,
                 (
@@ -2335,6 +2343,8 @@ owner_id, twitch_username, twitch_user_id,
                     outbound_secret_store,
                     plat,
                     str(stream_url or "").strip(),
+                    bool(disable_notification)
+                    and dest_type not in ("discord", "webhook", "max"),
                 ),
             )
             row = cur.fetchone()
@@ -2680,6 +2690,7 @@ owner_id, twitch_username, twitch_user_id,
                     "delete_previous",
                     "notify_delete_fail",
                     "disable_link_preview",
+                    "disable_notification",
                     "strip_name_mentions",
                     "attach_chat_button",
                     "attach_live_remind_button",
@@ -2777,6 +2788,7 @@ owner_id, twitch_username, twitch_user_id,
             "delete_previous",
             "notify_delete_fail",
             "disable_link_preview",
+            "disable_notification",
             "strip_name_mentions",
             "attach_chat_button",
             "attach_live_remind_button",
@@ -2830,6 +2842,7 @@ owner_id, twitch_username, twitch_user_id,
                 "delete_previous",
                 "notify_delete_fail",
                 "disable_link_preview",
+                "disable_notification",
                 "strip_name_mentions",
                 "attach_chat_button",
                 "attach_live_remind_button",

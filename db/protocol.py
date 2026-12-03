@@ -56,6 +56,7 @@ class Database(Protocol):
         delete_previous: bool = False,
         notify_delete_fail: bool = False,
         disable_link_preview: bool = False,
+        disable_notification: bool = False,
         strip_name_mentions: bool = False,
         attach_chat_button: bool = False,
         attach_live_remind_button: bool = False,

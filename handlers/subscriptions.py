@@ -4840,6 +4840,7 @@ async def start_edit_dest(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     context.user_data["ignore_keywords"] = sub.ignore_keywords
     context.user_data["use_global_ignore"] = sub.use_global_ignore
     context.user_data["disable_link_preview"] = sub.disable_link_preview
+    context.user_data["disable_notification"] = sub.disable_notification
     context.user_data["suppress_repeat_minutes"] = sub.suppress_repeat_minutes
     context.user_data["alert_type"] = _alert_type_from_sub(sub)
     context.user_data["notify_on_live"] = sub.notify_on_live

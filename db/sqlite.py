@@ -148,6 +148,10 @@ class SqliteDatabase:
             conn.execute(
                 "ALTER TABLE subscriptions ADD COLUMN disable_link_preview INTEGER NOT NULL DEFAULT 0"
             )
+        if "disable_notification" not in cols:
+            conn.execute(
+                "ALTER TABLE subscriptions ADD COLUMN disable_notification INTEGER NOT NULL DEFAULT 0"
+            )
         if "delay_minutes" not in cols:
             conn.execute(
                 "ALTER TABLE subscriptions ADD COLUMN delay_minutes INTEGER NOT NULL DEFAULT 0"
@@ -1875,6 +1879,7 @@ class SqliteDatabase:
         delete_previous: bool = False,
         notify_delete_fail: bool = False,
         disable_link_preview: bool = False,
+        disable_notification: bool = False,
         strip_name_mentions: bool = False,
         attach_chat_button: bool = False,
         attach_live_remind_button: bool = False,
@@ -1972,8 +1977,8 @@ owner_id, twitch_username, twitch_user_id,
                     top_donations, top_donations_template, is_demo,
                     notify_on_schedule_cancel, schedule_cancel_template,
                     use_stream_defaults, discord_webhook, webhook_url, webhook_secret,
-                    stream_platform, stream_url
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    stream_platform, stream_url, disable_notification
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     owner_id,
@@ -2040,6 +2045,10 @@ owner_id, twitch_username, twitch_user_id,
                     outbound_secret_store,
                     plat,
                     str(stream_url or "").strip(),
+                    int(
+                        bool(disable_notification)
+                        and dest_type not in ("discord", "webhook", "max")
+                    ),
                 ),
             )
             sub_id = int(cur.lastrowid)
@@ -2408,8 +2417,9 @@ owner_id, twitch_username, twitch_user_id,
                         delete_other_alerts, pin_message,
                         top_donations, top_donations_template, is_demo,
                         notify_on_schedule_cancel, schedule_cancel_template,
-                        use_stream_defaults, discord_webhook, webhook_url, webhook_secret
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        use_stream_defaults, discord_webhook, webhook_url, webhook_secret,
+                        disable_notification
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         owner_id,
@@ -2468,6 +2478,9 @@ owner_id, twitch_username, twitch_user_id,
                         restore_webhook,
                         restore_wh_url,
                         restore_wh_secret,
+                        int(bool(payload.get("disable_notification")))
+                        if restore_dest in ("dm", "chat", "channel", "group")
+                        else 0,
                     ),
                 )
                 sub_id = int(
@@ -2514,6 +2527,7 @@ owner_id, twitch_username, twitch_user_id,
             "delete_previous",
             "notify_delete_fail",
             "disable_link_preview",
+            "disable_notification",
             "strip_name_mentions",
             "attach_chat_button",
             "attach_live_remind_button",
@@ -2567,6 +2581,7 @@ owner_id, twitch_username, twitch_user_id,
                 "delete_previous",
                 "notify_delete_fail",
                 "disable_link_preview",
+                "disable_notification",
                 "strip_name_mentions",
                 "attach_chat_button",
                 "attach_live_remind_button",
