@@ -673,6 +673,10 @@ async def _prompt_dest_step(
     edit: bool = False,
     phase: str | None = None,
 ) -> int:
+    # Destination edits on an existing subscription must never autosave a draft:
+    # that paused the live alert and reset its destination to "unset".
+    if context.user_data.get("wizard_edit") and context.user_data.get("edit_sub_id"):
+        edit = True
     if phase is None:
         if context.user_data.get("dest_phase") == "early" and not context.user_data.get(
             "message_template"
@@ -721,6 +725,8 @@ async def _prompt_dest_step(
         allow_skip=allow_skip,
         telegram=(not early) and _wizard_dest_is_telegram(context.user_data),
         silent=bool(context.user_data.get("disable_notification")),
+        # Draft saving belongs to creation; editing an existing alert has none.
+        show_draft=not edit,
     )
     # Show the picker first — silent draft autosave can lag on DB write and made
     # «Далее» on Extras feel like a no-op until the second tap.
@@ -1784,6 +1790,10 @@ async def _advanced_options_markup(
         show_top_donations=show_top_donations,
         show_streamer_topic=show_streamer_topic,
         show_apply_defaults=not external,
+        show_draft=not (
+            context.user_data.get("wizard_edit")
+            and context.user_data.get("edit_sub_id")
+        ),
         advanced_expanded=bool(context.user_data.get("advopt_advanced_expanded")),
         locked=await _advopt_locked(context, user_id),
     )
@@ -3207,6 +3217,39 @@ def subscription_setup_states() -> frozenset[int]:
 
 
 PENDING_MENU_AFTER_CANCEL = "pending_menu_after_cancel"
+DEST_EDIT_SNAPSHOT = "dest_edit_snapshot"
+
+
+def restore_dest_edit_snapshot(db, owner_id: int, snapshot: object) -> None:
+    """Roll a cancelled destination edit back to the previous destination/state."""
+    if not isinstance(snapshot, dict):
+        return
+    try:
+        sub_id = int(snapshot.get("sub_id") or 0)
+    except (TypeError, ValueError):
+        return
+    if sub_id <= 0:
+        return
+    sub = db.get_subscription(sub_id, owner_id)
+    if sub is None:
+        return
+    thread_id = snapshot.get("thread_id")
+    if (
+        str(sub.dest_type or "") != str(snapshot.get("dest_type") or "")
+        or int(sub.chat_id or 0) != int(snapshot.get("chat_id") or 0)
+        or (sub.thread_id if sub.thread_id is not None else None)
+        != (thread_id if thread_id is not None else None)
+    ):
+        db.update_subscription(
+            sub_id,
+            owner_id,
+            dest_type=str(snapshot.get("dest_type") or ""),
+            chat_id=int(snapshot.get("chat_id") or 0),
+            thread_id=thread_id,
+        )
+        sub = db.get_subscription(sub_id, owner_id) or sub
+    if bool(snapshot.get("enabled")) and not sub.enabled:
+        db.clear_delivery_paused(sub_id, enabled=True)
 
 # Reply/command menus that can resume after Cancel during create/edit wizard.
 _PENDING_MENU_KEYS = (
@@ -6233,6 +6276,10 @@ async def _autosave_wizard_draft(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
     """Silently create/update a paused draft and keep the wizard session."""
+    if context.user_data.get("wizard_edit") and context.user_data.get("edit_sub_id"):
+        # Draft autosave belongs to creation only; in an edit it would pause a
+        # live subscription and wipe its destination.
+        return
     if not (
         context.user_data.get("twitch_username")
         and context.user_data.get("twitch_user_id")

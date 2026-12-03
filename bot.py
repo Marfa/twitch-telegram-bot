@@ -2287,14 +2287,25 @@ def _edit_menu_text(
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     from handlers.wizard import (
+        DEST_EDIT_SNAPSHOT,
         PENDING_MENU_AFTER_CANCEL,
         open_pending_menu_after_cancel,
+        restore_dest_edit_snapshot,
     )
 
     user_id = update.effective_user.id
     lang = _user_lang(context, user_id)
     pending_menu = context.user_data.pop(PENDING_MENU_AFTER_CANCEL, None)
+    dest_snapshot = context.user_data.pop(DEST_EDIT_SNAPSHOT, None)
     context.user_data.clear()
+    if dest_snapshot is not None:
+        # «Куда слать» was cancelled: keep the previous destination and state.
+        try:
+            restore_dest_edit_snapshot(
+                context.application.bot_data["db"], user_id, dest_snapshot
+            )
+        except Exception:
+            logger.exception("restore dest snapshot failed for %s", user_id)
     # Drop the create/edit conversation before opening the next menu — otherwise
     # list/settings still see an active wizard and reject again.
     if pending_menu:

@@ -2022,6 +2022,7 @@ def dest_keyboard(
     allow_skip: bool = True,
     telegram: bool = False,
     silent: bool = False,
+    show_draft: bool = True,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = [
         [InlineKeyboardButton(t("dest_dm", lang), callback_data="dest:dm")],
@@ -2066,13 +2067,14 @@ def dest_keyboard(
                 [InlineKeyboardButton(t("dest_skip", lang), callback_data="dest:skip")]
             )
     else:
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    t("wizard_save_draft", lang), callback_data="dest:draft"
-                )
-            ]
-        )
+        if show_draft:
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        t("wizard_save_draft", lang), callback_data="dest:draft"
+                    )
+                ]
+            )
         if show_continue:
             rows.append(
                 [
@@ -2401,6 +2403,7 @@ def advanced_options_keyboard(
     show_categories: bool = False,
     show_streamer_topic: bool = False,
     show_apply_defaults: bool = True,
+    show_draft: bool = True,
     advanced_expanded: bool = False,
     locked: frozenset[str] | set[str] | None = None,
 ) -> InlineKeyboardMarkup:
@@ -2549,14 +2552,15 @@ def advanced_options_keyboard(
                 )
             ]
         )
-    rows.append(
-        [
-            InlineKeyboardButton(
-                t("wizard_save_draft", lang),
-                callback_data="advopt:draft",
-            )
-        ]
-    )
+    if show_draft:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    t("wizard_save_draft", lang),
+                    callback_data="advopt:draft",
+                )
+            ]
+        )
     rows.append(
         [
             InlineKeyboardButton(

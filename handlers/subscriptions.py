@@ -4848,9 +4848,20 @@ async def start_edit_dest(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     context.user_data["notify_on_category_change"] = sub.notify_on_category_change
     context.user_data["delete_other_alerts"] = False
     context.user_data["wizard_edit"] = True
+    from handlers.wizard import DEST_EDIT_SNAPSHOT
+
+    # /cancel (or an abandoned picker) must return to this destination, not
+    # leave the alert paused with an unset destination.
+    context.user_data[DEST_EDIT_SNAPSHOT] = {
+        "sub_id": sub_id,
+        "dest_type": sub.dest_type,
+        "chat_id": int(sub.chat_id or 0),
+        "thread_id": sub.thread_id,
+        "enabled": bool(sub.enabled),
+    }
     await query.edit_message_text(
         t("dest_prompt", lang),
-        reply_markup=dest_keyboard(lang),
+        reply_markup=dest_keyboard(lang, show_draft=False),
     )
     _set_wizard_back(context, _sub_states()["DEST_TYPE"])
     return _sub_states()["DEST_TYPE"]
