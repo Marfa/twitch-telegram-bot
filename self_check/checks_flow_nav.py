@@ -3713,11 +3713,13 @@ async def _scenario_other_channel_stats(db) -> None:
         "handlers.channel_stats.prem.has_feature",
         new=AsyncMock(return_value=False),
     ), patch(
-        "premium_handlers.send_premium_screen",
+        "premium_handlers.open_premium_intent_screen",
         new=AsyncMock(),
-    ) as prem_screen:
+    ) as prem_intent:
         await start_channel_stats(update, ctx)
-        prem_screen.assert_awaited()
+        prem_intent.assert_awaited()
+        assert prem_intent.await_args.kwargs.get("feature") == "channel_stats"
+        assert prem_intent.await_args.kwargs.get("source") == "channel_stats"
 
     application, bot = _app(db)
     twitch = application.bot_data["twitch"]
