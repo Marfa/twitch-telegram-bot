@@ -26,6 +26,7 @@ from i18n import (
     main_menu,
     premium_actions_keyboard,
     premium_cancel_reason_keyboard,
+    premium_cancel_reason_other_keyboard,
     premium_early_keyboard,
     premium_features_keyboard,
     premium_gift_keyboard,
@@ -812,6 +813,87 @@ def _attribution_for_payment(
 
 _PENDING_PAY = "premium_pending_pay"
 _AWAITING_PROMO = "premium_awaiting_promo"
+_AWAITING_CANCEL_REASON = "premium_awaiting_cancel_reason"
+_CANCEL_REASON_TEXT_MAX = 500
+
+
+async def _execute_premium_cancel(
+    *,
+    bot,
+    db: Database,
+    user_id: int,
+    kind: str,
+    target: str,
+) -> tuple[str | None, str]:
+    """Stop Stars auto-renew. Returns (until_display, error_i18n_key)."""
+    st = prem.get_status(db, user_id)
+    if kind == "stars":
+        if (
+            not st.stars_charge_id
+            or not st.stars_active
+            or prem.is_lucky_charge(st.stars_charge_id)
+        ):
+            return None, "premium_cancel_none"
+        ok = await _cancel_telegram_star_subscription(
+            bot, user_id, st.stars_charge_id
+        )
+        if not ok:
+            return None, "premium_cancel_failed"
+        db.set_premium_stars_canceled(user_id, True)
+        return _fmt_until(st.stars_until), ""
+    if kind == "feat":
+        fid = target
+        if not st.feature_active(fid):
+            return None, "premium_cancel_none"
+        charge_id = st.feature_charge_id(fid)
+        if charge_id and not prem.is_lucky_charge(charge_id):
+            ok = await _cancel_telegram_star_subscription(
+                bot, user_id, charge_id, log_label=f"feat={fid}"
+            )
+            if not ok:
+                return None, "premium_cancel_failed"
+        db.set_premium_feature_canceled(user_id, fid)
+        return _fmt_until(st.feature_until(fid)), ""
+    if kind == "channel":
+        ch = db.get_premium_channel(target)
+        if (
+            ch is None
+            or int(ch.owner_telegram_id) != int(user_id)
+            or not ch.is_active()
+        ):
+            return None, "premium_cancel_none"
+        if ch.charge_id and not prem.is_lucky_charge(ch.charge_id):
+            ok = await _cancel_telegram_star_subscription(
+                bot,
+                user_id,
+                ch.charge_id,
+                log_label=f"channel={ch.twitch_login}",
+            )
+            if not ok:
+                return None, "premium_cancel_failed"
+        db.set_premium_channel_canceled(target, True)
+        return _fmt_until(ch.until_unix), ""
+    return None, "premium_cancel_none"
+
+
+def _capture_cancel_reason(
+    user_id: int,
+    *,
+    reason: str,
+    kind: str,
+    target: str,
+    reason_text: str = "",
+) -> None:
+    props: dict = {
+        "reason": reason,
+        "kind": kind,
+        "target": target,
+        "lucky": False,
+    }
+    text = str(reason_text or "").strip()
+    if text:
+        props["reason_text"] = text[:_CANCEL_REASON_TEXT_MAX]
+    analytics.capture(user_id, "premium_cancel_reason", props)
 
 
 async def _send_invoice_link(
@@ -1187,79 +1269,60 @@ async def on_premium_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         kind = parts[2]
         target = parts[3]
         reason = parts[4]
-        if reason not in ("price", "no_value", "temporary", "other"):
+        if reason == "back_ask":
+            await query.answer()
+            context.user_data.pop(_AWAITING_CANCEL_REASON, None)
+            await query.edit_message_text(
+                t("premium_cancel_reason_ask", lang),
+                reply_markup=premium_cancel_reason_keyboard(
+                    lang, kind=kind, target=target
+                ),
+            )
+            return
+        if reason == "other":
+            await query.answer()
+            context.user_data[_AWAITING_CANCEL_REASON] = {
+                "kind": kind,
+                "target": target,
+            }
+            await query.edit_message_text(
+                t("premium_cancel_reason_other_ask", lang),
+                reply_markup=premium_cancel_reason_other_keyboard(
+                    lang, kind=kind, target=target
+                ),
+            )
+            return
+        if reason == "other_skip":
+            reason = "other"
+            reason_text = ""
+        elif reason == "skip":
+            reason_text = ""
+        elif reason in ("price", "no_value", "temporary"):
+            reason_text = ""
+        else:
             await query.answer()
             return
         await query.answer()
-        st = prem.get_status(db, user_id)
-        until_txt = ""
-        if kind == "stars":
-            if (
-                not st.stars_charge_id
-                or not st.stars_active
-                or prem.is_lucky_charge(st.stars_charge_id)
-            ):
-                await query.edit_message_text(t("premium_cancel_none", lang))
-                return
-            ok = await _cancel_telegram_star_subscription(
-                context.bot, user_id, st.stars_charge_id
-            )
-            if not ok:
-                await query.edit_message_text(t("premium_cancel_failed", lang))
-                return
-            db.set_premium_stars_canceled(user_id, True)
-            until_txt = _fmt_until(st.stars_until)
-        elif kind == "feat":
-            fid = target
-            if not st.feature_active(fid):
-                await query.edit_message_text(t("premium_cancel_none", lang))
-                return
-            charge_id = st.feature_charge_id(fid)
-            if charge_id and not prem.is_lucky_charge(charge_id):
-                ok = await _cancel_telegram_star_subscription(
-                    context.bot, user_id, charge_id, log_label=f"feat={fid}"
-                )
-                if not ok:
-                    await query.edit_message_text(t("premium_cancel_failed", lang))
-                    return
-            db.set_premium_feature_canceled(user_id, fid)
-            until_txt = _fmt_until(st.feature_until(fid))
-        elif kind == "channel":
-            ch = db.get_premium_channel(target)
-            if (
-                ch is None
-                or int(ch.owner_telegram_id) != int(user_id)
-                or not ch.is_active()
-            ):
-                await query.edit_message_text(t("premium_cancel_none", lang))
-                return
-            if ch.charge_id and not prem.is_lucky_charge(ch.charge_id):
-                ok = await _cancel_telegram_star_subscription(
-                    context.bot,
-                    user_id,
-                    ch.charge_id,
-                    log_label=f"channel={ch.twitch_login}",
-                )
-                if not ok:
-                    await query.edit_message_text(t("premium_cancel_failed", lang))
-                    return
-            db.set_premium_channel_canceled(target, True)
-            until_txt = _fmt_until(ch.until_unix)
-        else:
-            await query.edit_message_text(t("premium_cancel_none", lang))
+        context.user_data.pop(_AWAITING_CANCEL_REASON, None)
+        until_txt, err = await _execute_premium_cancel(
+            bot=context.bot,
+            db=db,
+            user_id=user_id,
+            kind=kind,
+            target=target,
+        )
+        if err:
+            await query.edit_message_text(t(err, lang))
             return
-        analytics.capture(
+        _capture_cancel_reason(
             user_id,
-            "premium_cancel_reason",
-            {
-                "reason": reason,
-                "kind": kind,
-                "target": target,
-                "lucky": False,
-            },
+            reason=reason,
+            kind=kind,
+            target=target,
+            reason_text=reason_text,
         )
         await query.edit_message_text(
-            t("premium_cancel_done", lang, until=until_txt)
+            t("premium_cancel_done", lang, until=until_txt or "")
         )
         return
 
@@ -2298,6 +2361,54 @@ async def refunded_premium_payment(
             "from_user": int(from_user or 0),
         },
     )
+
+
+async def cancel_reason_wiz_text(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> bool:
+    """Capture free-text churn reason after «Other». Returns True if consumed."""
+    pending = context.user_data.get(_AWAITING_CANCEL_REASON)
+    if not isinstance(pending, dict):
+        return False
+    kind = str(pending.get("kind") or "")
+    target = str(pending.get("target") or "")
+    if kind not in ("stars", "feat", "channel"):
+        context.user_data.pop(_AWAITING_CANCEL_REASON, None)
+        return False
+    user_id = update.effective_user.id
+    from bot import _user_lang
+
+    lang = _user_lang(context, user_id)
+    raw = (update.effective_message.text or "").strip()
+    if is_menu_button(raw) or raw in all_wizard_nav_buttons():
+        context.user_data.pop(_AWAITING_CANCEL_REASON, None)
+        return False
+    if raw.startswith("/"):
+        context.user_data.pop(_AWAITING_CANCEL_REASON, None)
+        return False
+    db: Database = context.application.bot_data["db"]
+    context.user_data.pop(_AWAITING_CANCEL_REASON, None)
+    until_txt, err = await _execute_premium_cancel(
+        bot=context.bot,
+        db=db,
+        user_id=user_id,
+        kind=kind,
+        target=target,
+    )
+    if err:
+        await update.effective_message.reply_text(t(err, lang))
+        return True
+    _capture_cancel_reason(
+        user_id,
+        reason="other",
+        kind=kind,
+        target=target,
+        reason_text=raw,
+    )
+    await update.effective_message.reply_text(
+        t("premium_cancel_done", lang, until=until_txt or "")
+    )
+    return True
 
 
 async def promo_wiz_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:

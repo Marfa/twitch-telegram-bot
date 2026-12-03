@@ -28,6 +28,7 @@ from i18n import (
     other_menu,
     partner_menu,
     premium_cancel_reason_keyboard,
+    premium_cancel_reason_other_keyboard,
     premium_early_keyboard,
     premium_gate_keyboard,
     premium_gift_keyboard,
@@ -316,6 +317,12 @@ def _check_inline_wizard_keyboards() -> None:
             (
                 "premium_cancel_reason",
                 premium_cancel_reason_keyboard(loc, kind="stars", target=""),
+            ),
+            (
+                "premium_cancel_reason_other",
+                premium_cancel_reason_other_keyboard(
+                    loc, kind="stars", target=""
+                ),
             ),
             ("premium_early_soft", premium_early_keyboard(loc)),
             ("premium_promo", premium_promo_keyboard(loc)),
@@ -7268,6 +7275,8 @@ async def _scenario_premium_cancel_reason(db) -> None:
         if cell.callback_data
     }
     assert "premium:cancel_reason:stars::price" in cbs
+    assert "premium:cancel_reason:stars::skip" in cbs
+    assert "premium:cancel_reason:stars::other" in cbs
     assert "premium:owned" in cbs
     assert markup_has_escape_hatch(
         premium_cancel_reason_keyboard("ru", kind="stars", target="")
@@ -7277,18 +7286,69 @@ async def _scenario_premium_cancel_reason(db) -> None:
     assert ask_text == t("premium_cancel_reason_ask", "ru")
     cap.assert_turn("premium_cancel_reason_ask")
 
-    update, query = _cb_update(uid, "premium:cancel_reason:stars::price", cap)
+    # «Другое» → free-text prompt (no cancel yet).
+    update, query = _cb_update(uid, "premium:cancel_reason:stars::other", cap)
+    with patch("config.show_premium_ui", return_value=True):
+        await on_premium_callback(update, ctx)
+    assert prem.get_status(db, uid).stars_canceled is False
+    other_markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    assert other_markup is not None
+    assert markup_has_escape_hatch(other_markup)
+    assert query.edit_message_text.await_args.args[0] == t(
+        "premium_cancel_reason_other_ask", "ru"
+    )
+    assert ctx.user_data.get("premium_awaiting_cancel_reason")
+    cap.assert_turn("premium_cancel_reason_other_ask")
+
+    # Free text → cancel + reason_text.
+    from premium_handlers import cancel_reason_wiz_text
+
+    msg_update = _msg_update(uid, "Не пользуюсь алертами каждый день", cap)
     with patch("config.show_premium_ui", return_value=True), patch(
         "premium_handlers._cancel_telegram_star_subscription",
         new=AsyncMock(return_value=True),
     ), patch("premium_handlers.analytics.capture") as capture:
-        await on_premium_callback(update, ctx)
+        consumed = await cancel_reason_wiz_text(msg_update, ctx)
+    assert consumed is True
     assert prem.get_status(db, uid).stars_canceled is True
     capture.assert_any_call(
         uid,
         "premium_cancel_reason",
         {
-            "reason": "price",
+            "reason": "other",
+            "kind": "stars",
+            "target": "",
+            "lucky": False,
+            "reason_text": "Не пользуюсь алертами каждый день",
+        },
+    )
+
+    # Skip path on a fresh Stars sub.
+    uid2 = _FREE_UID + 36
+    db.upsert_user(uid2)
+    db.set_user_locale(uid2, "ru")
+    db.set_premium_stars(
+        uid2,
+        charge_id="chg_flow_stars_skip",
+        until_unix=int(time.time()) + 86400,
+        canceled=False,
+    )
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, query = _cb_update(uid2, "premium:cancel_reason:stars::skip", cap)
+    ctx = _ctx(application)
+    with patch("config.show_premium_ui", return_value=True), patch(
+        "premium_handlers._cancel_telegram_star_subscription",
+        new=AsyncMock(return_value=True),
+    ), patch("premium_handlers.analytics.capture") as capture_skip:
+        await on_premium_callback(update, ctx)
+    assert prem.get_status(db, uid2).stars_canceled is True
+    capture_skip.assert_any_call(
+        uid2,
+        "premium_cancel_reason",
+        {
+            "reason": "skip",
             "kind": "stars",
             "target": "",
             "lucky": False,

@@ -2732,8 +2732,10 @@ async def _gift_wiz_text_router(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
     from handlers.premium_gift import gift_wiz_text
-    from premium_handlers import promo_wiz_text
+    from premium_handlers import cancel_reason_wiz_text, promo_wiz_text
 
+    if await cancel_reason_wiz_text(update, context):
+        return
     if await promo_wiz_text(update, context):
         return
     await gift_wiz_text(update, context)

@@ -41,6 +41,7 @@ _INLINE_ESCAPE_CALLBACK_RE = re.compile(
     r"^premium:feat_back$|"
     r"^premium:promo_cancel$|"
     r"^premium:promo_skip$|"
+    r"^premium:cancel_reason:.+:(?:skip|other_skip|back_ask)$|"
     r"^twitch_link:decline$|"
     r"^delete_all:no$|"
     r"^list_del_no:\d+$|"

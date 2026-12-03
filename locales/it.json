@@ -1573,5 +1573,6 @@
   "premium_trial_offer": "Hai già ricevuto il primo avviso. Puoi provare Premium gratis per {days} giorni — tutte le funzioni, senza impegno.",
   "premium_need_first_alert": "Attendi almeno un avviso reale (o invia un avviso di prova). Piani completi e prova si sbloccano dopo, così vedi il valore prima di pagare.",
   "premium_cancel_reason_ask": "Perché disattivi il rinnovo automatico? Ci aiuta a migliorare il bot.",
+  "premium_cancel_reason_other_ask": "Scrivi in breve perché lo disattivi — un messaggio.\nOppure tocca Salta.",
   "premium_pay_abandon_remind": "Hai aperto il pagamento Premium ma non l’hai completato. Se ti serve ancora — continua in Impostazioni → Premium."
 }

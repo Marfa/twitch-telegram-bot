@@ -227,9 +227,17 @@ def check_handlers() -> None:
     assert "premium_cancel_reason_ask" in cancel_block
     assert "premium_cancel_reason_ask" in feat_cancel_block
     assert "premium_cancel_reason_ask" in channel_cancel_block
-    assert 't("premium_cancel_failed"' in cancel_reason_block
-    assert "set_premium_channel_canceled" in cancel_reason_block
+    assert 't("premium_cancel_failed"' in cancel_reason_block or (
+        't("premium_cancel_failed"' in ph_src
+        and "_execute_premium_cancel" in cancel_reason_block
+    )
+    assert "_execute_premium_cancel" in cancel_reason_block
+    assert "set_premium_channel_canceled" in ph_src
     assert "premium_cancel_reason" in cancel_reason_block
+    assert "premium_cancel_reason_other_ask" in cancel_reason_block
+    assert "_AWAITING_CANCEL_REASON" in cancel_reason_block
+    assert "cancel_reason_wiz_text" in ph_src
+    assert "reason_text" in ph_src
     channel_pay_block = ph_src.split('if action == "channel_pay":', 1)[1].split(
         "async def complete_premium_channel_oauth", 1
     )[0]

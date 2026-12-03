@@ -1113,11 +1113,39 @@ def premium_cancel_reason_keyboard(
         ],
         [
             InlineKeyboardButton(
+                btn("premium_skip", lang), callback_data=f"{prefix}skip"
+            )
+        ],
+        [
+            InlineKeyboardButton(
                 btn("premium_feat_back", lang), callback_data="premium:owned"
             )
         ],
     ]
     return InlineKeyboardMarkup(rows)
+
+
+def premium_cancel_reason_other_keyboard(
+    lang: str, *, kind: str, target: str = ""
+) -> InlineKeyboardMarkup:
+    """Free-text follow-up after «Other»: skip writing or back to reason list."""
+    prefix = f"premium:cancel_reason:{kind}:{target}:"
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    btn("premium_skip", lang),
+                    callback_data=f"{prefix}other_skip",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    btn("premium_feat_back", lang),
+                    callback_data=f"{prefix}back_ask",
+                )
+            ],
+        ]
+    )
 
 
 def premium_trial_offer_keyboard(lang: str) -> InlineKeyboardMarkup:

@@ -202,6 +202,8 @@ _EXTRA_CALLBACKS: tuple[tuple[str, str], ...] = (
     ("premium_gate", "premium_gate:skip"),
     ("premium_gate_buy_feat", "premium_gate:buy_feat"),
     ("premium_cancel_reason", "premium:cancel_reason:stars::price"),
+    ("premium_cancel_reason_skip", "premium:cancel_reason:stars::skip"),
+    ("premium_cancel_reason_other", "premium:cancel_reason:stars::other"),
     ("premium_trial_offer_dismiss", "premium:trial_offer_dismiss"),
     ("premium_early", "premium_early:continue"),
     ("beta_toggle", "beta:toggle:demo_feat"),
