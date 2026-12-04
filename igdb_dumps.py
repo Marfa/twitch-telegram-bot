@@ -23,6 +23,9 @@ _IGDB_EXTERNAL_STEAM = 1
 _IGDB_EXTERNAL_TWITCH = 14
 _SYNC_STALE_SEC = 20 * 3600
 _BATCH = 2000
+# A reset mid-transfer keeps the biggest dump from landing; retry before giving up.
+_DOWNLOAD_ATTEMPTS = 3
+_ENDPOINT_ATTEMPTS = 2
 _sync_lock = threading.Lock()
 _syncing = False
 
@@ -124,6 +127,68 @@ def _download(url: str, dest: str) -> None:
             if not chunk:
                 break
             out.write(chunk)
+
+
+def _is_transient_download_error(exc: BaseException) -> bool:
+    """True for timeouts and connection-level failures (DNS, unreachable, reset).
+
+    Same split as handlers.monitoring._is_transient_network_error, but for the
+    urllib errors this module raises: TLS certificate failures are permanent.
+    """
+    import ssl
+    import urllib.error
+
+    if isinstance(exc, urllib.error.URLError):
+        reason = exc.reason
+        return isinstance(reason, OSError) and not isinstance(reason, ssl.SSLError)
+    return isinstance(exc, (TimeoutError, ConnectionError))
+
+
+def _retry_wait(attempt: int) -> float:
+    """Capped exponential wait, the same schedule as Twitch rate-limit retries."""
+    from twitch import _transient_backoff_seconds
+
+    return _transient_backoff_seconds(attempt)
+
+
+def _dump_meta(twitch: Any, endpoint: str) -> tuple[str, int]:
+    """Presigned dump URL and its updated_at (re-fetched per attempt: URLs expire)."""
+    meta = _http_json(f"{_IGDB_DUMPS_URL}/{endpoint}", _auth_headers(twitch))
+    if not isinstance(meta, dict) or not meta.get("s3_url"):
+        raise RuntimeError(f"igdb dump meta missing s3_url for {endpoint}")
+    return str(meta["s3_url"]), int(meta.get("updated_at") or 0)
+
+
+def _download_dump(
+    twitch: Any,
+    endpoint: str,
+    dest: str,
+    *,
+    s3_url: str,
+    dump_updated: int,
+) -> int:
+    """Download one dump, retrying resets mid-transfer. Returns its updated_at."""
+    for attempt in range(_DOWNLOAD_ATTEMPTS):
+        try:
+            _download(s3_url, dest)
+            return dump_updated
+        except Exception as exc:
+            if attempt + 1 >= _DOWNLOAD_ATTEMPTS or not _is_transient_download_error(exc):
+                raise
+            wait = _retry_wait(attempt)
+            logger.warning(
+                "IGDB dump download interrupted endpoint=%s attempt=%s/%s retry in %.0fs: %s",
+                endpoint,
+                attempt + 1,
+                _DOWNLOAD_ATTEMPTS,
+                wait,
+                type(exc).__name__,
+            )
+            time.sleep(wait)
+            # _download reopens dest with "wb", so no partial bytes carry over;
+            # the signed URL may expire while a large dump streams, so refresh it.
+            s3_url, dump_updated = _dump_meta(twitch, endpoint)
+    raise RuntimeError(f"igdb dump download failed for {endpoint}")
 
 
 def _row_games(row: dict[str, str]) -> tuple | None:
@@ -275,12 +340,7 @@ def sync_endpoint(db: Any, twitch: Any, endpoint: str) -> int:
     """Download one dump and merge into the local table. Returns row count."""
     if endpoint not in _ENDPOINT_TABLE:
         raise ValueError(f"unsupported igdb dump endpoint: {endpoint}")
-    headers = _auth_headers(twitch)
-    meta = _http_json(f"{_IGDB_DUMPS_URL}/{endpoint}", headers)
-    if not isinstance(meta, dict) or not meta.get("s3_url"):
-        raise RuntimeError(f"igdb dump meta missing s3_url for {endpoint}")
-    s3_url = str(meta["s3_url"])
-    dump_updated = int(meta.get("updated_at") or 0)
+    s3_url, dump_updated = _dump_meta(twitch, endpoint)
     table = _ENDPOINT_TABLE[endpoint]
     columns = _TABLE_COLUMNS[table]
 
@@ -312,7 +372,9 @@ def sync_endpoint(db: Any, twitch: Any, endpoint: str) -> int:
     os.close(fd)
     started = time.monotonic()
     try:
-        _download(s3_url, path)
+        dump_updated = _download_dump(
+            twitch, endpoint, path, s3_url=s3_url, dump_updated=dump_updated
+        )
 
         if endpoint == "external_games":
             total = _sync_external_games(db, path)
@@ -429,10 +491,24 @@ def sync_needed(db: Any, twitch: Any, *, force: bool = False) -> dict[str, int]:
     started = time.monotonic()
     try:
         for ep in due:
-            try:
-                out[ep] = sync_endpoint(db, twitch, ep)
-            except Exception:
-                logger.exception("IGDB dump sync failed endpoint=%s", ep)
+            for attempt in range(_ENDPOINT_ATTEMPTS):
+                try:
+                    out[ep] = sync_endpoint(db, twitch, ep)
+                    break
+                except Exception as exc:
+                    if attempt + 1 >= _ENDPOINT_ATTEMPTS:
+                        logger.exception("IGDB dump sync failed endpoint=%s", ep)
+                        break
+                    wait = _retry_wait(attempt)
+                    logger.warning(
+                        "IGDB dump endpoint retry endpoint=%s attempt=%s/%s in %.0fs: %s",
+                        ep,
+                        attempt + 1,
+                        _ENDPOINT_ATTEMPTS,
+                        wait,
+                        type(exc).__name__,
+                    )
+                    time.sleep(wait)
         logger.info(
             "IGDB dump sync done endpoints=%s took=%.1fs",
             len(out),
