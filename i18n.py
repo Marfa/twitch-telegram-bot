@@ -3608,6 +3608,15 @@ def template_strip_keyboard(
                 )
             ]
         )
+        if manual:
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        t("btn_wizard_next", lang),
+                        callback_data="manual_tpl:next",
+                    )
+                ]
+            )
     if show_strip:
         mark = "✅ " if enabled else "❌ "
         rows.append(

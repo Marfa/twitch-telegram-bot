@@ -4175,6 +4175,12 @@ async def receive_manual_template_toggle(
     """⬜️/✅ Ручной шаблон on the «Задайте формат сообщения» step."""
     query = update.callback_query
     await query.answer()
+    if str(query.data or "").endswith(":next"):
+        # «Ручной шаблон» включён: текст будет задаваться перед каждым
+        # оповещением, поэтому шаг шаблона можно пропустить.
+        lang = _user_lang(context, query.from_user.id)
+        context.user_data.setdefault("message_template", "")
+        return await _go_advanced_options_prompt(update, context, lang)
     from stream_alert_defaults import is_edit_flow, update_defaults_draft
 
     enabled = not _manual_template_on(context)

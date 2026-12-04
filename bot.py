@@ -3965,7 +3965,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                     receive_strip_name_toggle, pattern=r"^strip_name:(toggle|back|cancel)$"
                 ),
                 CallbackQueryHandler(
-                    receive_manual_template_toggle, pattern=r"^manual_tpl:toggle$"
+                    receive_manual_template_toggle, pattern=r"^manual_tpl:(toggle|next)$"
                 ),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_template),
             ],
@@ -4163,7 +4163,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                     receive_strip_name_toggle, pattern=r"^strip_name:(toggle|back|cancel)$"
                 ),
                 CallbackQueryHandler(
-                    receive_manual_template_toggle, pattern=r"^manual_tpl:toggle$"
+                    receive_manual_template_toggle, pattern=r"^manual_tpl:(toggle|next)$"
                 ),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_edit_template),
             ],
