@@ -658,6 +658,22 @@ def check_alert_setting_order() -> None:
     }
     assert "edit_f:1:repeat" in live_labels
     assert not live_labels["edit_f:1:repeat"].startswith(("✅ ", "⬜️ "))
+    # Test alert: only for stream alerts, below copy / copy+change.
+    assert "edit_f:1:test_alert" not in live_labels
+    with_test = edit_options_keyboard(
+        1,
+        "en",
+        dest_type="dm",
+        show_advanced=True,
+        show_test_alert=True,
+    )
+    test_cbs = [
+        btn.callback_data or ""
+        for row in with_test.inline_keyboard
+        for btn in row
+    ]
+    assert test_cbs[-1] == "edit_f:1:test_alert"
+    assert test_cbs[-2:] == ["edit_f:1:copy_change", "edit_f:1:test_alert"]
 
     from i18n import edit_game_options_keyboard
 

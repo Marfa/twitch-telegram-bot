@@ -7099,41 +7099,26 @@ async def _finish_subscription(
     return ConversationHandler.END
 
 
-async def on_setup_test_alert(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
+async def deliver_test_alert(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    db: Database,
+    sub,
+    *,
+    lang: str,
 ) -> None:
-    """Inline «Send test alert» on setup_done — deliver to the saved destination."""
-    query = update.callback_query
-    if query is None or not query.data:
-        return
-    if not is_private_chat(update):
-        await query.answer()
-        return
-    try:
-        sub_id = int(str(query.data).split(":", 1)[1])
-    except (IndexError, ValueError, TypeError):
-        await query.answer()
-        return
+    """Deliver a test alert to the saved destination (setup_done + edit menu).
 
+    Callers check that the alert is a stream alert and the destination is ready.
+    """
+    query = update.callback_query
     owner_id = int(update.effective_user.id)
-    lang = _user_lang(context, owner_id)
-    db: Database = context.application.bot_data["db"]
-    sub = db.get_subscription(sub_id, owner_id)
     from handlers.delivery import (
         _send_notification,
         _send_test,
         resolve_setup_test_stream,
         setup_test_alert_type,
-        subscription_allows_setup_test,
     )
-
-    if (
-        sub is None
-        or not sub.destination_ready()
-        or not subscription_allows_setup_test(sub)
-    ):
-        await query.answer(t("setup_test_failed", lang), show_alert=True)
-        return
 
     await query.answer(t("setup_test_sending", lang))
     if bool(getattr(sub, "manual_template", False)):
@@ -7230,4 +7215,36 @@ async def on_setup_test_alert(
         t("setup_test_sent" if ok else "setup_test_failed", lang),
         reply_markup=_menu(lang, owner_id),
     )
+
+
+async def on_setup_test_alert(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Inline «Send test alert» on setup_done — deliver to the saved destination."""
+    query = update.callback_query
+    if query is None or not query.data:
+        return
+    if not is_private_chat(update):
+        await query.answer()
+        return
+    try:
+        sub_id = int(str(query.data).split(":", 1)[1])
+    except (IndexError, ValueError, TypeError):
+        await query.answer()
+        return
+
+    owner_id = int(update.effective_user.id)
+    lang = _user_lang(context, owner_id)
+    db: Database = context.application.bot_data["db"]
+    sub = db.get_subscription(sub_id, owner_id)
+    from handlers.delivery import subscription_allows_setup_test
+
+    if (
+        sub is None
+        or not sub.destination_ready()
+        or not subscription_allows_setup_test(sub)
+    ):
+        await query.answer(t("setup_test_failed", lang), show_alert=True)
+        return
+    await deliver_test_alert(update, context, db, sub, lang=lang)
 

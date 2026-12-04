@@ -156,7 +156,7 @@ Bot permissions in a group: **send messages** (admin is not required for alerts)
 
 With “delete old” enabled, the bot removes the previous alert before a new one and also auto-deletes it after about 47 hours (Telegram’s ~48-hour limit), without waiting for the next stream.
 
-After setup the bot sends **“✅ Setup complete!”** (and after edit — **“Subscription updated”**) with an inline **“📨 Send test alert”** for stream alerts: live / end / category / upcoming (full test to the chosen destination from the last stream; placeholder if none).
+After setup the bot sends **“✅ Setup complete!”** (and after edit — **“Subscription updated”**) with an inline **“📨 Send test alert”** for stream alerts: live / end / category / upcoming (full test to the chosen destination from the last stream; placeholder if none). The same button sits in the alert editor under Copy / Copy and change type — stream alerts only.
 
 ### Game alert / What to watch?
 

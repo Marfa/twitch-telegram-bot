@@ -6744,6 +6744,35 @@ async def on_edit_copy_change_click(
     )
 
 
+async def on_edit_test_alert_click(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """«Send test alert» in the edit menu — deliver to the saved destination."""
+    query = update.callback_query
+    if query is None or not query.data:
+        return
+    owner_id = query.from_user.id
+    lang = _user_lang(context, owner_id)
+    try:
+        sub_id = int(query.data.split(":")[1])
+    except (IndexError, TypeError, ValueError):
+        await query.answer()
+        return
+    db: Database = context.application.bot_data["db"]
+    sub = db.get_subscription(sub_id, owner_id)
+    if not sub or not _sub_in_current_mode(sub, owner_id):
+        await query.edit_message_text(t("sub_not_found", lang))
+        return
+    from handlers.delivery import subscription_allows_setup_test
+
+    if not sub.destination_ready() or not subscription_allows_setup_test(sub):
+        await query.answer(t("setup_test_failed", lang), show_alert=True)
+        return
+    from handlers.wizard import deliver_test_alert
+
+    await deliver_test_alert(update, context, db, sub, lang=lang)
+
+
 async def on_edit_type_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     await query.answer()

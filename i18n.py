@@ -4226,6 +4226,7 @@ def edit_options_keyboard(
     use_stream_defaults: bool = False,
     for_defaults_editor: bool = False,
     show_apply_defaults: bool = True,
+    show_test_alert: bool = False,
 ) -> InlineKeyboardMarkup:
     # Shared block order: alert_settings.ALERT_SETTING_ORDER. Edit-only around it:
     # template, image_del, schedule, dest, type/copy.
@@ -4234,7 +4235,14 @@ def edit_options_keyboard(
     prefix = "defedit" if for_defaults_editor else "edit_f"
     locked = bool(use_stream_defaults) and not for_defaults_editor
     _unlocked_fields = frozenset(
-        ("apply_defaults", "dest", "change_type", "copy", "copy_change")
+        (
+            "apply_defaults",
+            "dest",
+            "change_type",
+            "copy",
+            "copy_change",
+            "test_alert",
+        )
     )
 
     def _btn(text: str, field: str) -> InlineKeyboardButton:
@@ -4456,6 +4464,15 @@ def edit_options_keyboard(
             ],
         ]
     )
+    if show_test_alert:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    t("btn_setup_test_alert", lang),
+                    callback_data=f"{prefix}:{sub_id}:test_alert",
+                )
+            ]
+        )
     return InlineKeyboardMarkup(rows)
 
 

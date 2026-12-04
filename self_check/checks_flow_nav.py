@@ -5566,6 +5566,58 @@ async def _scenario_subscriptions_edit_type_copy(db) -> None:
     _query.edit_message_text.assert_awaited()
 
 
+async def _scenario_subscriptions_edit_test_alert(db) -> None:
+    """§4 edit menu — «Send test alert» delivers to the saved destination."""
+    from handlers.subscriptions import (
+        edit_menu,
+        on_edit_pick,
+        on_edit_test_alert_click,
+    )
+
+    sub_id = _seed_live_sub(db, _FREE_UID)
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("edit", "ru"), cap)
+    ctx = _ctx(application)
+    await edit_menu(update, ctx)
+    update, _query = _cb_update(_FREE_UID, f"edit:{sub_id}", cap)
+    cap.wrap(bot)
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on", new=AsyncMock(return_value=True)
+    ):
+        await on_edit_pick(update, ctx)
+    assert any(
+        (b.callback_data or "") == f"edit_f:{sub_id}:test_alert"
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ), cap.markups
+
+    sent: list[str] = []
+
+    async def _send(chat_id, text, **kwargs):
+        sent.append(str(text))
+        return SimpleNamespace(message_id=1, chat_id=chat_id)
+
+    update, query = _cb_update(_FREE_UID, f"edit_f:{sub_id}:test_alert", cap)
+    cap.wrap(bot)
+    bot.send_message = AsyncMock(side_effect=_send)
+    with patch(
+        "handlers.delivery._send_test", new=AsyncMock(return_value=None)
+    ), patch(
+        "handlers.delivery.resolve_setup_test_stream",
+        new=AsyncMock(return_value=None),
+    ), patch(
+        "dm_topics.resolve_alert_thread_id",
+        new=AsyncMock(return_value=None),
+    ):
+        await on_edit_test_alert_click(update, ctx)
+    query.answer.assert_awaited()
+    assert any("Тестовое оповещение отправлено" in m for m in sent), sent
+
+
 async def _scenario_share_alert_offer(db) -> None:
     """§1 deep link share — first start skips demo; decline; accept; dup prompt."""
     from bot import LANG_SELECT, receive_language, start as bot_start
@@ -7982,6 +8034,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_subscriptions_edit_ignore_keywords(db)
         await _scenario_subscriptions_edit_game_alert(db)
         await _scenario_subscriptions_edit_type_copy(db)
+        await _scenario_subscriptions_edit_test_alert(db)
         await _scenario_upcoming_schedule_block_repeats(db)
         await _scenario_subscriptions_edit_checkboxes(db)
         await _scenario_subscriptions_edit_button_style(db)

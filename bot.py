@@ -727,6 +727,7 @@ from handlers.subscriptions import (
     on_edit_change_type_click,
     on_edit_copy_click,
     on_edit_copy_change_click,
+    on_edit_test_alert_click,
     on_edit_game_delivery,
     on_edit_game_mature,
     on_edit_pick,
@@ -2274,6 +2275,7 @@ def _edit_options_for_sub(
         ),
         use_stream_defaults=bool(getattr(sub, "use_stream_defaults", False)),
         show_apply_defaults=alert_type in ("live", "end", "category", "upcoming"),
+        show_test_alert=alert_type in ("live", "end", "category", "upcoming"),
     )
 
 
@@ -3683,6 +3685,13 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         CallbackQueryHandler(
             on_edit_copy_change_click,
             pattern=r"^edit_f:\d+:copy_change$",
+        ),
+        group=0,
+    )
+    app.add_handler(
+        CallbackQueryHandler(
+            on_edit_test_alert_click,
+            pattern=r"^edit_f:\d+:test_alert$",
         ),
         group=0,
     )
