@@ -85,6 +85,8 @@ from i18n import (
 )
 from links import (
     TelegramTopicLink,
+    is_telegram_invite_link,
+    parse_telegram_invite_link,
     parse_telegram_public_chat_link,
     parse_telegram_topic_link,
 )
@@ -5518,6 +5520,12 @@ async def _parse_dest_input(
     lang: str,
 ) -> tuple[int | None, int | None, str | None]:
     text = (message.text or message.caption or "").strip()
+
+    # Invite links (https://t.me/+… / https://t.me/joinchat/…) cannot be
+    # resolved to a chat id by the bot — reject explicitly instead of a
+    # generic hint.
+    if is_telegram_invite_link(text) or parse_telegram_invite_link(text):
+        return None, None, t("dest_invite_link_not_supported", lang)
 
     topic = parse_telegram_topic_link(text)
     if topic:

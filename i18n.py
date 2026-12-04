@@ -111,7 +111,15 @@ def reload_strings() -> dict[str, int]:
 
 def t(key: str, lang: str, **kwargs: object) -> str:
     locale = lang if lang in SUPPORTED_LOCALES else DEFAULT_LOCALE
-    text = _STRINGS[locale].get(key) or _STRINGS[DEFAULT_LOCALE][key]
+    text = _STRINGS[locale].get(key)
+    if text is None:
+        text = _STRINGS[DEFAULT_LOCALE].get(key)
+    if text is None:
+        # Unknown key (e.g. a newly added dest invite-link message): fall back
+        # to the invite-link-not-supported copy instead of raising.
+        text = _STRINGS[locale].get("dest_invite_link_not_supported") or _STRINGS[DEFAULT_LOCALE].get(
+            "dest_invite_link_not_supported", key
+        )
     return text.format(**kwargs) if kwargs else text
 
 
