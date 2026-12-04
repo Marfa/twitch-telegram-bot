@@ -355,7 +355,7 @@
   "menu_main": "Main menu",
   "lang_pick": "Choose your language:",
   "lang_set": "Language set to English.",
-  "start_welcome": "Hi! I send go-live alerts for Twitch, YouTube Live, TikTok, VK Play Live, GoodGame, Trovo, and Kick — to Telegram, Discord, or a Webhook.\n\nChat @themarfa_gaming | Twitch https://www.twitch.tv/marfapr\n\nTo get alerts — tap New subscription and add your streamer.",
+  "start_welcome": "Hi! I send go-live alerts for Twitch, YouTube Live, TikTok, VK Play Live, GoodGame, Trovo, and Kick — to Telegram, Discord, or a Webhook.\n\nChat @themarfa_gaming | Twitch https://www.twitch.tv/marfapr | Support @immarfa\n\nTo get alerts — tap New subscription and add your streamer.",
   "start_welcome_demo": "A demo go-live alert for {channel} was added (paused for now). When they go live, the bot will message this chat after a short delay — tap Enable alert to receive it, or Delete subscription if you do not want it.\n\nThe demo can be turned off or deleted at any time.",
   "start_welcome_demo_offer": "You have not added an alert in the first day. Want to create a demo subscription for {channel} (built-in stream link)? This is not a channel follow — just an example: the bot will message here when they go live.",
   "welcome_demo_offer_declined": "OK. When you are ready — use New subscription in the menu.",

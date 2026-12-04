@@ -838,7 +838,7 @@ def _welcome_community_line() -> str:
     parts = t("start_welcome", "ru").split("\n\n")
     if len(parts) >= 2:
         return parts[1].strip()
-    return "Чат @themarfa_gaming | Twitch https://www.twitch.tv/marfapr"
+    return "Чат @themarfa_gaming | Twitch https://www.twitch.tv/marfapr | Поддержка @immarfa"
 
 
 def _menu_start(_lang: str = "ru") -> tuple[str, list[dict[str, Any]]]:

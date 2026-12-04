@@ -356,7 +356,7 @@
   "menu_main": "Главное меню",
   "lang_pick": "Выберите язык / Choose your language:",
   "lang_set": "Язык: русский.",
-  "start_welcome": "Привет! Я присылаю уведомления о старте стримов на Twitch, YouTube Live, TikTok, VK Play Live, GoodGame, Trovo и Kick — в Telegram, Discord или по Webhook.\n\nЧат @themarfa_gaming | Twitch https://www.twitch.tv/marfapr\n\nЧтобы получать оповещения — нажмите «Новая подписка» и укажите своего стримера.",
+  "start_welcome": "Привет! Я присылаю уведомления о старте стримов на Twitch, YouTube Live, TikTok, VK Play Live, GoodGame, Trovo и Kick — в Telegram, Discord или по Webhook.\n\nЧат @themarfa_gaming | Twitch https://www.twitch.tv/marfapr | Поддержка @immarfa\n\nЧтобы получать оповещения — нажмите «Новая подписка» и укажите своего стримера.",
   "start_welcome_demo": "Добавлено демо-оповещение о начале стрима {channel} (пока выключено). Когда канал выйдет в эфир, бот напишет сюда с небольшой задержкой — нажмите «Включить оповещение», чтобы получать сообщения, или «Удалить подписку», если демо не нужно.\n\nДемо можно выключить или удалить в любой момент.",
   "start_welcome_demo_offer": "За сутки вы ещё не добавили оповещение. Хотите создать демо подписку на {channel} (вшитая ссылка на стрим)? Это не подписка на канал — только пример: бот напишет сюда, когда стрим начнётся.",
   "welcome_demo_offer_declined": "Ок. Когда будете готовы — «Новая подписка» в меню.",

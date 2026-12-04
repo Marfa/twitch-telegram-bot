@@ -1114,6 +1114,7 @@ async def _send_welcome_bundle(
             chat_id,
             t("start_welcome", lang),
             reply_markup=_menu(lang, user_id),
+            link_preview_options=LinkPreviewOptions(is_disabled=True),
         )
     note_outbound(user_id, "welcome")
     if lucky_nth:

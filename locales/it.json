@@ -339,7 +339,7 @@
   "menu_main": "Menu principale",
   "lang_pick": "Scegli la lingua:",
   "lang_set": "Lingua impostata: italiano.",
-  "start_welcome": "Ciao! Invio notifiche di inizio live per Twitch, YouTube Live, TikTok, VK Play Live, GoodGame, Trovo e Kick — su Telegram, Discord o tramite Webhook.\n\nChat @themarfa_gaming | Twitch https://www.twitch.tv/marfapr\n\nPer riceverle — tocca «Nuova iscrizione» e aggiungi il tuo streamer.",
+  "start_welcome": "Ciao! Invio notifiche di inizio live per Twitch, YouTube Live, TikTok, VK Play Live, GoodGame, Trovo e Kick — su Telegram, Discord o tramite Webhook.\n\nChat @themarfa_gaming | Twitch https://www.twitch.tv/marfapr | Supporto @immarfa\n\nPer riceverle — tocca «Nuova iscrizione» e aggiungi il tuo streamer.",
   "start_welcome_demo": "È stato aggiunto un avviso demo di inizio live per {channel} (per ora in pausa). Quando andrà in diretta, il bot scriverà qui dopo un breve ritardo — tocca Attiva avviso per riceverlo, oppure Elimina iscrizione se non ti serve.\n\nIl demo può essere disattivato o eliminato in qualsiasi momento.",
   "start_welcome_demo_offer": "In un giorno non hai ancora aggiunto un avviso. Vuoi creare una demo iscrizione per {channel} (link allo stream incluso)? Non è un follow del canale — solo un esempio: il bot scriverà qui quando andrà in diretta.",
   "welcome_demo_offer_declined": "Ok. Quando vuoi — usa Nuova iscrizione nel menu.",
