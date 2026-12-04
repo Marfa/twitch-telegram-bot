@@ -5941,11 +5941,29 @@ async def receive_dest_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if dest_type == "webhook":
         return await _receive_outbound_webhook(update, context)
 
+    raw_text = (message.text or message.caption or "").strip()
+    # Slash commands and menu buttons are handled elsewhere (e.g. open_other_menu
+    # sends "finish setup first"); do not also turn them into a dest error.
+    if raw_text.startswith("/"):
+        if raw_text.split()[0].lower() in ("/cancel", "/cancel@" + context.bot.username.lower() if context.bot.username else "/cancel"):
+            return await cancel(update, context)
+        return _wz()["DEST_CHAT"]
+    if is_menu_button(raw_text) or raw_text in all_wizard_nav_buttons() or raw_text in all_btn_texts(
+        "wizard_cancel"
+    ) or raw_text in all_btn_texts("wizard_back"):
+        return _wz()["DEST_CHAT"]
+
     chat_id, thread_id, error = await _parse_dest_input(
         context.bot, message, dest_type or "chat", lang
     )
     if error:
-        await message.reply_text(error)
+        raw = (message.text or message.caption or "").strip()
+        if is_telegram_invite_link(raw) or parse_telegram_invite_link(raw):
+            await message.reply_text(
+                error, reply_markup=wizard_nav_inline(lang)
+            )
+        else:
+            await message.reply_text(error)
         return _wz()["DEST_CHAT"]
     if chat_id is None:
         await message.reply_text(t("chat_not_determined", lang))
