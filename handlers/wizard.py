@@ -5932,15 +5932,6 @@ async def retry_pending_dest_wait(
 async def receive_dest_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     message = update.effective_message
     lang = _user_lang(context, update.effective_user.id)
-    dest_type = context.user_data.get("dest_type", "")
-
-    if dest_type == "discord":
-        return await _receive_discord_webhook(update, context)
-    if dest_type == "max":
-        return await _receive_max_link_code(update, context)
-    if dest_type == "webhook":
-        return await _receive_outbound_webhook(update, context)
-
     raw_text = (message.text or message.caption or "").strip()
     # Slash commands and menu buttons are handled elsewhere (e.g. open_other_menu
     # sends "finish setup first"); do not also turn them into a dest error.
@@ -5952,6 +5943,15 @@ async def receive_dest_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         "wizard_cancel"
     ) or raw_text in all_btn_texts("wizard_back"):
         return _wz()["DEST_CHAT"]
+
+    dest_type = context.user_data.get("dest_type", "")
+
+    if dest_type == "discord":
+        return await _receive_discord_webhook(update, context)
+    if dest_type == "max":
+        return await _receive_max_link_code(update, context)
+    if dest_type == "webhook":
+        return await _receive_outbound_webhook(update, context)
 
     chat_id, thread_id, error = await _parse_dest_input(
         context.bot, message, dest_type or "chat", lang
