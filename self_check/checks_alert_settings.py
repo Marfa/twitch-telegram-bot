@@ -220,6 +220,47 @@ def check_button_style_options() -> None:
         for b in row
     ]
     assert cont_cbs[-2:] == ["dest:draft", "dest:continue"]
+    # Silent publication lives in the advanced block, not on the dest screen.
+    adv_silent = advanced_options_keyboard(
+        "en",
+        want_image=False,
+        want_strip=False,
+        want_ignore=False,
+        want_delay=False,
+        want_repeat=False,
+        want_delete=False,
+        want_chat=False,
+        want_silent=True,
+        show_silent=True,
+        advanced_expanded=True,
+    )
+    silent_cbs = [
+        (b.callback_data or "") for row in adv_silent.inline_keyboard for b in row
+    ]
+    assert "advopt:toggle:silent" in silent_cbs
+    assert silent_cbs.index("advopt:section:advanced") < silent_cbs.index(
+        "advopt:toggle:silent"
+    )
+    assert silent_cbs.index("advopt:toggle:silent") < silent_cbs.index("advopt:draft")
+    adv_no_silent = advanced_options_keyboard(
+        "en",
+        want_image=False,
+        want_strip=False,
+        want_ignore=False,
+        want_delay=False,
+        want_repeat=False,
+        want_delete=False,
+        want_chat=False,
+        show_silent=False,
+        advanced_expanded=True,
+    )
+    assert "advopt:toggle:silent" not in [
+        (b.callback_data or "") for row in adv_no_silent.inline_keyboard for b in row
+    ]
+    assert not any("silent" in c for c in dest_cbs), dest_cbs
+    for loc in SUPPORTED_LOCALES:
+        assert t("advanced_options_silent", loc)
+        assert t("advanced_options_hint_silent", loc)
     from db.models import Subscription
 
     draft = Subscription(

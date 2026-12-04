@@ -2410,6 +2410,8 @@ async def _scenario_wizard_finish(db) -> None:
         receive_advanced_options_next,
     )
 
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
     twitch = MagicMock()
     twitch.parse_username.return_value = "streamer"
     twitch.get_user.return_value = {"id": "100", "login": "streamer", "display_name": "S"}
@@ -2447,13 +2449,33 @@ async def _scenario_wizard_finish(db) -> None:
     update, _query = _cb_update(_FREE_UID, "dest:dm", cap)
     cap.wrap(bot)
 
+    from telegram.ext import ConversationHandler
+
     with patch(
         "handlers.wizard.prem.can_enable_more_async", new=AsyncMock(return_value=True)
-    ), patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=False)):
+    ), patch(
+        "handlers.wizard.prem.may_enable_subscription_async",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard.prem.alert_type_entitled",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=False)
+    ), patch(
+        "handlers.wizard._deliver_alert_content", new=AsyncMock()
+    ), patch(
+        "streamer_telegram.prepare_streamer_telegram_for_setup",
+        new=AsyncMock(return_value=""),
+    ):
         from handlers.wizard import receive_dest_type
 
         # Extras «Создать топик» off → finish without streamer-topic step.
-        await receive_dest_type(update, ctx)
+        state = await receive_dest_type(update, ctx)
+    # The final DM step must actually finish and persist the subscription —
+    # not just paint another screen with a Back button.
+    assert state == ConversationHandler.END, state
+    subs = db.get_subscriptions_by_owner(_FREE_UID)
+    assert any(s.enabled and s.dest_type == "dm" for s in subs), subs
     cap.assert_turn("wizard_finish")
 
 
@@ -2583,6 +2605,89 @@ async def _scenario_wizard_finish_after_autosave(db) -> None:
     # Final dest inline has draft/dest rows; Cancel is reply-pulse elsewhere.
     cap.note_pulse()
     cap.assert_turn("wizard_dest_ui_before_autosave")
+
+
+async def _scenario_wizard_final_dest_manual_template(db) -> None:
+    """§2.11 manual template: late dest step stays final (no early Skip / restart)."""
+    from handlers.wizard import _prompt_dest_step, _wz
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, _query = _cb_update(_FREE_UID, "x", cap)
+    ctx = _ctx(application)
+    ctx.user_data.update(
+        {
+            "dest_phase": "early",
+            "manual_template": True,
+            "message_template": "",
+            "advanced_options_done": True,
+            "dest_type": "dm",
+            "alert_type": "live",
+        }
+    )
+    with patch("handlers.wizard._autosave_wizard_draft", new=AsyncMock()):
+        state = await _prompt_dest_step(update, ctx, "ru")
+    assert state == _wz()["DEST_TYPE"]
+    assert ctx.user_data["dest_phase"] == "final", ctx.user_data["dest_phase"]
+    cbs = [
+        (b.callback_data or "")
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert "dest:skip" not in cbs, cbs
+    assert "dest:continue" in cbs, cbs
+    assert not any("silent" in c for c in cbs), cbs
+    cap.note_pulse()
+    cap.assert_turn("wizard_final_dest_manual_template")
+
+    # Manual template with empty text must still finish (text is asked per alert).
+    from telegram.ext import ConversationHandler
+
+    from handlers.wizard import receive_dest_type
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, _query = _cb_update(_FREE_UID, "dest:dm", cap)
+    ctx = _ctx(application)
+    ctx.user_data.update(
+        {
+            "twitch_username": "manualchan",
+            "twitch_user_id": "9002",
+            "message_template": "",
+            "manual_template": True,
+            "dest_type": "dm",
+            "alert_type": "live",
+            "advanced_options_done": True,
+            "pending_chat_id": _FREE_UID,
+        }
+    )
+    with patch(
+        "handlers.wizard.prem.may_enable_subscription_async",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard.prem.alert_type_entitled",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard.prem.has_feature",
+        new=AsyncMock(return_value=False),
+    ), patch(
+        "handlers.wizard._deliver_alert_content",
+        new=AsyncMock(),
+    ), patch(
+        "streamer_telegram.prepare_streamer_telegram_for_setup",
+        new=AsyncMock(return_value=""),
+    ):
+        state = await receive_dest_type(update, ctx)
+    assert state == ConversationHandler.END, state
+    subs = db.get_subscriptions_by_owner(_FREE_UID)
+    assert any(s.manual_template and s.enabled for s in subs), subs
+    cap.assert_turn("wizard_final_dest_manual_template_finish")
 
 
 def _markup_has_setup_test(markups, sub_id: int) -> bool:
@@ -7643,6 +7748,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_menu_keeps_session(db)
         await _scenario_wizard_finish(db)
         await _scenario_wizard_finish_after_autosave(db)
+        await _scenario_wizard_final_dest_manual_template(db)
         await _scenario_setup_test_alert(db)
         await _scenario_wizard_dest_streamer_topic(db)
         await _scenario_wizard_dest_streamer_topic_skipped(db)

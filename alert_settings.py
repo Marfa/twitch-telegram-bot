@@ -104,4 +104,6 @@ ADVOPT_LABEL_KEY: dict[str, str] = {
     "schedule_block_repeats": "advanced_options_schedule_block_repeats",
     "schedule_cancel": "advanced_options_schedule_cancel",
     "multistream": "advanced_options_multistream",
+    # Extras-only advanced row (not in ALERT_SETTING_ORDER / edit menu).
+    "silent": "advanced_options_silent",
 }

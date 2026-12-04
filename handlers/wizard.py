@@ -60,7 +60,6 @@ from i18n import (
     dest_bind_keyboard,
     dest_keyboard,
     dest_label,
-    dest_silent_keyboard,
     draft_resume_keyboard,
     dest_streamer_topic_delete_keyboard,
     dest_streamer_topic_icon_keyboard,
@@ -612,15 +611,6 @@ async def _prompt_schedule_reminder_ask(
     _set_wizard_back(context, _wz()["SCHEDULE_REMINDER_ASK"])
     return _wz()["SCHEDULE_REMINDER_ASK"]
 
-def _wizard_dest_is_telegram(data: dict) -> bool:
-    """True when the picked destination is a Telegram chat we can post to."""
-    return (
-        str(data.get("dest_type") or "").strip().lower()
-        in ("dm", "chat", "channel", "group")
-        and _wizard_dest_ready(data)
-    )
-
-
 def _wizard_dest_ready(data: dict) -> bool:
     """True when wizard user_data already has a completable destination."""
     dest = str(data.get("dest_type") or "").strip().lower()
@@ -678,12 +668,15 @@ async def _prompt_dest_step(
     if context.user_data.get("wizard_edit") and context.user_data.get("edit_sub_id"):
         edit = True
     if phase is None:
-        if context.user_data.get("dest_phase") == "early" and not context.user_data.get(
-            "message_template"
-        ):
-            phase = "early"
-        else:
-            phase = "final"
+        # Early picker only before the template step. Manual template leaves
+        # message_template empty, so it must not re-open the early phase.
+        early_phase = (
+            context.user_data.get("dest_phase") == "early"
+            and not context.user_data.get("message_template")
+            and not context.user_data.get("manual_template")
+            and not context.user_data.get("advanced_options_done")
+        )
+        phase = "early" if early_phase else "final"
     context.user_data["dest_phase"] = phase
     early = phase == "early"
     # early_only: when destination was chosen early, skip the final picker and
@@ -716,15 +709,11 @@ async def _prompt_dest_step(
         )
     else:
         prompt_key = "dest_prompt_final"
-    if not early:
-        context.user_data.pop("dest_silent_screen", None)
     markup = dest_keyboard(
         lang,
         early=early,
         show_continue=show_continue,
         allow_skip=allow_skip,
-        telegram=(not early) and _wizard_dest_is_telegram(context.user_data),
-        silent=bool(context.user_data.get("disable_notification")),
         # Draft saving belongs to creation; editing an existing alert has none.
         show_draft=not edit,
     )
@@ -1228,6 +1217,11 @@ async def receive_new_sub_other(
 
 def _manual_template_on(context: ContextTypes.DEFAULT_TYPE) -> bool:
     return bool(context.user_data.get("manual_template"))
+
+
+def _wizard_has_template(data: dict) -> bool:
+    """True when a template is set or the owner writes it per alert (manual)."""
+    return bool(data.get("message_template")) or bool(data.get("manual_template"))
 
 
 async def _go_template_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str) -> int:
@@ -1777,6 +1771,7 @@ async def _advanced_options_markup(
         want_top_donations=bool(context.user_data.get("adv_want_top_donations")),
         want_preview=bool(context.user_data.get("adv_want_preview")),
         want_streamer_topic=bool(context.user_data.get("adv_want_streamer_topic")),
+        want_silent=bool(context.user_data.get("adv_want_silent")),
         want_apply_defaults=bool(context.user_data.get("use_stream_defaults")),
         button_style=str(context.user_data.get("button_style") or ""),
         show_strip=not external,
@@ -1795,6 +1790,7 @@ async def _advanced_options_markup(
         show_multistream=show_multistream,
         show_top_donations=show_top_donations,
         show_streamer_topic=show_streamer_topic,
+        show_silent=not external,
         show_apply_defaults=not external,
         show_draft=not (
             context.user_data.get("wizard_edit")
@@ -1855,6 +1851,7 @@ def _advanced_options_prompt_text(
         if alert == "end" and beta_features.is_enabled(db, user_id, da.BETA_FEATURE_ID):
             main.append(t("advanced_options_hint_top_donations", lang))
         advanced.append(t("advanced_options_hint_streamer_topic", lang))
+        advanced.append(t("advanced_options_hint_silent", lang))
     main.append(t("advanced_options_hint_button_style", lang))
     if (not external) and template_has_link(
         str(context.user_data.get("message_template") or "")
@@ -1900,6 +1897,7 @@ async def _go_advanced_options_prompt(
         context.user_data.pop("adv_want_schedule_cancel", None)
         context.user_data.pop("adv_want_top_donations", None)
         context.user_data.pop("adv_want_streamer_topic", None)
+        context.user_data.pop("adv_want_silent", None)
         context.user_data["use_stream_defaults"] = False
     else:
         context.user_data.setdefault(
@@ -1912,6 +1910,9 @@ async def _go_advanced_options_prompt(
             context.user_data.pop("adv_want_categories", None)
         context.user_data.setdefault("adv_want_chat", False)
         context.user_data.setdefault("adv_want_streamer_topic", False)
+        context.user_data.setdefault(
+            "adv_want_silent", bool(context.user_data.get("disable_notification"))
+        )
     context.user_data.setdefault("adv_want_delay", False)
     context.user_data.setdefault("adv_want_repeat", False)
     context.user_data.setdefault("adv_want_repeats", False)
@@ -2047,6 +2048,7 @@ async def receive_advanced_options_toggle(
         "schedule_cancel": "adv_want_schedule_cancel",
         "multistream": "adv_want_multistream",
         "streamer_topic": "adv_want_streamer_topic",
+        "silent": "adv_want_silent",
     }.get(flag)
     if not key:
         await query.answer()
@@ -2204,6 +2206,7 @@ async def _commit_advanced_options_from_checkboxes(
         ("schedule_cancel", "adv_want_schedule_cancel"),
         ("multistream", "adv_want_multistream"),
         ("streamer_topic", "adv_want_streamer_topic"),
+        ("silent", "adv_want_silent"),
     ):
         if toggle in locked:
             context.user_data[ud_key] = False
@@ -2289,6 +2292,9 @@ async def _commit_advanced_options_from_checkboxes(
     context.user_data["disable_link_preview"] = not want_preview
     context.user_data["strip_name_mentions"] = bool(
         context.user_data.get("adv_want_strip")
+    )
+    context.user_data["disable_notification"] = bool(
+        context.user_data.get("adv_want_silent")
     )
 
 
@@ -5035,6 +5041,8 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     if dest_type == "skip":
         if not early:
+            # Stale Skip from an old early-step message: re-render the final picker.
+            await _prompt_dest_step(update, context, lang, edit=True)
             return _wz()["DEST_TYPE"]
         # early_only: Skip is not offered; ignore stale callbacks.
         if await _wizard_skip_final_dest(context, query.from_user.id):
@@ -5052,6 +5060,14 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         except BadRequest:
             pass
         return await _go_channel_prompt(update, context, lang)
+
+    if dest_type in ("silent", "silent_back"):
+        # Legacy callbacks from the removed dest-screen checkbox.
+        await _prompt_dest_step(update, context, lang, edit=True)
+        return _wz()["DEST_TYPE"]
+
+    if dest_type == "silent_continue":
+        dest_type = "continue"
 
     if dest_type == "continue":
         if early or not _wizard_dest_ready(context.user_data):
@@ -5072,33 +5088,6 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             )
         return await _prompt_delete_old(update, context, lang)
 
-    if dest_type == "silent":
-        if not _wizard_dest_is_telegram(context.user_data):
-            return _wz()["DEST_TYPE"]
-        context.user_data["disable_notification"] = not bool(
-            context.user_data.get("disable_notification")
-        )
-        if context.user_data.get("dest_silent_screen"):
-            return await _show_dest_silent_screen(update, context, lang)
-        await _prompt_dest_step(update, context, lang, edit=True)
-        return _wz()["DEST_TYPE"]
-
-    if dest_type == "silent_back":
-        context.user_data.pop("dest_silent_screen", None)
-        await _prompt_dest_step(update, context, lang, edit=True)
-        return _wz()["DEST_TYPE"]
-
-    if dest_type == "silent_continue":
-        context.user_data.pop("dest_silent_screen", None)
-        if not _wizard_dest_ready(context.user_data):
-            return _wz()["DEST_TYPE"]
-        context.user_data.setdefault("pending_chat_id", query.from_user.id)
-        if context.user_data.get("dest_type") == "dm":
-            return await _continue_after_dm_dest(
-                update, context, lang, edit_query=query
-            )
-        return await _prompt_delete_old(update, context, lang)
-
     context.user_data["dest_type"] = dest_type
 
     if dest_type == "dm":
@@ -5107,7 +5096,7 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             or (
                 context.user_data.get("twitch_username")
                 and context.user_data.get("twitch_user_id")
-                and context.user_data.get("message_template")
+                and _wizard_has_template(context.user_data)
             )
         )
         if not early and not has_payload:
@@ -5145,9 +5134,6 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             except BadRequest:
                 pass
             return await _continue_after_dest_bound(update, context, lang)
-        # Final step: show the «Беззвучная публикация» checkbox before finishing.
-        if context.user_data.get("dest_phase") == "final":
-            return await _show_dest_silent_screen(update, context, lang)
         return await _continue_after_dm_dest(
             update, context, lang, edit_query=query
         )
@@ -5229,31 +5215,6 @@ def _streamer_topic_init_flags(context: ContextTypes.DEFAULT_TYPE, db: Database,
         context.user_data["streamer_topic_icon"] = (
             str(row.get("icon_emoji") or "") if row else ""
         )
-
-
-async def _show_dest_silent_screen(
-    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
-) -> int:
-    """Checkbox step after a Telegram destination was picked."""
-    context.user_data["dest_silent_screen"] = True
-    text = t("dest_silent_prompt", lang)
-    markup = dest_silent_keyboard(
-        lang, enabled=bool(context.user_data.get("disable_notification"))
-    )
-    query = update.callback_query
-    try:
-        if query is not None:
-            await query.edit_message_text(text, reply_markup=markup)
-        else:
-            await context.bot.send_message(
-                reply_chat_id(update), text, reply_markup=markup
-            )
-    except BadRequest:
-        await context.bot.send_message(
-            reply_chat_id(update), text, reply_markup=markup
-        )
-    _set_wizard_back(context, _wz()["DEST_TYPE"])
-    return _wz()["DEST_TYPE"]
 
 
 async def _continue_after_dm_dest(
@@ -6332,7 +6293,7 @@ async def _autosave_wizard_draft(
     if not (
         context.user_data.get("twitch_username")
         and context.user_data.get("twitch_user_id")
-        and context.user_data.get("message_template")
+        and _wizard_has_template(context.user_data)
     ):
         return
     owner_id = update.effective_user.id
@@ -6387,7 +6348,7 @@ async def _finish_subscription(
     if not edit_sub_id and not (
         data.get("twitch_username")
         and data.get("twitch_user_id")
-        and data.get("message_template")
+        and _wizard_has_template(data)
     ):
         missing = [
             key

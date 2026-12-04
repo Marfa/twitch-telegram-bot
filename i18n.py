@@ -2020,8 +2020,6 @@ def dest_keyboard(
     early: bool = False,
     show_continue: bool = False,
     allow_skip: bool = True,
-    telegram: bool = False,
-    silent: bool = False,
     show_draft: bool = True,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = [
@@ -2052,15 +2050,6 @@ def dest_keyboard(
             )
         ],
     ]
-    if telegram:
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    t("dest_silent_on" if silent else "dest_silent_off", lang),
-                    callback_data="dest:silent",
-                )
-            ]
-        )
     if early:
         if allow_skip:
             rows.append(
@@ -2084,33 +2073,6 @@ def dest_keyboard(
                 ]
             )
     return InlineKeyboardMarkup(rows)
-
-
-def dest_silent_keyboard(lang: str, *, enabled: bool) -> InlineKeyboardMarkup:
-    """Checkbox + Continue after a Telegram destination was picked."""
-    return InlineKeyboardMarkup(
-        [
-            [
-                InlineKeyboardButton(
-                    t("dest_silent_on" if enabled else "dest_silent_off", lang),
-                    callback_data="dest:silent",
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    t("dest_continue", lang), callback_data="dest:silent_continue"
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    btn("wizard_back", lang), callback_data="dest:silent_back"
-                ),
-                InlineKeyboardButton(
-                    btn("wizard_cancel", lang), callback_data="wizard_nav:cancel"
-                ),
-            ],
-        ]
-    )
 
 
 def dest_add_bot_url(*, bot_username: str, for_channel: bool) -> str:
@@ -2383,6 +2345,7 @@ def advanced_options_keyboard(
     want_repeats: bool = False,
     want_overlap: bool = False,
     want_streamer_topic: bool = False,
+    want_silent: bool = False,
     want_apply_defaults: bool = False,
     button_style: str = "",
     show_strip: bool = True,
@@ -2402,6 +2365,7 @@ def advanced_options_keyboard(
     show_top_donations: bool = False,
     show_categories: bool = False,
     show_streamer_topic: bool = False,
+    show_silent: bool = False,
     show_apply_defaults: bool = True,
     show_draft: bool = True,
     advanced_expanded: bool = False,
@@ -2499,6 +2463,8 @@ def advanced_options_keyboard(
     ]
     if show_streamer_topic:
         advanced_ids.append("streamer_topic")
+    if show_silent:
+        advanced_ids.append("silent")
     if advanced_ids:
         mark = "▼ " if advanced_expanded else "▶ "
         rows.append(
@@ -2518,6 +2484,10 @@ def advanced_options_keyboard(
                             "advanced_options_streamer_topic",
                             "streamer_topic",
                         )
+                    )
+                elif sid == "silent":
+                    rows.append(
+                        _row(want_silent, "advanced_options_silent", "silent")
                     )
                 else:
                     rows.append(_row(want[sid], ADVOPT_LABEL_KEY[sid], sid))
