@@ -57,6 +57,7 @@ class Database(Protocol):
         notify_delete_fail: bool = False,
         disable_link_preview: bool = False,
         disable_notification: bool = False,
+        manual_template: bool = False,
         strip_name_mentions: bool = False,
         attach_chat_button: bool = False,
         attach_live_remind_button: bool = False,
@@ -385,6 +386,19 @@ class Database(Protocol):
     def set_chat_unreachable(self, chat_id: int, unreachable: bool) -> None: ...
 
     def is_chat_unreachable(self, chat_id: int) -> bool: ...
+
+    def save_manual_alert_request(
+        self,
+        owner_id: int,
+        sub_id: int,
+        alert_type: str,
+        is_test: bool = False,
+        event_key: str = "",
+    ) -> bool: ...
+
+    def get_manual_alert_request(self, owner_id: int) -> dict | None: ...
+
+    def clear_manual_alert_request(self, owner_id: int) -> None: ...
 
     def pause_delivery_for_chat(self, chat_id: int) -> int: ...
 

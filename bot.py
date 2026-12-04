@@ -620,6 +620,7 @@ from handlers.wizard import (
     receive_schedule_reminder_minutes,
     receive_schedule_cancel_template,
     receive_strip_name_toggle,
+    receive_manual_template_toggle,
     receive_template,
     receive_template_typo_confirm,
     alert_type_open_other,
@@ -1423,6 +1424,11 @@ async def start_edit_image(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         if bool(getattr(sub, "use_stream_defaults", False)):
             await query.answer(t("stream_defaults_locked", lang), show_alert=True)
             return ConversationHandler.END
+        if bool(getattr(sub, "manual_template", False)):
+            await query.answer(
+                t("manual_template_cover_locked", lang), show_alert=True
+            )
+            return ConversationHandler.END
     has_image = bool(sub.image_file_id)
     context.user_data["edit_sub_id"] = sub_id
     context.user_data["wizard_edit"] = True
@@ -1568,7 +1574,10 @@ async def _prompt_edit_template(
         reply_markup
         if reply_markup is not None
         else template_strip_keyboard(
-            lang, show_strip=False, show_cancel=True
+            lang,
+            show_strip=False,
+            show_cancel=True,
+            manual=bool(getattr(sub, "manual_template", False)),
         )
     )
     await _send_prompt_with_wizard_inline(
@@ -3022,6 +3031,19 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         group=-2,
     )
 
+    # «Ручной шаблон»: the owner's reply to the DM prompt becomes the alert.
+    from handlers.manual_alerts import receive_manual_alert_text
+
+    app.add_handler(
+        MessageHandler(
+            filters.ChatType.PRIVATE
+            & (filters.TEXT | filters.PHOTO)
+            & ~filters.COMMAND,
+            receive_manual_alert_text,
+            block=False,
+        ),
+        group=-2,
+    )
     app.add_handler(
         MessageHandler(_btn_filter("feedback"), report_problem),
         group=0,
@@ -3942,6 +3964,9 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 CallbackQueryHandler(
                     receive_strip_name_toggle, pattern=r"^strip_name:(toggle|back|cancel)$"
                 ),
+                CallbackQueryHandler(
+                    receive_manual_template_toggle, pattern=r"^manual_tpl:toggle$"
+                ),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_template),
             ],
             TEMPLATE_TYPO_CONFIRM: [
@@ -4136,6 +4161,9 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 _wiz_cancel,
                 CallbackQueryHandler(
                     receive_strip_name_toggle, pattern=r"^strip_name:(toggle|back|cancel)$"
+                ),
+                CallbackQueryHandler(
+                    receive_manual_template_toggle, pattern=r"^manual_tpl:toggle$"
                 ),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_edit_template),
             ],

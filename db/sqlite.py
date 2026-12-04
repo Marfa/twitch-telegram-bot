@@ -152,6 +152,10 @@ class SqliteDatabase:
             conn.execute(
                 "ALTER TABLE subscriptions ADD COLUMN disable_notification INTEGER NOT NULL DEFAULT 0"
             )
+        if "manual_template" not in cols:
+            conn.execute(
+                "ALTER TABLE subscriptions ADD COLUMN manual_template INTEGER NOT NULL DEFAULT 0"
+            )
         if "delay_minutes" not in cols:
             conn.execute(
                 "ALTER TABLE subscriptions ADD COLUMN delay_minutes INTEGER NOT NULL DEFAULT 0"
@@ -1726,6 +1730,34 @@ class SqliteDatabase:
         )
         conn.execute(
             """
+            CREATE TABLE IF NOT EXISTS manual_alert_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner_id INTEGER NOT NULL,
+                sub_id INTEGER NOT NULL,
+                alert_type TEXT NOT NULL DEFAULT 'live',
+                is_test INTEGER NOT NULL DEFAULT 0,
+                event_key TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )
+            """
+        )
+        ma_cols = {
+            row[1]
+            for row in conn.execute("PRAGMA table_info(manual_alert_requests)")
+        }
+        if "event_key" not in ma_cols:
+            conn.execute(
+                "ALTER TABLE manual_alert_requests"
+                " ADD COLUMN event_key TEXT NOT NULL DEFAULT ''"
+            )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_manual_alert_requests_owner
+            ON manual_alert_requests(owner_id)
+            """
+        )
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS ai_clips_jobs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 owner_id INTEGER NOT NULL,
@@ -1880,6 +1912,7 @@ class SqliteDatabase:
         notify_delete_fail: bool = False,
         disable_link_preview: bool = False,
         disable_notification: bool = False,
+        manual_template: bool = False,
         strip_name_mentions: bool = False,
         attach_chat_button: bool = False,
         attach_live_remind_button: bool = False,
@@ -1977,8 +2010,8 @@ owner_id, twitch_username, twitch_user_id,
                     top_donations, top_donations_template, is_demo,
                     notify_on_schedule_cancel, schedule_cancel_template,
                     use_stream_defaults, discord_webhook, webhook_url, webhook_secret,
-                    stream_platform, stream_url, disable_notification
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    stream_platform, stream_url, disable_notification, manual_template
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     owner_id,
@@ -2049,6 +2082,7 @@ owner_id, twitch_username, twitch_user_id,
                         bool(disable_notification)
                         and dest_type not in ("discord", "webhook", "max")
                     ),
+                    int(bool(manual_template)),
                 ),
             )
             sub_id = int(cur.lastrowid)
@@ -2418,8 +2452,8 @@ owner_id, twitch_username, twitch_user_id,
                         top_donations, top_donations_template, is_demo,
                         notify_on_schedule_cancel, schedule_cancel_template,
                         use_stream_defaults, discord_webhook, webhook_url, webhook_secret,
-                        disable_notification
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        disable_notification, manual_template
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         owner_id,
@@ -2481,6 +2515,7 @@ owner_id, twitch_username, twitch_user_id,
                         int(bool(payload.get("disable_notification")))
                         if restore_dest in ("dm", "chat", "channel", "group")
                         else 0,
+                        int(bool(payload.get("manual_template"))),
                     ),
                 )
                 sub_id = int(
@@ -2528,6 +2563,7 @@ owner_id, twitch_username, twitch_user_id,
             "notify_delete_fail",
             "disable_link_preview",
             "disable_notification",
+            "manual_template",
             "strip_name_mentions",
             "attach_chat_button",
             "attach_live_remind_button",
@@ -2582,6 +2618,7 @@ owner_id, twitch_username, twitch_user_id,
                 "notify_delete_fail",
                 "disable_link_preview",
                 "disable_notification",
+                "manual_template",
                 "strip_name_mentions",
                 "attach_chat_button",
                 "attach_live_remind_button",
@@ -4009,6 +4046,79 @@ owner_id, twitch_username, twitch_user_id,
                 (chat_id,),
             ).fetchone()
         return row is not None
+
+    def save_manual_alert_request(
+        self,
+        owner_id: int,
+        sub_id: int,
+        alert_type: str,
+        is_test: bool = False,
+        event_key: str = "",
+    ) -> bool:
+        """Remember that an alert waits for a hand-written template.
+
+        Returns True when a prompt should be sent (no identical request yet).
+        ``event_key`` ties the prompt to one alert event (a stream id), so the
+        next stream asks again even if this one is still unanswered.
+        """
+        key = (
+            int(owner_id),
+            int(sub_id),
+            str(alert_type or "live"),
+            int(bool(is_test)),
+            str(event_key or ""),
+        )
+        with self._conn() as conn:
+            row = conn.execute(
+                """
+                SELECT id FROM manual_alert_requests
+                WHERE owner_id = ? AND sub_id = ? AND alert_type = ?
+                  AND is_test = ? AND event_key = ?
+                """,
+                key,
+            ).fetchone()
+            if row is not None:
+                return False
+            conn.execute(
+                "DELETE FROM manual_alert_requests WHERE owner_id = ?", (key[0],)
+            )
+            conn.execute(
+                """
+                INSERT INTO manual_alert_requests
+                    (owner_id, sub_id, alert_type, is_test, event_key)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                key,
+            )
+            return True
+
+    def get_manual_alert_request(self, owner_id: int) -> dict | None:
+        with self._conn() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM manual_alert_requests
+                WHERE owner_id = ? ORDER BY id DESC LIMIT 1
+                """,
+                (int(owner_id),),
+            ).fetchone()
+        if row is None:
+            return None
+        keys = set(row.keys())
+        return {
+            "id": int(row["id"]),
+            "owner_id": int(row["owner_id"]),
+            "sub_id": int(row["sub_id"]),
+            "alert_type": str(row["alert_type"] or "live"),
+            "is_test": bool(row["is_test"]) if "is_test" in keys else False,
+            "event_key": str(row["event_key"]) if "event_key" in keys else "",
+        }
+
+    def clear_manual_alert_request(self, owner_id: int) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "DELETE FROM manual_alert_requests WHERE owner_id = ?",
+                (int(owner_id),),
+            )
 
     def pause_delivery_for_chat(self, chat_id: int) -> int:
         with self._conn() as conn:

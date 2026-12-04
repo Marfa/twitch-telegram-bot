@@ -601,11 +601,18 @@ def message_text_for_template(message) -> str:
     parse_mode — so HTML is used only when formatting entities are present.
     """
     plain = (getattr(message, "text", None) or "").strip()
+    ents = getattr(message, "entities", None) or ()
+    if not plain:
+        # Photo captions: same formatting rules as plain message text.
+        plain = (getattr(message, "caption", None) or "").strip()
+        ents = getattr(message, "caption_entities", None) or ()
     if not plain:
         return ""
-    ents = getattr(message, "entities", None) or ()
     if any(getattr(e, "type", None) in _TEMPLATE_HTML_ENTITY_TYPES for e in ents):
-        return (getattr(message, "text_html", None) or plain).strip()
+        html_text = getattr(message, "text_html", None)
+        if not html_text:
+            html_text = getattr(message, "caption_html", None)
+        return (html_text or plain).strip()
     return plain
 
 

@@ -265,6 +265,12 @@ class PostgresDatabase:
             cur.execute(
                 """
                 ALTER TABLE subscriptions
+                ADD COLUMN IF NOT EXISTS manual_template BOOLEAN NOT NULL DEFAULT FALSE
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE subscriptions
                 ADD COLUMN IF NOT EXISTS delay_minutes INTEGER NOT NULL DEFAULT 0
                 """
             )
@@ -2020,6 +2026,31 @@ class PostgresDatabase:
             )
             cur.execute(
                 """
+                CREATE TABLE IF NOT EXISTS manual_alert_requests (
+                    id BIGSERIAL PRIMARY KEY,
+                    owner_id BIGINT NOT NULL,
+                    sub_id BIGINT NOT NULL,
+                    alert_type TEXT NOT NULL DEFAULT 'live',
+                    is_test BOOLEAN NOT NULL DEFAULT FALSE,
+                    event_key TEXT NOT NULL DEFAULT '',
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE manual_alert_requests
+                ADD COLUMN IF NOT EXISTS event_key TEXT NOT NULL DEFAULT ''
+                """
+            )
+            cur.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_manual_alert_requests_owner
+                ON manual_alert_requests(owner_id)
+                """
+            )
+            cur.execute(
+                """
                 CREATE TABLE IF NOT EXISTS ai_clips_jobs (
                     id BIGSERIAL PRIMARY KEY,
                     owner_id BIGINT NOT NULL,
@@ -2174,6 +2205,7 @@ class PostgresDatabase:
         notify_delete_fail: bool = False,
         disable_link_preview: bool = False,
         disable_notification: bool = False,
+        manual_template: bool = False,
         strip_name_mentions: bool = False,
         attach_chat_button: bool = False,
         attach_live_remind_button: bool = False,
@@ -2272,8 +2304,8 @@ owner_id, twitch_username, twitch_user_id,
                     top_donations, top_donations_template, is_demo,
                     notify_on_schedule_cancel, schedule_cancel_template,
                     use_stream_defaults, discord_webhook, webhook_url, webhook_secret,
-                    stream_platform, stream_url, disable_notification
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    stream_platform, stream_url, disable_notification, manual_template
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id
                 """,
                 (
@@ -2345,6 +2377,7 @@ owner_id, twitch_username, twitch_user_id,
                     str(stream_url or "").strip(),
                     bool(disable_notification)
                     and dest_type not in ("discord", "webhook", "max"),
+                    bool(manual_template),
                 ),
             )
             row = cur.fetchone()
@@ -2691,6 +2724,7 @@ owner_id, twitch_username, twitch_user_id,
                     "notify_delete_fail",
                     "disable_link_preview",
                     "disable_notification",
+                    "manual_template",
                     "strip_name_mentions",
                     "attach_chat_button",
                     "attach_live_remind_button",
@@ -2789,6 +2823,7 @@ owner_id, twitch_username, twitch_user_id,
             "notify_delete_fail",
             "disable_link_preview",
             "disable_notification",
+            "manual_template",
             "strip_name_mentions",
             "attach_chat_button",
             "attach_live_remind_button",
@@ -2843,6 +2878,7 @@ owner_id, twitch_username, twitch_user_id,
                 "notify_delete_fail",
                 "disable_link_preview",
                 "disable_notification",
+                "manual_template",
                 "strip_name_mentions",
                 "attach_chat_button",
                 "attach_live_remind_button",
@@ -4381,6 +4417,77 @@ owner_id, twitch_username, twitch_user_id,
             )
             row = cur.fetchone()
         return row is not None
+
+    def save_manual_alert_request(
+        self,
+        owner_id: int,
+        sub_id: int,
+        alert_type: str,
+        is_test: bool = False,
+        event_key: str = "",
+    ) -> bool:
+        key = (
+            int(owner_id),
+            int(sub_id),
+            str(alert_type or "live"),
+            bool(is_test),
+            str(event_key or ""),
+        )
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT id FROM manual_alert_requests
+                WHERE owner_id = %s AND sub_id = %s AND alert_type = %s
+                  AND is_test = %s AND event_key = %s
+                """,
+                key,
+            )
+            if cur.fetchone() is not None:
+                return False
+            cur.execute(
+                "DELETE FROM manual_alert_requests WHERE owner_id = %s", (key[0],)
+            )
+            cur.execute(
+                """
+                INSERT INTO manual_alert_requests
+                    (owner_id, sub_id, alert_type, is_test, event_key)
+                VALUES (%s, %s, %s, %s, %s)
+                """,
+                key,
+            )
+            return True
+
+    def get_manual_alert_request(self, owner_id: int) -> dict | None:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT * FROM manual_alert_requests
+                WHERE owner_id = %s ORDER BY id DESC LIMIT 1
+                """,
+                (int(owner_id),),
+            )
+            row = cur.fetchone()
+        if row is None:
+            return None
+        keys = set(row.keys())
+        return {
+            "id": int(row["id"]),
+            "owner_id": int(row["owner_id"]),
+            "sub_id": int(row["sub_id"]),
+            "alert_type": str(row["alert_type"] or "live"),
+            "is_test": bool(row["is_test"]) if "is_test" in keys else False,
+            "event_key": str(row["event_key"]) if "event_key" in keys else "",
+        }
+
+    def clear_manual_alert_request(self, owner_id: int) -> None:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                "DELETE FROM manual_alert_requests WHERE owner_id = %s",
+                (int(owner_id),),
+            )
 
     def pause_delivery_for_chat(self, chat_id: int) -> int:
         with self._conn() as conn:

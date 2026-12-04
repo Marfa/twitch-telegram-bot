@@ -3434,6 +3434,9 @@ async def start_edit_template(update: Update, context: ContextTypes.DEFAULT_TYPE
     context.user_data["edit_sub_id"] = sub_id
     context.user_data["wizard_edit"] = True
     context.user_data["strip_name_mentions"] = bool(sub.strip_name_mentions)
+    context.user_data["manual_template"] = bool(
+        getattr(sub, "manual_template", False)
+    )
     await query.edit_message_text("✓")
     await _prompt_edit_template(
         bot=context.bot,

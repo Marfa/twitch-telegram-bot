@@ -2546,6 +2546,19 @@ async def _send_notification(
     alert_type = str(kwargs.get("alert_type") or "live")
     stream_id = _notification_stream_id(**kwargs)
     test_send = bool(kwargs.get("test_send"))
+    # «Ручной шаблон»: pause the alert and ask the owner for the text in DM.
+    # Resumed sends carry manual_resume=True (their text is already hand-written).
+    if not kwargs.get("manual_resume"):
+        from handlers.manual_alerts import (
+            manual_alert_applies,
+            request_manual_alert_text,
+        )
+
+        if manual_alert_applies(sub, alert_type) and sub.destination_ready():
+            await request_manual_alert_text(
+                bot, db, sub, alert_type, event_key=stream_id
+            )
+            return False
     # Discord / webhook / Max destinations do not use the Telegram circuit.
     dest = getattr(sub, "dest_type", "") or ""
     if (
@@ -2621,10 +2634,19 @@ async def _send_notification_inner(
     job_queue=None,
     is_scheduled_repeat: bool = False,
     test_send: bool = False,
+    manual_resume: bool = False,
+    manual_image_file_id: str | None = None,
 ) -> bool:
     import premium as prem
 
     started = time.monotonic()
+    if manual_image_file_id:
+        # The image that came with the hand-written alert replaces the cover
+        # for this single send.
+        from dataclasses import replace
+
+        sub = replace(sub, image_file_id=manual_image_file_id, image_position="before")
+    _ = manual_resume
     # Strip unentitled advanced_mode options for this send (settings stay in DB).
     sub = prem.subscription_for_delivery(db, sub)
     if not test_send and _user_notifications_paused(db, sub.owner_id):

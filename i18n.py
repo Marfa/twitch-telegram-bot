@@ -3594,8 +3594,20 @@ def template_strip_keyboard(
     show_strip: bool = True,
     show_back: bool = False,
     show_cancel: bool = False,
+    manual: bool = False,
+    show_manual: bool = True,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
+    if show_manual:
+        manual_mark = "✅ " if manual else "⬜️ "
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    manual_mark + t("manual_template_label", lang),
+                    callback_data="manual_tpl:toggle",
+                )
+            ]
+        )
     if show_strip:
         mark = "✅ " if enabled else "❌ "
         rows.append(

@@ -597,6 +597,9 @@ class Subscription:
     stream_url: str = ""
     # Telegram alerts sent with disable_notification (no sound).
     disable_notification: bool = False
+    # Message text and image were composed by hand ("Ручной шаблон"); the
+    # cover-step editor is locked while this is on.
+    manual_template: bool = False
 
     def destination_ready(self) -> bool:
         """True when delivery target is complete enough to enable the alert."""
@@ -873,6 +876,7 @@ def subscription_from_cart_snapshot(
         notify_delete_fail=bool(p.get("notify_delete_fail")),
         disable_link_preview=bool(p.get("disable_link_preview")),
         disable_notification=bool(p.get("disable_notification")),
+        manual_template=bool(p.get("manual_template")),
         strip_name_mentions=bool(p.get("strip_name_mentions")),
         attach_chat_button=bool(p.get("attach_chat_button")),
         attach_live_remind_button=bool(p.get("attach_live_remind_button")),
@@ -956,6 +960,7 @@ def _subscription_cart_snapshot(sub: Subscription) -> dict[str, Any]:
         "notify_delete_fail": bool(sub.notify_delete_fail),
         "disable_link_preview": bool(sub.disable_link_preview),
         "disable_notification": bool(getattr(sub, "disable_notification", False)),
+        "manual_template": bool(getattr(sub, "manual_template", False)),
         "strip_name_mentions": bool(sub.strip_name_mentions),
         "attach_chat_button": bool(sub.attach_chat_button),
         "attach_live_remind_button": bool(sub.attach_live_remind_button),
@@ -1701,6 +1706,9 @@ def _row_to_sub(row: Any) -> Subscription:
         disable_link_preview=bool(row["disable_link_preview"]),
         disable_notification=bool(row["disable_notification"])
         if "disable_notification" in keys
+        else False,
+        manual_template=bool(row["manual_template"])
+        if "manual_template" in keys
         else False,
         discord_webhook=str(row["discord_webhook"] or "")
         if "discord_webhook" in keys

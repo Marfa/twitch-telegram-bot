@@ -1,0 +1,163 @@
+"""«Ручной шаблон»: ask the owner for the alert text right before publishing.
+
+When a subscription has the checkbox on, every final alert pauses: the bot DMs
+the owner asking for the message text (placeholders, optional photo) and only
+then delivers the alert with exactly that text. The setup "send test alert"
+button follows the same path.
+"""
+from __future__ import annotations
+
+import html
+import logging
+
+from telegram import Update
+from telegram.constants import ChatType, ParseMode
+from telegram.error import BadRequest, Forbidden
+from telegram.ext import ApplicationHandlerStop, ContextTypes
+
+from bot_helpers import _user_lang, message_text_for_template
+from db import Database, Subscription
+from i18n import (
+    DEFAULT_LOCALE,
+    all_wizard_nav_buttons,
+    is_menu_button,
+    placeholders_link_html,
+    t,
+)
+from twitch import render_template, template_uses_html
+
+logger = logging.getLogger(__name__)
+
+# Alert kinds that stream subscriptions can use with a hand-written template.
+MANUAL_ALERT_TYPES = frozenset({"live", "end", "category", "upcoming"})
+
+
+def manual_alert_applies(sub: Subscription, alert_type: str | None) -> bool:
+    key = (alert_type or "live").strip().lower() or "live"
+    return bool(getattr(sub, "manual_template", False)) and key in MANUAL_ALERT_TYPES
+
+
+async def request_manual_alert_text(
+    bot,
+    db: Database,
+    sub: Subscription,
+    alert_type: str | None,
+    *,
+    is_test: bool = False,
+    force: bool = False,
+    event_key: str = "",
+) -> bool:
+    """Store the pending alert and DM the owner asking for the template."""
+    created = db.save_manual_alert_request(
+        sub.owner_id,
+        sub.id,
+        alert_type or "live",
+        is_test,
+        event_key=str(event_key or ""),
+    )
+    if not created and not force:
+        # The owner already has this prompt unanswered — do not spam every tick.
+        return False
+    lang = db.get_user_locale(sub.owner_id) or DEFAULT_LOCALE
+    try:
+        await bot.send_message(
+            sub.owner_id,
+            t(
+                "manual_template_ask_test" if is_test else "manual_template_ask",
+                lang,
+                sub_id=sub.id,
+                twitch_username=html.escape(str(sub.twitch_username or "")),
+                placeholders_link=placeholders_link_html(lang),
+            ),
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
+        )
+    except (BadRequest, Forbidden) as exc:
+        logger.warning(
+            "Cannot ask %s for a manual alert template: %s", sub.owner_id, exc
+        )
+        return False
+    return True
+
+
+async def receive_manual_alert_text(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Answer to the «пришлите текст оповещения» prompt: deliver the alert."""
+    if update.effective_user is None or update.effective_message is None:
+        return
+    chat = update.effective_chat
+    if chat is not None and chat.type != ChatType.PRIVATE:
+        return
+    db: Database = context.application.bot_data["db"]
+    owner_id = int(update.effective_user.id)
+    pending = db.get_manual_alert_request(owner_id)
+    if not pending:
+        return
+    message = update.effective_message
+    text = (message.text or message.caption or "").strip()
+    if not text or is_menu_button(text) or text in all_wizard_nav_buttons():
+        # Menu navigation and empty captions keep their usual handlers.
+        return
+
+    lang = _user_lang(context, owner_id)
+    sub = db.get_subscription(int(pending["sub_id"]), owner_id)
+    if sub is None:
+        db.clear_manual_alert_request(owner_id)
+        raise ApplicationHandlerStop
+
+    template = message_text_for_template(message)
+    photo = getattr(message, "photo", None)
+    image_file_id = photo[-1].file_id if photo else None
+
+    from handlers.delivery import (
+        _send_notification,
+        resolve_setup_test_stream,
+        setup_test_alert_type,
+    )
+
+    twitch = context.application.bot_data.get("twitch")
+    stream = await resolve_setup_test_stream(twitch, sub) if twitch is not None else None
+    username = str(
+        (stream or {}).get("user_login")
+        or (stream or {}).get("user_name")
+        or sub.twitch_username
+        or ""
+    )
+    extra = {"url": str(getattr(sub, "stream_url", "") or "")}
+    rendered = render_template(
+        template,
+        username,
+        str((stream or {}).get("game_name") or "—"),
+        str((stream or {}).get("title") or "—"),
+        stream=stream,
+        extra=extra,
+        strip_name_mentions=bool(getattr(sub, "strip_name_mentions", False)),
+        escape_html=template_uses_html(template),
+    )
+    db.clear_manual_alert_request(owner_id)
+    ok = await _send_notification(
+        context.bot,
+        db,
+        sub,
+        rendered,
+        alert_type=setup_test_alert_type(sub)
+        if pending.get("is_test")
+        else str(pending.get("alert_type") or "live"),
+        stream=stream,
+        stream_id=str((stream or {}).get("id") or ""),
+        twitch=twitch,
+        bot_data=context.application.bot_data,
+        job_queue=context.application.job_queue,
+        test_send=bool(pending.get("is_test")),
+        manual_resume=True,
+        manual_image_file_id=image_file_id,
+    )
+    try:
+        await context.bot.send_message(
+            owner_id,
+            t("manual_template_ask_sent" if ok else "manual_template_ask_failed", lang),
+        )
+    except (BadRequest, Forbidden) as exc:
+        logger.warning("Cannot confirm manual alert to %s: %s", owner_id, exc)
+    raise ApplicationHandlerStop

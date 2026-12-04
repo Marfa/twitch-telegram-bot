@@ -1226,6 +1226,10 @@ async def receive_new_sub_other(
         return await start_vod_proxy(update, context)
     return await start_stream_schedule(update, context)
 
+def _manual_template_on(context: ContextTypes.DEFAULT_TYPE) -> bool:
+    return bool(context.user_data.get("manual_template"))
+
+
 async def _go_template_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str) -> int:
     display = (
         context.user_data.get("twitch_display_name")
@@ -1233,6 +1237,7 @@ async def _go_template_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE
     )
     chat_id = reply_chat_id(update)
     context.user_data.setdefault("strip_name_mentions", False)
+    manual = _manual_template_on(context)
     if _is_external_wizard(context):
         plat = str(context.user_data.get("stream_platform") or "").strip().lower()
         plat_label = t(f"platform_{plat}", lang) if plat else plat
@@ -1259,6 +1264,7 @@ async def _go_template_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE
             show_strip=False,
             show_back=True,
             show_cancel=True,
+            manual=manual,
         ),
         update=update,
         back=True,
@@ -4162,6 +4168,42 @@ async def receive_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     context.user_data["message_template"] = template
     return await _go_advanced_options_prompt(update, context, lang)
 
+
+async def receive_manual_template_toggle(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    """⬜️/✅ Ручной шаблон on the «Задайте формат сообщения» step."""
+    query = update.callback_query
+    await query.answer()
+    from stream_alert_defaults import is_edit_flow, update_defaults_draft
+
+    enabled = not _manual_template_on(context)
+    context.user_data["manual_template"] = enabled
+    editing = is_edit_flow(context.user_data)
+    if editing:
+        db: Database = context.application.bot_data["db"]
+        owner_id = query.from_user.id
+        if context.user_data.get("editing_defaults"):
+            update_defaults_draft(context.user_data, manual_template=enabled)
+        elif context.user_data.get("edit_sub_id"):
+            db.update_subscription(
+                int(context.user_data["edit_sub_id"]), owner_id, manual_template=enabled
+            )
+    try:
+        await query.edit_message_reply_markup(
+            reply_markup=template_strip_keyboard(
+                _user_lang(context, query.from_user.id),
+                show_strip=False,
+                show_back=not editing,
+                show_cancel=True,
+                manual=enabled,
+            )
+        )
+    except BadRequest:
+        pass
+    return _wz()["EDIT_TEMPLATE"] if editing else _wz()["TEMPLATE"]
+
+
 async def _offer_template_typo_fix(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
@@ -4451,6 +4493,7 @@ async def receive_strip_name_toggle(
                 enabled=enabled,
                 show_back=not editing,
                 show_cancel=True,
+                manual=_manual_template_on(context),
             )
         )
     except BadRequest:
@@ -6474,6 +6517,7 @@ async def _finish_subscription(
                 or bool(data.get("image_file_id"))
                 or bool(data.get("attach_chat_button")),
                 disable_notification=disable_notification,
+                manual_template=bool(data.get("manual_template")),
                 strip_name_mentions=bool(data.get("strip_name_mentions")),
                 attach_chat_button=bool(data.get("attach_chat_button")),
                 attach_live_remind_button=False,
@@ -6522,6 +6566,7 @@ async def _finish_subscription(
                 delete_other_alerts=delete_other_alerts,
                 pin_message=pin_message,
                 disable_notification=disable_notification,
+                manual_template=bool(data.get("manual_template")),
                 discord_webhook=discord_webhook,
                 webhook_url=outbound_webhook_url,
                 webhook_secret=outbound_webhook_secret,
@@ -6584,6 +6629,7 @@ async def _finish_subscription(
                 or bool(data.get("image_file_id"))
                 or bool(data.get("attach_chat_button")),
                 disable_notification=disable_notification,
+                manual_template=bool(data.get("manual_template")),
                 strip_name_mentions=bool(data.get("strip_name_mentions")),
                 attach_chat_button=bool(data.get("attach_chat_button")),
                 attach_live_remind_button=(
@@ -7097,6 +7143,19 @@ async def on_setup_test_alert(
         return
 
     await query.answer(t("setup_test_sending", lang))
+    if bool(getattr(sub, "manual_template", False)):
+        # «Ручной шаблон»: ask for the text in DM, deliver on the reply.
+        from handlers.manual_alerts import request_manual_alert_text
+
+        await request_manual_alert_text(
+            context.bot,
+            db,
+            sub,
+            setup_test_alert_type(sub),
+            is_test=True,
+            force=True,
+        )
+        return
     twitch: TwitchClient | None = context.application.bot_data.get("twitch")
 
     stream = None
