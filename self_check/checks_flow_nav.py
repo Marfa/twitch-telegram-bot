@@ -2479,6 +2479,206 @@ async def _scenario_wizard_finish(db) -> None:
     cap.assert_turn("wizard_finish")
 
 
+async def _scenario_wizard_dest_matrix_finish(db) -> None:
+    """Every destination type must reach END and persist an enabled subscription.
+
+    Regression guard for the silent-screen dead end: painting a screen with a
+    Back button is not the same as finishing the wizard.
+    """
+    from contextlib import ExitStack
+
+    from telegram.constants import ChatType
+    from telegram.ext import ConversationHandler
+
+    from handlers.wizard import _wz, receive_dest_chat, receive_dest_type
+    from token_crypto import try_decrypt_secret
+
+    base_ud = {
+        "dest_phase": "final",
+        "alert_type": "live",
+        "twitch_username": "matrix",
+        "twitch_user_id": "777",
+        "message_template": "Live {username}",
+        "advanced_options_done": True,
+    }
+
+    def _common_patches():
+        return [
+            patch(
+                "handlers.wizard.prem.can_enable_more_async",
+                new=AsyncMock(return_value=True),
+            ),
+            patch(
+                "handlers.wizard.prem.may_enable_subscription_async",
+                new=AsyncMock(return_value=True),
+            ),
+            patch(
+                "handlers.wizard.prem.alert_type_entitled",
+                new=AsyncMock(return_value=True),
+            ),
+            patch(
+                "handlers.wizard.prem.has_feature",
+                new=AsyncMock(return_value=False),
+            ),
+            patch(
+                "handlers.wizard.prem.advanced_mode_on",
+                new=AsyncMock(return_value=False),
+            ),
+            patch("handlers.wizard._deliver_alert_content", new=AsyncMock()),
+            patch(
+                "streamer_telegram.prepare_streamer_telegram_for_setup",
+                new=AsyncMock(return_value=""),
+            ),
+        ]
+
+    async def _drive(
+        uid: int,
+        dest: str,
+        payload: str | None = None,
+        *,
+        extra=(),
+        chat_id: int | None = None,
+        chat_type=None,
+    ):
+        db.upsert_user(uid)
+        db.set_user_locale(uid, "ru")
+        application, bot = _app(db)
+        if chat_id is not None:
+            bot.get_chat = AsyncMock(
+                return_value=SimpleNamespace(id=chat_id, type=chat_type)
+            )
+        cap = _BotCapture()
+        cap.wrap(bot)
+        ctx = _ctx(application, dict(base_ud))
+        update, _query = _cb_update(uid, f"dest:{dest}", cap)
+        cap.wrap(bot)
+        with ExitStack() as stack:
+            for p in _common_patches():
+                stack.enter_context(p)
+            for p in extra:
+                stack.enter_context(p)
+            state = await receive_dest_type(update, ctx)
+            if payload is not None:
+                assert state == _wz()["DEST_CHAT"], (dest, state)
+                update = _msg_update(uid, payload, cap)
+                cap.wrap(bot)
+                state = await receive_dest_chat(update, ctx)
+        assert state == ConversationHandler.END, (dest, state)
+        subs = db.get_subscriptions_by_owner(uid)
+        assert len(subs) == 1, (dest, subs)
+        assert subs[0].enabled and subs[0].dest_type == dest, (dest, subs[0])
+        cap.assert_turn(f"wizard_dest_matrix_{dest}")
+        return subs[0]
+
+    # DM — the path that used to dead-end on the silent-publication screen.
+    await _drive(_FREE_UID + 501, "dm")
+
+    # Telegram channel.
+    channel_uid = _FREE_UID + 502
+    channel_id = -100555666801
+    sub = await _drive(
+        channel_uid,
+        "channel",
+        str(channel_id),
+        chat_id=channel_id,
+        chat_type=ChatType.CHANNEL,
+        extra=[
+            patch(
+                "handlers.wizard._user_can_manage_chat",
+                new=AsyncMock(return_value=True),
+            ),
+            patch("handlers.wizard._send_test", new=AsyncMock(return_value=None)),
+        ],
+    )
+    assert sub.chat_id == channel_id, sub
+
+    # Telegram group.
+    group_uid = _FREE_UID + 503
+    group_id = -100555666802
+    sub = await _drive(
+        group_uid,
+        "group",
+        str(group_id),
+        chat_id=group_id,
+        chat_type=ChatType.SUPERGROUP,
+        extra=[
+            patch(
+                "handlers.wizard._user_can_manage_chat",
+                new=AsyncMock(return_value=True),
+            ),
+            patch("handlers.wizard._send_test", new=AsyncMock(return_value=None)),
+        ],
+    )
+    assert sub.chat_id == group_id, sub
+
+    # Discord webhook.
+    discord_url = "https://discord.com/api/webhooks/123/abc"
+    sub = await _drive(
+        _FREE_UID + 504,
+        "discord",
+        discord_url,
+        extra=[
+            patch(
+                "discord_webhook.normalize_webhook_url",
+                return_value=discord_url,
+            ),
+            patch("discord_webhook.test_webhook", return_value=None),
+            patch(
+                "handlers.wizard._post_discord_setup_sample",
+                new=AsyncMock(),
+            ),
+        ],
+    )
+    assert sub.discord_webhook.startswith("enc:v1:"), sub
+    assert try_decrypt_secret(sub.discord_webhook) == discord_url, sub
+
+    # Outbound webhook.
+    webhook_url = "https://example.com/hook"
+    sub = await _drive(
+        _FREE_UID + 505,
+        "webhook",
+        webhook_url,
+        extra=[
+            patch(
+                "outbound_webhook.normalize_webhook_url",
+                return_value=webhook_url,
+            ),
+            patch("outbound_webhook.generate_secret", return_value="s3cret"),
+            patch("outbound_webhook.test_webhook", return_value=None),
+            patch("max_bot.our_ingest_public_id_from_url", return_value=None),
+            patch(
+                "handlers.wizard._post_outbound_webhook_setup_sample",
+                new=AsyncMock(),
+            ),
+        ],
+    )
+    assert sub.webhook_url.startswith("enc:v1:"), sub
+    assert try_decrypt_secret(sub.webhook_url) == webhook_url, sub
+
+    # Max messenger.
+    max_uid = _FREE_UID + 506
+    max_dest = SimpleNamespace(public_id="maxpid", kind="dm")
+    sub = await _drive(
+        max_uid,
+        "max",
+        "MAXCODE",
+        extra=[
+            patch(
+                "max_bot.resolve_link_code",
+                return_value=(max_dest, None, "code"),
+            ),
+            patch(
+                "max_bot.peer_ids_for_destination",
+                return_value=(max_uid, 0),
+            ),
+            patch("max_bot.send_plain_to_destination", return_value=None),
+            patch.object(db, "consume_max_link_code", MagicMock()),
+        ],
+    )
+    assert sub.chat_id == max_uid, sub
+    assert sub.webhook_url == "maxpid", sub
+
+
 async def _scenario_wizard_finish_after_autosave(db) -> None:
     """§2 create finish after silent draft autosave: one create summary, not two edit_updated."""
     from telegram.ext import ConversationHandler
@@ -7747,6 +7947,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_draft_resume(db)
         await _scenario_wizard_menu_keeps_session(db)
         await _scenario_wizard_finish(db)
+        await _scenario_wizard_dest_matrix_finish(db)
         await _scenario_wizard_finish_after_autosave(db)
         await _scenario_wizard_final_dest_manual_template(db)
         await _scenario_setup_test_alert(db)
