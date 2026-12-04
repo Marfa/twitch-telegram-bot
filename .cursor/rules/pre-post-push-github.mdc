@@ -1,5 +1,5 @@
 ---
-description: Before/after git push — PRs, security alerts, green Actions
+description: Before/after git push — PRs, security alerts, green Actions, и чек-лист ручной проверки UI по всем запушенным коммитам
 alwaysApply: true
 ---
 
@@ -25,9 +25,52 @@ Do not push until open PRs and security alerts are consciously handled (fixed, m
 
 ## After every `git push`
 
-1. Watch https://github.com/Marfa/twitch-telegram-bot/actions (`gh run list` / `gh run watch`).
-2. Drive failed workflows to **green**: read failed logs, fix root cause, push follow-up, re-check until Actions succeed (or report a blocker that needs the user).
-3. If deploy looks half-done (502/503, crash-loop) while Actions is still Running/queued — **do not wait for green Actions**. Check container logs on the VPS immediately and hotfix/rollback via HostKey/SSH. Details: [`github-status-before-push.mdc`](github-status-before-push.mdc) § Half-deploy.
+1. **Чек-лист ручной проверки UI** — сразу после успешного пуша (`git push` exit 0), в том же ответе пользователю, собрать и прислать чек-лист по **всем** запушенным комитам (см. ниже).
+2. Watch https://github.com/Marfa/twitch-telegram-bot/actions (`gh run list` / `gh run watch`).
+3. Drive failed workflows to **green**: read failed logs, fix root cause, push follow-up, re-check until Actions succeed (or report a blocker that needs the user).
+4. If deploy looks half-done (502/503, crash-loop) while Actions is still Running/queued — **do not wait for green Actions**. Check container logs on the VPS immediately and hotfix/rollback via HostKey/SSH. Details: [`github-status-before-push.mdc`](github-status-before-push.mdc) § Half-deploy.
+
+## Чек-лист ручной проверки UI после пуша
+
+Цель: пользователь может глазами проверить в боте/вебе каждую правку, попавшую в пуш, не читая diff.
+
+### 1. Собрать все запушенные коммиты
+
+Перед пушем запомнить `OLD=$(git rev-parse HEAD)`, после успешного пуша:
+
+```bash
+git log --reverse --format='%h %s' "$OLD"..HEAD   # только что запушенные
+git log --reverse --format='%h %s' @{u}..HEAD      # если OLD не сохранён (до пуша)
+git log --reverse --format='%h %s' ORIG_HEAD..HEAD # после пуша
+```
+
+Проверить каждый коммит из списка — **ни один не пропускать**. Если их несколько, чек-лист группируется по коммитам.
+
+### 2. Формат чек-листа (RU, в чат, без файлов)
+
+Заголовок: `Чек-лист для ручной проверки UI (после пуша в main)`.
+
+Для каждого коммита:
+
+```
+### <short-sha> <subject>
+- [ ] Где: бот → /menu → <раздел> (или https://twitchbot.games/<путь>)
+      Что сделать: <нажать/отправить>
+      Ожидаемо: <текст кнопки/экран/поведение>
+      Не должно: <что считается регрессом>
+```
+
+Правила:
+
+- Пункты — только **видимые пользователю** изменения: кнопки, клавиатуры, экраны/шаги визарда, тексты в `i18n.py`/`locales/*`, premium-гейты, веб-страницы (`web_site.py`, `webapp/`), ссылки.
+- Коммит без UI-эффекта (docs, CI, рефакторинг, self_check, БД-миграция без экрана) — всё равно указать строкой: `UI не затронут — проверка не нужна`, чтобы покрытие всех коммитов было явным.
+- Один пункт = одна проверяемая вещь; если правка мультиязычная — указать, что проверить RU и EN (или локали из коммита).
+- Указать, где смотреть прод (`https://twitchbot.games`, бот в Telegram/Max) и нужен ли deploy-ран, прежде чем проверять.
+- Не выдавать чек-лист за подтверждение работы: это список для пользователя, а не отчёт о проверке.
+
+### 3. Если пуш не удался
+
+Чек-лист не слать — сначала сообщить об ошибке пуша (и о статусе-гейте из [`github-status-before-push.mdc`](github-status-before-push.mdc), если причина в нём).
 
 ## Commands (typical)
 
