@@ -7034,27 +7034,30 @@ async def _finish_subscription(
             alert_note=alert_note,
             telegram_channels_note=telegram_channels_note,
         )
-        try:
-            twitch: TwitchClient = context.application.bot_data["twitch"]
-            preview_stream_payload = {
-                "game_name": "Just Chatting",
-            }
-            preview_image = resolve_sub_image_photo(
-                SimpleNamespace(image_file_id=data.get("image_file_id")),
-                preview_stream_payload,
-                twitch,
-            )
-            await _deliver_alert_content(
-                context.bot,
-                chat_id=owner_id,
-                text=preview,
-                image_file_id=preview_image,
-                image_position=str(data.get("image_position") or ""),
-                disable_link_preview=preview_disabled,
-                parse_mode=ParseMode.HTML if uses_html else None,
-            )
-        except (BadRequest, Forbidden) as exc:
-            logger.warning("Cannot send setup preview to %s: %s", owner_id, exc)
+        # «Ручной шаблон» keeps message_template empty (text is asked per alert),
+        # so the render is empty and Telegram rejects it: "Message text is empty".
+        if preview.strip():
+            try:
+                twitch: TwitchClient = context.application.bot_data["twitch"]
+                preview_stream_payload = {
+                    "game_name": "Just Chatting",
+                }
+                preview_image = resolve_sub_image_photo(
+                    SimpleNamespace(image_file_id=data.get("image_file_id")),
+                    preview_stream_payload,
+                    twitch,
+                )
+                await _deliver_alert_content(
+                    context.bot,
+                    chat_id=owner_id,
+                    text=preview,
+                    image_file_id=preview_image,
+                    image_position=str(data.get("image_position") or ""),
+                    disable_link_preview=preview_disabled,
+                    parse_mode=ParseMode.HTML if uses_html else None,
+                )
+            except (BadRequest, Forbidden) as exc:
+                logger.warning("Cannot send setup preview to %s: %s", owner_id, exc)
 
     if update.callback_query:
         try:
