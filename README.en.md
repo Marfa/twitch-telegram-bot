@@ -142,7 +142,7 @@ For **upcoming stream**, after the channel and schedule check — template and s
 
 Each step has **Back** and **Cancel** (inline); the **Main menu** stays on the bottom reply keyboard. When editing a subscription — the same Back/Cancel.
 
-**Message template** — the wizard shows examples `{username}`, `{game}`, `{name}`. Full placeholder list (including `started_at`, `viewer_count`, `viewer_avg`, `viewer_peak`, `thumbnail_url`, `tags`, `{game_description}`, …): [`PUBLIC_BASE_URL/placeholders`](https://twitchbot.games/placeholders?lang=en) (prod: `https://twitchbot.games`). **Clean title**: on create — **Extras**; on edit — edit menu (same labels as Extras). Strips streamer mentions and commands from `{name}`: removes `@username` when that streamer exists on Twitch, and `!command`-style tokens. Off by default.
+**Message template** — the wizard shows examples `{username}`, `{game}`, `{name}`. Full placeholder list (including `started_at`, `viewer_count`, `viewer_avg`, `viewer_peak`, `tags`, `{game_description}`, …): [`PUBLIC_BASE_URL/placeholders`](https://twitchbot.games/placeholders?lang=en) (prod: `https://twitchbot.games`). **Clean title**: on create — **Extras**; on edit — edit menu (same labels as Extras). Strips streamer mentions and commands from `{name}`: removes `@username` when that streamer exists on Twitch, and `!command`-style tokens. Off by default.
 
 
 **Group or community** — send:

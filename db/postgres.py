@@ -107,6 +107,7 @@ class PostgresDatabase:
         self._pool_created = 0
         self._pool_create_lock = threading.Lock()
         self._init_schema()
+        self._migrate_thumbnail_placeholder()
         logger.info(
             "Database: PostgreSQL (DATABASE_URL) pool_size=%s", self._pool_size
         )
@@ -2384,6 +2385,51 @@ owner_id, twitch_username, twitch_user_id,
             sub_id = int(row["id"])
         self.clear_welcome_demo_due_at(owner_id)
         return sub_id
+
+    def _migrate_thumbnail_placeholder(self) -> None:
+        tokens = ("{thumbnail_url}", "{thumb}", "{thumbnail}", "{preview}")
+        try:
+            with self._conn() as conn:
+                cur = self._cursor(conn)
+                cur.execute(
+                    "SELECT id, message_template, schedule_cancel_template, "
+                    "top_donations_template, image_file_id FROM subscriptions"
+                )
+                rows = cur.fetchall()
+                for row in rows:
+                    values = [
+                        row.get("message_template") or "",
+                        row.get("schedule_cancel_template") or "",
+                        row.get("top_donations_template") or "",
+                    ]
+                    affected = any(
+                        any(tok in (v or "") for tok in tokens) for v in values
+                    )
+                    if not affected:
+                        continue
+                    new_values = []
+                    for v in values:
+                        text = v or ""
+                        for tok in tokens:
+                            text = text.replace(tok, "")
+                        new_values.append(text)
+                    img = row.get("image_file_id")
+                    new_img = img if img else "__stream_preview__"
+                    cur.execute(
+                        "UPDATE subscriptions SET message_template=%s, "
+                        "schedule_cancel_template=%s, top_donations_template=%s, "
+                        "image_file_id=%s WHERE id=%s",
+                        (
+                            new_values[0],
+                            new_values[1],
+                            new_values[2],
+                            new_img,
+                            row["id"],
+                        ),
+                    )
+                conn.commit()
+        except Exception:
+            pass
 
     def get_subscription_by_id(self, sub_id: int) -> Subscription | None:
         with self._conn() as conn:

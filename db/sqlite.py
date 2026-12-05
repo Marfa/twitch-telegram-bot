@@ -1898,6 +1898,39 @@ class SqliteDatabase:
             conn.execute(
                 "INSERT INTO schema_flags(name) VALUES ('notify_delete_fail_always_v1')"
             )
+        # One-shot-ish: drop removed {thumbnail_url} mask from templates and
+        # enable the Stream Preview Cover checkbox for affected subscriptions.
+        tokens = ("{thumbnail_url}", "{thumb}", "{thumbnail}", "{preview}")
+        template_cols = ("message_template", "schedule_cancel_template", "top_donations_template")
+        try:
+            rows = conn.execute(
+                "SELECT id, message_template, schedule_cancel_template, "
+                "top_donations_template, image_file_id FROM subscriptions"
+            ).fetchall()
+        except sqlite3.OperationalError:
+            rows = []
+        for row in rows:
+            sid = row[0]
+            values = list(row[1:4])
+            img = row[4]
+            affected = False
+            new_values = []
+            for val in values:
+                text = val or ""
+                if any(tok in text for tok in tokens):
+                    affected = True
+                for tok in tokens:
+                    text = text.replace(tok, "")
+                new_values.append(text)
+            if not affected:
+                continue
+            new_img = img if img else "__stream_preview__"
+            conn.execute(
+                "UPDATE subscriptions SET message_template=?, "
+                "schedule_cancel_template=?, top_donations_template=?, "
+                "image_file_id=? WHERE id=?",
+                (new_values[0], new_values[1], new_values[2], new_img, sid),
+            )
 
     def add_subscription(
         self,

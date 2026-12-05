@@ -1819,12 +1819,6 @@ def check_core() -> None:
         },
     )
     assert "42" in rich and "a, b" in rich and "18+" in rich and "509658" in rich
-    thumb = render_template(
-        "{thumbnail_url}",
-        "x",
-        stream={"thumbnail_url": "https://cdn/{width}x{height}.jpg"},
-    )
-    assert "480x270" in thumb
     assert "{game}" not in render_template("{game_id}", "u", "G", "N", stream={"game_id": "1"})
     assert render_template("{game_id}", "u", "G", "N", stream={"game_id": "1"}) == "1"
     assert (

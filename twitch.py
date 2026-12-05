@@ -3264,7 +3264,6 @@ def _template_values(
         "viewer_count": "—",
         "viewer_avg": "—",
         "viewer_peak": "—",
-        "thumbnail_url": "—",
         "tags": "—",
         "language": "—",
         "is_mature": "—",
@@ -3297,11 +3296,6 @@ def _template_values(
             values["viewer_avg"] = str(stream.get("viewer_avg"))
         if stream.get("viewer_peak") is not None:
             values["viewer_peak"] = str(stream.get("viewer_peak"))
-        thumb = str(stream.get("thumbnail_url") or "")
-        if thumb:
-            values["thumbnail_url"] = (
-                format_stream_thumbnail_url(thumb, width=480, height=270) or thumb
-            )
         tags = stream.get("tags") or []
         if isinstance(tags, list) and tags:
             values["tags"] = ", ".join(str(t) for t in tags if t)
@@ -3336,7 +3330,6 @@ _TEMPLATE_PLACEHOLDERS = (
     "viewer_count",
     "viewer_avg",
     "viewer_peak",
-    "thumbnail_url",
     "tags",
     "language",
     "is_mature",
@@ -3417,9 +3410,6 @@ _PLACEHOLDER_ALIASES: dict[str, str] = {
     "start": "started_at",
     "starttime": "started_at",
     "start_time": "started_at",
-    "thumb": "thumbnail_url",
-    "thumbnail": "thumbnail_url",
-    "preview": "thumbnail_url",
     "mature": "is_mature",
     "lang": "language",
     "length": "duration",
