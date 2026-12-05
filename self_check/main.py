@@ -1,7 +1,9 @@
 """Orchestrate characterization self-checks."""
+import importlib.util
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 # Monetization flags default off in source; self_check exercises production gates.
@@ -22,13 +24,16 @@ _ROOT = Path(__file__).resolve().parents[1]
 
 def check_undefined_names() -> None:
     """Fail on used-but-not-imported names (post-split NameError class)."""
+    # A venv that is not activated leaves its ruff binary off PATH, so fall
+    # back to the module in the interpreter running this check.
     ruff = shutil.which("ruff")
-    assert ruff, (
+    cmd = [ruff] if ruff else [sys.executable, "-m", "ruff"]
+    assert ruff or importlib.util.find_spec("ruff") is not None, (
         "ruff is required for F821 checks; install with: "
         "pip install -r requirements-dev.txt"
     )
     proc = subprocess.run(
-        [ruff, "check", "--select", "F821", "--exclude", ".venv", str(_ROOT)],
+        [*cmd, "check", "--select", "F821", "--exclude", ".venv", str(_ROOT)],
         cwd=_ROOT,
         capture_output=True,
         text=True,
