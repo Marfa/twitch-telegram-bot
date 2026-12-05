@@ -577,6 +577,8 @@
   "template_typo_prompt": "Возможно в шаблоне есть опечатка:\n{typos}\n\nИсправить?",
   "template_typo_item": "• <code>{found}</code> → <code>{suggested}</code>",
   "template_typo_fixed": "Шаблон исправлен.",
+  "template_link_check": "Вы не указали в шаблоне ссылку на стрим, из-за чего её не будет в оповещении.",
+  "template_link_add_label": "Добавить ссылку",
   "stored_typo_notice_prompt": "В ваших оповещениях обнаружена опечатка:\n{typos}\n\n{subs}\n\nИсправить?",
   "stored_typo_notice_sub": "• #{sub_id} {username} — {alert_type}",
   "stored_typo_fixed": "Исправлено.",

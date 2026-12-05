@@ -576,6 +576,8 @@
   "template_typo_prompt": "Possible typo in the template:\n{typos}\n\nFix it?",
   "template_typo_item": "• <code>{found}</code> → <code>{suggested}</code>",
   "template_typo_fixed": "Template fixed.",
+  "template_link_check": "You didn't include a stream link in the template, so it won't appear in the alert.",
+  "template_link_add_label": "Add link",
   "stored_typo_notice_prompt": "A typo was found in your alert templates:\n{typos}\n\n{subs}\n\nFix it?",
   "stored_typo_notice_sub": "• #{sub_id} {username} — {alert_type}",
   "stored_typo_fixed": "Fixed.",

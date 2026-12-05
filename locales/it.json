@@ -560,6 +560,8 @@
   "template_typo_prompt": "Possibile errore di battitura nel template:\n{typos}\n\nCorreggerlo?",
   "template_typo_item": "• <code>{found}</code> → <code>{suggested}</code>",
   "template_typo_fixed": "Template corretto.",
+  "template_link_check": "Non hai incluso un link allo stream nel template, quindi non apparirà nell'avviso.",
+  "template_link_add_label": "Aggiungi link",
   "stored_typo_notice_prompt": "È stato trovato un errore di battitura nei tuoi template di avviso:\n{typos}\n\n{subs}\n\nCorreggerlo?",
   "stored_typo_notice_sub": "• #{sub_id} {username} — {alert_type}",
   "stored_typo_fixed": "Corretto.",

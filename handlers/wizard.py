@@ -78,6 +78,7 @@ from i18n import (
     schedule_reminder_keyboard,
     setup_done_keyboard,
     t,
+    template_link_check_keyboard,
     template_strip_keyboard,
     template_typo_keyboard,
     webhook_setup_html,
@@ -157,6 +158,7 @@ def _wz() -> dict[str, int]:
         SCHEDULE_REMINDER_MINUTES,
         SCHEDULE_CANCEL_TEMPLATE,
         TEMPLATE,
+        TEMPLATE_LINK,
         TEMPLATE_TYPO_CONFIRM,
         TOP_DONATIONS_TEMPLATE,
         WATCH_FILTERS,
@@ -207,6 +209,7 @@ def _wz() -> dict[str, int]:
         "SCHEDULE_REMINDER_MINUTES": SCHEDULE_REMINDER_MINUTES,
         "SCHEDULE_CANCEL_TEMPLATE": SCHEDULE_CANCEL_TEMPLATE,
         "TEMPLATE": TEMPLATE,
+        "TEMPLATE_LINK": TEMPLATE_LINK,
         "TEMPLATE_TYPO_CONFIRM": TEMPLATE_TYPO_CONFIRM,
         "TOP_DONATIONS_TEMPLATE": TOP_DONATIONS_TEMPLATE,
         "WATCH_FILTERS": WATCH_FILTERS,
@@ -2765,6 +2768,8 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         context.user_data.pop("pending_template", None)
         context.user_data.pop("pending_template_preview_disabled", None)
         return await _go_channel_prompt(update, context, lang)
+    if state == _wz()["TEMPLATE_LINK"]:
+        return await _go_template_prompt(update, context, lang)
     if state == _wz()["CHANNEL_DUP"]:
         return await _go_channel_prompt(update, context, lang)
     if state == _wz()["OVERLAP_OPTIONS"]:
@@ -3175,6 +3180,7 @@ def subscription_setup_states() -> frozenset[int]:
         SCHEDULE_REMINDER_ASK,
         SCHEDULE_REMINDER_MINUTES,
         TEMPLATE,
+        TEMPLATE_LINK,
         TEMPLATE_TYPO_CONFIRM,
         TOP_DONATIONS_TEMPLATE,
     )
@@ -3224,6 +3230,7 @@ def subscription_setup_states() -> frozenset[int]:
             SCHEDULE_REMINDER_ASK,
             SCHEDULE_REMINDER_MINUTES,
             TEMPLATE,
+            TEMPLATE_LINK,
             TEMPLATE_TYPO_CONFIRM,
             TOP_DONATIONS_TEMPLATE,
         }
@@ -4174,6 +4181,60 @@ async def receive_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         return _wz()["TEMPLATE_TYPO_CONFIRM"]
 
     context.user_data["message_template"] = template
+    return await _go_after_template(update, context, lang)
+
+
+async def _go_after_template(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
+    """Post-template step: warn when the template has no stream link."""
+    context.user_data.pop("template_link_add", None)
+    template = str(context.user_data.get("message_template") or "")
+    if _manual_template_on(context) or template_has_link(template):
+        return await _go_advanced_options_prompt(update, context, lang)
+    await _send_prompt_with_wizard_inline(
+        context.bot,
+        reply_chat_id(update),
+        t("template_link_check", lang),
+        lang,
+        inline_markup=template_link_check_keyboard(lang),
+        update=update,
+        disable_web_page_preview=True,
+    )
+    _set_wizard_back(context, _wz()["TEMPLATE_LINK"])
+    return _wz()["TEMPLATE_LINK"]
+
+
+async def receive_template_link(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    query = update.callback_query
+    await query.answer()
+    lang = _user_lang(context, query.from_user.id)
+    action = (query.data or "").rsplit(":", 1)[-1]
+    if action == "back":
+        return await _go_template_prompt(update, context, lang)
+    if action == "add":
+        context.user_data["template_link_add"] = not bool(
+            context.user_data.get("template_link_add")
+        )
+        try:
+            await query.edit_message_reply_markup(
+                reply_markup=template_link_check_keyboard(
+                    lang,
+                    add_link=bool(context.user_data.get("template_link_add")),
+                )
+            )
+        except BadRequest:
+            pass
+        return _wz()["TEMPLATE_LINK"]
+    if context.user_data.pop("template_link_add", False):
+        template = str(context.user_data.get("message_template") or "").rstrip()
+        context.user_data["message_template"] = f"{template}\n{{url}}"
+    try:
+        await query.edit_message_text("✓")
+    except BadRequest:
+        pass
     return await _go_advanced_options_prompt(update, context, lang)
 
 
@@ -4289,14 +4350,14 @@ async def receive_template_typo_confirm(
         if is_edit:
             return await _save_edit_template(update, context, lang, template)
         context.user_data["message_template"] = template
-        return await _go_advanced_options_prompt(update, context, lang)
+        return await _go_after_template(update, context, lang)
 
     await query.edit_message_text("✓")
     if is_edit:
         return await _save_edit_template(update, context, lang, template)
 
     context.user_data["message_template"] = template
-    return await _go_advanced_options_prompt(update, context, lang)
+    return await _go_after_template(update, context, lang)
 
 async def receive_chat_button_ask(
     update: Update, context: ContextTypes.DEFAULT_TYPE

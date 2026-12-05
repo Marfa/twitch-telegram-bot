@@ -560,6 +560,8 @@
   "template_typo_prompt": "Можливо, у шаблоні є помилка:\n{typos}\n\nВиправити?",
   "template_typo_item": "• <code>{found}</code> → <code>{suggested}</code>",
   "template_typo_fixed": "Шаблон виправлено.",
+  "template_link_check": "Ви не вказали в шаблоні посилання на стрім, через що його не буде в сповіщенні.",
+  "template_link_add_label": "Додати посилання",
   "stored_typo_notice_prompt": "У ваших сповіщеннях знайдено помилку:\n{typos}\n\n{subs}\n\nВиправити?",
   "stored_typo_notice_sub": "• #{sub_id} {username} — {alert_type}",
   "stored_typo_fixed": "Виправлено.",

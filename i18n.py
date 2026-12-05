@@ -3555,6 +3555,30 @@ def template_typo_keyboard(lang: str) -> InlineKeyboardMarkup:
     )
 
 
+def template_link_check_keyboard(
+    lang: str, *, add_link: bool = False
+) -> InlineKeyboardMarkup:
+    mark = "✅ " if add_link else "⬜️ "
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    mark + t("template_link_add_label", lang),
+                    callback_data="template_link:add",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    btn("wizard_back", lang), callback_data="template_link:back"
+                ),
+                InlineKeyboardButton(
+                    t("btn_wizard_next", lang), callback_data="template_link:next"
+                ),
+            ],
+        ]
+    )
+
+
 def stored_typo_fix_keyboard(lang: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [

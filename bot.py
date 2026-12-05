@@ -622,6 +622,7 @@ from handlers.wizard import (
     receive_strip_name_toggle,
     receive_manual_template_toggle,
     receive_template,
+    receive_template_link,
     receive_template_typo_confirm,
     alert_type_open_other,
     receive_new_sub_other,
@@ -906,7 +907,8 @@ logger = logging.getLogger(__name__)
     GAME_INFO_SEARCH,
     GAME_INFO_PICK,
     VOD_PROXY_LINK,
-) = range(93)
+    TEMPLATE_LINK,
+) = range(94)
 
 def _delay_current_label(minutes: int, lang: str) -> str:
     if minutes <= 0:
@@ -3983,6 +3985,13 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 _wiz_cancel,
                 _wiz_back,
                 CallbackQueryHandler(receive_template_typo_confirm, pattern=r"^template_typo:[01]$"),
+            ],
+            TEMPLATE_LINK: [
+                _wiz_cancel,
+                _wiz_back,
+                CallbackQueryHandler(
+                    receive_template_link, pattern=r"^template_link:(add|back|next)$"
+                ),
             ],
             IMAGE_ASK: [
                 _wiz_cancel,
