@@ -1563,7 +1563,8 @@ def check_db_premium() -> None:
     assert _parse_sb_edit_f_id("sb_edit_f:42:text") == 42
     assert _parse_sb_edit_f_id("sb_edit_f:7:time") == 7
     assert "⏸" in tr("sync_disable", "ru")
-    assert "⏸" in tr("toggle_off", "ru")
+    assert "🔴" in tr("toggle_off", "ru")
+    assert "🟢" in tr("toggle_on", "ru")
 
     from translate import markdown_to_telegram_html
 

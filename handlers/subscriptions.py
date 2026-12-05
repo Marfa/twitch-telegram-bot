@@ -431,7 +431,7 @@ def _import_result_keyboard(
             and i <= free_active_limit
         ):
             tag = f"{tag} · {i}/{free_active_limit}"
-        enable_label = f"✅ {tag}" if sub.enabled else f"{t('toggle_on', lang)} {tag}"
+        enable_label = f"{t('toggle_on', lang) if sub.enabled else t('toggle_off', lang)} {tag}"
         rows.append(
             [
                 InlineKeyboardButton(
@@ -1365,7 +1365,7 @@ def _subs_toggle_keyboard(
         num = numbers.get(s.id, s.id)
         tag = _sub_action_tag(num, s.twitch_username or "")
         toggle_label = (
-            f"{t('toggle_off', lang) if s.enabled else t('toggle_on', lang)} {tag}"
+            f"{t('toggle_on', lang) if s.enabled else t('toggle_off', lang)} {tag}"
         )
         row1 = [
             InlineKeyboardButton(
