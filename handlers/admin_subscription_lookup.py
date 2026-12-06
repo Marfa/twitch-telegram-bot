@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 _LOOKUP_FLAG = "admin_sub_lookup"
 _CHUNK_LIMIT = 3800
 _VALUE_LIMIT = 48
+_TEMPLATE_VALUE_LIMIT = 300
 
 _TABLE_FIELDS = (
     "id",
@@ -40,6 +41,7 @@ _TABLE_FIELDS = (
     "delivery_paused",
     "disable_notification",
     "manual_template",
+    "message_template",
     "notify_on_live",
     "notify_on_end",
     "notify_on_category_change",
@@ -141,18 +143,29 @@ async def _chat_fields(bot, sub: Subscription) -> dict[str, str]:
     }
 
 
-def _render_table(rows: list[tuple[str, str]]) -> str:
+def _render_table(
+    rows: list[tuple[str, str]], *, limits: dict[str, int] | None = None
+) -> str:
     """Fixed-width two-column table that lines up inside <pre>."""
+    per_field = limits or {}
     name_width = max(len(name) for name, _ in rows)
     lines = [f"{'Поле':<{name_width}}  Значение"]
     lines.append(f"{'─' * name_width}  {'─' * 8}")
     for name, raw in rows:
         value = " ".join(str(raw).split())
-        if len(value) > _VALUE_LIMIT:
-            value = value[: _VALUE_LIMIT - 1] + "…"
+        limit = per_field.get(name, _VALUE_LIMIT)
+        if len(value) > limit:
+            value = value[: limit - 1] + "…"
         value = _esc(value)
         lines.append(f"{name:<{name_width}}  {value}")
     return "\n".join(lines)
+
+
+def _template_value(text: object) -> str:
+    """One-line template preview; newlines would break the <pre> alignment."""
+    raw = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+    lines = [" ".join(line.split()) for line in raw.split("\n")]
+    return " ↵ ".join(line for line in lines if line) or "—"
 
 
 async def _format_sub_block(
@@ -173,6 +186,7 @@ async def _format_sub_block(
             getattr(sub, "disable_notification", False)
         ),
         "manual_template": _flag(getattr(sub, "manual_template", False)),
+        "message_template": _template_value(sub.message_template),
         "notify_on_live": _flag(sub.notify_on_live),
         "notify_on_end": _flag(sub.notify_on_end),
         "notify_on_category_change": _flag(sub.notify_on_category_change),
@@ -192,7 +206,9 @@ async def _format_sub_block(
     if username:
         title += f" — {_esc(username)}"
     title += "</b>"
-    return title + "\n<pre>" + _render_table(rows) + "</pre>"
+    return title + "\n<pre>" + _render_table(
+        rows, limits={"message_template": _TEMPLATE_VALUE_LIMIT}
+    ) + "</pre>"
 
 
 async def _send_chunks(bot, chat_id: int, header: str, blocks: list[str]) -> None:
