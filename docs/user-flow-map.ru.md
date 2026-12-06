@@ -575,9 +575,9 @@ flowchart TD
 
 Текст: трудности / оплата / идеи → [@immarfa](https://t.me/immarfa) + ваш user id; ссылки Twitch / Telegram / [чат @themarfa_gaming](https://t.me/themarfa_gaming) / сайт / [статус](https://pingzen.dev/status/twitchbot); предложение сначала открыть инструкцию; атрибуция: *Games metadata is powered by* [IGDB.com](https://www.igdb.com) (локальные CSV-дампы, суточный sync; Commercial Addendum).
 
-Inline под сообщением: **`Справка`** → `PUBLIC_BASE_URL/guide?lang=ru` (прод: https://twitchbot.games/guide). Если `PUBLIC_BASE_URL` пуст — Reply главное меню (без URL-кнопки).
+Inline под сообщением: **`Справка`** → `PUBLIC_BASE_URL/guide?lang=ru` (прод: https://twitchbot.games/guide) и **`Вернуться в главное меню`** (`dm_menu` → Reply главное меню). Если `PUBLIC_BASE_URL` пуст — Reply главное меню (без URL-кнопки).
 
-Reply-клавиатура главного меню не сбрасывается (сообщение с Inline). END.
+Reply-клавиатура главного меню не сбрасывается (сообщение с Inline), плюс явная inline-кнопка возврата. END.
 
 ---
 

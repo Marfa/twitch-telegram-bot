@@ -267,7 +267,10 @@ def guide_keyboard(lang: str) -> InlineKeyboardMarkup | None:
     if not url:
         return None
     return InlineKeyboardMarkup(
-        [[InlineKeyboardButton(btn("guide", lang), url=url)]]
+        [
+            [InlineKeyboardButton(btn("guide", lang), url=url)],
+            [dm_main_menu_button(lang)],
+        ]
     )
 
 
