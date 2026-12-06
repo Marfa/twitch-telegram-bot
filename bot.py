@@ -182,6 +182,11 @@ from bot_helpers import (
     send_reply_keyboard_menu,
 )
 from handlers.admin_stats import admin_reload_locales, admin_show_stats, _format_stats
+from handlers.admin_subscription_lookup import (
+    admin_cancel_subscription_lookup,
+    admin_start_subscription_lookup,
+    handle_admin_subscription_lookup,
+)
 from handlers.alert_history import (
     _alert_history_item_url,
     _alert_history_nav_keyboard,
@@ -2478,6 +2483,9 @@ async def on_menu_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     if action == "stats":
         await admin_show_stats(update, context)
         return
+    if action == "subscription":
+        await admin_start_subscription_lookup(update, context)
+        return
     if action == "reload_locales":
         await admin_reload_locales(update, context)
         return
@@ -3433,7 +3441,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             on_menu_admin,
-            pattern=r"^menu_admin:(broadcast|stats|reload_locales|admin_withdrawals|demo)$",
+            pattern=r"^menu_admin:(broadcast|stats|subscription|reload_locales|admin_withdrawals|demo)$",
         ),
         group=0,
     )
@@ -4867,6 +4875,19 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 | _btn_filter("reload_locales")
             ),
             wake_stuck_on_menu_message,
+        ),
+        group=-1,
+    )
+    app.add_handler(
+        CallbackQueryHandler(
+            admin_cancel_subscription_lookup, pattern=r"^admin_sub:cancel$"
+        ),
+        group=0,
+    )
+    app.add_handler(
+        MessageHandler(
+            filters.ChatType.PRIVATE & ~filters.COMMAND,
+            handle_admin_subscription_lookup,
         ),
         group=-1,
     )

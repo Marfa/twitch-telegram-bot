@@ -600,6 +600,8 @@ class Subscription:
     # Message text and image were composed by hand ("Ручной шаблон"); the
     # cover-step editor is locked while this is on.
     manual_template: bool = False
+    # Row creation time as stored by the DB (UTC).
+    created_at: str = ""
 
     def destination_ready(self) -> bool:
         """True when delivery target is complete enough to enable the alert."""
@@ -1855,6 +1857,7 @@ def _row_to_sub(row: Any) -> Subscription:
             else "twitch"
         ),
         stream_url=str(row["stream_url"] or "") if "stream_url" in keys else "",
+        created_at=str(row["created_at"] or "") if "created_at" in keys else "",
     )
 
 

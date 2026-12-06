@@ -1,0 +1,324 @@
+"""Admin lookup: premium status + every subscription of one Telegram user.
+
+The admin taps «Подписка» in the Admin panel, then sends a numeric Telegram ID,
+an @username / t.me link, or forwards a message from that user.
+"""
+from __future__ import annotations
+
+import html
+import logging
+import re
+import time
+from datetime import datetime, timezone
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, MessageOriginUser, Update
+from telegram.constants import ParseMode
+from telegram.ext import ApplicationHandlerStop, ContextTypes
+
+import premium as prem
+from bot_helpers import _can_use_admin_tools, _user_lang, reply_chat_id
+from db import Database, Subscription
+from i18n import btn, t
+
+logger = logging.getLogger(__name__)
+
+_LOOKUP_FLAG = "admin_sub_lookup"
+_CHUNK_LIMIT = 3800
+
+_TABLE_FIELDS = (
+    "id",
+    "owner_id",
+    "twitch_username",
+    "twitch_user_id",
+    "dest_type",
+    "chat_id",
+    "thread_id",
+    "enabled",
+    "delivery_paused",
+    "disable_notification",
+    "manual_template",
+    "notify_on_live",
+    "notify_on_end",
+    "notify_on_category_change",
+    "notify_on_drops",
+    "delay_minutes",
+    "created_at",
+)
+
+_DEST_LABELS = {
+    "dm": "личка",
+    "channel": "канал",
+    "group": "группа",
+    "chat": "чат",
+    "max": "MAX",
+    "discord": "Discord",
+    "webhook": "webhook",
+}
+
+
+def _esc(value: object) -> str:
+    return html.escape(str(value), quote=False)
+
+
+def _flag(value: object) -> str:
+    return "true" if bool(value) else "false"
+
+
+def _fmt_ts(ts: int) -> str:
+    return datetime.fromtimestamp(int(ts), tz=timezone.utc).strftime(
+        "%Y-%m-%d %H:%M UTC"
+    )
+
+
+def _fmt_created(raw: object) -> str:
+    text = str(raw or "").strip()
+    if not text:
+        return "—"
+    text = text.replace("T", " ")
+    if text.endswith("Z"):
+        text = text[:-1]
+    if "+" in text:
+        text = text.split("+", 1)[0]
+    head, dot, tail = text.partition(".")
+    if dot and tail[:3].isdigit() and " " not in tail:
+        text = head
+    text = text.strip()
+    if text.endswith("UTC"):
+        return text
+    return f"{text} UTC"
+
+
+def _premium_line(db: Database, user_id: int) -> str:
+    prem.ensure_trial_expired(db, user_id)
+    status = prem.get_status(db, user_id)
+    if not status.is_premium:
+        return "❌ нет"
+    details: list[str] = []
+    if status.permanent:
+        details.append("бессрочный")
+    if status.stars_active:
+        suffix = ", отменена автопродление" if status.stars_canceled else ""
+        details.append(f"Stars до {_fmt_ts(status.stars_until)}{suffix}")
+    if status.trial_active:
+        details.append(f"пробный до {_fmt_ts(status.trial_until)}")
+    if status.twitch_active:
+        details.append("Twitch")
+    now = int(time.time())
+    features = sorted(fid for fid, until in status.features.items() if until > now)
+    if features:
+        details.append("функции: " + ", ".join(features))
+    if not details:
+        return "✅ активен"
+    return "✅ активен — " + ", ".join(details)
+
+
+async def _user_label(bot, user_id: int) -> str:
+    try:
+        chat = await bot.get_chat(user_id)
+    except Exception:
+        return f"<code>{user_id}</code>"
+    username = (getattr(chat, "username", "") or "").strip()
+    name = (getattr(chat, "full_name", "") or "").strip()
+    parts = [f"<code>{user_id}</code>"]
+    if username:
+        parts.append(f"@{_esc(username)}")
+    if name:
+        parts.append(f"({_esc(name)})")
+    return " ".join(parts)
+
+
+async def _chat_note(bot, sub: Subscription) -> str:
+    dest = (sub.dest_type or "").strip().lower()
+    label = _DEST_LABELS.get(dest, dest or "—")
+    if dest in ("discord", "webhook"):
+        return f"({label})"
+    if dest == "max":
+        state = "привязан" if int(sub.chat_id or 0) else "не привязан"
+        return f"({label}: {state})"
+    try:
+        chat = await bot.get_chat(sub.chat_id)
+    except Exception:
+        return f"({label}: не привязан)"
+    username = (getattr(chat, "username", "") or "").strip()
+    if username:
+        return f"({label}: привязан, @{_esc(username)})"
+    return f"({label}: привязан)"
+
+
+async def _format_sub_block(
+    bot, sub: Subscription, number: int
+) -> str:
+    chat_note = await _chat_note(bot, sub)
+    values = {
+        "id": sub.id,
+        "owner_id": sub.owner_id,
+        "twitch_username": sub.twitch_username,
+        "twitch_user_id": sub.twitch_user_id,
+        "dest_type": sub.dest_type,
+        "chat_id": f"{sub.chat_id} {chat_note}",
+        "thread_id": sub.thread_id if sub.thread_id is not None else "NULL",
+        "enabled": _flag(sub.enabled),
+        "delivery_paused": _flag(getattr(sub, "delivery_paused", False)),
+        "disable_notification": _flag(
+            getattr(sub, "disable_notification", False)
+        ),
+        "manual_template": _flag(getattr(sub, "manual_template", False)),
+        "notify_on_live": _flag(sub.notify_on_live),
+        "notify_on_end": _flag(sub.notify_on_end),
+        "notify_on_category_change": _flag(sub.notify_on_category_change),
+        "notify_on_drops": _flag(getattr(sub, "notify_on_drops", False)),
+        "delay_minutes": sub.delay_minutes,
+        "created_at": _fmt_created(getattr(sub, "created_at", "")),
+    }
+    lines = ["Поле\tЗначение"]
+    lines.extend(f"{field}\t{_esc(values[field])}" for field in _TABLE_FIELDS)
+    title = f"<b>Подписка #{number}"
+    username = (sub.twitch_username or "").strip()
+    if username:
+        title += f" — {_esc(username)}"
+    title += "</b>"
+    return title + "\n<pre>" + "\n".join(lines) + "</pre>"
+
+
+async def _send_chunks(bot, chat_id: int, header: str, blocks: list[str]) -> None:
+    chunk = header
+    for block in blocks:
+        candidate = f"{chunk}\n\n{block}"
+        if len(candidate) > _CHUNK_LIMIT and chunk != header:
+            await bot.send_message(
+                chat_id,
+                chunk,
+                parse_mode=ParseMode.HTML,
+                disable_web_page_preview=True,
+            )
+            chunk = block
+        else:
+            chunk = candidate
+    await bot.send_message(
+        chat_id,
+        chunk,
+        parse_mode=ParseMode.HTML,
+        disable_web_page_preview=True,
+    )
+
+
+async def _send_lookup_result(
+    bot, chat_id: int, db: Database, target_id: int, lang: str
+) -> None:
+    subs = sorted(db.get_subscriptions_by_owner(target_id), key=lambda s: s.id)
+    header = (
+        f"👤 Пользователь: {await _user_label(bot, target_id)}\n"
+        f"⭐ Premium: {_premium_line(db, target_id)}\n"
+        f"📋 Подписок: {len(subs)}"
+    )
+    blocks = [
+        await _format_sub_block(bot, sub, number)
+        for number, sub in enumerate(subs, 1)
+    ]
+    if not blocks:
+        blocks = ["Подписок нет."]
+    await _send_chunks(bot, chat_id, header, blocks)
+
+
+def _looks_like_user_id(text: str) -> int | None:
+    if not re.fullmatch(r"\d{3,}", text):
+        return None
+    value = int(text)
+    return value if value > 0 else None
+
+
+async def _resolve_target(bot, message) -> int | None:
+    """Telegram user id from a forwarded message, a numeric ID, or @username."""
+    origin = getattr(message, "forward_origin", None)
+    if origin is not None:
+        if isinstance(origin, MessageOriginUser):
+            return int(origin.sender_user.id)
+        return None
+    text = (message.text or "").strip()
+    user_id = _looks_like_user_id(text)
+    if user_id is not None:
+        return user_id
+    if not text:
+        return None
+    username = text if text.startswith("@") else None
+    if username is None:
+        from links import parse_telegram_public_chat_link
+
+        bare = parse_telegram_public_chat_link(text)
+        if bare:
+            username = f"@{bare}"
+    if username is None and " " not in text and "/" not in text:
+        username = f"@{text}"
+    if username is None:
+        return None
+    try:
+        chat = await bot.get_chat(username)
+    except Exception:
+        return None
+    return int(chat.id)
+
+
+async def admin_start_subscription_lookup(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Admin panel → «Подписка»: ask for the user reference."""
+    user_id = update.effective_user.id
+    if not _can_use_admin_tools(user_id):
+        return
+    lang = _user_lang(context, user_id)
+    context.user_data[_LOOKUP_FLAG] = True
+    await context.bot.send_message(
+        reply_chat_id(update),
+        t("admin_sub_prompt", lang),
+        reply_markup=InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton(
+                        btn("wizard_cancel", lang),
+                        callback_data="admin_sub:cancel",
+                    )
+                ]
+            ]
+        ),
+    )
+
+
+async def admin_cancel_subscription_lookup(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    query = update.callback_query
+    if query is None:
+        return
+    await query.answer()
+    context.user_data.pop(_LOOKUP_FLAG, None)
+    lang = _user_lang(context, query.from_user.id)
+    try:
+        await query.edit_message_text(t("cancelled", lang))
+    except Exception:
+        logger.debug("admin lookup cancel edit failed", exc_info=True)
+
+
+async def handle_admin_subscription_lookup(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Pending «Подписка» prompt: resolve the user and dump premium + subs."""
+    if not context.user_data.get(_LOOKUP_FLAG):
+        return
+    user_id = update.effective_user.id
+    if not _can_use_admin_tools(user_id):
+        context.user_data.pop(_LOOKUP_FLAG, None)
+        return
+    context.user_data.pop(_LOOKUP_FLAG, None)
+    lang = _user_lang(context, user_id)
+    message = update.effective_message
+    if message is None:
+        return
+    target_id = await _resolve_target(context.bot, message)
+    if target_id is None:
+        await message.reply_text(t("admin_sub_not_found", lang))
+        raise ApplicationHandlerStop
+    db: Database = context.application.bot_data["db"]
+    await _send_lookup_result(
+        context.bot, reply_chat_id(update), db, target_id, lang
+    )
+    raise ApplicationHandlerStop

@@ -1267,7 +1267,7 @@ def admin_menu_inline(
                 ]
             ]
         )
-    keys = ["broadcast", "stats", "reload_locales"]
+    keys = ["broadcast", "stats", "subscription", "reload_locales"]
     if show_partner_ui():
         keys.append("admin_withdrawals")
     keys.append("demo")
