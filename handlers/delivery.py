@@ -251,8 +251,8 @@ async def _deliver_alert_content_plain(
         return await bot.send_animation(
             chat_id=chat_id,
             animation=InputFile(BytesIO(animation_bytes), filename="preview.mp4"),
-            width=640,
-            height=360,
+            width=1280,
+            height=720,
             duration=30,
             **anim_kwargs,
         )
@@ -262,8 +262,8 @@ async def _deliver_alert_content_plain(
         return await bot.send_video(
             chat_id=chat_id,
             video=InputFile(BytesIO(video_bytes), filename="preview.mp4"),
-            width=640,
-            height=360,
+            width=1280,
+            height=720,
             duration=30,
             supports_streaming=True,
             **video_kwargs,

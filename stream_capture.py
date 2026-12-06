@@ -29,8 +29,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_DURATION_SEC = 30.0
 # Reuse one capture across all video-preview alerts for the same streamer
 # until the stream ends (purge_for_streamer) or a forced refresh replaces it.
-# Prefer 480p; avoid 720p so stream-copy usually fits under _MAX_BYTES (less re-encode).
-_QUALITY = "480p,360p,worst"
+# Prefer 720p: 480p is visibly soft in Telegram. 720p60 is accepted before
+# dropping to 480p; the re-encode below caps it at 30 fps and _MAX_BYTES.
+_QUALITY = "720p,720p60,480p,360p,worst"
 _LOGIN_RE = re.compile(r"^[a-zA-Z0-9_]{4,25}$")
 _LOCK = threading.Lock()
 # path_str -> twitch_user_id
@@ -44,6 +45,8 @@ _MIN_DURATION_SEC = 4.0
 _MIN_PACKETS = 40
 # Telegram animations stay snappy under ~6–8MB; larger files often fail editMessageMedia.
 _MAX_BYTES = 8_000_000
+# Animation frame is capped at 720p; a lower-quality capture is never upscaled.
+_ANIM_MAX_WIDTH = 1280
 
 
 @dataclass(frozen=True)
@@ -143,16 +146,20 @@ def build_thumbnail_placeholder_mp4(thumbnail_url: str) -> bytes | None:
             "-pix_fmt",
             "yuv420p",
             "-profile:v",
-            "baseline",
+            "high",
             "-level",
-            "3.0",
+            "3.1",
             "-preset",
-            "ultrafast",
+            "veryfast",
             "-threads",
             "1",
+            "-crf",
+            "20",
             "-vf",
-            "fps=10,scale=640:360:force_original_aspect_ratio=decrease,"
-            "pad=640:360:(ow-iw)/2:(oh-ih)/2",
+            (
+                "fps=10,scale=1280:720:force_original_aspect_ratio=decrease,"
+                "pad=1280:720:(ow-iw)/2:(oh-ih)/2"
+            ),
             "-movflags",
             "+faststart",
             str(out_path),
@@ -257,12 +264,12 @@ def capture_live_preview_mp4(
             size = 0
         if size > _MAX_BYTES:
             logger.info(
-                "Preview too large (%s bytes), re-encoding lighter login=%s",
+                "Preview too large (%s bytes), re-encoding at 720p login=%s",
                 size,
                 user,
             )
             light = out_dir / f"preview_{user}_{int(time.time())}_{os.getpid()}_lite.mp4"
-            if not _ffmpeg_reencode_light(out_path, light):
+            if not _ffmpeg_reencode_light(out_path, light, duration=dur):
                 _safe_unlink(out_path)
                 _safe_unlink(light)
                 return None
@@ -546,53 +553,77 @@ def _ffmpeg_copy_cmd(
     ]
 
 
-def _ffmpeg_reencode_light(src: Path, dest: Path) -> bool:
-    """Low-RAM muted H.264 re-encode when the stream-copy file is too large."""
-    cmd = [
-        "ffmpeg",
-        "-y",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-i",
-        str(src),
-        "-map",
-        "0:v:0",
-        "-an",
-        "-c:v",
-        "libx264",
-        "-pix_fmt",
-        "yuv420p",
-        "-profile:v",
-        "baseline",
-        "-level",
-        "3.0",
-        "-preset",
-        "ultrafast",
-        "-threads",
-        "1",
-        "-crf",
-        "28",
-        "-maxrate",
-        "1200k",
-        "-bufsize",
-        "2400k",
-        "-vf",
-        "fps=20,scale=640:-2",
-        "-movflags",
-        "+faststart",
-        str(dest),
-    ]
-    try:
-        proc = _run_killable(cmd, timeout=120.0)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        logger.warning("ffmpeg light re-encode failed: %s", exc)
-        return False
-    if proc.returncode != 0 or not dest.is_file() or dest.stat().st_size <= 0:
-        err = (proc.stderr or "")[:400]
-        logger.warning("ffmpeg light re-encode failed code=%s: %s", proc.returncode, err)
-        return False
-    return True
+def _ffmpeg_reencode_light(src: Path, dest: Path, *, duration: float) -> bool:
+    """Muted H.264 re-encode when the stream-copy file is too large.
+
+    Keeps the source resolution up to 720p (never downscaling to 640p and never
+    upscaling a soft 480p capture), caps at 30 fps and spends the whole ~8 MB
+    Telegram budget, so the animation stays sharp at editMessageMedia sizes.
+    Retries at a lower bitrate only if the first pass still exceeds the budget.
+    """
+    dur = max(1.0, float(duration))
+    # 0.88 leaves room for the VBV burst so a 30 s clip lands under _MAX_BYTES
+    # on the first pass instead of falling back to a lower bitrate.
+    budget_kbps = max(900, int((_MAX_BYTES * 0.88 * 8) / dur / 1000))
+    for maxrate_kbps in (budget_kbps, max(700, budget_kbps * 6 // 10)):
+        cmd = [
+            "ffmpeg",
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            str(src),
+            "-map",
+            "0:v:0",
+            "-an",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-profile:v",
+            "high",
+            "-level",
+            "3.1",
+            "-preset",
+            "veryfast",
+            "-threads",
+            "1",
+            "-crf",
+            "22",
+            "-maxrate",
+            f"{maxrate_kbps}k",
+            "-bufsize",
+            f"{maxrate_kbps}k",
+            "-vf",
+            f"fps=30,scale=w='min({_ANIM_MAX_WIDTH},iw)':h=-2:flags=lanczos",
+            "-g",
+            "60",
+            "-movflags",
+            "+faststart",
+            str(dest),
+        ]
+        try:
+            proc = _run_killable(cmd, timeout=180.0)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            logger.warning("ffmpeg light re-encode failed: %s", exc)
+            return False
+        if proc.returncode != 0 or not dest.is_file() or dest.stat().st_size <= 0:
+            err = (proc.stderr or "")[:400]
+            logger.warning(
+                "ffmpeg light re-encode failed code=%s: %s", proc.returncode, err
+            )
+            return False
+        size = dest.stat().st_size
+        if size <= _MAX_BYTES:
+            return True
+        logger.info(
+            "Stream preview still %s bytes at %sk, retrying lower bitrate",
+            size,
+            maxrate_kbps,
+        )
+        _safe_unlink(dest)
+    return False
 
 
 def _streamlink_url(login: str) -> str | None:

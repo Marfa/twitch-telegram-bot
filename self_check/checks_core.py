@@ -1488,6 +1488,16 @@ def check_core() -> None:
     assert callable(build_preview_placeholder_mp4)
     assert build_preview_placeholder_mp4({}) is None
     assert build_preview_placeholder_mp4(None) is None
+    # Quality: prefer 720p source and keep resolution in the size-trim re-encode.
+    assert _sc._QUALITY.split(",")[0] == "720p"
+    _renc_src = _inspect.getsource(_sc._ffmpeg_reencode_light)
+    assert "fps=30" in _renc_src
+    assert "scale=w='min({_ANIM_MAX_WIDTH},iw)':h=-2" in _renc_src
+    assert _sc._ANIM_MAX_WIDTH == 1280
+    assert "duration" in _inspect.signature(
+        _sc._ffmpeg_reencode_light
+    ).parameters
+    assert "scale=640" not in _renc_src
     # After a refresh capture, shared cache must remain for later first-sends.
     assert _inspect.getsource(refresh_live_stream_previews).count(
         "invalidate_shared"
@@ -1500,6 +1510,8 @@ def check_core() -> None:
     from handlers import notifications as _notif
     from handlers import stream_preview as _sp
 
+    # Animation metadata matches the 720p capture, not the old 640x360 hint.
+    assert (_sp._ANIM_WIDTH, _sp._ANIM_HEIGHT) == (1280, 720)
     # Preview capture must not run inside the 60s check_streams tick.
     assert "refresh_live_stream_previews" not in _inspect.getsource(
         _notif.check_streams

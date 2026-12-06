@@ -36,9 +36,9 @@ _BOT_DATA_REFRESH_KEY = "stream_preview_refresh_at"
 _BOT_DATA_SKIP_KEY = "stream_preview_refresh_skip"
 # One ~30s+ ffmpeg capture per tick keeps this job under CHECK_INTERVAL.
 _MAX_VIDEO_CAPTURES_PER_TICK = 1
-# Telegram autoplay animations: muted H.264 ~640p (matches light re-encode).
-_ANIM_WIDTH = 640
-_ANIM_HEIGHT = 360
+# Telegram autoplay animations: muted H.264 up to 720p (matches capture/re-encode).
+_ANIM_WIDTH = 1280
+_ANIM_HEIGHT = 720
 _ANIM_DURATION = 30
 
 
