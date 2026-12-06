@@ -259,6 +259,21 @@ class PostgresDatabase:
             )
             cur.execute(
                 """
+                CREATE TABLE IF NOT EXISTS user_usernames (
+                    username TEXT PRIMARY KEY,
+                    user_id BIGINT NOT NULL,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_user_usernames_user
+                ON user_usernames(user_id)
+                """
+            )
+            cur.execute(
+                """
                 ALTER TABLE subscriptions
                 ADD COLUMN IF NOT EXISTS disable_notification BOOLEAN NOT NULL DEFAULT FALSE
                 """
@@ -3316,6 +3331,46 @@ owner_id, twitch_username, twitch_user_id,
                 """,
                 (user_id, now),
             )
+
+    def remember_username(self, user_id: int, username: str) -> None:
+        """Cache @username → user id so admin lookups work for private users.
+
+        Bot API cannot resolve arbitrary private users by username, so the
+        mapping is collected from inbound updates instead. A rename removes the
+        stale handle, which may later be taken by someone else.
+        """
+        handle = str(username or "").strip().lstrip("@").lower()
+        if not handle or not user_id:
+            return
+        now = int(datetime.now(timezone.utc).timestamp())
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                "DELETE FROM user_usernames WHERE user_id = %s AND username <> %s",
+                (int(user_id), handle),
+            )
+            cur.execute(
+                """
+                INSERT INTO user_usernames (username, user_id, updated_at)
+                VALUES (%s, %s, to_timestamp(%s))
+                ON CONFLICT (username) DO UPDATE SET
+                    user_id = EXCLUDED.user_id,
+                    updated_at = EXCLUDED.updated_at
+                """,
+                (handle, int(user_id), now),
+            )
+
+    def get_user_id_by_username(self, username: str) -> int | None:
+        handle = str(username or "").strip().lstrip("@").lower()
+        if not handle:
+            return None
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                "SELECT user_id FROM user_usernames WHERE username = %s", (handle,)
+            )
+            row = cur.fetchone()
+        return int(row["user_id"]) if row else None
 
     def touch_user_interaction(
         self, user_id: int, *, at_unix: int | None = None

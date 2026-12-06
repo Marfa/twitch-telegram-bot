@@ -24,7 +24,7 @@
   "btn_stats": "📊 Статистика",
   "btn_subscription": "🔎 Подписка",
   "admin_sub_prompt": "🔎 Отправьте юзернейм (@username или t.me/username), числовой Telegram ID или перешлите сообщение от пользователя — покажу его Premium-статус и все подписки.",
-  "admin_sub_not_found": "Не удалось определить Telegram ID. Отправьте числовой ID, @username или перешлите сообщение от этого пользователя.",
+  "admin_sub_not_found": "Не удалось определить Telegram ID. Telegram не даёт ботам искать приватных пользователей по @username: пришлите числовой ID или перешлите любое сообщение от этого пользователя.",
   "btn_reload_locales": "🔄 Тексты",
   "btn_back": "◀️ Главное меню",
   "btn_broadcast_main_menu": "Вернуться в главное меню",

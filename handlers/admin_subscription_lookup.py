@@ -227,16 +227,32 @@ def _looks_like_user_id(text: str) -> int | None:
     return value if value > 0 else None
 
 
-async def _resolve_target(bot, message) -> int | None:
+async def _cache_username_from_chat(bot, db: Database, user_id: int) -> None:
+    """Fill the @username cache for a user the bot can fetch by id."""
+    try:
+        chat = await bot.get_chat(user_id)
+    except Exception:
+        return
+    username = (getattr(chat, "username", "") or "").strip()
+    if username:
+        db.remember_username(int(getattr(chat, "id", user_id)), username)
+
+
+async def _resolve_target(bot, db: Database, message) -> int | None:
     """Telegram user id from a forwarded message, a numeric ID, or @username."""
     origin = getattr(message, "forward_origin", None)
     if origin is not None:
         if isinstance(origin, MessageOriginUser):
-            return int(origin.sender_user.id)
+            sender = origin.sender_user
+            username = (getattr(sender, "username", "") or "").strip()
+            if username:
+                db.remember_username(int(sender.id), username)
+            return int(sender.id)
         return None
     text = (message.text or "").strip()
     user_id = _looks_like_user_id(text)
     if user_id is not None:
+        await _cache_username_from_chat(bot, db, user_id)
         return user_id
     if not text:
         return None
@@ -251,10 +267,19 @@ async def _resolve_target(bot, message) -> int | None:
         username = f"@{text}"
     if username is None:
         return None
+    handle = username.lstrip("@")
+    # Bots cannot look up arbitrary private users by username: prefer the cache
+    # filled from inbound updates, then fall back to public chats/channels.
+    cached = db.get_user_id_by_username(handle)
+    if cached is not None:
+        return cached
     try:
         chat = await bot.get_chat(username)
     except Exception:
         return None
+    chat_username = (getattr(chat, "username", "") or "").strip()
+    if chat_username:
+        db.remember_username(int(chat.id), chat_username)
     return int(chat.id)
 
 
@@ -313,11 +338,11 @@ async def handle_admin_subscription_lookup(
     message = update.effective_message
     if message is None:
         return
-    target_id = await _resolve_target(context.bot, message)
+    db: Database = context.application.bot_data["db"]
+    target_id = await _resolve_target(context.bot, db, message)
     if target_id is None:
         await message.reply_text(t("admin_sub_not_found", lang))
         raise ApplicationHandlerStop
-    db: Database = context.application.bot_data["db"]
     await _send_lookup_result(
         context.bot, reply_chat_id(update), db, target_id, lang
     )

@@ -24,7 +24,7 @@
   "btn_stats": "📊 Statistiche",
   "btn_subscription": "🔎 Abbonamento",
   "admin_sub_prompt": "🔎 Invia un nome utente (@username o t.me/username), un ID Telegram numerico oppure inoltra un messaggio dell'utente — mostrerò il suo stato Premium e tutte le iscrizioni.",
-  "admin_sub_not_found": "Impossibile determinare l'ID Telegram. Invia un ID numerico, un @username o inoltra un messaggio di quell'utente.",
+  "admin_sub_not_found": "Impossibile determinare l'ID Telegram. Telegram non consente ai bot di cercare utenti privati tramite @username: invia un ID numerico oppure inoltra un messaggio di quell'utente.",
   "btn_reload_locales": "🔄 Testi",
   "btn_back": "◀️ Menu principale",
   "btn_broadcast_main_menu": "Torna al menu principale",

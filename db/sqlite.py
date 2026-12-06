@@ -132,6 +132,21 @@ class SqliteDatabase:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS user_usernames (
+                    username TEXT PRIMARY KEY,
+                    user_id INTEGER NOT NULL,
+                    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_user_usernames_user
+                ON user_usernames(user_id)
+                """
+            )
             self._migrate(conn)
 
     def _migrate(self, conn: sqlite3.Connection) -> None:
@@ -3007,6 +3022,43 @@ owner_id, twitch_username, twitch_user_id,
                 """,
                 (user_id, now),
             )
+
+    def remember_username(self, user_id: int, username: str) -> None:
+        """Cache @username → user id so admin lookups work for private users.
+
+        Bot API cannot resolve arbitrary private users by username, so the
+        mapping is collected from inbound updates instead. A rename removes the
+        stale handle, which may later be taken by someone else.
+        """
+        handle = str(username or "").strip().lstrip("@").lower()
+        if not handle or not user_id:
+            return
+        now = int(datetime.now(timezone.utc).timestamp())
+        with self._conn() as conn:
+            conn.execute(
+                "DELETE FROM user_usernames WHERE user_id = ? AND username <> ?",
+                (int(user_id), handle),
+            )
+            conn.execute(
+                """
+                INSERT INTO user_usernames (username, user_id, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(username) DO UPDATE SET
+                    user_id = excluded.user_id,
+                    updated_at = excluded.updated_at
+                """,
+                (handle, int(user_id), now),
+            )
+
+    def get_user_id_by_username(self, username: str) -> int | None:
+        handle = str(username or "").strip().lstrip("@").lower()
+        if not handle:
+            return None
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT user_id FROM user_usernames WHERE username = ?", (handle,)
+            ).fetchone()
+        return int(row["user_id"]) if row else None
 
     def touch_user_interaction(
         self, user_id: int, *, at_unix: int | None = None

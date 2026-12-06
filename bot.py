@@ -2996,6 +2996,16 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         user = update.effective_user
         if user is None or getattr(user, "is_bot", False) is True:
             return
+        handle = (getattr(user, "username", "") or "").strip().lstrip("@")
+        if handle:
+            # Bot API cannot resolve private users by @username; cache what we see.
+            seen = context.application.bot_data.get("seen_usernames")
+            if not isinstance(seen, dict):
+                seen = {}
+                context.application.bot_data["seen_usernames"] = seen
+            if seen.get(user.id) != handle.lower():
+                db_local.remember_username(user.id, handle)
+                seen[user.id] = handle.lower()
         chat = update.effective_chat
         if chat is None or chat.type != ChatType.PRIVATE:
             return
