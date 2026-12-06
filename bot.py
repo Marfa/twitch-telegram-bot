@@ -2385,24 +2385,17 @@ async def _send_feedback_help(
     lang: str,
 ) -> None:
     """Same screen as «❓ Помощь» / ``/feedback`` / ``/help``."""
-    from i18n import btn, guide_keyboard
+    from i18n import guide_keyboard
 
     analytics.capture(user_id, "feedback_opened")
-    # Reply menu is the escape hatch; guide is a separate inline URL row.
+    # One message: guide URL as an inline row; without a URL keep the reply menu.
     await bot.send_message(
         chat_id,
         t("feedback", lang, user_id=user_id),
-        reply_markup=_menu(lang, user_id),
+        reply_markup=guide_keyboard(lang) or _menu(lang, user_id),
         parse_mode=ParseMode.HTML,
         disable_web_page_preview=True,
     )
-    guide = guide_keyboard(lang)
-    if guide:
-        await bot.send_message(
-            chat_id,
-            btn("guide", lang),
-            reply_markup=guide,
-        )
 
 
 async def report_problem(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
