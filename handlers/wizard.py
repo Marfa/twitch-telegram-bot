@@ -111,6 +111,7 @@ from twitch import (
     preview_stream_title,
     render_template,
     resolve_sub_image_photo,
+    strip_code_around_links,
     template_has_link,
     template_uses_html,
 )
@@ -4176,6 +4177,9 @@ async def receive_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await update.effective_message.reply_text(t("template_empty", lang))
         return _wz()["TEMPLATE"]
     template = message_text_for_template(update.effective_message)
+    # Links inside <code> would publish as dead monospace text; drop that
+    # formatting before the template is stored.
+    template = strip_code_around_links(template)
 
     if await _offer_template_typo_fix(update, context, lang, template):
         return _wz()["TEMPLATE_TYPO_CONFIRM"]

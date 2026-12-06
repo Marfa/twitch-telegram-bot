@@ -149,6 +149,7 @@ from twitch import (
     preview_stream_title,
     render_template,
     should_ignore_stream,
+    strip_code_around_links,
     template_has_link,
     twitch_status_fingerprint,
 )
@@ -1506,6 +1507,7 @@ async def _save_edit_template(
 
     db: Database = context.application.bot_data["db"]
     owner_id = update.effective_user.id
+    template = strip_code_around_links(template)
     preview_disabled = context.user_data.pop("pending_template_preview_disabled", None)
     if preview_disabled is None and update.effective_message:
         preview_disabled = _is_link_preview_disabled(update.effective_message)

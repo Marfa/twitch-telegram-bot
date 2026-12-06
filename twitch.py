@@ -3246,7 +3246,9 @@ def render_template(
     # Longer keys first so {game_id} is not partially eaten by {game}.
     for key in sorted(values, key=len, reverse=True):
         out = out.replace(f"{{{key}}}", values[key])
-    return out
+    # Legacy templates wrap the stream link in <code>; monospace text is not
+    # clickable, so publish it as a normal link instead.
+    return strip_code_around_links(out)
 
 
 def _template_values(
@@ -3461,6 +3463,42 @@ def template_has_link(template: str) -> bool:
     if any(tok in text for tok in _MULTISTREAM_URL_TOKENS):
         return True
     return bool(_TEMPLATE_LINK_RE.search(text))
+
+
+# Link placeholders and literal URLs. Telegram does not linkify monospace text,
+# so these must never stay inside <code>/<pre>.
+_TEMPLATE_LINK_TOKEN_RE = re.compile(
+    r"\{(?:url|game_igdb|game_steam|goodgame_url|vkplay_url|youtube_url"
+    r"|tiktok_url)\}"
+    r"|(?:https?://|www\.|t\.me/|telegram\.me/|twitch\.tv/)[^\s<>]*",
+    re.IGNORECASE,
+)
+_CODE_BLOCK_RE = re.compile(r"<(code|pre)>(.*?)</\1>", re.IGNORECASE | re.DOTALL)
+
+
+def strip_code_around_links(text: str) -> str:
+    """Unwrap <code>/<pre> blocks that contain a link.
+
+    Telegram renders code text as monospace and does not make it clickable, so
+    a template like ``<code>{username} в эфире: {url}</code>`` published the
+    stream link as dead text. Any code block holding a link placeholder, a
+    literal URL or an anchor-producing placeholder is unwrapped; blocks with
+    only formatting (e.g. ``<code>{game}</code>``) keep their monospace.
+    """
+    if not text or "<" not in text:
+        return text
+    out = text
+    while True:
+        def _unwrap(match: re.Match[str]) -> str:
+            body = match.group(2)
+            return body if _TEMPLATE_LINK_TOKEN_RE.search(body) else match.group(0)
+
+        # A loop handles <pre><code>{url}</code></pre>: the inner block goes
+        # first, then the outer pre sees a bare link.
+        new = _CODE_BLOCK_RE.sub(_unwrap, out)
+        if new == out:
+            return out
+        out = new
 
 
 _KNOWN_PLACEHOLDER_TOKENS = frozenset(f"{{{p}}}" for p in _TEMPLATE_PLACEHOLDERS)

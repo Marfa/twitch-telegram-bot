@@ -30,6 +30,7 @@ from twitch import (
     is_stream_file_video_preview_image,
     is_stream_capture_preview_image,
     resolve_sub_image_photo,
+    strip_code_around_links,
 )
 
 logger = logging.getLogger(__name__)
@@ -1118,6 +1119,7 @@ async def on_stored_template_typo_fix(update, context) -> None:
         if not find_placeholder_typos(sub.message_template):
             continue
         template = fix_placeholder_typos(sub.message_template)
+        template = strip_code_around_links(template)
         if db.update_subscription(sub.id, owner_id, message_template=template):
             fixed += 1
     await query.edit_message_reply_markup(reply_markup=None)

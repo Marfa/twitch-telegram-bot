@@ -28,6 +28,7 @@ from twitch import (
     stream_duration_minutes,
     stream_end_snapshot,
     accumulate_viewer_stats,
+    strip_code_around_links,
     template_uses_html,
     twitch_status_fingerprint,
 )
@@ -1147,6 +1148,30 @@ def check_core() -> None:
         render_template("{url}", "", stream={"user_login": "shroud"})
         == "https://www.twitch.tv/shroud"
     )
+    # Monospace links are not clickable in Telegram: code around a link is
+    # dropped, code around plain text stays.
+    assert strip_code_around_links("<code>{url}</code>") == "{url}"
+    assert (
+        strip_code_around_links("<code>{username} в эфире: {url}</code>")
+        == "{username} в эфире: {url}"
+    )
+    assert (
+        strip_code_around_links("<pre><code>{username}\n{url}</code></pre>")
+        == "{username}\n{url}"
+    )
+    assert strip_code_around_links("<code>https://twitch.tv/foo</code>") == (
+        "https://twitch.tv/foo"
+    )
+    assert (
+        strip_code_around_links("<code>{game}</code> live <code>{url}</code>")
+        == "<code>{game}</code> live {url}"
+    )
+    assert strip_code_around_links("<code>{game}</code>") == "<code>{game}</code>"
+    rendered_link = render_template(
+        "<code>{username} в эфире: {url}</code>", CHANNEL
+    )
+    assert "<code>" not in rendered_link
+    assert "https://www.twitch.tv/marfapr" in rendered_link
 
     class _FakeTwitch:
         def get_user(self, login: str):
