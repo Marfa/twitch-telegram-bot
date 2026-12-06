@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 _LOOKUP_FLAG = "admin_sub_lookup"
 _CHUNK_LIMIT = 3800
+_VALUE_LIMIT = 48
 
 _TABLE_FIELDS = (
     "id",
@@ -32,6 +33,8 @@ _TABLE_FIELDS = (
     "twitch_user_id",
     "dest_type",
     "chat_id",
+    "chat_title",
+    "chat_username",
     "thread_id",
     "enabled",
     "delivery_paused",
@@ -44,17 +47,6 @@ _TABLE_FIELDS = (
     "delay_minutes",
     "created_at",
 )
-
-_DEST_LABELS = {
-    "dm": "личка",
-    "channel": "канал",
-    "group": "группа",
-    "chat": "чат",
-    "max": "MAX",
-    "discord": "Discord",
-    "webhook": "webhook",
-}
-
 
 def _esc(value: object) -> str:
     return html.escape(str(value), quote=False)
@@ -127,35 +119,53 @@ async def _user_label(bot, user_id: int) -> str:
     return " ".join(parts)
 
 
-async def _chat_note(bot, sub: Subscription) -> str:
+async def _chat_fields(bot, sub: Subscription) -> dict[str, str]:
+    """Extra table rows describing the delivery chat/channel."""
     dest = (sub.dest_type or "").strip().lower()
-    label = _DEST_LABELS.get(dest, dest or "—")
     if dest in ("discord", "webhook"):
-        return f"({label})"
+        return {}
     if dest == "max":
         state = "привязан" if int(sub.chat_id or 0) else "не привязан"
-        return f"({label}: {state})"
+        return {"chat_title": state}
     try:
         chat = await bot.get_chat(sub.chat_id)
     except Exception:
-        return f"({label}: не привязан)"
+        return {"chat_title": "недоступен для бота", "chat_username": "—"}
+    title = (
+        getattr(chat, "title", "") or getattr(chat, "full_name", "") or ""
+    ).strip()
     username = (getattr(chat, "username", "") or "").strip()
-    if username:
-        return f"({label}: привязан, @{_esc(username)})"
-    return f"({label}: привязан)"
+    return {
+        "chat_title": title or "—",
+        "chat_username": f"@{username}" if username else "—",
+    }
+
+
+def _render_table(rows: list[tuple[str, str]]) -> str:
+    """Fixed-width two-column table that lines up inside <pre>."""
+    name_width = max(len(name) for name, _ in rows)
+    lines = [f"{'Поле':<{name_width}}  Значение"]
+    lines.append(f"{'─' * name_width}  {'─' * 8}")
+    for name, raw in rows:
+        value = " ".join(str(raw).split())
+        if len(value) > _VALUE_LIMIT:
+            value = value[: _VALUE_LIMIT - 1] + "…"
+        value = _esc(value)
+        lines.append(f"{name:<{name_width}}  {value}")
+    return "\n".join(lines)
 
 
 async def _format_sub_block(
     bot, sub: Subscription, number: int
 ) -> str:
-    chat_note = await _chat_note(bot, sub)
+    chat_fields = await _chat_fields(bot, sub)
     values = {
         "id": sub.id,
         "owner_id": sub.owner_id,
         "twitch_username": sub.twitch_username,
         "twitch_user_id": sub.twitch_user_id,
         "dest_type": sub.dest_type,
-        "chat_id": f"{sub.chat_id} {chat_note}",
+        "chat_id": sub.chat_id,
         "thread_id": sub.thread_id if sub.thread_id is not None else "NULL",
         "enabled": _flag(sub.enabled),
         "delivery_paused": _flag(getattr(sub, "delivery_paused", False)),
@@ -170,14 +180,19 @@ async def _format_sub_block(
         "delay_minutes": sub.delay_minutes,
         "created_at": _fmt_created(getattr(sub, "created_at", "")),
     }
-    lines = ["Поле\tЗначение"]
-    lines.extend(f"{field}\t{_esc(values[field])}" for field in _TABLE_FIELDS)
+    rows: list[tuple[str, str]] = []
+    for field in _TABLE_FIELDS:
+        if field in ("chat_title", "chat_username"):
+            if field in chat_fields:
+                rows.append((field, chat_fields[field]))
+            continue
+        rows.append((field, str(values[field])))
     title = f"<b>Подписка #{number}"
     username = (sub.twitch_username or "").strip()
     if username:
         title += f" — {_esc(username)}"
     title += "</b>"
-    return title + "\n<pre>" + "\n".join(lines) + "</pre>"
+    return title + "\n<pre>" + _render_table(rows) + "</pre>"
 
 
 async def _send_chunks(bot, chat_id: int, header: str, blocks: list[str]) -> None:
