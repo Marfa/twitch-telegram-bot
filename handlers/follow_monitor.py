@@ -644,7 +644,10 @@ async def _sync_owner(application: Application, owner_id: int) -> None:
         return
     try:
         await application.bot.send_message(
-            owner_id, digest, parse_mode=ParseMode.HTML
+            owner_id,
+            digest,
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
         )
     except Exception as exc:
         logger.warning(
@@ -949,6 +952,7 @@ async def receive_follow_monitor_search(
         text,
         parse_mode=ParseMode.HTML,
         reply_markup=_kb_from_row(lang, row),
+        disable_web_page_preview=True,
     )
     return ConversationHandler.END
 
