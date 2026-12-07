@@ -3194,10 +3194,52 @@ def _stream_dict_from_vod(
     }
 
 
+def _external_setup_test_stream(sub: Subscription) -> dict[str, Any] | None:
+    """Live payload for a non-Twitch subscription (Kick / YouTube / TikTok / …)."""
+    import stream_platforms as sp
+
+    channel = sp.channel_from_subscription(
+        stream_platform=str(getattr(sub, "stream_platform", "") or ""),
+        twitch_username=str(getattr(sub, "twitch_username", "") or ""),
+        twitch_user_id=str(getattr(sub, "twitch_user_id", "") or ""),
+        stream_url=str(getattr(sub, "stream_url", "") or ""),
+    )
+    if channel is None:
+        return None
+    online, url = sp.external_live_state(channel)
+    if not online:
+        return None
+    login = str(channel.label or channel.channel_id or "")
+    return {
+        "id": "",
+        "user_login": login,
+        "user_name": login,
+        "title": "",
+        "game_name": "",
+        "url": url or str(getattr(sub, "stream_url", "") or ""),
+        "type": "live",
+    }
+
+
 async def resolve_setup_test_stream(
     twitch: TwitchClient, sub: Subscription
 ) -> dict[str, Any] | None:
     """Live Helix stream, else newest archive VOD as stream-shaped dict, else None."""
+    import stream_platforms as sp
+
+    if sp.is_external_subscription(
+        stream_platform=getattr(sub, "stream_platform", None),
+        twitch_user_id=getattr(sub, "twitch_user_id", None),
+    ):
+        try:
+            return await asyncio.to_thread(_external_setup_test_stream, sub)
+        except Exception:
+            logger.exception(
+                "setup test stream lookup failed for external sub=%s uid=%s",
+                sub.id,
+                str(sub.twitch_user_id or ""),
+            )
+            return None
     uid = str(sub.twitch_user_id or "").strip()
     login = str(sub.twitch_username or "").strip()
     if not uid.isdigit():

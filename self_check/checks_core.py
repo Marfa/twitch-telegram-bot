@@ -4216,6 +4216,7 @@ def check_core() -> None:
             pin_note="",
             alert_note="ALERT_NOTE_OK",
             telegram_channels_note="",
+            alert_settings_note="ALERT_SETTINGS_OK",
         )
         assert "ALERT_NOTE_OK" in done
         assert "<b>" in done
@@ -4889,6 +4890,7 @@ def _check_streamer_telegram_links() -> None:
                 "alert_note_live", "ru", twitch_username="chelovekgleb"
             ),
             telegram_channels_note=curated_note,
+            alert_settings_note="ALERT_SETTINGS_OK",
         )
         assert "<b>✅ Настройка завершена!</b>" in done
         assert "Когда chelovekgleb начнёт стрим" in done

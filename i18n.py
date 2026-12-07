@@ -132,6 +132,39 @@ def igdb_attribution(lang: str, *, url: str | None = None) -> str:
     return t("igdb_attribution", lang, url=html.escape(href, quote=True))
 
 
+# Where the viewer turns platform live notifications off (setup_done note).
+_SETUP_ALERT_SETTINGS_URLS = {
+    "kick": "https://kick.com/settings",
+    "youtube": "https://www.youtube.com/account_notifications",
+}
+
+_PLATFORM_LABEL_KEYS = frozenset(
+    {
+        "twitch",
+        "twitch_team",
+        "youtube",
+        "tiktok",
+        "vkplay",
+        "goodgame",
+        "kick",
+    }
+)
+
+
+def setup_alert_settings_note(platform: str | None, lang: str) -> str:
+    """«Turn off duplicate alerts» line for setup_done, per stream platform."""
+    plat = (platform or "twitch").strip().lower()
+    if plat in ("", "twitch", "twitch_team"):
+        return t("setup_alert_settings_twitch", lang)
+    label = (
+        t(f"platform_{plat}", lang) if plat in _PLATFORM_LABEL_KEYS else plat
+    )
+    url = _SETUP_ALERT_SETTINGS_URLS.get(plat, "")
+    if url:
+        return t("setup_alert_settings_link", lang, platform=label, url=url)
+    return t("setup_alert_settings_generic", lang, platform=label)
+
+
 def _plural_form(n: int, lang: str) -> str:
     """Return one|few|many for locale plural rules (en/it: one vs many; ru/uk: Slavic)."""
     locale = lang if lang in SUPPORTED_LOCALES else DEFAULT_LOCALE

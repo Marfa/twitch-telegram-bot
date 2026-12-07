@@ -76,6 +76,7 @@ from i18n import (
     repeat_keyboard,
     schedule_live_add_keyboard,
     schedule_reminder_keyboard,
+    setup_alert_settings_note,
     setup_done_keyboard,
     t,
     template_link_check_keyboard,
@@ -7000,11 +7001,14 @@ async def _finish_subscription(
     else:
         tmpl = data["message_template"] or ""
         uses_html = template_uses_html(tmpl)
+        # External (Kick / YouTube / …) and Twitch-team subs carry their own
+        # page URL; {url} must point there, not at a Twitch profile.
         preview = render_template(
             tmpl,
             data["twitch_username"],
             "Just Chatting",
             t("preview_stream", lang),
+            stream={"url": str(data.get("stream_url") or "").strip()},
             escape_html=uses_html,
         )
         thread_note = (
@@ -7098,6 +7102,9 @@ async def _finish_subscription(
             schedule_reminder_note=schedule_reminder_note,
             alert_note=alert_note,
             telegram_channels_note=telegram_channels_note,
+            alert_settings_note=setup_alert_settings_note(
+                data.get("stream_platform"), lang
+            ),
         )
         # «Ручной шаблон» keeps message_template empty (text is asked per alert),
         # so the render is empty and Telegram rejects it: "Message text is empty".
