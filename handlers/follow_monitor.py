@@ -908,6 +908,14 @@ async def start_follow_monitor_search(
     return FM_SEARCH
 
 
+def _search_term(twitch: TwitchClient, query: str) -> str:
+    """Full Twitch channel URL (desktop or mobile) → login to match followers."""
+    raw = (query or "").strip()
+    if not raw or not TwitchClient.is_twitch_url(raw):
+        return raw
+    return twitch.parse_username(raw) or raw
+
+
 async def receive_follow_monitor_search(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> int:
@@ -923,7 +931,11 @@ async def receive_follow_monitor_search(
             t("follow_monitor_search_prompt", lang)
         )
         return FM_SEARCH
-    hits = db.search_follow_monitor(user_id, query, limit=50)
+    # This update belonged to the search wizard: group=2 offer must not fire too.
+    if update.update_id is not None:
+        context.chat_data["_skip_twitch_link_offer_update_id"] = update.update_id
+    twitch: TwitchClient = context.application.bot_data["twitch"]
+    hits = db.search_follow_monitor(user_id, _search_term(twitch, query), limit=50)
     if not hits:
         row = db.get_follow_monitor(user_id)
         await update.effective_message.reply_text(
