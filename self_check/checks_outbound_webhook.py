@@ -175,8 +175,8 @@ def check_outbound_webhook_subscription_roundtrip() -> None:
         assert sub.thread_id is None
         assert sub.pin_message is False
         assert sub.delete_previous is False
-        assert sub.webhook_url.startswith("enc:v1:")
-        assert sub.webhook_secret.startswith("enc:v1:")
+        assert sub.webhook_url.startswith("enc:v2:")
+        assert sub.webhook_secret.startswith("enc:v2:")
         assert url not in sub.webhook_url
         assert secret not in sub.webhook_secret
         assert try_decrypt_secret(sub.webhook_url) == url

@@ -2283,13 +2283,10 @@ class PostgresDatabase:
         stream_platform: str = "twitch",
         stream_url: str = "",
     ) -> int:
-        from token_crypto import encrypt_secret
+        from token_crypto import ensure_encrypted
 
         def _enc(raw: str) -> str:
-            text = str(raw or "").strip()
-            if not text:
-                return ""
-            return text if text.startswith("enc:v1:") else encrypt_secret(text)
+            return ensure_encrypted(str(raw or "").strip())
 
         webhook_store = ""
         outbound_url_store = ""
@@ -2983,14 +2980,9 @@ owner_id, twitch_username, twitch_user_id,
             ):
                 values.append(max(0, int(value)))
             elif key in ("discord_webhook", "webhook_url", "webhook_secret"):
-                from token_crypto import encrypt_secret
+                from token_crypto import ensure_encrypted
 
-                raw = str(value or "").strip()
-                values.append(
-                    raw
-                    if not raw or raw.startswith("enc:v1:")
-                    else encrypt_secret(raw)
-                )
+                values.append(ensure_encrypted(str(value or "").strip()))
             elif key in (
                 "ignore_keywords",
                 "repeat_notify_minutes",

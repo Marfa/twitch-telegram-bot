@@ -2022,13 +2022,10 @@ class SqliteDatabase:
         stream_platform: str = "twitch",
         stream_url: str = "",
     ) -> int:
-        from token_crypto import encrypt_secret
+        from token_crypto import ensure_encrypted
 
         def _enc(raw: str) -> str:
-            text = str(raw or "").strip()
-            if not text:
-                return ""
-            return text if text.startswith("enc:v1:") else encrypt_secret(text)
+            return ensure_encrypted(str(raw or "").strip())
 
         webhook_store = ""
         outbound_url_store = ""
@@ -2471,25 +2468,20 @@ owner_id, twitch_username, twitch_user_id,
                     restore_pin = 0
                     restore_wh_url = ""
                     restore_wh_secret = ""
-                    # Snapshot already stores ciphertext; keep as-is if prefixed.
-                    if restore_webhook and not restore_webhook.startswith("enc:v1:"):
-                        from token_crypto import encrypt_secret
+                    from token_crypto import ensure_encrypted
 
-                        restore_webhook = encrypt_secret(restore_webhook)
+                    # Snapshot may be plaintext or enc:v1:; normalize to enc:v2:.
+                    restore_webhook = ensure_encrypted(restore_webhook)
                 elif restore_dest == "webhook":
                     restore_chat = 0
                     restore_thread = None
                     restore_pin = 0
                     restore_delete = 0
                     restore_webhook = ""
-                    from token_crypto import encrypt_secret
+                    from token_crypto import ensure_encrypted
 
-                    if restore_wh_url and not restore_wh_url.startswith("enc:v1:"):
-                        restore_wh_url = encrypt_secret(restore_wh_url)
-                    if restore_wh_secret and not restore_wh_secret.startswith(
-                        "enc:v1:"
-                    ):
-                        restore_wh_secret = encrypt_secret(restore_wh_secret)
+                    restore_wh_url = ensure_encrypted(restore_wh_url)
+                    restore_wh_secret = ensure_encrypted(restore_wh_secret)
                 else:
                     restore_webhook = ""
                     restore_wh_url = ""
@@ -2710,14 +2702,9 @@ owner_id, twitch_username, twitch_user_id,
             ):
                 values.append(max(0, int(value)))
             elif key in ("discord_webhook", "webhook_url", "webhook_secret"):
-                from token_crypto import encrypt_secret
+                from token_crypto import ensure_encrypted
 
-                raw = str(value or "").strip()
-                values.append(
-                    raw
-                    if not raw or raw.startswith("enc:v1:")
-                    else encrypt_secret(raw)
-                )
+                values.append(ensure_encrypted(str(value or "").strip()))
             elif key in (
                 "ignore_keywords",
                 "repeat_notify_minutes",

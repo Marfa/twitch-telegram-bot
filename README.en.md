@@ -352,7 +352,7 @@ Leave `DATABASE_URL` unset — SQLite is used (`DATABASE_PATH`, volume in `compo
 | `REFERRAL_COMMISSION_PERCENT` | Partner commission on Stars Premium, % (default 10) |
 | `REFERRAL_WITHDRAW_MIN_STARS` | Minimum withdrawal request, Stars (default 500) |
 | `PUBLIC_BASE_URL` | Public HTTPS origin: [landing](https://twitchbot.games/) (`/`), OAuth (`…/oauth/twitch/callback`), placeholders (`…/placeholders`), [user guide](https://twitchbot.games/guide?lang=en) (`…/guide`), [webhook](https://twitchbot.games/webhook) (`…/webhook`), sitemap/robots. Prod: `https://twitchbot.games` |
-| `TOKEN_ENCRYPTION_KEY` | Optional Fernet key for refresh tokens (else derived from `TELEGRAM_BOT_TOKEN`) |
+| `TOKEN_ENCRYPTION_KEY` | Optional 32-byte key (url-safe base64) for at-rest AES-256-GCM (`enc:v2:`; else derived from `TELEGRAM_BOT_TOKEN`) |
 | `WEBAPP_TOKEN_KEY` | Optional HMAC key for Mini App URL tokens `t=` (else `TELEGRAM_BOT_TOKEN`; use a dedicated value in prod) |
 | `PORT` | Health/OAuth port (default 8080) |
 | `DEEPL_API_KEY` | DeepL — auto-translate admin broadcasts to recipient language |

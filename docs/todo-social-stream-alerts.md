@@ -16,7 +16,7 @@
 | 1 | Новые `dest_type`: `mastodon` / `bluesky` / `vk` (три отдельные ветки, как Discord) |
 | 2 | Доставка **только** при live (`notify_on_live`); другие типы для этих dest не слать / не предлагать в wizard |
 | 3 | Рендер: plain-text шаблон (HTML → plain, по аналогии с Discord); короткий дефолт + ссылка на стрим |
-| 4 | Секреты в БД через `encrypt_secret` / `enc:v1:` (`TOKEN_ENCRYPTION_KEY`) |
+| 4 | Секреты в БД через `encrypt_secret` / `enc:v2:` AES-256-GCM (`TOKEN_ENCRYPTION_KEY`) |
 | 5 | Порядок внедрения: **Mastodon → Bluesky → VK** |
 | 6 | Premium: TBD (`advanced_mode` vs отдельный feature id) — спросить перед кодом |
 | 7 | Viaduct: после согласия — внешние системы + sequence live → social post |

@@ -43,7 +43,7 @@ Adapted for this Telegram bot (handlers + small HTTP surface), not a full web AS
 | # | Check | Expected |
 |---|--------|----------|
 | C1 | No secrets in git | Encrypted `.env` may be committed; `.env.keys` / plaintext never; dotenvx private key in Bitwarden (`docs/dotenvx.md`); `gitleaks` + `omerta` CI green; local hook `scripts/pre-commit-gitleaks.sh` |
-| C2 | Twitch refresh tokens encrypted at rest | `token_crypto` / `enc:v1:`; prefer dedicated `TOKEN_ENCRYPTION_KEY` in prod |
+| C2 | Twitch refresh tokens encrypted at rest | `token_crypto` / `enc:v2:` AES-256-GCM (`enc:v1:` Fernet still readable); prefer dedicated `TOKEN_ENCRYPTION_KEY` in prod |
 | C3 | Logs do not print access/refresh tokens or API keys | OAuth paths avoid `logger.exception` with tokens in locals; PostHog scrubbers |
 | C4 | OAuth `state` unpredictable + short TTL + one-time | uuid4 / equivalent; pop-on-use; TTL ≤ 10–15 min |
 | C5 | EventSub / PostHog / webhook secrets from env | Fail closed if missing where required |
@@ -173,7 +173,7 @@ rg -n "edit_set:|has_feature.*delete_prev|delete_previous" handlers/subscription
 | B6 | **PASS** (fixed 2026-09-22; `delete_other` UI removed) | `on_edit_set` gates `delete_old` with `has_feature("delete_prev")` — same as `edit_f` |
 | B7 | PASS | Enable paths use subscription gates (spot-checked) |
 | B8 | PASS | Mini App APIs use initData / HMAC |
-| C1–C5 | PASS | Tokens Fernet; OAuth state uuid4 + 600s TTL + pop; residual: prefer dedicated `TOKEN_ENCRYPTION_KEY` |
+| C1–C5 | PASS | Tokens AES-256-GCM `enc:v2:` (+ legacy Fernet `enc:v1:`); OAuth state uuid4 + 600s TTL + pop; residual: prefer dedicated `TOKEN_ENCRYPTION_KEY` |
 | D1–D4 | PASS | Parameterized SQL; no `shell=True`; no untrusted eval/pickle |
 | D5 | **RISK** | `should_ignore_stream` compiles user ignore-keywords as regex (`twitch.py` ~2432–2450) — ReDoS on poll |
 | D6 / K2 | **RISK** | Photo/thumbnail HTTP fetch without host allowlist (`handlers/delivery.py`, `stream_capture.py`) |

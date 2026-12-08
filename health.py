@@ -226,8 +226,8 @@ def _read_pending_login_store() -> dict[str, list[Any]]:
         return {}
     if not text:
         return {}
-    # Legacy Fernet / hashed-key formats — discard (TTL ≤10 min).
-    if text.startswith("enc:v1:") or not text.startswith("{"):
+    # Legacy ciphertext / hashed-key formats — discard (TTL ≤10 min).
+    if text.startswith("enc:v") or not text.startswith("{"):
         return {}
     try:
         raw = json.loads(text)

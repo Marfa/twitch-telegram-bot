@@ -2631,7 +2631,7 @@ async def _scenario_wizard_dest_matrix_finish(db) -> None:
             ),
         ],
     )
-    assert sub.discord_webhook.startswith("enc:v1:"), sub
+    assert sub.discord_webhook.startswith("enc:v2:"), sub
     assert try_decrypt_secret(sub.discord_webhook) == discord_url, sub
 
     # Outbound webhook.
@@ -2654,7 +2654,7 @@ async def _scenario_wizard_dest_matrix_finish(db) -> None:
             ),
         ],
     )
-    assert sub.webhook_url.startswith("enc:v1:"), sub
+    assert sub.webhook_url.startswith("enc:v2:"), sub
     assert try_decrypt_secret(sub.webhook_url) == webhook_url, sub
 
     # Max messenger.

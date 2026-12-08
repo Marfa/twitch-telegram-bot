@@ -96,7 +96,7 @@ def check_discord_subscription_roundtrip() -> None:
         assert sub.chat_id == 0
         assert sub.thread_id is None
         assert sub.pin_message is False
-        assert sub.discord_webhook.startswith("enc:v1:")
+        assert sub.discord_webhook.startswith("enc:v2:")
         assert url not in sub.discord_webhook
         plain = try_decrypt_secret(sub.discord_webhook)
         assert plain == url

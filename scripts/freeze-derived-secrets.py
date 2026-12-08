@@ -48,6 +48,7 @@ def _hkdf_sha256(ikm: bytes, *, salt: bytes, info: bytes, length: int) -> bytes:
 
 
 def _fernet_key_from_bot_token(bot_token: str) -> str:
+    """url-safe-b64 of 32 bytes — TOKEN_ENCRYPTION_KEY for AES-256-GCM / legacy Fernet."""
     derived = _hkdf_sha256(
         bot_token.encode("utf-8"),
         salt=b"twitch-telegram-bot-sync-v1",

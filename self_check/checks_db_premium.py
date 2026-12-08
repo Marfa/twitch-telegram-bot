@@ -357,7 +357,7 @@ def check_db_premium() -> None:
             raw = conn.execute(
                 "SELECT refresh_token FROM twitch_sync WHERE owner_id = 1"
             ).fetchone()["refresh_token"]
-        assert str(raw).startswith("enc:v1:")
+        assert str(raw).startswith("enc:v2:")
         assert "rtok" not in str(raw)
         sync = db.get_twitch_sync(1)
         assert sync is not None
@@ -407,7 +407,7 @@ def check_db_premium() -> None:
             wraw = conn.execute(
                 "SELECT refresh_token FROM whisper_alerts WHERE owner_id = 11"
             ).fetchone()["refresh_token"]
-        assert str(wraw).startswith("enc:v1:")
+        assert str(wraw).startswith("enc:v2:")
         assert "wtok" not in str(wraw)
         walert = db.get_whisper_alert(11)
         assert walert is not None
@@ -442,7 +442,7 @@ def check_db_premium() -> None:
             fraw = conn.execute(
                 "SELECT refresh_token FROM follow_monitor WHERE owner_id = 21"
             ).fetchone()["refresh_token"]
-        assert str(fraw).startswith("enc:v1:")
+        assert str(fraw).startswith("enc:v2:")
         fm = db.get_follow_monitor(21)
         assert fm is not None and fm.enabled and fm.refresh_token == "fmtok"
         db.replace_follow_monitor_followers(
@@ -497,12 +497,31 @@ def check_db_premium() -> None:
             ):
                 conn.execute(f"DELETE FROM {table} WHERE owner_id = 21")
             conn.execute("DELETE FROM users WHERE user_id = 21")
-        from token_crypto import encrypt_secret, decrypt_secret, try_decrypt_secret
+        from token_crypto import (
+            _fernet,
+            decrypt_secret,
+            encrypt_secret,
+            ensure_encrypted,
+            is_encrypted_secret,
+            try_decrypt_secret,
+        )
 
-        assert decrypt_secret(encrypt_secret("secret-token")) == "secret-token"
+        enc_v2 = encrypt_secret("secret-token")
+        assert enc_v2.startswith("enc:v2:")
+        assert is_encrypted_secret(enc_v2)
+        assert decrypt_secret(enc_v2) == "secret-token"
+        # Legacy Fernet enc:v1: still decrypts; ensure_encrypted rewraps to v2.
+        v1_blob = "enc:v1:" + _fernet().encrypt(b"legacy-rt").decode("ascii")
+        assert try_decrypt_secret(v1_blob) == "legacy-rt"
+        upgraded = ensure_encrypted(v1_blob)
+        assert upgraded.startswith("enc:v2:")
+        assert decrypt_secret(upgraded) == "legacy-rt"
+        assert ensure_encrypted(enc_v2) == enc_v2
         # Undecryptable ciphertext must not raise (would crash sync_twitch_follows).
         assert try_decrypt_secret("enc:v1:gAAAAABnot-a-valid-fernet-token") is None
         assert decrypt_secret("enc:v1:gAAAAABnot-a-valid-fernet-token") == ""
+        assert try_decrypt_secret("enc:v2:not-valid-aesgcm-blob") is None
+        assert decrypt_secret("enc:v2:not-valid-aesgcm-blob") == ""
         # chat_auth InvalidToken → clear blob (no re-log on next read).
         db.upsert_chat_auth(
             55, twitch_user_id="tw55", twitch_login="u55", refresh_token="ok-rt"

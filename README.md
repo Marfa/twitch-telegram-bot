@@ -352,7 +352,7 @@ python main.py
 | `REFERRAL_COMMISSION_PERCENT` | Комиссия партнёра с Stars Premium, % (по умолчанию 10) |
 | `REFERRAL_WITHDRAW_MIN_STARS` | Минимум для заявки на вывод, Stars (по умолчанию 500) |
 | `PUBLIC_BASE_URL` | Публичный HTTPS origin: [лендинг](https://twitchbot.games/) (`/`), OAuth (`…/oauth/twitch/callback`), плейсхолдеры (`…/placeholders`), [инструкция](https://twitchbot.games/guide?lang=ru) (`…/guide`), [webhook](https://twitchbot.games/webhook) (`…/webhook`), sitemap/robots. Прод: `https://twitchbot.games` |
-| `TOKEN_ENCRYPTION_KEY` | Опционально: Fernet-ключ для refresh token (иначе из `TELEGRAM_BOT_TOKEN`) |
+| `TOKEN_ENCRYPTION_KEY` | Опционально: 32-byte ключ (url-safe base64) для at-rest AES-256-GCM (`enc:v2:`; иначе из `TELEGRAM_BOT_TOKEN`) |
 | `WEBAPP_TOKEN_KEY` | Опционально: HMAC-ключ для Mini App URL-токенов `t=` (иначе `TELEGRAM_BOT_TOKEN`; в проде лучше отдельный) |
 | `PORT` | Порт health/OAuth (по умолчанию 8080) |
 | `DEEPL_API_KEY` | DeepL — авто-перевод админ-рассылок на язык получателя |
