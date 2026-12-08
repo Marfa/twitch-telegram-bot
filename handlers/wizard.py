@@ -368,6 +368,43 @@ def _render_sub_template(
             getattr(sub, "multistream_channels", None), template
         ).items():
             merged.setdefault(key, val)
+    faceit_keys = (
+        "faceit_nickname",
+        "faceit_elo",
+        "faceit_level",
+        "faceit_url",
+    )
+    from config import FACEIT_FEATURE_ENABLED
+
+    if FACEIT_FEATURE_ENABLED and (
+        any(f"{{{key}}}" in template for key in faceit_keys)
+        or getattr(sub, "faceit_player_id", "")
+    ):
+        import faceit as faceit_api
+
+        pid = str(getattr(sub, "faceit_player_id", "") or "").strip()
+        fgame = (
+            str(getattr(sub, "faceit_game", "") or "").strip()
+            or faceit_api.DEFAULT_GAME
+        )
+        nick = str(getattr(sub, "faceit_nickname", "") or "").strip() or "—"
+        elo, level, cached_nick = "—", "—", nick
+        if pid and faceit_api.api_configured():
+            try:
+                elo, level, cached_nick = faceit_api.get_player_stats_cached(
+                    pid, fgame
+                )
+                if cached_nick and cached_nick != "—":
+                    nick = cached_nick
+            except Exception:
+                pass
+        merged.setdefault("faceit_nickname", nick)
+        merged.setdefault("faceit_elo", elo)
+        merged.setdefault("faceit_level", level)
+        merged.setdefault(
+            "faceit_url",
+            faceit_api.player_url(nick) if nick and nick != "—" else "—",
+        )
     return render_template(
         template,
         username,
@@ -1104,6 +1141,7 @@ async def _go_alert_type_prompt(
 ) -> int:
     import beta as beta_features
     from handlers.drops import DROPS_BETA_ID
+    from handlers.faceit_matches import faceit_feature_available
     from handlers.giveaways import GIVEAWAYS_BETA_ID
 
     chat_id = reply_chat_id(update)
@@ -1111,11 +1149,13 @@ async def _go_alert_type_prompt(
     db: Database = context.application.bot_data["db"]
     show_drops = beta_features.is_enabled(db, user_id, DROPS_BETA_ID)
     show_giveaways = beta_features.is_enabled(db, user_id, GIVEAWAYS_BETA_ID)
+    show_faceit = faceit_feature_available(db, user_id)
     text = t("alert_type_prompt", lang)
     markup = alert_type_keyboard(
         lang,
         show_drops=show_drops,
         show_giveaways=show_giveaways,
+        show_faceit=show_faceit,
     )
     parse_mode = ParseMode.HTML if "<b>" in text else None
     if update.callback_query:
@@ -1168,17 +1208,20 @@ async def receive_new_sub_other(
     action = (query.data or "").split(":", 1)[-1]
     if action == "back":
         db: Database = context.application.bot_data["db"]
+        from handlers.faceit_matches import faceit_feature_available
         from handlers.giveaways import GIVEAWAYS_BETA_ID
 
         show_drops = beta_features.is_enabled(db, query.from_user.id, DROPS_BETA_ID)
         show_giveaways = beta_features.is_enabled(
             db, query.from_user.id, GIVEAWAYS_BETA_ID
         )
+        show_faceit = faceit_feature_available(db, query.from_user.id)
         text = t("alert_type_prompt", lang)
         markup = alert_type_keyboard(
             lang,
             show_drops=show_drops,
             show_giveaways=show_giveaways,
+            show_faceit=show_faceit,
         )
         parse_mode = ParseMode.HTML if "<b>" in text else None
         await query.edit_message_text(text, reply_markup=markup, parse_mode=parse_mode)
@@ -3672,6 +3715,7 @@ async def receive_alert_type(update: Update, context: ContextTypes.DEFAULT_TYPE)
         "game",
         "release",
         "giveaways",
+        "faceit",
     ):
         return _wz()["ALERT_TYPE"]
     if kind == "game":
@@ -3688,6 +3732,11 @@ async def receive_alert_type(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
         await query.edit_message_text("✓")
         return await open_giveaways_hub(update, context)
+    if kind == "faceit":
+        from handlers.faceit_matches import open_faceit_hub
+
+        await query.edit_message_text("✓")
+        return await open_faceit_hub(update, context)
     if kind == "drops":
         from handlers.drops import drops_feature_available
 
@@ -4123,7 +4172,32 @@ async def receive_channel(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         _set_wizard_back(context, _wz()["CHANNEL_DUP"])
         return _wz()["CHANNEL_DUP"]
 
-    return await _go_template_prompt(update, context, lang)
+    return await _after_channel_resolved(update, context, lang)
+
+
+async def _after_channel_resolved(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
+    """After Twitch channel is set: optional FACEIT nickname (B), then template."""
+    if _is_external_wizard(context):
+        return await _go_template_prompt(update, context, lang)
+    alert_kind = str(context.user_data.get("alert_type") or "live")
+    if alert_kind not in ("live", "end", "category", "upcoming"):
+        return await _go_template_prompt(update, context, lang)
+    import faceit as faceit_api
+    from handlers.faceit_matches import (
+        faceit_feature_available,
+        go_faceit_twitch_link_prompt,
+    )
+
+    db: Database = context.application.bot_data["db"]
+    user_id = update.effective_user.id
+    if not faceit_feature_available(db, user_id):
+        return await _go_template_prompt(update, context, lang)
+    if not faceit_api.api_configured():
+        return await _go_template_prompt(update, context, lang)
+    return await go_faceit_twitch_link_prompt(update, context, lang)
+
 
 async def receive_channel_dup(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
@@ -4166,7 +4240,7 @@ async def receive_channel_dup(update: Update, context: ContextTypes.DEFAULT_TYPE
         return ConversationHandler.END
 
     await query.edit_message_text("✓")
-    return await _go_template_prompt(update, context, lang)
+    return await _after_channel_resolved(update, context, lang)
 
 async def receive_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     lang = _user_lang(context, update.effective_user.id)
@@ -6554,11 +6628,35 @@ async def _finish_subscription(
         notify_on_end = False
         notify_on_category_change = False
         notify_on_drops = True
+    elif alert_type == "faceit_match":
+        notify_on_live = False
+        notify_on_end = False
+        notify_on_category_change = False
+        notify_on_drops = False
     else:
         notify_on_live = bool(data.get("notify_on_live", True))
         notify_on_drops = bool(data.get("notify_on_drops", False))
 
     drops_game_id = str(data.get("drops_game_id") or "") if notify_on_drops else ""
+    faceit_player_id = (
+        str(data.get("faceit_player_id") or "")
+        if alert_type == "faceit_match" or data.get("faceit_player_id")
+        else ""
+    )
+    faceit_game = str(data.get("faceit_game") or "") if faceit_player_id else ""
+    faceit_nickname = (
+        str(data.get("faceit_nickname") or "") if faceit_player_id else ""
+    )
+    notify_faceit_match_ready = (
+        bool(data.get("notify_faceit_match_ready"))
+        if alert_type == "faceit_match"
+        else False
+    )
+    notify_faceit_match_finished = (
+        bool(data.get("notify_faceit_match_finished"))
+        if alert_type == "faceit_match"
+        else False
+    )
 
     try:
         if edit_sub_id and live_addon:
@@ -6663,6 +6761,9 @@ async def _finish_subscription(
                 notify_on_end=notify_on_end,
                 notify_on_category_change=notify_on_category_change,
                 notify_on_drops=notify_on_drops,
+                faceit_player_id=faceit_player_id,
+                notify_faceit_match_ready=notify_faceit_match_ready,
+                notify_faceit_match_finished=notify_faceit_match_finished,
                 schedule_reminder_configured=bool(
                     data.get("schedule_reminder_configured")
                 )
@@ -6773,6 +6874,20 @@ async def _finish_subscription(
                 stream_platform=str(data.get("stream_platform") or "twitch"),
                 stream_url=str(data.get("stream_url") or ""),
             )
+            if faceit_player_id or alert_type == "faceit_match":
+                db.update_subscription(
+                    sub_id,
+                    owner_id,
+                    faceit_player_id=faceit_player_id,
+                    faceit_game=faceit_game or "cs2",
+                    faceit_nickname=faceit_nickname,
+                    notify_faceit_match_ready=notify_faceit_match_ready,
+                    notify_faceit_match_finished=notify_faceit_match_finished,
+                    mark_sync_edited=False,
+                )
+                from handlers.background_jobs import sync_optional_jobs
+
+                sync_optional_jobs(context.application.job_queue, db)
             if not create_enabled and not as_draft:
                 context.user_data["premium_created_disabled"] = True
     except Exception:

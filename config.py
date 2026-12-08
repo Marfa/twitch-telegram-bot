@@ -149,6 +149,16 @@ YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY", "").strip()
 # spreads that allowance over the channels it polls. Raise this after a
 # quota increase in Google Cloud.
 YOUTUBE_SEARCH_CALLS_PER_DAY = int(os.getenv("YOUTUBE_SEARCH_CALLS_PER_DAY", "90"))
+# Optional: FACEIT Data API server key (App Studio → API Keys).
+# https://developers.faceit.com/start/intro
+FACEIT_API_KEY = os.getenv("FACEIT_API_KEY", "").strip()
+# Hard kill switch — ship dark until App Studio key + launch. Env override for local tests.
+FACEIT_FEATURE_ENABLED = os.getenv("FACEIT_FEATURE_ENABLED", "0").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+    "on",
+)
 # How often to refresh stream preview photo / video MP4 while live (seconds).
 STREAM_PREVIEW_REFRESH_SECONDS = int(os.getenv("STREAM_PREVIEW_REFRESH_SECONDS", "1800"))
 BOT_VERSION = (os.getenv("BOT_VERSION") or "dev").strip() or "dev"

@@ -595,6 +595,14 @@ class Subscription:
     # Non-Twitch live alerts: youtube|tiktok|vkplay|goodgame|kick (else twitch).
     stream_platform: str = "twitch"
     stream_url: str = ""
+    # FACEIT: match alerts (A) and/or Elo enrich on Twitch alerts (B).
+    faceit_player_id: str = ""
+    faceit_game: str = ""
+    faceit_nickname: str = ""
+    notify_faceit_match_ready: bool = False
+    notify_faceit_match_finished: bool = False
+    # JSON: {"matches": {"<match_id>": "<status>", ...}}
+    faceit_match_seen: str = ""
     # Telegram alerts sent with disable_notification (no sound).
     disable_notification: bool = False
     # Message text and image were composed by hand ("Ручной шаблон"); the
@@ -701,6 +709,11 @@ class PremiumPromoCode:
 def alert_type_from_payload(payload: dict[str, Any]) -> str:
     if payload.get("notify_on_drops"):
         return "drops"
+    if str(payload.get("faceit_player_id") or "").strip() and (
+        payload.get("notify_faceit_match_ready")
+        or payload.get("notify_faceit_match_finished")
+    ):
+        return "faceit_match"
     if str(payload.get("giveaway_watch_prefs") or "").strip():
         return "giveaway_watch"
     if str(payload.get("release_watch_prefs") or "").strip():
@@ -778,6 +791,28 @@ def migrate_sub_fields_for_alert_type(
         out["notify_on_schedule_cancel"] = False
         out["schedule_cancel_template"] = ""
         out["category_watch_prefs"] = ""
+        out["notify_faceit_match_ready"] = False
+        out["notify_faceit_match_finished"] = False
+    elif new_type == "faceit_match":
+        out["notify_on_live"] = False
+        out["notify_on_end"] = False
+        out["notify_on_category_change"] = False
+        out["notify_on_drops"] = False
+        out["drops_game_id"] = ""
+        out["delete_other_alerts"] = False
+        out["suppress_repeat_minutes"] = 0
+        out["schedule_reminder_minutes"] = 0
+        out["schedule_reminder_configured"] = False
+        out["attach_live_remind_button"] = False
+        out["notify_on_schedule_cancel"] = False
+        out["schedule_cancel_template"] = ""
+        out["category_watch_prefs"] = ""
+        out["multistream_channels"] = "[]"
+        if not out.get("notify_faceit_match_ready") and not out.get(
+            "notify_faceit_match_finished"
+        ):
+            out["notify_faceit_match_ready"] = True
+            out["notify_faceit_match_finished"] = True
     else:
         return out
 
@@ -942,6 +977,13 @@ def is_drops_sub(sub: Subscription) -> bool:
     )
 
 
+def is_faceit_match_sub(sub: Subscription) -> bool:
+    return bool((getattr(sub, "faceit_player_id", "") or "").strip()) and (
+        bool(getattr(sub, "notify_faceit_match_ready", False))
+        or bool(getattr(sub, "notify_faceit_match_finished", False))
+    )
+
+
 def _subscription_cart_snapshot(sub: Subscription) -> dict[str, Any]:
     """Snapshot payload for restore.
 
@@ -1005,6 +1047,16 @@ def _subscription_cart_snapshot(sub: Subscription) -> dict[str, Any]:
         "notify_on_category_change": bool(sub.notify_on_category_change),
         "notify_on_drops": bool(sub.notify_on_drops),
         "drops_game_id": sub.drops_game_id or "",
+        "faceit_player_id": str(getattr(sub, "faceit_player_id", "") or ""),
+        "faceit_game": str(getattr(sub, "faceit_game", "") or ""),
+        "faceit_nickname": str(getattr(sub, "faceit_nickname", "") or ""),
+        "notify_faceit_match_ready": bool(
+            getattr(sub, "notify_faceit_match_ready", False)
+        ),
+        "notify_faceit_match_finished": bool(
+            getattr(sub, "notify_faceit_match_finished", False)
+        ),
+        "faceit_match_seen": str(getattr(sub, "faceit_match_seen", "") or ""),
         "delete_other_alerts": bool(sub.delete_other_alerts),
         "pin_message": bool(sub.pin_message),
         "top_donations": bool(getattr(sub, "top_donations", False)),
@@ -1132,6 +1184,21 @@ class GiveawaysPrefs:
     first_digest_sent: bool = False
     last_digest_at: int = 0
     deal_cut_min: int | None = None  # 0..99; None = free giveaways only
+
+
+@dataclass
+class FaceitPrefs:
+    """Per-user FACEIT championship digest prefs (path C)."""
+
+    owner_id: int
+    game: str = "cs2"
+    digest_enabled: bool = False
+    notified_ids: list[str] | None = None
+    last_digest_at: int = 0
+
+    def __post_init__(self) -> None:
+        if self.notified_ids is None:
+            self.notified_ids = []
 
 
 @dataclass
@@ -1857,6 +1924,22 @@ def _row_to_sub(row: Any) -> Subscription:
             else "twitch"
         ),
         stream_url=str(row["stream_url"] or "") if "stream_url" in keys else "",
+        faceit_player_id=str(row["faceit_player_id"] or "")
+        if "faceit_player_id" in keys
+        else "",
+        faceit_game=str(row["faceit_game"] or "") if "faceit_game" in keys else "",
+        faceit_nickname=str(row["faceit_nickname"] or "")
+        if "faceit_nickname" in keys
+        else "",
+        notify_faceit_match_ready=bool(row["notify_faceit_match_ready"])
+        if "notify_faceit_match_ready" in keys
+        else False,
+        notify_faceit_match_finished=bool(row["notify_faceit_match_finished"])
+        if "notify_faceit_match_finished" in keys
+        else False,
+        faceit_match_seen=str(row["faceit_match_seen"] or "")
+        if "faceit_match_seen" in keys
+        else "",
         created_at=str(row["created_at"] or "") if "created_at" in keys else "",
     )
 

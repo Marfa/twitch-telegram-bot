@@ -539,6 +539,15 @@ from handlers.giveaway_watch import (
     start_edit_giveaway_watch_platforms,
     start_giveaway_watch_wizard,
 )
+from handlers.faceit_matches import (
+    on_faceit_callback,
+    receive_faceit_events_callback,
+    receive_faceit_nickname,
+    receive_faceit_twitch_link,
+    receive_faceit_twitch_link_callback,
+    start_edit_faceit,
+    start_faceit_streamer_wizard,
+)
 from handlers.wizard import (
     _GATE_FEATURE_LABEL,
     _LIVE_ADDON_CLEAR_KEYS,
@@ -916,7 +925,10 @@ logger = logging.getLogger(__name__)
     GAME_INFO_PICK,
     VOD_PROXY_LINK,
     TEMPLATE_LINK,
-) = range(94)
+    FACEIT_NICKNAME,
+    FACEIT_EVENTS,
+    FACEIT_TWITCH_LINK,
+) = range(97)
 
 def _delay_current_label(minutes: int, lang: str) -> str:
     if minutes <= 0:
@@ -2241,6 +2253,17 @@ def _edit_options_for_sub(
         and db is not None
         and beta_features.is_enabled(db, sub.owner_id, alert_reps.BETA_FEATURE_ID)
     )
+    from handlers.faceit_matches import faceit_feature_available
+    import faceit as faceit_api
+    from db.models import is_faceit_match_sub
+
+    show_faceit = (
+        alert_type in ("live", "end", "category", "upcoming")
+        and db is not None
+        and faceit_feature_available(db, sub.owner_id)
+        and faceit_api.api_configured()
+        and not is_faceit_match_sub(sub)
+    )
     return edit_options_keyboard(
         sub.id,
         lang,
@@ -2287,6 +2310,8 @@ def _edit_options_for_sub(
         use_stream_defaults=bool(getattr(sub, "use_stream_defaults", False)),
         show_apply_defaults=alert_type in ("live", "end", "category", "upcoming"),
         show_test_alert=alert_type in ("live", "end", "category", "upcoming"),
+        show_faceit=show_faceit,
+        faceit_linked=bool(str(getattr(sub, "faceit_player_id", "") or "").strip()),
     )
 
 
@@ -3905,6 +3930,10 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 pattern=r"^edit_f:\d+:multistream$",
             ),
             CallbackQueryHandler(
+                dm_only_conv_entry(start_edit_faceit),
+                pattern=r"^edit_f:\d+:faceit$",
+            ),
+            CallbackQueryHandler(
                 dm_only_conv_entry(start_edit_dest), pattern=r"^edit_f:\d+:dest$"
             ),
             CallbackQueryHandler(
@@ -3950,6 +3979,10 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 pattern=r"^gv:watch$",
             ),
             CallbackQueryHandler(
+                dm_only_conv_entry(start_faceit_streamer_wizard),
+                pattern=r"^fc:streamer$",
+            ),
+            CallbackQueryHandler(
                 dm_only_conv_entry(start_edit_giveaway_watch_platforms),
                 pattern=r"^edit_gw:\d+:platforms$",
             ),
@@ -3975,7 +4008,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 ),
                 CallbackQueryHandler(
                     receive_alert_type,
-                    pattern=r"^alert_type:(live|category|upcoming|end|drops|game|release|giveaways)$",
+                    pattern=r"^alert_type:(live|category|upcoming|end|drops|game|release|giveaways|faceit)$",
                 ),
             ],
             PREMIUM_GATE: [
@@ -4658,6 +4691,36 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                     filters.TEXT & ~filters.COMMAND, receive_giveaway_watch_discount
                 ),
             ],
+            FACEIT_NICKNAME: [
+                _wiz_cancel,
+                _wiz_cancel_cb,
+                CallbackQueryHandler(
+                    on_faceit_callback,
+                    pattern=r"^fc:game:(?:pick|set:[a-z0-9]+)$",
+                ),
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND, receive_faceit_nickname
+                ),
+            ],
+            FACEIT_EVENTS: [
+                _wiz_cancel,
+                _wiz_cancel_cb,
+                CallbackQueryHandler(
+                    receive_faceit_events_callback,
+                    pattern=r"^fc:ev:(?:ready|finished|done)$",
+                ),
+            ],
+            FACEIT_TWITCH_LINK: [
+                _wiz_cancel,
+                _wiz_cancel_cb,
+                CallbackQueryHandler(
+                    receive_faceit_twitch_link_callback,
+                    pattern=r"^fc:twitch:(?:skip|clear|game:pick|game:set:[a-z0-9]+)$",
+                ),
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND, receive_faceit_twitch_link
+                ),
+            ],
             GAME_INFO_SEARCH: [
                 _wiz_cancel,
                 CallbackQueryHandler(
@@ -5009,6 +5072,12 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             on_giveaways_callback, pattern=r"^gv:(?!watch$|discount(?:$|:))"
+        )
+    )
+    app.add_handler(
+        CallbackQueryHandler(
+            on_faceit_callback,
+            pattern=r"^fc:(?!streamer$|ev:)",
         )
     )
 

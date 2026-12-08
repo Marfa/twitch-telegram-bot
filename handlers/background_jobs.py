@@ -73,6 +73,7 @@ JOB_TWITCH_SYNC = "twitch_follows_sync"
 JOB_PREMIUM_TWITCH = "premium_twitch_refresh"
 JOB_DROPS = "drops_check"
 JOB_GIVEAWAYS = "giveaways_digest"
+JOB_FACEIT = "faceit_matches"
 JOB_CATEGORY_WATCH_DIGEST = "category_watch_digest"
 JOB_SCHEDULE_REMINDERS = "schedule_reminders"
 JOB_FOLLOW_MONITOR = "follow_monitor_sync"
@@ -219,6 +220,17 @@ def sync_optional_jobs(job_queue: JobQueue | None, db: Database) -> None:
         interval=24 * 3600,
         first=180,
         enabled=db.has_any_giveaways_work(),
+    )
+    from config import FACEIT_FEATURE_ENABLED
+    from handlers.faceit_matches import check_faceit_matches
+
+    ensure_repeating_job(
+        job_queue,
+        name=JOB_FACEIT,
+        callback=check_faceit_matches,
+        interval=max(120, CHECK_INTERVAL * 2),
+        first=200,
+        enabled=bool(FACEIT_FEATURE_ENABLED) and db.has_any_faceit_work(),
     )
     from handlers.notifications import check_category_watch_digest
 

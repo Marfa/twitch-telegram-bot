@@ -471,6 +471,17 @@ class PostgresDatabase:
                 TEXT NOT NULL DEFAULT ''
                 """
             )
+            for col, decl in (
+                ("faceit_player_id", "TEXT NOT NULL DEFAULT ''"),
+                ("faceit_game", "TEXT NOT NULL DEFAULT ''"),
+                ("faceit_nickname", "TEXT NOT NULL DEFAULT ''"),
+                ("notify_faceit_match_ready", "BOOLEAN NOT NULL DEFAULT FALSE"),
+                ("notify_faceit_match_finished", "BOOLEAN NOT NULL DEFAULT FALSE"),
+                ("faceit_match_seen", "TEXT NOT NULL DEFAULT ''"),
+            ):
+                cur.execute(
+                    f"ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS {col} {decl}"
+                )
             cur.execute(
                 """
                 ALTER TABLE subscriptions
@@ -1519,6 +1530,17 @@ class PostgresDatabase:
                     last_digest_at BIGINT NOT NULL DEFAULT 0,
                     deal_cut_min INTEGER,
                     last_digest_json TEXT NOT NULL DEFAULT '[]'
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS faceit_prefs (
+                    owner_id BIGINT PRIMARY KEY,
+                    game TEXT NOT NULL DEFAULT 'cs2',
+                    digest_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+                    notified_ids_json TEXT NOT NULL DEFAULT '[]',
+                    last_digest_at BIGINT NOT NULL DEFAULT 0
                 )
                 """
             )
@@ -2918,6 +2940,12 @@ owner_id, twitch_username, twitch_user_id,
             "notify_on_category_change",
             "notify_on_drops",
             "drops_game_id",
+            "faceit_player_id",
+            "faceit_game",
+            "faceit_nickname",
+            "notify_faceit_match_ready",
+            "notify_faceit_match_finished",
+            "faceit_match_seen",
             "delete_other_alerts",
             "pin_message",
             "top_donations",
@@ -2962,6 +2990,8 @@ owner_id, twitch_username, twitch_user_id,
                 "notify_on_end",
                 "notify_on_category_change",
                 "notify_on_drops",
+                "notify_faceit_match_ready",
+                "notify_faceit_match_finished",
                 "delete_other_alerts",
                 "pin_message",
                 "top_donations",
@@ -2988,6 +3018,10 @@ owner_id, twitch_username, twitch_user_id,
                 "repeat_notify_minutes",
                 "category_filter",
                 "drops_game_id",
+                "faceit_player_id",
+                "faceit_game",
+                "faceit_nickname",
+                "faceit_match_seen",
                 "twitch_username",
                 "twitch_user_id",
                 "category_watch_prefs",
@@ -3115,9 +3149,12 @@ owner_id, twitch_username, twitch_user_id,
                   AND twitch_user_id NOT LIKE 'drops:%'
                   AND twitch_user_id NOT LIKE 'rel:%'
                   AND twitch_user_id NOT LIKE 'gvw:%'
+                  AND twitch_user_id NOT LIKE 'faceit:%'
                   AND twitch_user_id NOT LIKE 'ext:%'
                   AND COALESCE(stream_platform, 'twitch') = 'twitch'
                   AND COALESCE(notify_on_drops, FALSE) = FALSE
+                  AND COALESCE(notify_faceit_match_ready, FALSE) = FALSE
+                  AND COALESCE(notify_faceit_match_finished, FALSE) = FALSE
                   AND (
                     notify_on_live = TRUE
                     OR notify_on_end = TRUE
@@ -3210,6 +3247,24 @@ owner_id, twitch_username, twitch_user_id,
                 WHERE enabled = TRUE
                   AND notify_on_drops = TRUE
                   AND COALESCE(drops_game_id, '') != ''
+                ORDER BY id
+                """
+            )
+            rows = cur.fetchall()
+        return [_row_to_sub(r) for r in rows]
+
+    def get_enabled_faceit_match_subscriptions(self) -> list[Subscription]:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT * FROM subscriptions
+                WHERE enabled = TRUE
+                  AND COALESCE(faceit_player_id, '') != ''
+                  AND (
+                    COALESCE(notify_faceit_match_ready, FALSE) = TRUE
+                    OR COALESCE(notify_faceit_match_finished, FALSE) = TRUE
+                  )
                 ORDER BY id
                 """
             )
@@ -9211,6 +9266,114 @@ owner_id, twitch_username, twitch_user_id,
                 SELECT 1 FROM subscriptions
                 WHERE enabled = TRUE
                   AND COALESCE(giveaway_watch_prefs, '') != ''
+                LIMIT 1
+                """
+            )
+            row = cur.fetchone()
+        return row is not None
+
+    def get_faceit_prefs(self, owner_id: int):
+        from db.models import FaceitPrefs
+
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                "SELECT * FROM faceit_prefs WHERE owner_id = %s",
+                (owner_id,),
+            )
+            row = cur.fetchone()
+        if row is None:
+            return None
+        try:
+            notified = json.loads(row["notified_ids_json"] or "[]")
+        except Exception:
+            notified = []
+        if not isinstance(notified, list):
+            notified = []
+        return FaceitPrefs(
+            owner_id=int(row["owner_id"]),
+            game=str(row["game"] or "cs2"),
+            digest_enabled=bool(row["digest_enabled"]),
+            notified_ids=[str(x) for x in notified],
+            last_digest_at=int(row["last_digest_at"] or 0),
+        )
+
+    def upsert_faceit_prefs(
+        self,
+        owner_id: int,
+        *,
+        game: str | None = None,
+        digest_enabled: bool | None = None,
+        notified_ids: list[str] | None = None,
+        last_digest_at: int | None = None,
+    ):
+        from db.models import FaceitPrefs
+
+        cur_prefs = self.get_faceit_prefs(owner_id) or FaceitPrefs(owner_id=owner_id)
+        if game is not None:
+            cur_prefs.game = (game or "cs2").strip().lower() or "cs2"
+        if digest_enabled is not None:
+            cur_prefs.digest_enabled = bool(digest_enabled)
+        if notified_ids is not None:
+            cur_prefs.notified_ids = [str(x) for x in notified_ids]
+        if last_digest_at is not None:
+            cur_prefs.last_digest_at = int(last_digest_at)
+        payload = json.dumps(cur_prefs.notified_ids or [], ensure_ascii=False)
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                INSERT INTO faceit_prefs (
+                    owner_id, game, digest_enabled, notified_ids_json, last_digest_at
+                ) VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (owner_id) DO UPDATE SET
+                    game = EXCLUDED.game,
+                    digest_enabled = EXCLUDED.digest_enabled,
+                    notified_ids_json = EXCLUDED.notified_ids_json,
+                    last_digest_at = EXCLUDED.last_digest_at
+                """,
+                (
+                    owner_id,
+                    cur_prefs.game,
+                    bool(cur_prefs.digest_enabled),
+                    payload,
+                    int(cur_prefs.last_digest_at or 0),
+                ),
+            )
+        return cur_prefs
+
+    def list_faceit_digest_owner_ids(self) -> list[int]:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT owner_id FROM faceit_prefs
+                WHERE digest_enabled = TRUE
+                """
+            )
+            rows = cur.fetchall()
+        return [int(r["owner_id"]) for r in rows]
+
+    def has_any_faceit_work(self) -> bool:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT 1 FROM faceit_prefs WHERE digest_enabled = TRUE LIMIT 1
+                """
+            )
+            row = cur.fetchone()
+            if row is not None:
+                return True
+            cur.execute(
+                """
+                SELECT 1 FROM subscriptions
+                WHERE enabled = TRUE
+                  AND COALESCE(faceit_player_id, '') != ''
+                  AND (
+                    COALESCE(notify_faceit_match_ready, FALSE) = TRUE
+                    OR COALESCE(notify_faceit_match_finished, FALSE) = TRUE
+                  )
                 LIMIT 1
                 """
             )

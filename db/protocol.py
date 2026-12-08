@@ -1176,6 +1176,24 @@ class Database(Protocol):
 
     def has_any_giveaways_work(self) -> bool: ...
 
+    def get_enabled_faceit_match_subscriptions(self) -> list[Subscription]: ...
+
+    def get_faceit_prefs(self, owner_id: int) -> Any: ...
+
+    def upsert_faceit_prefs(
+        self,
+        owner_id: int,
+        *,
+        game: str | None = None,
+        digest_enabled: bool | None = None,
+        notified_ids: list[str] | None = None,
+        last_digest_at: int | None = None,
+    ) -> Any: ...
+
+    def list_faceit_digest_owner_ids(self) -> list[int]: ...
+
+    def has_any_faceit_work(self) -> bool: ...
+
     def has_seen_giveaway(
         self, owner_id: int, source: str, external_id: str
     ) -> bool: ...

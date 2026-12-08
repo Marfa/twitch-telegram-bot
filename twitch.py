@@ -3361,6 +3361,12 @@ _TEMPLATE_PLACEHOLDERS = (
     "tiktok_url",
     "team_name",
     "team_member",
+    "faceit_nickname",
+    "faceit_elo",
+    "faceit_level",
+    "faceit_url",
+    "match_id",
+    "match_status",
 )
 _STREAM_SNAPSHOT_KEYS = (
     "user_id",

@@ -19,7 +19,7 @@
 |---|---|
 | Live bot | [@twitchbot_game](https://t.me/twitchbot_game) / [@twitch2telegram_bot](https://t.me/twitch2telegram_bot) — `/start` for the menu; [status](https://pingzen.dev/status/twitchbot) |
 | Languages | Russian, English, Ukrainian, Italian — picked on first `/start`, change in **⚙️ Settings** |
-| Alert types | Stream start · category change · upcoming (Twitch schedule) · stream end · Drops · game alert · release alerts (IGDB) · game giveaways (GamerPower + ITAD) |
+| Alert types | Stream start · category change · upcoming (Twitch schedule) · stream end · New Drops · game alert · release alerts (IGDB) · game giveaways (GamerPower + ITAD) |
 | Destinations | DM, channel/group/community (with topics), Discord, Max, or a universal HTTPS Webhook (JSON + HMAC) |
 | Channel | Twitch: link, `m.twitch.tv`, or username; **Twitch Team** — `twitch.tv/team/…` (live / category change / end; `{team_name}`, `{team_member}`); for **stream start** also a YouTube Live / TikTok / VK Play Live / GoodGame / Kick link (simplified wizard). A Twitch link in DM outside a wizard → offer to create an alert |
 | Message template | Placeholders; examples `{username}`, `{game}`, `{name}` — [full list](https://twitchbot.games/placeholders?lang=en). **Clean title** — in Extras on create and in the edit menu on edit: strips `@streamers` (only if the channel exists on Twitch) and `!commands` from `{name}` (off by default) |
@@ -66,7 +66,7 @@ Also: a Twitch sub to `PREMIUM_TWITCH_LOGIN` (default `marfapr`) grants full Pre
 | Feature | What it unlocks |
 |---|---|
 | More than 5 active alerts | Removes the free-plan cap of 5 active alerts |
-| Alert types beyond live start | Category change, upcoming (schedule), stream end, Drops (JSON catalog from twitchdrops.app with attribution, hourly digest, stream alerts up to 5 live with Drops-tag priority, description + game page link) |
+| Alert types beyond live start | Category change, upcoming (schedule), stream end, New Drops (JSON catalog from twitchdrops.app with attribution, hourly digest, stream alerts up to 5 live with Drops-tag priority) |
 | Twitch follow auto-sync | Periodic import of new follows / removal of unfollows |
 | Advanced alert options | Ignore keywords, **category filter** (alert only when the streamer is online in selected Twitch games; up to 5), delayed send, restart mute, repeats and overlap guard, delete previous, pin until stream ends, multistream (prefer GG/VK/YouTube/TikTok online; send after 15 min anyway), AI cover from the game description on send, schedule stream cancel, **private-chat topic per streamer** (up to 5; otherwise alerts by type) |
 | Twitch schedule tools | Publish slots, fix a day, vacation mode, skip today’s stream on Twitch |

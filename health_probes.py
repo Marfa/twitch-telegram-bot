@@ -42,6 +42,7 @@ COMPONENT_NAMES = frozenset(
         "bothub",
         "deepl",
         "youtube",
+        "faceit",
         "itad",
         "gamerpower",
         "twitchdrops",
@@ -172,6 +173,8 @@ def _run_probe(name: str) -> tuple[int, bytes]:
         return _probe_deepl()
     if name == "youtube":
         return _probe_youtube()
+    if name == "faceit":
+        return _probe_faceit()
     if name == "itad":
         return _probe_itad()
     if name == "gamerpower":
@@ -426,6 +429,21 @@ def _probe_youtube() -> tuple[int, bytes]:
     if r.status_code == 200:
         return _ok()
     return _fail(b"auth" if r.status_code in (400, 401, 403) else b"http")
+
+
+def _probe_faceit() -> tuple[int, bytes]:
+    from config import FACEIT_API_KEY, FACEIT_FEATURE_ENABLED
+
+    if not FACEIT_FEATURE_ENABLED or not (FACEIT_API_KEY or "").strip():
+        return _na()
+    try:
+        from faceit import health_probe
+
+        ok, _detail = health_probe()
+    except Exception:
+        logger.exception("health probe faceit failed")
+        return _fail(b"net")
+    return _ok() if ok else _fail(b"http")
 
 
 def _probe_itad() -> tuple[int, bytes]:

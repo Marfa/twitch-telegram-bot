@@ -44,6 +44,17 @@ Authority: [Twitch Developer Services Agreement](https://legal.twitch.com/legal/
 - **Exception (AI clips only):** `ai_clips.py` may call `gql.twitch.tv` solely for VOD chat replay (`VideoCommentsByOffsetOrCursor`, time-offset scan) to pick clip moments. No other GQL. Code comments + self-check must name this gray area; upgrade path = official VOD chat API if Twitch ships one.
 - **Exception (Proxy VOD, owner-accepted gray area 2026-12-02):** `vod_proxy.py` may call `gql.twitch.tv` solely for `videoPlaybackAccessToken` + `video(id:)` metadata of **public** VODs, then proxy usher/CDN HLS to Premium users (signed 24h player pages, no sub-only/hidden VODs, no user auth-token). Any other GQL use stays forbidden. Upgrade path = official Twitch playback API if Twitch ships one.
 
+## FACEIT Data API
+
+Authority: [FACEIT Developer Portal](https://developers.faceit.com/start/intro) + [Data API](https://docs.faceit.com/api/data/) + App Studio API keys. Consumer Site ToS is not a substitute for developer terms.
+
+- Server-side API key only (`FACEIT_API_KEY`); never ship client-side keys in the bot
+- Use documented Data API paths only (players / matches / championships / stats) — no scrape of faceit.com HTML
+- Respect HTTP 429 / `Retry-After`; cache Elo/stats (~1h) for Twitch-alert enrichment
+- Do not resell FACEIT metadata; Premium = our alert features that *use* the data
+- User-facing FACEIT surfaces: attribution + “not affiliated” (`faceit_attribution`); disable link previews where Telegram shows the FACEIT link
+- Webhooks / OAuth / Game Studio: out of current product scope unless explicitly added later
+
 ## IGDB
 
 Prefer partner [CSV data dumps](https://api-docs.igdb.com/#data-dumps) over live Apicalypse for new game-metadata features — see [`igdb-dumps.mdc`](igdb-dumps.mdc) (includes **Commercial Usage Addendum** constraints: Permitted Purpose, no selling dumps, partner ClientID, attribution wording, termination survival).
