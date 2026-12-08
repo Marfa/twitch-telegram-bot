@@ -1889,8 +1889,8 @@ def check_handlers() -> None:
     assert btn("beta_mode", "ru") == "🧪 Бета"
     assert btn("beta_mode", "en") == "🧪 Beta"
 
-    assert beta_mode_btn("ru", 0, 0) == "🧪 Бета-режим (0/0)"
-    assert beta_mode_btn("en", 1, 3) == "🧪 Beta mode (1/3)"
+    assert beta_mode_btn("ru", 0, 0) == "🧪 Бета (0/0)"
+    assert beta_mode_btn("en", 1, 3) == "🧪 Beta (1/3)"
     assert is_menu_button(beta_mode_btn("ru", 2, 5))
     assert not is_menu_button("not a menu button")
 
