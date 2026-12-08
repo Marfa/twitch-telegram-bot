@@ -14,6 +14,7 @@ import html
 import logging
 import re
 import time
+from dataclasses import fields as dataclass_fields
 from datetime import datetime, timezone
 
 from telegram import (
@@ -36,36 +37,42 @@ logger = logging.getLogger(__name__)
 _LOOKUP_FLAG = "admin_sub_lookup"
 _CHUNK_LIMIT = 3800
 _VALUE_LIMIT = 48
-_TEMPLATE_VALUE_LIMIT = 300
+_LONG_VALUE_LIMIT = 300
 
-_TABLE_FIELDS = (
-    "id",
-    "owner_id",
-    "twitch_username",
-    "twitch_user_id",
-    "twitch_link",
-    "dest_type",
-    "chat_id",
-    "chat_title",
-    "chat_username",
-    "chat_link",
-    "invite_link",
-    "thread_id",
-    "enabled",
-    "delivery_paused",
-    "disable_notification",
-    "manual_template",
-    "message_template",
-    "notify_on_live",
-    "notify_on_end",
-    "notify_on_category_change",
-    "notify_on_drops",
-    "delay_minutes",
-    "created_at",
+_CHAT_FIELDS = ("chat_title", "chat_username", "chat_link", "invite_link")
+# Computed rows inserted right after the stored field they describe.
+_EXTRA_AFTER = {
+    "twitch_user_id": ("twitch_link",),
+    "chat_id": _CHAT_FIELDS,
+}
+# Every stored setting (dataclass order) plus the computed rows.
+_TABLE_FIELDS = tuple(
+    name
+    for field_name in (f.name for f in dataclass_fields(Subscription))
+    for name in (field_name, *_EXTRA_AFTER.get(field_name, ()))
 )
 
 _LINK_FIELDS = frozenset({"chat_link", "twitch_link", "invite_link"})
 _LINK_VALUE_LIMIT = 96
+_LONG_FIELDS = frozenset(
+    {
+        "message_template",
+        "top_donations_template",
+        "schedule_cancel_template",
+        "custom_buttons",
+        "multistream_channels",
+        "category_filter",
+        "category_watch_prefs",
+        "release_watch_prefs",
+        "giveaway_watch_prefs",
+        "ignore_keywords",
+    }
+)
+_FIELD_LIMITS = {
+    **{name: _LONG_VALUE_LIMIT for name in _LONG_FIELDS},
+    **{name: _LINK_VALUE_LIMIT for name in _LINK_FIELDS},
+}
+_SECRET_FIELDS = frozenset({"discord_webhook", "webhook_url", "webhook_secret"})
 
 def _esc(value: object) -> str:
     return html.escape(str(value), quote=False)
@@ -275,36 +282,142 @@ def _template_value(text: object) -> str:
     return " ↵ ".join(line for line in lines if line) or "—"
 
 
+def _plain_value(value: object) -> str:
+    if isinstance(value, bool):
+        return _flag(value)
+    if value is None:
+        return "—"
+    text = str(value).strip()
+    return text or "—"
+
+
+def _button_style_value(raw: object) -> str:
+    return str(raw or "").strip() or "default"
+
+
+def _image_position_value(raw: object) -> str:
+    pos = str(raw or "").strip()
+    if pos == "before":
+        return "в начале"
+    if pos == "after":
+        return "в конце"
+    return "—"
+
+
+def _custom_buttons_value(raw: object) -> str:
+    from custom_buttons import parse_custom_buttons
+
+    buttons = parse_custom_buttons(str(raw or ""))
+    if not buttons:
+        return "нет"
+    parts = [f"{i}. {b['text']} → {b['url']}" for i, b in enumerate(buttons, 1)]
+    return f"{len(buttons)}: " + " | ".join(parts)
+
+
+def _multistream_value(raw: object) -> str:
+    from multistream import parse_multistream_channels
+
+    channels = parse_multistream_channels(str(raw or ""))
+    if not channels:
+        return "нет"
+    labels = ", ".join(f"{c.platform}:{c.channel_id}" for c in channels)
+    return f"{len(channels)}: {labels}"
+
+
+def _category_filter_value(raw: object) -> str:
+    from db import parse_category_filter
+
+    cats = parse_category_filter(str(raw or ""))
+    if not cats:
+        return "нет"
+    return ", ".join(c["name"] for c in cats)
+
+
+def _category_watch_value(raw: object) -> str:
+    from db import category_watch_is_digest, parse_category_watch_prefs
+
+    prefs = parse_category_watch_prefs(str(raw or ""))
+    if prefs is None:
+        return "нет"
+    max_viewers = "∞" if prefs.max_viewers is None else str(prefs.max_viewers)
+    parts = [
+        "категории: " + (", ".join(c["name"] for c in prefs.categories) or "—"),
+        f"зрители: {prefs.min_viewers}–{max_viewers}",
+    ]
+    if prefs.language:
+        parts.append(f"язык: {prefs.language}")
+    if prefs.tags:
+        parts.append("теги: " + ", ".join(prefs.tags))
+    parts.append("18+: " + ("скрыто" if prefs.exclude_mature else "показано"))
+    parts.append("дайджест" if category_watch_is_digest(prefs) else "онлайн")
+    return "; ".join(parts)
+
+
+def _release_watch_value(raw: object) -> str:
+    from db import parse_release_watch_prefs
+
+    prefs = parse_release_watch_prefs(str(raw or ""))
+    if prefs is None:
+        return "нет"
+    platforms = ", ".join(p.platform_name for p in prefs.platforms) or "—"
+    return (
+        f"{prefs.game_name}; платформы: {platforms}; "
+        f"за {prefs.days_before} дн."
+    )
+
+
+def _giveaway_watch_value(raw: object) -> str:
+    from db import parse_giveaway_watch_prefs
+
+    prefs = parse_giveaway_watch_prefs(str(raw or ""))
+    if prefs is None:
+        return "нет"
+    platforms = ", ".join(p.platform_name for p in prefs.platforms) or "—"
+    cut = (
+        "любая скидка"
+        if prefs.deal_cut_min is None
+        else f"скидка от {prefs.deal_cut_min}%"
+    )
+    return f"{prefs.game_name}; платформы: {platforms}; {cut}"
+
+
+_VALUE_FORMATTERS = {
+    "message_template": _template_value,
+    "top_donations_template": _template_value,
+    "schedule_cancel_template": _template_value,
+    "custom_buttons": _custom_buttons_value,
+    "multistream_channels": _multistream_value,
+    "category_filter": _category_filter_value,
+    "category_watch_prefs": _category_watch_value,
+    "release_watch_prefs": _release_watch_value,
+    "giveaway_watch_prefs": _giveaway_watch_value,
+    "button_style": _button_style_value,
+    "image_position": _image_position_value,
+    "created_at": _fmt_created,
+}
+
+
 async def _format_sub_block(
     bot, sub: Subscription, number: int
 ) -> str:
     chat_fields = await _chat_fields(bot, sub)
     values = {
-        "id": sub.id,
-        "owner_id": sub.owner_id,
-        "twitch_username": sub.twitch_username,
-        "twitch_user_id": sub.twitch_user_id,
         "twitch_link": _twitch_channel_link(sub.twitch_username),
-        "dest_type": sub.dest_type,
-        "chat_id": sub.chat_id,
         "thread_id": sub.thread_id if sub.thread_id is not None else "NULL",
-        "enabled": _flag(sub.enabled),
-        "delivery_paused": _flag(getattr(sub, "delivery_paused", False)),
-        "disable_notification": _flag(
-            getattr(sub, "disable_notification", False)
-        ),
-        "manual_template": _flag(getattr(sub, "manual_template", False)),
-        "message_template": _template_value(sub.message_template),
-        "notify_on_live": _flag(sub.notify_on_live),
-        "notify_on_end": _flag(sub.notify_on_end),
-        "notify_on_category_change": _flag(sub.notify_on_category_change),
-        "notify_on_drops": _flag(getattr(sub, "notify_on_drops", False)),
-        "delay_minutes": sub.delay_minutes,
-        "created_at": _fmt_created(getattr(sub, "created_at", "")),
     }
+    for item in dataclass_fields(sub):
+        name = item.name
+        if name in values:
+            continue
+        raw = getattr(sub, name, None)
+        if name in _SECRET_FIELDS:
+            values[name] = "задан" if str(raw or "").strip() else "—"
+            continue
+        formatter = _VALUE_FORMATTERS.get(name)
+        values[name] = formatter(raw) if formatter else _plain_value(raw)
     rows: list[tuple[str, str]] = []
     for field in _TABLE_FIELDS:
-        if field in ("chat_title", "chat_username", "chat_link", "invite_link"):
+        if field in _CHAT_FIELDS:
             if field in chat_fields:
                 rows.append((field, chat_fields[field]))
             continue
@@ -314,15 +427,12 @@ async def _format_sub_block(
     if username:
         title += f" — {_esc(username)}"
     title += "</b>"
-    body = title + "\n<pre>" + _render_table(
-        rows,
-        limits={
-            "message_template": _TEMPLATE_VALUE_LIMIT,
-            "chat_link": _LINK_VALUE_LIMIT,
-            "twitch_link": _LINK_VALUE_LIMIT,
-            "invite_link": _LINK_VALUE_LIMIT,
-        },
-    ) + "</pre>"
+    body = (
+        title
+        + "\n<pre>"
+        + _render_table(rows, limits=_FIELD_LIMITS)
+        + "</pre>"
+    )
     clickable: list[str] = []
     twitch_url = values["twitch_link"]
     if twitch_url != "—":
