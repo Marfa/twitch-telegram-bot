@@ -2,6 +2,11 @@
 
 The admin taps «Подписка» in the Admin panel, then sends a numeric Telegram ID,
 an @username / t.me link, or forwards a message from that user.
+
+Invite links for private chats/channels: **read only** via ``Chat.invite_link``
+from ``get_chat``. Never call ``export_chat_invite_link``,
+``create_chat_invite_link``, or ``revoke_chat_invite_link`` here (or for this
+admin lookup) — exporting rotates the channel's primary invite.
 """
 from __future__ import annotations
 
@@ -44,6 +49,7 @@ _TABLE_FIELDS = (
     "chat_title",
     "chat_username",
     "chat_link",
+    "invite_link",
     "thread_id",
     "enabled",
     "delivery_paused",
@@ -58,7 +64,7 @@ _TABLE_FIELDS = (
     "created_at",
 )
 
-_LINK_FIELDS = frozenset({"chat_link", "twitch_link"})
+_LINK_FIELDS = frozenset({"chat_link", "twitch_link", "invite_link"})
 _LINK_VALUE_LIMIT = 96
 
 def _esc(value: object) -> str:
@@ -185,8 +191,31 @@ def _telegram_chat_link(
     return f"https://t.me/c/{internal}/1"
 
 
+def _read_only_invite_link(chat, *, username: str) -> str:
+    """Primary invite for a *private* chat/channel — never export/create/revoke.
+
+    Public chats already have ``t.me/username``. For private ones Telegram may
+    expose the existing primary invite on ``get_chat`` when the bot is admin.
+    """
+    if username:
+        return "—"
+    try:
+        cid = int(getattr(chat, "id", 0) or 0)
+    except (TypeError, ValueError):
+        cid = 0
+    # Private user DMs have no invite link.
+    if cid > 0:
+        return "—"
+    invite = (getattr(chat, "invite_link", None) or "").strip()
+    return invite or "—"
+
+
 async def _chat_fields(bot, sub: Subscription) -> dict[str, str]:
-    """Extra table rows describing the delivery chat/channel."""
+    """Extra table rows describing the delivery chat/channel.
+
+    Invite links: only ``chat.invite_link`` from getChat. Do **not** call
+    export/create/revoke — export rotates the channel primary invite.
+    """
     dest = (sub.dest_type or "").strip().lower()
     thread_id = getattr(sub, "thread_id", None)
     if dest in ("discord", "webhook"):
@@ -203,6 +232,7 @@ async def _chat_fields(bot, sub: Subscription) -> dict[str, str]:
             "chat_link": _telegram_chat_link(
                 sub.chat_id, thread_id=thread_id
             ),
+            "invite_link": "—",
         }
     title = (
         getattr(chat, "title", "") or getattr(chat, "full_name", "") or ""
@@ -214,6 +244,7 @@ async def _chat_fields(bot, sub: Subscription) -> dict[str, str]:
         "chat_link": _telegram_chat_link(
             sub.chat_id, username=username, thread_id=thread_id
         ),
+        "invite_link": _read_only_invite_link(chat, username=username),
     }
 
 
@@ -273,7 +304,7 @@ async def _format_sub_block(
     }
     rows: list[tuple[str, str]] = []
     for field in _TABLE_FIELDS:
-        if field in ("chat_title", "chat_username", "chat_link"):
+        if field in ("chat_title", "chat_username", "chat_link", "invite_link"):
             if field in chat_fields:
                 rows.append((field, chat_fields[field]))
             continue
@@ -289,14 +320,18 @@ async def _format_sub_block(
             "message_template": _TEMPLATE_VALUE_LIMIT,
             "chat_link": _LINK_VALUE_LIMIT,
             "twitch_link": _LINK_VALUE_LIMIT,
+            "invite_link": _LINK_VALUE_LIMIT,
         },
     ) + "</pre>"
     clickable: list[str] = []
     twitch_url = values["twitch_link"]
     if twitch_url != "—":
         clickable.append(f'<a href="{_esc(twitch_url)}">Twitch</a>')
+    invite_url = chat_fields.get("invite_link") or ""
     chat_url = chat_fields.get("chat_link") or ""
-    if chat_url and chat_url != "—":
+    if invite_url and invite_url != "—":
+        clickable.append(f'<a href="{_esc(invite_url)}">инвайт</a>')
+    elif chat_url and chat_url != "—":
         clickable.append(f'<a href="{_esc(chat_url)}">чат/канал</a>')
     if clickable:
         body += "\n🔗 " + " · ".join(clickable)

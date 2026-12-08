@@ -1,0 +1,21 @@
+---
+description: Never rotate Telegram chat/channel invite links (admin lookup and agents)
+alwaysApply: true
+---
+
+# Telegram invite links — no rotate
+
+For private chats/channels, invite links are **read-only**.
+
+## Allowed
+
+- Read existing primary invite from `get_chat` → `Chat.invite_link`
+- Show that URL in admin lookup (or other diagnostics)
+
+## Forbidden (bot code, scripts, agents, one-off VPS probes)
+
+- `exportChatInviteLink` / `export_chat_invite_link` — **rotates** the primary invite
+- `createChatInviteLink` / `create_chat_invite_link` for admin convenience
+- `revokeChatInviteLink` / `revoke_chat_invite_link` unless the user explicitly asked to revoke a specific link
+
+If `invite_link` is empty on `get_chat`, show `—`. Do not export or create a replacement.
