@@ -401,8 +401,18 @@ async def _smoke_schedule(db) -> None:
         state = await stream_schedule_fix_game(update, ctx)
     assert state == st["STREAM_SCHEDULE_FIX_SLOTS"]
     assert ctx.user_data["stream_schedule_entries"] == [
-        {"date": day, "time": "15:30", "game": "Just Chatting"},
-        {"date": day, "time": "18:40", "game": "Deponia"},
+        {
+            "date": day,
+            "time": "15:30",
+            "game": "Just Chatting",
+            "description": "",
+        },
+        {
+            "date": day,
+            "time": "18:40",
+            "game": "Deponia",
+            "description": "",
+        },
     ]
 
     application, bot = _app(db)
@@ -429,6 +439,7 @@ async def _smoke_schedule(db) -> None:
             "date": day,
             "time": "19:30",
             "game": "Game",
+            "description": "",
             "is_recurring": False,
         }
     ]
