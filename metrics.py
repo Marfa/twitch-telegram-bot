@@ -10,6 +10,8 @@ logger = logging.getLogger(__name__)
 
 _SERVICE_NAME = "twitch-telegram-bot"
 _EXPORT_INTERVAL_MS = 60_000
+# Keep OTLP force_flush under compose stop_grace_period (25s) with tracing+logs.
+_FORCE_FLUSH_MS = 7000
 
 _enabled = False
 _provider = None
@@ -100,7 +102,7 @@ def shutdown_metrics() -> None:
     if _provider is None:
         return
     try:
-        _provider.force_flush()
+        _provider.force_flush(timeout_millis=_FORCE_FLUSH_MS)
         _provider.shutdown()
     except Exception:
         logger.exception("PostHog metrics shutdown failed")

@@ -27,6 +27,15 @@ _client = None
 _enabled = False
 _logger_provider = None
 _logs_handler: logging.Handler | None = None
+# Keep OTLP force_flush under compose stop_grace_period (25s) with tracing+metrics.
+_FORCE_FLUSH_MS = 7000
+
+
+class _SkipOtelExporterLogs(logging.Filter):
+    """Drop exporter self-logs so Failed/Transient OTLP messages do not re-enter OTLP."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not record.name.startswith("opentelemetry.exporter")
 
 
 def _redact_secrets(text: str) -> str:
@@ -157,6 +166,7 @@ def _init_logs() -> None:
     set_logger_provider(provider)
 
     handler = LoggingHandler(level=logging.WARNING, logger_provider=provider)
+    handler.addFilter(_SkipOtelExporterLogs())
     logging.getLogger().addHandler(handler)
 
     _logger_provider = provider
@@ -178,7 +188,7 @@ def shutdown_analytics() -> None:
         _logs_handler = None
     if _logger_provider is not None:
         try:
-            _logger_provider.force_flush()
+            _logger_provider.force_flush(timeout_millis=_FORCE_FLUSH_MS)
             _logger_provider.shutdown()
         except Exception:
             logger.exception("PostHog logs shutdown failed")

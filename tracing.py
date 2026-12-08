@@ -31,6 +31,8 @@ _skip_hosts: frozenset[str] = frozenset()
 _requests_patched = False
 _bot_patched = False
 _jobs_patched = False
+# Keep OTLP force_flush under compose stop_grace_period (25s) with logs+metrics.
+_FORCE_FLUSH_MS = 7000
 
 
 def _host_of(url: str) -> str:
@@ -286,7 +288,7 @@ def shutdown_tracing() -> None:
     if provider is None:
         return
     try:
-        provider.force_flush()
+        provider.force_flush(timeout_millis=_FORCE_FLUSH_MS)
         provider.shutdown()
     except Exception:
         logger.exception("Tracing shutdown failed")
