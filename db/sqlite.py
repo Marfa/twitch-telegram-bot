@@ -147,6 +147,23 @@ class SqliteDatabase:
                 ON user_usernames(user_id)
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS user_display_names (
+                    user_id INTEGER PRIMARY KEY,
+                    first_name TEXT NOT NULL DEFAULT '',
+                    last_name TEXT NOT NULL DEFAULT '',
+                    full_name TEXT NOT NULL,
+                    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_user_display_names_full
+                ON user_display_names(full_name)
+                """
+            )
             self._migrate(conn)
 
     def _migrate(self, conn: sqlite3.Connection) -> None:
@@ -3059,6 +3076,77 @@ owner_id, twitch_username, twitch_user_id,
                 "SELECT user_id FROM user_usernames WHERE username = ?", (handle,)
             ).fetchone()
         return int(row["user_id"]) if row else None
+
+    def remember_display_name(
+        self, user_id: int, first_name: str, last_name: str = ""
+    ) -> None:
+        """Cache first/last name → user id for admin lookup (hidden forwards / no @)."""
+        if not user_id:
+            return
+        first = " ".join(str(first_name or "").split())
+        last = " ".join(str(last_name or "").split())
+        full = " ".join(part for part in (first, last) if part).casefold()
+        if not full:
+            return
+        now = int(datetime.now(timezone.utc).timestamp())
+        with self._conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO user_display_names (
+                    user_id, first_name, last_name, full_name, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    first_name = excluded.first_name,
+                    last_name = excluded.last_name,
+                    full_name = excluded.full_name,
+                    updated_at = excluded.updated_at
+                """,
+                (int(user_id), first, last, full, now),
+            )
+
+    def find_users_by_display_name(
+        self, query: str, *, limit: int = 25
+    ) -> list[dict]:
+        """Match cached display names (exact full/first/last, or first/last token)."""
+        q = " ".join(str(query or "").split()).casefold()
+        if not q:
+            return []
+        cap = max(1, min(int(limit), 50))
+        with self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT d.user_id, d.first_name, d.last_name, d.full_name, u.username
+                FROM user_display_names d
+                LEFT JOIN user_usernames u ON u.user_id = d.user_id
+                WHERE d.full_name = ?
+                   OR d.full_name LIKE ? || ' %'
+                   OR d.full_name LIKE '% ' || ?
+                   OR d.full_name LIKE '% ' || ? || ' %'
+                ORDER BY
+                    CASE
+                        WHEN d.full_name = ? THEN 0
+                        WHEN d.full_name LIKE ? || ' %' THEN 1
+                        WHEN d.full_name LIKE '% ' || ? THEN 2
+                        ELSE 3
+                    END,
+                    d.updated_at DESC
+                LIMIT ?
+                """,
+                (q, q, q, q, q, q, q, cap),
+            ).fetchall()
+        out: list[dict] = []
+        for row in rows:
+            out.append(
+                {
+                    "user_id": int(row["user_id"]),
+                    "first_name": str(row["first_name"] or ""),
+                    "last_name": str(row["last_name"] or ""),
+                    "full_name": str(row["full_name"] or ""),
+                    "username": str(row["username"] or ""),
+                }
+            )
+        return out
 
     def touch_user_interaction(
         self, user_id: int, *, at_unix: int | None = None

@@ -11,7 +11,13 @@ import re
 import time
 from datetime import datetime, timezone
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, MessageOriginUser, Update
+from telegram import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    MessageOriginHiddenUser,
+    MessageOriginUser,
+    Update,
+)
 from telegram.constants import ParseMode
 from telegram.ext import ApplicationHandlerStop, ContextTypes
 
@@ -258,35 +264,97 @@ def _looks_like_user_id(text: str) -> int | None:
     return value if value > 0 else None
 
 
-async def _cache_username_from_chat(bot, db: Database, user_id: int) -> None:
-    """Fill the @username cache for a user the bot can fetch by id."""
+def _remember_user_profile(db: Database, user) -> None:
+    """Persist @username + display name from a Telegram User object."""
+    user_id = int(getattr(user, "id", 0) or 0)
+    if not user_id:
+        return
+    username = (getattr(user, "username", "") or "").strip()
+    if username:
+        db.remember_username(user_id, username)
+    first = (getattr(user, "first_name", "") or "").strip()
+    last = (getattr(user, "last_name", "") or "").strip()
+    if first or last:
+        db.remember_display_name(user_id, first, last)
+
+
+async def _cache_profile_from_chat(bot, db: Database, user_id: int) -> None:
+    """Fill username/name caches for a user the bot can fetch by id."""
     try:
         chat = await bot.get_chat(user_id)
     except Exception:
         return
+    cid = int(getattr(chat, "id", user_id))
     username = (getattr(chat, "username", "") or "").strip()
     if username:
-        db.remember_username(int(getattr(chat, "id", user_id)), username)
+        db.remember_username(cid, username)
+    first = (getattr(chat, "first_name", "") or "").strip()
+    last = (getattr(chat, "last_name", "") or "").strip()
+    if first or last:
+        db.remember_display_name(cid, first, last)
 
 
-async def _resolve_target(bot, db: Database, message) -> int | None:
-    """Telegram user id from a forwarded message, a numeric ID, or @username."""
+def _candidate_label(hit: dict) -> str:
+    name = " ".join(
+        p for p in (hit.get("first_name") or "", hit.get("last_name") or "") if p
+    ).strip()
+    if not name:
+        name = str(hit.get("full_name") or "").strip() or "—"
+    handle = (hit.get("username") or "").strip()
+    suffix = f" @{handle}" if handle else ""
+    return f"{name}{suffix} · {hit['user_id']}"
+
+
+def _name_candidates_markup(hits: list[dict], lang: str) -> InlineKeyboardMarkup:
+    rows = [
+        [
+            InlineKeyboardButton(
+                _candidate_label(hit)[:64],
+                callback_data=f"admin_sub:pick:{int(hit['user_id'])}",
+            )
+        ]
+        for hit in hits
+    ]
+    rows.append(
+        [
+            InlineKeyboardButton(
+                btn("wizard_cancel", lang),
+                callback_data="admin_sub:cancel",
+            )
+        ]
+    )
+    return InlineKeyboardMarkup(rows)
+
+
+async def _resolve_target(
+    bot, db: Database, message
+) -> tuple[int | None, list[dict], str]:
+    """Resolve Telegram user id from forward / numeric ID / @username / display name.
+
+    Returns ``(user_id, name_hits, name_query)``. ``user_id`` is set on a unique
+    resolve; ``name_hits`` is set when the admin must pick among display-name matches.
+    """
     origin = getattr(message, "forward_origin", None)
     if origin is not None:
         if isinstance(origin, MessageOriginUser):
             sender = origin.sender_user
-            username = (getattr(sender, "username", "") or "").strip()
-            if username:
-                db.remember_username(int(sender.id), username)
-            return int(sender.id)
-        return None
+            _remember_user_profile(db, sender)
+            return int(sender.id), [], ""
+        if isinstance(origin, MessageOriginHiddenUser):
+            query = (getattr(origin, "sender_user_name", "") or "").strip()
+            hits = db.find_users_by_display_name(query) if query else []
+            if len(hits) == 1:
+                return int(hits[0]["user_id"]), [], ""
+            return None, hits, query
+        return None, [], ""
     text = (message.text or "").strip()
     user_id = _looks_like_user_id(text)
     if user_id is not None:
-        await _cache_username_from_chat(bot, db, user_id)
-        return user_id
+        await _cache_profile_from_chat(bot, db, user_id)
+        return user_id, [], ""
     if not text:
-        return None
+        return None, [], ""
+
     username = text if text.startswith("@") else None
     if username is None:
         from links import parse_telegram_public_chat_link
@@ -294,24 +362,39 @@ async def _resolve_target(bot, db: Database, message) -> int | None:
         bare = parse_telegram_public_chat_link(text)
         if bare:
             username = f"@{bare}"
+    # Bare single token: try @username first, then fall back to display-name search.
+    try_name_after_username = False
     if username is None and " " not in text and "/" not in text:
         username = f"@{text}"
-    if username is None:
-        return None
-    handle = username.lstrip("@")
-    # Bots cannot look up arbitrary private users by username: prefer the cache
-    # filled from inbound updates, then fall back to public chats/channels.
-    cached = db.get_user_id_by_username(handle)
-    if cached is not None:
-        return cached
-    try:
-        chat = await bot.get_chat(username)
-    except Exception:
-        return None
-    chat_username = (getattr(chat, "username", "") or "").strip()
-    if chat_username:
-        db.remember_username(int(chat.id), chat_username)
-    return int(chat.id)
+        try_name_after_username = True
+    if username is not None:
+        handle = username.lstrip("@")
+        # Bots cannot look up arbitrary private users by username: prefer the cache
+        # filled from inbound updates, then fall back to public chats/channels.
+        cached = db.get_user_id_by_username(handle)
+        if cached is not None:
+            return cached, [], ""
+        try:
+            chat = await bot.get_chat(username)
+        except Exception:
+            chat = None
+        if chat is not None:
+            cid = int(chat.id)
+            chat_username = (getattr(chat, "username", "") or "").strip()
+            if chat_username:
+                db.remember_username(cid, chat_username)
+            first = (getattr(chat, "first_name", "") or "").strip()
+            last = (getattr(chat, "last_name", "") or "").strip()
+            if first or last:
+                db.remember_display_name(cid, first, last)
+            return cid, [], ""
+        if not try_name_after_username:
+            return None, [], ""
+
+    hits = db.find_users_by_display_name(text)
+    if len(hits) == 1:
+        return int(hits[0]["user_id"]), [], ""
+    return None, hits, text
 
 
 async def admin_start_subscription_lookup(
@@ -364,17 +447,56 @@ async def handle_admin_subscription_lookup(
     if not _can_use_admin_tools(user_id):
         context.user_data.pop(_LOOKUP_FLAG, None)
         return
-    context.user_data.pop(_LOOKUP_FLAG, None)
     lang = _user_lang(context, user_id)
     message = update.effective_message
     if message is None:
         return
     db: Database = context.application.bot_data["db"]
-    target_id = await _resolve_target(context.bot, db, message)
-    if target_id is None:
-        await message.reply_text(t("admin_sub_not_found", lang))
+    target_id, name_hits, name_query = await _resolve_target(context.bot, db, message)
+    if target_id is not None:
+        context.user_data.pop(_LOOKUP_FLAG, None)
+        await _send_lookup_result(
+            context.bot, reply_chat_id(update), db, target_id, lang
+        )
         raise ApplicationHandlerStop
+    if name_hits:
+        # Keep the prompt armed until the admin picks a candidate or cancels.
+        await message.reply_text(
+            t("admin_sub_name_matches", lang, query=name_query or "—"),
+            reply_markup=_name_candidates_markup(name_hits, lang),
+        )
+        raise ApplicationHandlerStop
+    context.user_data.pop(_LOOKUP_FLAG, None)
+    await message.reply_text(t("admin_sub_not_found", lang))
+    raise ApplicationHandlerStop
+
+
+async def admin_pick_subscription_lookup(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Inline pick after a multi-match display-name search."""
+    query = update.callback_query
+    if query is None or query.data is None:
+        return
+    user_id = query.from_user.id
+    if not _can_use_admin_tools(user_id):
+        context.user_data.pop(_LOOKUP_FLAG, None)
+        await query.answer()
+        return
+    await query.answer()
+    context.user_data.pop(_LOOKUP_FLAG, None)
+    lang = _user_lang(context, user_id)
+    try:
+        target_id = int(query.data.rsplit(":", 1)[-1])
+    except ValueError:
+        return
+    if target_id <= 0:
+        return
+    db: Database = context.application.bot_data["db"]
+    try:
+        await query.edit_message_reply_markup(reply_markup=None)
+    except Exception:
+        logger.debug("admin lookup pick clear markup failed", exc_info=True)
     await _send_lookup_result(
         context.bot, reply_chat_id(update), db, target_id, lang
     )
-    raise ApplicationHandlerStop

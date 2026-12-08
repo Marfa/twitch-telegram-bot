@@ -274,6 +274,23 @@ class PostgresDatabase:
             )
             cur.execute(
                 """
+                CREATE TABLE IF NOT EXISTS user_display_names (
+                    user_id BIGINT PRIMARY KEY,
+                    first_name TEXT NOT NULL DEFAULT '',
+                    last_name TEXT NOT NULL DEFAULT '',
+                    full_name TEXT NOT NULL,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_user_display_names_full
+                ON user_display_names(full_name)
+                """
+            )
+            cur.execute(
+                """
                 ALTER TABLE subscriptions
                 ADD COLUMN IF NOT EXISTS disable_notification BOOLEAN NOT NULL DEFAULT FALSE
                 """
@@ -3371,6 +3388,80 @@ owner_id, twitch_username, twitch_user_id,
             )
             row = cur.fetchone()
         return int(row["user_id"]) if row else None
+
+    def remember_display_name(
+        self, user_id: int, first_name: str, last_name: str = ""
+    ) -> None:
+        """Cache first/last name → user id for admin lookup (hidden forwards / no @)."""
+        if not user_id:
+            return
+        first = " ".join(str(first_name or "").split())
+        last = " ".join(str(last_name or "").split())
+        full = " ".join(part for part in (first, last) if part).casefold()
+        if not full:
+            return
+        now = int(datetime.now(timezone.utc).timestamp())
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                INSERT INTO user_display_names (
+                    user_id, first_name, last_name, full_name, updated_at
+                )
+                VALUES (%s, %s, %s, %s, to_timestamp(%s))
+                ON CONFLICT (user_id) DO UPDATE SET
+                    first_name = EXCLUDED.first_name,
+                    last_name = EXCLUDED.last_name,
+                    full_name = EXCLUDED.full_name,
+                    updated_at = EXCLUDED.updated_at
+                """,
+                (int(user_id), first, last, full, now),
+            )
+
+    def find_users_by_display_name(
+        self, query: str, *, limit: int = 25
+    ) -> list[dict]:
+        """Match cached display names (exact full/first/last, or first/last token)."""
+        q = " ".join(str(query or "").split()).casefold()
+        if not q:
+            return []
+        cap = max(1, min(int(limit), 50))
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT d.user_id, d.first_name, d.last_name, d.full_name, u.username
+                FROM user_display_names d
+                LEFT JOIN user_usernames u ON u.user_id = d.user_id
+                WHERE d.full_name = %s
+                   OR d.full_name LIKE %s || ' %%'
+                   OR d.full_name LIKE '%% ' || %s
+                   OR d.full_name LIKE '%% ' || %s || ' %%'
+                ORDER BY
+                    CASE
+                        WHEN d.full_name = %s THEN 0
+                        WHEN d.full_name LIKE %s || ' %%' THEN 1
+                        WHEN d.full_name LIKE '%% ' || %s THEN 2
+                        ELSE 3
+                    END,
+                    d.updated_at DESC
+                LIMIT %s
+                """,
+                (q, q, q, q, q, q, q, cap),
+            )
+            rows = cur.fetchall()
+        out: list[dict] = []
+        for row in rows:
+            out.append(
+                {
+                    "user_id": int(row["user_id"]),
+                    "first_name": str(row["first_name"] or ""),
+                    "last_name": str(row["last_name"] or ""),
+                    "full_name": str(row["full_name"] or ""),
+                    "username": str(row["username"] or ""),
+                }
+            )
+        return out
 
     def touch_user_interaction(
         self, user_id: int, *, at_unix: int | None = None

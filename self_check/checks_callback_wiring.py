@@ -124,6 +124,8 @@ _WIZARD_BTN_KEYS = ("wizard_back", "wizard_cancel")
 
 # Hand-picked samples for dynamic callback_data templates.
 _EXTRA_CALLBACKS: tuple[tuple[str, str], ...] = (
+    ("admin_sub_pick", "admin_sub:pick:123456"),
+    ("admin_sub_cancel", "admin_sub:cancel"),
     ("edit_pick", f"edit:{_SAMPLE_SUB}"),
     ("edit_type", "edit_type:live"),
     ("list_type", "list_type:live"),

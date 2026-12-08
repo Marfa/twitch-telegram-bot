@@ -185,6 +185,7 @@ from bot_helpers import (
 from handlers.admin_stats import admin_reload_locales, admin_show_stats, _format_stats
 from handlers.admin_subscription_lookup import (
     admin_cancel_subscription_lookup,
+    admin_pick_subscription_lookup,
     admin_start_subscription_lookup,
     handle_admin_subscription_lookup,
 )
@@ -3008,6 +3009,18 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             if seen.get(user.id) != handle.lower():
                 db_local.remember_username(user.id, handle)
                 seen[user.id] = handle.lower()
+        first = (getattr(user, "first_name", "") or "").strip()
+        last = (getattr(user, "last_name", "") or "").strip()
+        if first or last:
+            # Same idea for display names: needed when forwards hide the user id.
+            name_key = " ".join(p for p in (first, last) if p).casefold()
+            seen_names = context.application.bot_data.get("seen_display_names")
+            if not isinstance(seen_names, dict):
+                seen_names = {}
+                context.application.bot_data["seen_display_names"] = seen_names
+            if seen_names.get(user.id) != name_key:
+                db_local.remember_display_name(user.id, first, last)
+                seen_names[user.id] = name_key
         chat = update.effective_chat
         if chat is None or chat.type != ChatType.PRIVATE:
             return
@@ -4893,6 +4906,12 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             admin_cancel_subscription_lookup, pattern=r"^admin_sub:cancel$"
+        ),
+        group=0,
+    )
+    app.add_handler(
+        CallbackQueryHandler(
+            admin_pick_subscription_lookup, pattern=r"^admin_sub:pick:\d+$"
         ),
         group=0,
     )

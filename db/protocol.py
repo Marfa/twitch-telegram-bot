@@ -210,6 +210,14 @@ class Database(Protocol):
 
     def get_user_id_by_username(self, username: str) -> int | None: ...
 
+    def remember_display_name(
+        self, user_id: int, first_name: str, last_name: str = ""
+    ) -> None: ...
+
+    def find_users_by_display_name(
+        self, query: str, *, limit: int = 25
+    ) -> list[dict]: ...
+
     def touch_user_interaction(
         self, user_id: int, *, at_unix: int | None = None
     ) -> None: ...

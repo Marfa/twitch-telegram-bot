@@ -96,6 +96,17 @@ def check_db_premium() -> None:
         assert db.get_user_locale(1) == "en"
         assert db.get_user_locales([1, 2]) == {1: "en", 2: None}
         assert db.get_user_locales([]) == {}
+        db.remember_username(1, "Alice")
+        assert db.get_user_id_by_username("alice") == 1
+        db.remember_display_name(1, "Иван", "Иванов")
+        db.remember_display_name(2, "Иван", "Петров")
+        by_full = db.find_users_by_display_name("иван иванов")
+        assert [h["user_id"] for h in by_full] == [1]
+        by_first = db.find_users_by_display_name("Иван")
+        assert {h["user_id"] for h in by_first} == {1, 2}
+        # Hidden-forward style: exact display name from Telegram.
+        hidden = db.find_users_by_display_name("Иван Петров")
+        assert len(hidden) == 1 and hidden[0]["user_id"] == 2
         prefs = WatchPrefs(
             categories=[{"id": "509658", "name": "Just Chatting"}],
             min_viewers=50,
