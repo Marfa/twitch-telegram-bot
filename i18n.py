@@ -318,13 +318,130 @@ def beta_mode_btn(lang: str, enrolled: int, total: int) -> str:
     return f"{btn('beta_mode', lang)} ({enrolled}/{total})"
 
 
+# Prior reply-keyboard labels still tapped on sticky clients (esp. Android)
+# after a rename. Keep until those clients receive a refreshed main_menu.
+_MENU_BUTTON_LEGACY: dict[str, tuple[str, ...]] = {
+    "new": (
+        "➕ Новая подписка",
+        "➕ New subscription",
+        "➕ Нова підписка",
+        "➕ Nuova iscrizione",
+    ),
+    "import_twitch": (
+        "⬇️ Импорт подписок",
+        "⬇️ Import subscriptions",
+        "⬇️ Імпорт підписок",
+        "⬇️ Importa iscrizioni",
+    ),
+    "list": (
+        "📋 Мои подписки",
+        "📋 My subscriptions",
+        "📋 Мої підписки",
+        "📋 Le mie iscrizioni",
+    ),
+    "alert_history": (
+        "📜 История оповещений",
+        "📜 Alert history",
+        "📜 Історія сповіщень",
+        "📜 Cronologia avvisi",
+    ),
+    "create_schedule": (
+        "📅 Управление расписанием",
+        "📅 Manage schedule",
+        "📅 Керування розкладом",
+        "📅 Gestisci programma",
+    ),
+    "bot_settings": (
+        "🤖 Настройки бота",
+        "🤖 Bot settings",
+        "🤖 Налаштування бота",
+        "🤖 Impostazioni bot",
+    ),
+    "back_bot_settings": (
+        "◀️ Настройки бота",
+        "◀️ Bot settings",
+        "◀️ Налаштування бота",
+        "◀️ Impostazioni bot",
+    ),
+    "ignored_words": (
+        "🚫 Игнорируемые слова",
+        "🚫 Ignored words",
+        "🚫 Ігноровані слова",
+        "🚫 Parole ignorate",
+    ),
+    "whisper_alerts": (
+        "📩 Оповещения об ЛС",
+        "📩 Whisper alerts",
+        "📩 Сповіщення про ОП",
+        "📩 Avvisi whisper",
+    ),
+    "beta_mode": (
+        "🧪 Бета-режим",
+        "🧪 Beta mode",
+        "🧪 Modalità beta",
+    ),
+    "sync_subs": (
+        "🔄 Синхронизировать",
+        "🔄 Синхронізувати",
+    ),
+    "auth_tokens": (
+        "🔑 Токены авторизации",
+        "🔑 Auth tokens",
+        "🔑 Токени авторизації",
+        "🔑 Token di autorizzazione",
+    ),
+    "topics_support": (
+        "🗂 Поддержка топиков",
+        "🗂 Topic support",
+        "🗂 Підтримка топіків",
+        "🗂 Supporto topic",
+    ),
+    "game_info": (
+        "🎮 Информация об игре",
+        "🎮 Game info",
+        "🎮 Інформація про гру",
+        "🎮 Info sul gioco",
+    ),
+    "default_alert_settings": (
+        "⚙️ Настройки по умолчанию",
+        "⚙️ Default settings",
+        "⚙️ Налаштування за замовчуванням",
+        "⚙️ Impostazioni predefinite",
+    ),
+    "channel_stats": (
+        "📊 Статистика канала",
+        "📊 Channel stats",
+        "📊 Статистика каналу",
+        "📊 Statistiche canale",
+    ),
+    "pause_notifications": (
+        "⏸ Приостановить оповещения",
+        "⏸ Pause notifications",
+        "⏸ Призупинити сповіщення",
+        "⏸ Metti in pausa le notifiche",
+    ),
+    "partner": (
+        "🤝 Partner program",
+        "🤝 Programma partner",
+    ),
+    "back": (
+        "◀️ Menu principale",
+    ),
+}
+
+
+def menu_button_texts(key: str) -> frozenset[str]:
+    """Current locale labels plus legacy sticky-keyboard aliases."""
+    texts = {btn(key, loc) for loc in SUPPORTED_LOCALES}
+    texts.update(_MENU_BUTTON_LEGACY.get(key, ()))
+    return frozenset(texts)
+
+
 def is_menu_button(text: str) -> bool:
     if text in all_menu_buttons():
         return True
     stripped = _BETA_COUNT_SUFFIX.sub("", text)
-    return stripped != text and stripped in {
-        btn("beta_mode", loc) for loc in SUPPORTED_LOCALES
-    }
+    return stripped != text and stripped in menu_button_texts("beta_mode")
 
 
 def all_menu_buttons() -> set[str]:
@@ -379,7 +496,10 @@ def all_menu_buttons() -> set[str]:
         "watch",
         "chat",
     )
-    return {btn(k, loc) for k in keys for loc in SUPPORTED_LOCALES}
+    out: set[str] = set()
+    for k in keys:
+        out.update(menu_button_texts(k))
+    return out
 
 
 def all_wizard_nav_buttons() -> set[str]:

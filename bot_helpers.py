@@ -442,7 +442,10 @@ async def _pulse_wizard_keyboard(
 
 
 def _btn_filter(key: str) -> filters.Regex:
-    texts = "|".join(re.escape(btn(key, loc)) for loc in SUPPORTED_LOCALES)
+    from i18n import menu_button_texts
+
+    # Include legacy labels: Android often keeps a sticky keyboard after renames.
+    texts = "|".join(re.escape(label) for label in sorted(menu_button_texts(key)))
     if key == "beta_mode":
         return filters.Regex(rf"^({texts})( \(\d+/\d+\))?$")
     return filters.Regex(f"^({texts})$")

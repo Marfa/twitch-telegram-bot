@@ -283,11 +283,15 @@ async def open_settings_menu(update: Update, context: ContextTypes.DEFAULT_TYPE)
     user_id = update.effective_user.id
     lang = _user_lang(context, user_id)
     db: Database = context.application.bot_data["db"]
-    # Inline panel — do not replace the main reply keyboard.
+    chat_id = reply_chat_id(update)
+    # Inline panel — sticky stays main; pulse refreshes labels after renames (Android).
     await context.bot.send_message(
-        reply_chat_id(update),
+        chat_id,
         t("menu_settings", lang),
         reply_markup=_settings_inline(lang, db, user_id),
+    )
+    await _pulse_reply_keyboard(
+        context.bot, chat_id, _menu(lang, user_id), user_id=user_id, lang=lang
     )
 
 
@@ -611,11 +615,15 @@ async def open_other_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return
     user_id = update.effective_user.id
     lang = _user_lang(context, user_id)
-    # Inline panel — do not replace the main reply keyboard.
+    chat_id = reply_chat_id(update)
+    # Inline panel — sticky stays main; pulse refreshes labels after renames (Android).
     await context.bot.send_message(
-        reply_chat_id(update),
+        chat_id,
         t("menu_other", lang),
         reply_markup=other_menu_inline(lang, user_id=user_id),
+    )
+    await _pulse_reply_keyboard(
+        context.bot, chat_id, _menu(lang, user_id), user_id=user_id, lang=lang
     )
 
 

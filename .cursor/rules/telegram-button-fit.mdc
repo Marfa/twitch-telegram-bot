@@ -30,14 +30,16 @@ Any change that **adds a button** or **edits `btn_*` / keyboard label text** in 
    - put the button on its **own full-width row**;
    - or both (shorten neighbors so a pair still fits).
 3. After agreement — update **all** locales that share the key, `cmd_*_desc` when Menu Button descriptions must stay a substring of the reply label, and docs that quote the exact button (`user-flow-map`, README, guide) when product surface rules apply.
-4. Prefer self_check coverage: layout asserts and/or `_check_menu_button_label_fit` in `checks_flow_nav.py`.
+4. **Rename aliases** — when changing an existing `btn_*` label, add the previous texts to `_MENU_BUTTON_LEGACY` in `i18n.py` (sticky Android clients keep old labels until the keyboard is refreshed). `_btn_filter` / `is_menu_button` read those aliases.
+5. Prefer self_check coverage: layout asserts and/or `_check_menu_button_label_fit` in `checks_flow_nav.py`.
 
 ## Do not
 
 - Leave a long label in a 2-col row “because desktop is fine”
 - Shorten admin-only buttons only when the user asked to skip admin
 - Invent a third button type or client CSS — Telegram does not expose button width
+- Rename reply-keyboard labels without legacy aliases (Android sticky will look “dead”)
 
 ## Reference
 
-Regression: `self_check/checks_flow_nav.py` (`_check_menu_button_label_fit`, `_scenario_menu_fullwidth_button_rows`).
+Regression: `self_check/checks_flow_nav.py` (`_check_menu_button_label_fit`, `_scenario_menu_fullwidth_button_rows`); aliases: `i18n.menu_button_texts` / `_MENU_BUTTON_LEGACY`.

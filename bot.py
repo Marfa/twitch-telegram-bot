@@ -163,6 +163,7 @@ from bot_helpers import (
     _is_link_preview_disabled,
     _menu,
     _pause_notifications_enabled,
+    _pulse_reply_keyboard,
     _pulse_wizard_keyboard,
     _send_dm_html,
     _settings_kb,
@@ -2397,13 +2398,19 @@ async def _send_feedback_help(
 
     analytics.capture(user_id, "feedback_opened")
     # One message: guide URL as an inline row; without a URL keep the reply menu.
+    guide = guide_keyboard(lang)
     await bot.send_message(
         chat_id,
         t("feedback", lang, user_id=user_id),
-        reply_markup=guide_keyboard(lang) or _menu(lang, user_id),
+        reply_markup=guide or _menu(lang, user_id),
         parse_mode=ParseMode.HTML,
         disable_web_page_preview=True,
     )
+    if guide is not None:
+        # Sticky keyboard was not on this message — refresh labels (Android).
+        await _pulse_reply_keyboard(
+            bot, chat_id, _menu(lang, user_id), user_id=user_id, lang=lang
+        )
 
 
 async def report_problem(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -2452,13 +2459,17 @@ async def open_admin_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     if not _is_admin(user_id):
         return
     lang = _user_lang(context, user_id)
-    # Inline panel — do not replace the main reply keyboard.
+    chat_id = reply_chat_id(update)
+    # Inline panel — sticky stays main; pulse refreshes labels after renames (Android).
     # In demo: only the Demo button (exit); full admin tools stay hidden.
     demo_on = demo_mode.is_active(user_id)
     await context.bot.send_message(
-        reply_chat_id(update),
+        chat_id,
         t("demo_on" if demo_on else "menu_admin", lang),
         reply_markup=admin_menu_inline(lang, demo_active=demo_on),
+    )
+    await _pulse_reply_keyboard(
+        context.bot, chat_id, _menu(lang, user_id), user_id=user_id, lang=lang
     )
 
 
