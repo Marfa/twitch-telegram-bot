@@ -1864,8 +1864,8 @@ def check_handlers() -> None:
     assert "pause-notifications" not in pause_ids
     pause_feat = beta_mod.get_feature("pause-notifications")
     assert pause_feat is not None and pause_feat.stage == "ga"
-    assert btn("pause_notifications", "ru") == "⏸ Приостановить оповещения"
-    assert btn("pause_notifications", "en") == "⏸ Pause notifications"
+    assert btn("pause_notifications", "ru") == "⏸ Пауза оповещений"
+    assert btn("pause_notifications", "en") == "⏸ Pause alerts"
     assert "0 дней" in tr("pause_notifications_prompt", "ru")
     assert "0 days" in tr("pause_notifications_prompt", "en")
     assert is_menu_button(btn("pause_notifications", "ru"))
