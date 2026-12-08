@@ -252,6 +252,63 @@ def _btn_vis_len(text: str) -> int:
 _BTN_FIT_BUDGET = {1: 28, 2: 16, 3: 10}
 
 
+def _check_menu_button_sticky_aliases() -> None:
+    """Sticky Android keeps old reply labels after rename — aliases must still match.
+
+    Critical prod regression (2026-12): shortened main-menu btn_* left Android
+    clients sending pre-rename text; handlers only matched the new labels.
+    """
+    import inspect
+
+    from bot_helpers import _btn_filter
+    from i18n import (
+        _MENU_BUTTON_LEGACY,
+        is_menu_button,
+        menu_button_texts,
+    )
+
+    assert _MENU_BUTTON_LEGACY, "expected sticky rename aliases in _MENU_BUTTON_LEGACY"
+    src = inspect.getsource(_btn_filter)
+    assert "menu_button_texts" in src, (
+        "_btn_filter must match via menu_button_texts (current + legacy)"
+    )
+
+    # Main-row renames that shipped dead Android taps until aliases landed.
+    required_legacy = {
+        "new": ("➕ Новая подписка", "➕ New subscription"),
+        "import_twitch": ("⬇️ Импорт подписок", "⬇️ Import subscriptions"),
+        "list": ("📋 Мои подписки", "📋 My subscriptions"),
+        "alert_history": ("📜 История оповещений", "📜 Alert history"),
+    }
+    for key, must in required_legacy.items():
+        texts = menu_button_texts(key)
+        for label in must:
+            assert label in texts, f"{key}: missing required legacy {label!r}"
+
+    for key, legacy in _MENU_BUTTON_LEGACY.items():
+        filt = _btn_filter(key)
+        pattern = filt.pattern
+        for label in legacy:
+            assert label in menu_button_texts(key), (
+                f"{key}: legacy {label!r} not in menu_button_texts"
+            )
+            assert is_menu_button(label), f"is_menu_button missed legacy {label!r}"
+            assert pattern.fullmatch(label), (
+                f"_btn_filter({key!r}) misses legacy {label!r}"
+            )
+        for loc in SUPPORTED_LOCALES:
+            cur = btn(key, loc)
+            assert cur in menu_button_texts(key)
+            if key == "beta_mode":
+                assert pattern.fullmatch(cur) or pattern.fullmatch(f"{cur} (1/2)"), (
+                    f"_btn_filter({key!r}) misses current {cur!r}"
+                )
+            else:
+                assert pattern.fullmatch(cur), (
+                    f"_btn_filter({key!r}) misses current {cur!r}"
+                )
+
+
 def _check_menu_button_label_fit() -> None:
     """Paired menu rows must keep labels within mobile half-width budgets."""
     from i18n import (
@@ -8371,4 +8428,5 @@ def check_flow_nav() -> None:
     _check_submenu_reply_keyboards()
     _check_inline_wizard_keyboards()
     _check_menu_button_label_fit()
+    _check_menu_button_sticky_aliases()
     asyncio.run(_run_flow_nav_checks())

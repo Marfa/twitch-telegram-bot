@@ -319,7 +319,8 @@ def beta_mode_btn(lang: str, enrolled: int, total: int) -> str:
 
 
 # Prior reply-keyboard labels still tapped on sticky clients (esp. Android)
-# after a rename. Keep until those clients receive a refreshed main_menu.
+# after a rename. Keep while any client may send the old text; natural keyboard
+# refresh is enough — forced pulse is optional if aliases keep taps working.
 _MENU_BUTTON_LEGACY: dict[str, tuple[str, ...]] = {
     "new": (
         "➕ Новая подписка",

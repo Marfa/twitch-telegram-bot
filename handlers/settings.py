@@ -284,7 +284,7 @@ async def open_settings_menu(update: Update, context: ContextTypes.DEFAULT_TYPE)
     lang = _user_lang(context, user_id)
     db: Database = context.application.bot_data["db"]
     chat_id = reply_chat_id(update)
-    # Inline panel — sticky stays main; pulse refreshes labels after renames (Android).
+    # Inline panel — sticky stays main; optional pulse may refresh labels (Android).
     await context.bot.send_message(
         chat_id,
         t("menu_settings", lang),
@@ -616,7 +616,7 @@ async def open_other_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     user_id = update.effective_user.id
     lang = _user_lang(context, user_id)
     chat_id = reply_chat_id(update)
-    # Inline panel — sticky stays main; pulse refreshes labels after renames (Android).
+    # Inline panel — sticky stays main; optional pulse may refresh labels (Android).
     await context.bot.send_message(
         chat_id,
         t("menu_other", lang),

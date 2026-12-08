@@ -2407,7 +2407,7 @@ async def _send_feedback_help(
         disable_web_page_preview=True,
     )
     if guide is not None:
-        # Sticky keyboard was not on this message — refresh labels (Android).
+        # Optional sticky refresh; legacy aliases keep old Android labels working.
         await _pulse_reply_keyboard(
             bot, chat_id, _menu(lang, user_id), user_id=user_id, lang=lang
         )
@@ -2460,7 +2460,7 @@ async def open_admin_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return
     lang = _user_lang(context, user_id)
     chat_id = reply_chat_id(update)
-    # Inline panel — sticky stays main; pulse refreshes labels after renames (Android).
+    # Inline panel — sticky stays main; optional pulse may refresh labels (Android).
     # In demo: only the Demo button (exit); full admin tools stay hidden.
     demo_on = demo_mode.is_active(user_id)
     await context.bot.send_message(

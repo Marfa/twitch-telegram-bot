@@ -1858,8 +1858,7 @@ def check_handlers() -> None:
         assert beta_mod.enrollment_counts(bdb, 99) == (1, 1)
         beta_mod.load_manifest(beta_mod.manifest_path())
 
-    from bot_helpers import _btn_filter
-    from i18n import beta_mode_btn, is_menu_button, menu_button_texts
+    from i18n import beta_mode_btn, is_menu_button
 
     pause_ids = {f.id for f in beta_mod.list_features()}
     assert "pause-notifications" not in pause_ids
@@ -1870,13 +1869,7 @@ def check_handlers() -> None:
     assert "0 дней" in tr("pause_notifications_prompt", "ru")
     assert "0 days" in tr("pause_notifications_prompt", "en")
     assert is_menu_button(btn("pause_notifications", "ru"))
-    # Sticky Android may still send pre-rename main-menu labels.
-    assert "➕ Новая подписка" in menu_button_texts("new")
-    assert "➕ New subscription" in menu_button_texts("new")
-    assert is_menu_button("➕ Новая подписка")
-    assert is_menu_button("📋 Мои подписки")
-    assert is_menu_button("📜 История оповещений")
-    assert "Новая подписка" in _btn_filter("new").pattern.pattern.replace("\\ ", " ")
+    # Sticky rename aliases: covered by checks_flow_nav._check_menu_button_sticky_aliases.
     with tempfile.TemporaryDirectory() as pause_tmp:
         pdb = SqliteDatabase(Path(pause_tmp) / "pause.db")
         pdb.upsert_user(501)
