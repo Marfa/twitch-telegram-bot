@@ -10,7 +10,8 @@ author: Marfa
 og_title: "Оповещения о релизе игры в Telegram — даже без даты"
 og_description: "Подписка «Выход релизов»: платформы, напоминание за N дней, автоподтягивание даты из IGDB при TBA и переносах."
 schema_type: BlogPosting
-status: draft
+status: published
+published_html: webapp/blog/kak-otsledivat-vyhod-relizov-igr.ru.html
 cta_bot: https://t.me/twitchbot_game?start=site
 cta_guide: https://twitchbot.games/guide?lang=ru#new
 related:

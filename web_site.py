@@ -741,6 +741,34 @@ class BlogPost:
 # Published RU posts (newest first). Bodies: webapp/blog/{slug}.ru.html
 BLOG_POSTS_RU: tuple[BlogPost, ...] = (
     BlogPost(
+        slug="clipjack-gta6-klipy",
+        title=(
+            "Clipjack: как нарезать вертикальные клипы "
+            "из геймплея GTA VI для Shorts и X"
+        ),
+        description=(
+            "Clipjack читает запись или ссылку на стрим Twitch / Kick / "
+            "YouTube, находит громкие и динамичные моменты и отдаёт "
+            "вертикальные клипы с субтитрами — скачать, Shorts или X."
+        ),
+        date_published="2026-12-08",
+        og_image="/assets/blog/clipjack-gta6-klipy.ru.png",
+    ),
+    BlogPost(
+        slug="kak-otsledivat-vyhod-relizov-igr",
+        title=(
+            "Как отслеживать выход релизов игр, "
+            "если дата неизвестна или переносится"
+        ),
+        description=(
+            "Дата релиза часто TBA, по платформам разная, а переносы "
+            "сбивают календарь. Как в боте подписаться на выход игры "
+            "по IGDB и получить оповещение в Telegram даже без точной даты."
+        ),
+        date_published="2026-12-08",
+        og_image="/assets/blog/release-watch-platforms.ru.png",
+    ),
+    BlogPost(
         slug="gta6-life-prilozhenie-kompanon",
         title=(
             "GTA 6 Life: неофициальный справочник, "

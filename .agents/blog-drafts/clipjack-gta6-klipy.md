@@ -10,8 +10,8 @@ author: Marfa
 og_title: "Clipjack — вертикальные клипы из геймплея GTA VI"
 og_description: "Запись или стрим → вертикальные клипы с субтитрами за минуты. Скачать, Shorts по расписанию, ссылка в X."
 schema_type: BlogPosting
-status: draft
-ship_note: "sitemap URL + draft ready; HTML/hub/BLOG_POSTS_RU при деплое с остальными доработками."
+status: published
+published_html: webapp/blog/clipjack-gta6-klipy.ru.html
 cta_site: https://clipjack.gg/
 cta_bot: https://t.me/twitchbot_game?start=site
 cta_guide: https://twitchbot.games/guide?lang=ru#other
