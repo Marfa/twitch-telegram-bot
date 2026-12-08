@@ -38,10 +38,12 @@ _TABLE_FIELDS = (
     "owner_id",
     "twitch_username",
     "twitch_user_id",
+    "twitch_link",
     "dest_type",
     "chat_id",
     "chat_title",
     "chat_username",
+    "chat_link",
     "thread_id",
     "enabled",
     "delivery_paused",
@@ -55,6 +57,9 @@ _TABLE_FIELDS = (
     "delay_minutes",
     "created_at",
 )
+
+_LINK_FIELDS = frozenset({"chat_link", "twitch_link"})
+_LINK_VALUE_LIMIT = 96
 
 def _esc(value: object) -> str:
     return html.escape(str(value), quote=False)
@@ -98,18 +103,29 @@ def _premium_line(db: Database, user_id: int) -> str:
         details.append("бессрочный")
     if status.stars_active:
         suffix = ", отменена автопродление" if status.stars_canceled else ""
-        details.append(f"Stars до {_fmt_ts(status.stars_until)}{suffix}")
+        if status.in_stars_grace and status.stars_grace_until > 0:
+            details.append(
+                f"Stars grace до {_fmt_ts(status.stars_grace_until)}{suffix}"
+            )
+        else:
+            details.append(f"Stars до {_fmt_ts(status.stars_until)}{suffix}")
     if status.trial_active:
         details.append(f"пробный до {_fmt_ts(status.trial_until)}")
     if status.twitch_active:
         details.append("Twitch")
     now = int(time.time())
-    features = sorted(fid for fid, until in status.features.items() if until > now)
-    if features:
-        details.append("функции: " + ", ".join(features))
+    feat_parts: list[str] = []
+    for fid, until in sorted(
+        ((fid, int(until)) for fid, until in status.features.items() if int(until) > now),
+        key=lambda item: item[0],
+    ):
+        canceled = ", отменена" if status.is_feature_canceled(fid) else ""
+        feat_parts.append(f"{fid} до {_fmt_ts(until)}{canceled}")
+    if feat_parts:
+        details.append("функции: " + "; ".join(feat_parts))
     if not details:
         return "✅ активен"
-    return "✅ активен — " + ", ".join(details)
+    return "✅ активен — " + "; ".join(details)
 
 
 async def _user_label(bot, user_id: int) -> str:
@@ -127,9 +143,52 @@ async def _user_label(bot, user_id: int) -> str:
     return " ".join(parts)
 
 
+def _twitch_channel_link(username: object) -> str:
+    login = str(username or "").strip().lstrip("@").lower()
+    if not login:
+        return "—"
+    return f"https://www.twitch.tv/{login}"
+
+
+def _telegram_chat_link(
+    chat_id: object,
+    *,
+    username: str = "",
+    thread_id: object = None,
+) -> str:
+    """Public t.me/@name, private t.me/c/…, or tg://user for DMs."""
+    handle = str(username or "").strip().lstrip("@")
+    tid: int | None
+    try:
+        tid = int(thread_id) if thread_id is not None else None
+    except (TypeError, ValueError):
+        tid = None
+    if tid is not None and tid <= 0:
+        tid = None
+    if handle:
+        if tid is not None:
+            return f"https://t.me/{handle}/{tid}"
+        return f"https://t.me/{handle}"
+    try:
+        cid = int(chat_id)
+    except (TypeError, ValueError):
+        return "—"
+    if cid == 0:
+        return "—"
+    if cid > 0:
+        return f"tg://user?id={cid}"
+    raw = str(cid)
+    internal = raw[4:] if raw.startswith("-100") else str(abs(cid))
+    if tid is not None:
+        return f"https://t.me/c/{internal}/{tid}"
+    # /1 opens the chat in clients that require a message id.
+    return f"https://t.me/c/{internal}/1"
+
+
 async def _chat_fields(bot, sub: Subscription) -> dict[str, str]:
     """Extra table rows describing the delivery chat/channel."""
     dest = (sub.dest_type or "").strip().lower()
+    thread_id = getattr(sub, "thread_id", None)
     if dest in ("discord", "webhook"):
         return {}
     if dest == "max":
@@ -138,7 +197,13 @@ async def _chat_fields(bot, sub: Subscription) -> dict[str, str]:
     try:
         chat = await bot.get_chat(sub.chat_id)
     except Exception:
-        return {"chat_title": "недоступен для бота", "chat_username": "—"}
+        return {
+            "chat_title": "недоступен для бота",
+            "chat_username": "—",
+            "chat_link": _telegram_chat_link(
+                sub.chat_id, thread_id=thread_id
+            ),
+        }
     title = (
         getattr(chat, "title", "") or getattr(chat, "full_name", "") or ""
     ).strip()
@@ -146,6 +211,9 @@ async def _chat_fields(bot, sub: Subscription) -> dict[str, str]:
     return {
         "chat_title": title or "—",
         "chat_username": f"@{username}" if username else "—",
+        "chat_link": _telegram_chat_link(
+            sub.chat_id, username=username, thread_id=thread_id
+        ),
     }
 
 
@@ -159,7 +227,9 @@ def _render_table(
     lines.append(f"{'─' * name_width}  {'─' * 8}")
     for name, raw in rows:
         value = " ".join(str(raw).split())
-        limit = per_field.get(name, _VALUE_LIMIT)
+        limit = per_field.get(
+            name, _LINK_VALUE_LIMIT if name in _LINK_FIELDS else _VALUE_LIMIT
+        )
         if len(value) > limit:
             value = value[: limit - 1] + "…"
         value = _esc(value)
@@ -183,6 +253,7 @@ async def _format_sub_block(
         "owner_id": sub.owner_id,
         "twitch_username": sub.twitch_username,
         "twitch_user_id": sub.twitch_user_id,
+        "twitch_link": _twitch_channel_link(sub.twitch_username),
         "dest_type": sub.dest_type,
         "chat_id": sub.chat_id,
         "thread_id": sub.thread_id if sub.thread_id is not None else "NULL",
@@ -202,7 +273,7 @@ async def _format_sub_block(
     }
     rows: list[tuple[str, str]] = []
     for field in _TABLE_FIELDS:
-        if field in ("chat_title", "chat_username"):
+        if field in ("chat_title", "chat_username", "chat_link"):
             if field in chat_fields:
                 rows.append((field, chat_fields[field]))
             continue
@@ -212,9 +283,24 @@ async def _format_sub_block(
     if username:
         title += f" — {_esc(username)}"
     title += "</b>"
-    return title + "\n<pre>" + _render_table(
-        rows, limits={"message_template": _TEMPLATE_VALUE_LIMIT}
+    body = title + "\n<pre>" + _render_table(
+        rows,
+        limits={
+            "message_template": _TEMPLATE_VALUE_LIMIT,
+            "chat_link": _LINK_VALUE_LIMIT,
+            "twitch_link": _LINK_VALUE_LIMIT,
+        },
     ) + "</pre>"
+    clickable: list[str] = []
+    twitch_url = values["twitch_link"]
+    if twitch_url != "—":
+        clickable.append(f'<a href="{_esc(twitch_url)}">Twitch</a>')
+    chat_url = chat_fields.get("chat_link") or ""
+    if chat_url and chat_url != "—":
+        clickable.append(f'<a href="{_esc(chat_url)}">чат/канал</a>')
+    if clickable:
+        body += "\n🔗 " + " · ".join(clickable)
+    return body
 
 
 async def _send_chunks(bot, chat_id: int, header: str, blocks: list[str]) -> None:
