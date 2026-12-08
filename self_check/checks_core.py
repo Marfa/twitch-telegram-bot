@@ -2364,13 +2364,18 @@ def check_core() -> None:
     assert len(rem) == 5
     preview_slots = [
         {"date": wed, "time": "15:30", "game": "Deponia <v1>"},
-        {"date": _date(2026, 10, 8), "time": "18:00", "game": "Just Chatting"},
+        {
+            "date": _date(2026, 10, 8),
+            "time": "18:00",
+            "game": "Just Chatting",
+            "description": "Вечерний чат",
+        },
     ]
     preview = _format_week_slots_preview("ru", preview_slots)
     assert "Актуальные слоты до конца недели:" in preview
     assert "режим отпуска" not in preview
     assert "- 7 октября <code>15:30 Deponia &lt;v1&gt;</code>" in preview
-    assert "- 8 октября <code>18:00 Just Chatting</code>" in preview
+    assert "- 8 октября <code>18:00 Just Chatting | Вечерний чат</code>" in preview
     preview_vac = _format_week_slots_preview(
         "ru", preview_slots, on_vacation=True
     )

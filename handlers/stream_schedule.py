@@ -31,6 +31,7 @@ from i18n import (
     format_schedule_month_label,
     format_stream_schedule_date,
     format_stream_schedule_prompt_date,
+    format_schedule_slot_label,
     format_stream_schedule_result,
     is_menu_button,
     schedule_calendar_days_keyboard,
@@ -286,22 +287,35 @@ def _parse_stream_time(raw: str) -> str | None:
     return f"{hour:02d}:{minute:02d}"
 
 
-def parse_stream_schedule_slots(raw: str) -> list[tuple[str, str]] | None:
-    """Parse lines like '15:30 Deponia' → [(time, title), ...]. None if invalid."""
+def parse_stream_schedule_slots(
+    raw: str,
+) -> list[tuple[str, str, str]] | None:
+    """Parse lines like '15:30 Deponia' / '15:30 Deponia | Desc'.
+
+    Returns [(time, game, description), ...] or None if invalid.
+    Text after `|` is the Twitch schedule title (Описание); before is the category.
+    """
     lines = [ln.strip() for ln in (raw or "").splitlines() if ln.strip()]
     if not lines:
         return None
-    out: list[tuple[str, str]] = []
+    out: list[tuple[str, str, str]] = []
     for line in lines:
         match = _STREAM_SLOT_LINE_PATTERN.match(line)
         if not match:
             return None
         hour = int(match.group(1))
         minute = int(match.group(2))
-        title = match.group(3).strip()
-        if hour > 23 or minute > 59 or not title:
+        rest = match.group(3).strip()
+        if "|" in rest:
+            game, description = rest.split("|", 1)
+            game = game.strip()
+            description = description.strip()
+        else:
+            game = rest
+            description = ""
+        if hour > 23 or minute > 59 or not game:
             return None
-        out.append((f"{hour:02d}:{minute:02d}", title))
+        out.append((f"{hour:02d}:{minute:02d}", game, description))
     return out
 
 
@@ -462,12 +476,24 @@ async def _enter_vacation_mode(
     return await _prompt_vacation_start(update, context, lang)
 
 
-def _schedule_segment_game(seg: dict) -> str:
-    title = str(seg.get("title") or "").strip()
+def _schedule_segment_fields(seg: dict) -> tuple[str, str]:
+    """Return (game/category name, description/title) from a Helix segment."""
     cat = seg.get("category")
+    game = ""
     if isinstance(cat, dict):
-        return title or str(cat.get("name") or "").strip()
-    return title
+        game = str(cat.get("name") or "").strip()
+    title = str(seg.get("title") or "").strip()
+    if not game:
+        # Legacy / no category: whole title was stored as the game label.
+        return title, ""
+    if title and title != game:
+        return game, title
+    return game, ""
+
+
+def _schedule_segment_game(seg: dict) -> str:
+    game, description = _schedule_segment_fields(seg)
+    return format_schedule_slot_label(game, description)
 
 
 def _slots_from_segments(
@@ -492,12 +518,14 @@ def _slots_from_segments(
         if day not in allowed_days:
             continue
         seen.add(sid)
+        game, description = _schedule_segment_fields(seg)
         out.append(
             {
                 "id": sid,
                 "date": day,
                 "time": f"{local.hour:02d}:{local.minute:02d}",
-                "game": _schedule_segment_game(seg),
+                "game": game,
+                "description": description,
                 "is_recurring": bool(seg.get("is_recurring")),
             }
         )
@@ -572,9 +600,13 @@ def _format_week_slots_preview(
     )
     lines = [t(header_key, lang), ""]
     for slot in slots:
-        # Date stays proportional; only time + game are monospace.
+        # Date stays proportional; only time + game[/description] are monospace.
         time_s = slot.get("time") or ""
-        game_s = html_escape(str(slot.get("game") or ""))
+        label = format_schedule_slot_label(
+            str(slot.get("game") or ""),
+            str(slot.get("description") or ""),
+        )
+        game_s = html_escape(label)
         lines.append(
             f"- {format_stream_schedule_date(slot['date'], lang)} "
             f"<code>{time_s} {game_s}</code>"
@@ -680,6 +712,7 @@ def _pending_schedule_preview(context: ContextTypes.DEFAULT_TYPE) -> list[dict]:
                 "date": upd["date"],
                 "time": upd["time"],
                 "game": upd.get("game") or "",
+                "description": upd.get("description") or "",
             }
         )
     return items
@@ -888,6 +921,7 @@ async def _queue_schedule_publish_and_auth(
                 "date": _schedule_iso_date(e["date"]),
                 "time": e["time"],
                 "game": e["game"],
+                "description": e.get("description") or "",
             }
             for e in entries
         ],
@@ -897,6 +931,7 @@ async def _queue_schedule_publish_and_auth(
                 "date": _schedule_iso_date(u["date"]),
                 "time": u["time"],
                 "game": u.get("game") or "",
+                "description": u.get("description") or "",
                 "is_recurring": bool(u.get("is_recurring")),
             }
             for u in updates
@@ -1170,13 +1205,17 @@ async def _occupied_slots_text(lang: str, day_date: date, slots: list[dict]) -> 
         return t("stream_schedule_occupied_empty", lang, date=header_date)
     lines = [t("stream_schedule_occupied_header", lang, date=header_date), ""]
     for slot in slots:
+        label = format_schedule_slot_label(
+            str(slot.get("game") or ""),
+            str(slot.get("description") or ""),
+        )
         lines.append(
             _mono_schedule_slot_line(
                 t(
                     "stream_schedule_occupied_line",
                     lang,
                     time=slot.get("time") or "",
-                    game=html_escape(str(slot.get("game") or "")),
+                    game=html_escape(label),
                 )
             )
         )
@@ -1427,8 +1466,15 @@ async def stream_schedule_game(update: Update, context: ContextTypes.DEFAULT_TYP
     index = int(context.user_data["stream_schedule_index"])
     day_date = dates[index]
     entries: list[dict] = context.user_data.setdefault("stream_schedule_entries", [])
-    for parsed_time, game_text in slots:
-        entries.append({"date": day_date, "time": parsed_time, "game": game_text})
+    for parsed_time, game_text, description in slots:
+        entries.append(
+            {
+                "date": day_date,
+                "time": parsed_time,
+                "game": game_text,
+                "description": description,
+            }
+        )
     return await _advance_stream_schedule_day(update, context, lang)
 
 
@@ -1467,7 +1513,7 @@ async def stream_schedule_fix_game(
         return STREAM_SCHEDULE_FIX_GAME
     day_date: date = context.user_data["stream_schedule_fix_date"]
     context.user_data.pop("stream_schedule_edit_id", None)
-    first_time, first_game = slots[0]
+    first_time, first_game, first_description = slots[0]
     rest = slots[1:]
     if edit_id:
         updates: list[dict] = context.user_data.setdefault("stream_schedule_updates", [])
@@ -1482,6 +1528,7 @@ async def stream_schedule_fix_game(
                 upd["date"] = day_date
                 upd["time"] = first_time
                 upd["game"] = first_game
+                upd["description"] = first_description
                 upd["is_recurring"] = was_recurring or bool(upd.get("is_recurring"))
                 found = True
                 break
@@ -1492,14 +1539,29 @@ async def stream_schedule_fix_game(
                     "date": day_date,
                     "time": first_time,
                     "game": first_game,
+                    "description": first_description,
                     "is_recurring": was_recurring,
                 }
             )
         return await _show_day_slots(update, context, lang)
     entries: list[dict] = context.user_data.setdefault("stream_schedule_entries", [])
-    entries.append({"date": day_date, "time": first_time, "game": first_game})
-    for parsed_time, game_text in rest:
-        entries.append({"date": day_date, "time": parsed_time, "game": game_text})
+    entries.append(
+        {
+            "date": day_date,
+            "time": first_time,
+            "game": first_game,
+            "description": first_description,
+        }
+    )
+    for parsed_time, game_text, description in rest:
+        entries.append(
+            {
+                "date": day_date,
+                "time": parsed_time,
+                "game": game_text,
+                "description": description,
+            }
+        )
     return await _show_day_slots(update, context, lang)
 
 
@@ -2111,7 +2173,10 @@ async def _complete_schedule_publish(
             y, m, d = (int(x) for x in str(item["date"]).split("-", 2))
             local_dt = datetime(y, m, d, hour, minute, tzinfo=local_tz)
             start_iso = local_dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-            game_text = item.get("game", "")
+            game_text = str(item.get("game") or "").strip()
+            description = str(item.get("description") or "").strip()
+            # Twitch segment title = Описание; category from game name.
+            title = description or game_text
             category_id = ""
             if game_text:
                 try:
@@ -2120,7 +2185,7 @@ async def _complete_schedule_publish(
                         category_id = cats[0]["id"]
                 except Exception:
                     pass
-            return start_iso, game_text, category_id
+            return start_iso, title, category_id
 
         ok = 0
         errs: list[str] = []

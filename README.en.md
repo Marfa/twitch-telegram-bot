@@ -192,14 +192,14 @@ Twitch Console needs Redirect URL: `https://<service>/oauth/twitch/callback` (se
 
 | Mode | What it does |
 |---|---|
-| **Create schedule for the week** | Starts the wizard immediately: slots as `HH:MM title` (multiple lines = multiple slots) |
+| **Create schedule for the week** | Starts the wizard immediately: slots as `HH:MM game | description` (multiple lines = multiple slots; `| description` optional) |
 | **Fix slots for a day** | **Premium** (“Twitch schedule tools”): pick a day → text slots → sync to Twitch |
 | **Vacation mode** | **Premium**: if already on vacation — exit / change dates; otherwise calendar → auto-exit → Twitch Vacation; “Upcoming stream” alerts skipped while on vacation |
 | **Time zone** | Set UTC offset (`UTC+3`, `UTC-5`, …); saved for Twitch publishing |
 
 **Weekly wizard:**
 
-1. For each day: slots as text (`15:30 Deponia` — multiple lines at once)
+1. For each day: slots as text (`15:30 Deponia` or `15:30 Deponia | Description` — multiple lines at once; text after `|` fills the Twitch schedule Description)
 2. **No stream planned** — skip the day
 3. From day 2 — **Finish** (not shown on the last day)
 

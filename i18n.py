@@ -3423,6 +3423,15 @@ def format_stream_schedule_prompt_date(d: date, lang: str) -> str:
     return _format_schedule_date(d, lang)
 
 
+def format_schedule_slot_label(game: str, description: str = "") -> str:
+    """Display label: `Deponia` or `Deponia | Описание`."""
+    game_s = (game or "").strip()
+    desc_s = (description or "").strip()
+    if game_s and desc_s and desc_s != game_s:
+        return f"{game_s} | {desc_s}"
+    return game_s or desc_s
+
+
 def format_stream_schedule_result(entries: list[dict], lang: str) -> str:
     lines = [
         t(
@@ -3430,7 +3439,10 @@ def format_stream_schedule_result(entries: list[dict], lang: str) -> str:
             lang,
             date=format_stream_schedule_date(entry["date"], lang),
             time=entry["time"],
-            game=entry["game"],
+            game=format_schedule_slot_label(
+                str(entry.get("game") or ""),
+                str(entry.get("description") or ""),
+            ),
         )
         for entry in entries
     ]

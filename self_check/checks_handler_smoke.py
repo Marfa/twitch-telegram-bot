@@ -349,10 +349,17 @@ async def _smoke_schedule(db) -> None:
     bot.send_message.assert_awaited()
 
     assert parse_stream_schedule_slots("15:30 Deponia\n18:40 Just Chatting") == [
-        ("15:30", "Deponia"),
-        ("18:40", "Just Chatting"),
+        ("15:30", "Deponia", ""),
+        ("18:40", "Just Chatting", ""),
+    ]
+    assert parse_stream_schedule_slots(
+        "15:30 Deponia | Проходим главу 3\n18:40 Just Chatting | Вечерний чат"
+    ) == [
+        ("15:30", "Deponia", "Проходим главу 3"),
+        ("18:40", "Just Chatting", "Вечерний чат"),
     ]
     assert parse_stream_schedule_slots("bad") is None
+    assert parse_stream_schedule_slots("15:30 | only desc") is None
 
     from handlers.stream_schedule import clamp_schedule_slot_durations
 
