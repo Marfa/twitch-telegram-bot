@@ -1,0 +1,30 @@
+---
+description: Telegram→Cursor Agent bridge — start command when user says «запусти»
+alwaysApply: true
+---
+
+# Telegram → Cursor Agent bridge
+
+Personal remote: Telegram messages → Cursor Agent CLI on this Mac (not the prod twitchbot).
+
+Install path (outside this repo): `~/tools/telegram-cursor-integration`  
+Config: `~/tools/telegram-cursor-integration/config.json` (user-managed; never commit).  
+Docs: `~/tools/telegram-cursor-integration/SETUP-MACOS-WINDOWS.md`
+
+## When the user says «запусти» / start the bridge
+
+If they mean this Telegram→Cursor bridge (or say «запусти» in a chat about it), start it — do **not** ask again for the command:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+cd "$HOME/tools/telegram-cursor-integration"
+./start-bot.sh
+```
+
+Run in background (`block_until_ms: 0`). Before start: if a bridge `node telegram-cursor-bot.js` is already running, say so and skip a second instance (Telegram 409). Confirm with a short «мост слушает».
+
+## Do not
+
+- Use the production `TELEGRAM_BOT_TOKEN` / twitchbot for this bridge
+- Commit `config.json` or put the bridge inside this git repo
+- Start a second polling process with the same bot token
