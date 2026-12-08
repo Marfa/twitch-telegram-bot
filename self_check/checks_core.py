@@ -2218,6 +2218,41 @@ def check_core() -> None:
         now=_now,
     )
     assert not TwitchClient.vacation_active(None, now=_now)
+
+    from handlers.stream_schedule import _today_skippable_segment_ids
+    from datetime import timezone as _tzinfo
+    from unittest.mock import MagicMock as _MM
+
+    _skip_tz = _tzinfo.utc
+    _skip_client = _MM()
+    _skip_client._parse_schedule_time = TwitchClient._parse_schedule_time
+    _skip_client.get_schedule_segments = _MM(
+        return_value=[
+            {
+                "id": "past",
+                "start_time": "2026-09-10T10:00:00Z",
+                "canceled_until": None,
+            },
+            {
+                "id": "future",
+                "start_time": "2026-09-10T18:00:00Z",
+                "canceled_until": None,
+            },
+            {
+                "id": "canceled",
+                "start_time": "2026-09-10T20:00:00Z",
+                "canceled_until": "2026-09-10T22:00:00Z",
+            },
+            {
+                "id": "tomorrow",
+                "start_time": "2026-09-11T12:00:00Z",
+                "canceled_until": None,
+            },
+        ]
+    )
+    assert _today_skippable_segment_ids(
+        _skip_client, "b1", local_tz=_skip_tz, now=_now
+    ) == ["future"]
     overlap_ids = TwitchClient.overlapping_schedule_segment_ids(
         [
             {
@@ -2447,10 +2482,24 @@ def check_core() -> None:
     assert tr("stream_schedule_mode_tz_btn", "en")
     assert tr("stream_schedule_mode_vacation_btn", "ru")
     assert tr("stream_schedule_mode_vacation_btn", "en")
+    assert tr("stream_schedule_mode_skip_today_btn", "ru")
+    assert tr("stream_schedule_mode_skip_today_btn", "en")
+    assert "Пропустить сегодняшний эфир" in tr("stream_schedule_mode_skip_today_btn", "ru")
+    assert "Skip today’s stream" in tr("stream_schedule_mode_skip_today_btn", "en") or "Skip today's stream" in tr(
+        "stream_schedule_mode_skip_today_btn", "en"
+    )
+    assert tr("stream_schedule_skip_today_ok", "ru")
+    assert tr("stream_schedule_skip_today_ok", "en")
+    assert "{count}" in tr("stream_schedule_skip_today_ok_n", "ru")
+    assert tr("stream_schedule_skip_today_none", "en")
+    assert "{error}" in tr("stream_schedule_skip_today_fail", "ru")
     assert "Работа с расписанием Twitch" in tr("premium_feat_schedule_publish", "ru")
     assert "Twitch schedule tools" in tr("premium_feat_schedule_publish", "en")
     assert tr("premium_feat_schedule_publish_desc", "ru")
     assert tr("premium_feat_schedule_publish_desc", "en")
+    assert "пропуск" in tr("premium_feat_schedule_publish_desc", "ru").lower() or "сегодняшн" in tr(
+        "premium_feat_schedule_publish_desc", "ru"
+    ).lower()
     assert "{start_date}" in tr("stream_schedule_vacation_ok", "ru")
     assert "{start_date}" in tr("stream_schedule_vacation_ok_auto", "ru")
     assert "{end_date}" in tr("stream_schedule_vacation_ok_auto", "ru")
@@ -4155,6 +4204,7 @@ def check_core() -> None:
         assert "⭐" in tr("alert_type_end", loc)
         assert "⭐" in tr("stream_schedule_mode_day_btn", loc)
         assert "⭐" in tr("stream_schedule_mode_vacation_btn", loc)
+        assert "⭐" in tr("stream_schedule_mode_skip_today_btn", loc)
         assert tr("edit_type_pick", loc)
         assert tr("list_type_pick", loc)
         assert tr("sub_list_share", loc)

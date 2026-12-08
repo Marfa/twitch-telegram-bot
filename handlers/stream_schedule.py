@@ -476,6 +476,16 @@ async def _enter_vacation_mode(
     return await _prompt_vacation_start(update, context, lang)
 
 
+async def _enter_skip_today(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
+    """Queue Helix is_canceled for today's upcoming slots (Twitch «Skip»)."""
+    user_id = update.effective_user.id
+    _pending_schedule_skip_today(context.application)[user_id] = {"action": "skip_today"}
+    context.user_data.clear()
+    return await _start_schedule_publish_auth(update, context, user_id, lang)
+
+
 def _schedule_segment_fields(seg: dict) -> tuple[str, str]:
     """Return (game/category name, description/title) from a Helix segment."""
     cat = seg.get("category")
@@ -554,6 +564,57 @@ def _slots_on_local_day(
     return _slots_from_segments(
         twitch, segs, allowed_days={day}, local_tz=tz
     )
+
+
+def _today_skippable_segment_ids(
+    twitch: TwitchClient,
+    broadcaster_id: str,
+    *,
+    local_tz: timezone | None = None,
+    now: datetime | None = None,
+) -> list[str]:
+    """Segment ids for upcoming (not canceled) slots whose local start is today.
+
+    Matches Creator Dashboard «Skip» / Helix ``is_canceled=true`` for each
+    remaining occurrence today.
+    """
+    tz = local_tz or SCHEDULE_TZ
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    current = current.astimezone(timezone.utc)
+    today = current.astimezone(tz).date()
+    day_start = datetime(today.year, today.month, today.day, 0, 0, tzinfo=tz)
+    next_day = today + timedelta(days=1)
+    day_end = datetime(next_day.year, next_day.month, next_day.day, 0, 0, tzinfo=tz)
+    start_iso = day_start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    stop_iso = day_end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    segs = twitch.get_schedule_segments(
+        broadcaster_id, first=25, start_time=start_iso, stop_before=stop_iso
+    )
+    out: list[str] = []
+    seen: set[str] = set()
+    for seg in segs:
+        if not isinstance(seg, dict):
+            continue
+        if seg.get("canceled_until"):
+            continue
+        sid = str(seg.get("id") or "").strip()
+        if not sid or sid in seen:
+            continue
+        raw = seg.get("start_time") or ""
+        try:
+            start = twitch._parse_schedule_time(str(raw))
+        except Exception:
+            continue
+        if start.astimezone(tz).date() != today:
+            continue
+        # Same as Twitch Skip: only future occurrences (not already live/past).
+        if start <= current:
+            continue
+        seen.add(sid)
+        out.append(sid)
+    return out
 
 
 def _slots_until_week_end(
@@ -1098,6 +1159,8 @@ async def stream_schedule_tz(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return await _prompt_duration_after_publish_yes(update, context, lang)
     if resume == "vacation":
         return await _enter_vacation_mode(update, context, lang)
+    if resume == "skip_today":
+        return await _enter_skip_today(update, context, lang)
     if resume == "confirm":
         await update.effective_message.reply_text(
             t("stream_schedule_confirm", lang),
@@ -1171,7 +1234,7 @@ async def stream_schedule_mode_callback(
     mode = (query.data or "").split(":")[-1]
     if mode == "week":
         return await _begin_week_schedule(update, context, lang)
-    if mode in ("day", "vacation"):
+    if mode in ("day", "vacation", "skip_today"):
         if not await _require_schedule_publish(
             update,
             context,
@@ -1185,6 +1248,11 @@ async def stream_schedule_mode_callback(
         if db.get_schedule_utc_offset_minutes(user_id) is None:
             return await _prompt_schedule_tz(update, context, lang, resume="vacation")
         return await _enter_vacation_mode(update, context, lang)
+    if mode == "skip_today":
+        db: Database = context.application.bot_data["db"]
+        if db.get_schedule_utc_offset_minutes(user_id) is None:
+            return await _prompt_schedule_tz(update, context, lang, resume="skip_today")
+        return await _enter_skip_today(update, context, lang)
 
     # Day fix mode — remaining days of the current week (Mon–Sun), including today.
     db = context.application.bot_data["db"]
@@ -1590,6 +1658,10 @@ def _pending_schedule_publishes(application: Application) -> dict[int, dict]:
 
 def _pending_schedule_vacations(application: Application) -> dict[int, dict]:
     return application.bot_data.setdefault("pending_schedule_vacations", {})
+
+
+def _pending_schedule_skip_today(application: Application) -> dict[int, dict]:
+    return application.bot_data.setdefault("pending_schedule_skip_today", {})
 
 
 def _vacation_cal_date(offset: int) -> date:
@@ -2011,6 +2083,12 @@ async def _complete_schedule_publish(
             application, owner_id, error, token_info, vacation
         )
         return
+    skip_today = _pending_schedule_skip_today(application).pop(owner_id, None)
+    if skip_today is not None:
+        await _complete_schedule_skip_today(
+            application, owner_id, error, token_info
+        )
+        return
     if error:
         await application.bot.send_message(
             owner_id,
@@ -2348,6 +2426,106 @@ async def _complete_schedule_publish(
 
     # apply_oauth_success_tokens / _remember_schedule_broadcaster already persist
     # the refresh — do not re-offer «Save authorization».
+    await application.bot.send_message(
+        owner_id, text, reply_markup=_menu(lang, owner_id)
+    )
+
+
+async def _complete_schedule_skip_today(
+    application: Application,
+    owner_id: int,
+    error: str | None,
+    token_info: dict[str, str] | None,
+) -> None:
+    """Cancel today's upcoming Helix segments (Creator Dashboard «Skip»)."""
+    db: Database = application.bot_data["db"]
+    lang = db.get_user_locale(owner_id) or DEFAULT_LOCALE
+    fail_key = "stream_schedule_skip_today_fail"
+    if error or not token_info:
+        await application.bot.send_message(
+            owner_id,
+            t(fail_key, lang, error=error or "no token"),
+            reply_markup=_menu(lang, owner_id),
+        )
+        return
+
+    access = token_info.get("access_token", "")
+    twitch_user_id = token_info.get("twitch_user_id", "")
+    refresh = token_info.get("refresh_token", "")
+    twitch: TwitchClient = application.bot_data["twitch"]
+    from oauth_tokens import apply_oauth_success_tokens, restore_after_twitch_oauth
+
+    apply_oauth_success_tokens(db, owner_id, token_info)
+    await restore_after_twitch_oauth(
+        application, owner_id, sync_follow_monitor=False
+    )
+    _remember_schedule_broadcaster(db, owner_id, twitch_user_id, refresh)
+
+    local_tz = _user_schedule_tz(db, owner_id)
+    try:
+        segment_ids = await asyncio.to_thread(
+            _today_skippable_segment_ids,
+            twitch,
+            twitch_user_id,
+            local_tz=local_tz,
+        )
+    except Exception as exc:
+        logger.exception(
+            "Failed to load today's schedule for skip (user=%s)", owner_id
+        )
+        await application.bot.send_message(
+            owner_id,
+            t(fail_key, lang, error=_vacation_user_error(exc, lang)),
+            reply_markup=_menu(lang, owner_id),
+        )
+        return
+
+    if not segment_ids:
+        await application.bot.send_message(
+            owner_id,
+            t("stream_schedule_skip_today_none", lang),
+            reply_markup=_menu(lang, owner_id),
+        )
+        return
+
+    canceled = 0
+    last_exc: BaseException | None = None
+    for sid in segment_ids:
+        try:
+            await asyncio.to_thread(
+                twitch.update_schedule_segment,
+                access,
+                twitch_user_id,
+                sid,
+                is_canceled=True,
+            )
+            canceled += 1
+        except Exception as exc:
+            last_exc = exc
+            logger.error(
+                "Failed to skip schedule segment user=%s (%s)",
+                owner_id,
+                type(exc).__name__,
+            )
+
+    if canceled <= 0:
+        await application.bot.send_message(
+            owner_id,
+            t(
+                fail_key,
+                lang,
+                error=_vacation_user_error(last_exc, lang)
+                if last_exc
+                else t("stream_schedule_vacation_api_error", lang),
+            ),
+            reply_markup=_menu(lang, owner_id),
+        )
+        return
+
+    if canceled == 1:
+        text = t("stream_schedule_skip_today_ok", lang)
+    else:
+        text = t("stream_schedule_skip_today_ok_n", lang, count=canceled)
     await application.bot.send_message(
         owner_id, text, reply_markup=_menu(lang, owner_id)
     )

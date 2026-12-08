@@ -3487,6 +3487,12 @@ def stream_schedule_mode_keyboard(lang: str) -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton(
+                    t("stream_schedule_mode_skip_today_btn", lang),
+                    callback_data="stream_sched:mode:skip_today",
+                )
+            ],
+            [
+                InlineKeyboardButton(
                     t("stream_schedule_mode_tz_btn", lang),
                     callback_data="stream_sched:tz:mode",
                 )

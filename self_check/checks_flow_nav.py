@@ -6108,7 +6108,7 @@ async def _scenario_schedule_vacation(db) -> None:
         "action": "disable"
     }
 
-    # Free user: day / vacation modes are Premium-gated at entry.
+    # Free user: day / vacation / skip_today modes are Premium-gated at entry.
     application, bot = _app(db)
     update, _query = _cb_update(_FREE_UID, "stream_sched:mode:day")
     ctx = _ctx(application)
@@ -6127,6 +6127,92 @@ async def _scenario_schedule_vacation(db) -> None:
         state = await stream_schedule_mode_callback(update, ctx)
     assert state == ConversationHandler.END
     premium2.assert_awaited()
+    update, _query = _cb_update(_FREE_UID, "stream_sched:mode:skip_today")
+    with patch(
+        "handlers.stream_schedule.prem.has_feature",
+        new=AsyncMock(return_value=False),
+    ), patch("premium_handlers.send_premium_screen", new=AsyncMock()) as premium3:
+        state = await stream_schedule_mode_callback(update, ctx)
+    assert state == ConversationHandler.END
+    premium3.assert_awaited()
+
+
+async def _scenario_schedule_skip_today(db) -> None:
+    """§5 Пропустить сегодняшний эфир — Premium + OAuth, Cancel на экране режима."""
+    from handlers.stream_schedule import (
+        _pending_schedule_skip_today,
+        _sched_states,
+        start_stream_schedule,
+        stream_schedule_mode_callback,
+    )
+    from i18n import stream_schedule_mode_keyboard
+    from telegram.ext import ConversationHandler
+
+    assert markup_has_escape_hatch(stream_schedule_mode_keyboard("ru"))
+    mode_cbs = {
+        (b.callback_data or "")
+        for row in stream_schedule_mode_keyboard("ru").inline_keyboard
+        for b in row
+    }
+    assert "stream_sched:mode:skip_today" in mode_cbs
+    assert "stream_sched:cancel" in mode_cbs
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+
+    async def _pulse(bot, chat_id, lang, *, back=True):
+        cap.note_pulse()
+
+    update = _msg_update(_FREE_UID, btn("create_schedule", "ru"), cap)
+    ctx = _ctx(application)
+    db.set_schedule_utc_offset_minutes(_FREE_UID, 180)
+    with patch(
+        "handlers.stream_schedule.beta_features.is_enabled", return_value=True
+    ), patch("handlers.stream_schedule._pulse_wizard_keyboard", new=_pulse), patch(
+        "handlers.stream_schedule.prem.has_feature",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.stream_schedule._start_schedule_publish_auth",
+        new=AsyncMock(return_value=ConversationHandler.END),
+    ) as auth:
+        await start_stream_schedule(update, ctx)
+        cap.assert_turn("stream_schedule_mode")
+        update, _query = _cb_update(_FREE_UID, "stream_sched:mode:skip_today", cap)
+        cap.wrap(bot)
+        state = await stream_schedule_mode_callback(update, ctx)
+    auth.assert_awaited()
+    assert state == ConversationHandler.END
+    assert _pending_schedule_skip_today(application)[_FREE_UID] == {
+        "action": "skip_today"
+    }
+
+    # Without TZ — prompt timezone first (resume skip_today), still escapable.
+    other = _FREE_UID + 42
+    db.upsert_user(other)
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+
+    async def _pulse_tz(bot, chat_id, lang, *, back=True):
+        cap.note_pulse()
+
+    update = _msg_update(other, btn("create_schedule", "ru"), cap)
+    ctx = _ctx(application)
+    with patch(
+        "handlers.stream_schedule.beta_features.is_enabled", return_value=True
+    ), patch("handlers.stream_schedule._pulse_wizard_keyboard", new=_pulse_tz), patch(
+        "handlers.stream_schedule.prem.has_feature",
+        new=AsyncMock(return_value=True),
+    ):
+        await start_stream_schedule(update, ctx)
+        update, _query = _cb_update(other, "stream_sched:mode:skip_today", cap)
+        cap.wrap(bot)
+        state = await stream_schedule_mode_callback(update, ctx)
+
+    assert state == _sched_states()["STREAM_SCHEDULE_TZ"]
+    assert ctx.user_data.get("stream_schedule_tz_resume") == "skip_today"
+    cap.assert_turn("stream_schedule_tz_for_skip_today")
 
 
 async def _scenario_inline_nav_panels(db) -> None:
@@ -8047,6 +8133,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_subscriptions_list_pages(db)
         await _scenario_schedule_deep(db)
         await _scenario_schedule_vacation(db)
+        await _scenario_schedule_skip_today(db)
         await _scenario_schedule_publish_chain(db)
         await _scenario_schedule_deferred_week(db)
         await _scenario_inline_nav_panels(db)

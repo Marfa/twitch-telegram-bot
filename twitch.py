@@ -2286,8 +2286,14 @@ class TwitchClient:
         duration: int | None = None,
         title: str | None = None,
         category_id: str | None = None,
+        is_canceled: bool | None = None,
     ) -> dict[str, Any]:
-        """Update a schedule segment. Raises on error."""
+        """Update a schedule segment. Raises on error.
+
+        ``is_canceled=True`` matches Twitch Creator Dashboard «Skip» for that
+        occurrence (for recurring series, Helix cancels the next upcoming
+        occurrence when the given id is that occurrence).
+        """
         body: dict[str, Any] = {}
         if start_time:
             body["start_time"] = start_time
@@ -2299,6 +2305,8 @@ class TwitchClient:
             body["title"] = title[:140]
         if category_id:
             body["category_id"] = category_id
+        if is_canceled is not None:
+            body["is_canceled"] = bool(is_canceled)
         resp = self._session.patch(
             "https://api.twitch.tv/helix/schedule/segment",
             headers={

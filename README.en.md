@@ -38,7 +38,7 @@
 | Subscriptions | **📋 My subscriptions** in the main menu: paginated list; per sub — enable/disable, edit, delete, **Share**; bottom of the list — **🗑 Delete several** (multi-select), **🧺 Cart** and **⏸ Pause** (cart/pause also on type pick; bottom reply stays main menu); **💬 Stream chat** — Mini App with embed + Helix send / Simple IRC |
 | Streamer Telegram | After manually creating a stream alert, TG channels are appended to the “Setup complete” message after the alert note (Helix/seeds = curated, no disclaimer; otherwise crowd with disclaimer) |
 | Import from Twitch | OAuth → one-time or periodic sync; new follows only, manual subs kept |
-| Stream schedule | **📅 Manage schedule** in **📦 Other**: weekly text wizard; **fix a day** / **vacation** / Twitch publish — **Premium** (“Twitch schedule tools”); **Time zone** (UTC) |
+| Stream schedule | **📅 Manage schedule** in **📦 Other**: weekly text wizard; **fix a day** / **vacation** / **skip today’s stream** / Twitch publish — **Premium** (“Twitch schedule tools”); **Time zone** (UTC) |
 | System alerts | Toggle admin broadcasts (updates / availability / other / **promotions** for non-Premium users / sync / **new betas**, default off, auto-on on first beta opt-in); Twitch outages (status.twitch.com) when availability is on; Cursor (status.cursor.com) — admins with the same toggle; status DMs include a “turn off in Settings” footer |
 | Premium | Trial / Stars month·year·lifetime / à la carte / Twitch sub / premium channel / **gift** — see [Premium](#premium) |
 | Partner program | Referral link, 10% of invitees’ Stars Premium, manual withdrawal requests |
@@ -69,7 +69,7 @@ Also: a Twitch sub to `PREMIUM_TWITCH_LOGIN` (default `marfapr`) grants full Pre
 | Alert types beyond live start | Category change, upcoming (schedule), stream end, Drops (JSON catalog from twitchdrops.app with attribution, hourly digest, stream alerts up to 5 live with Drops-tag priority, description + game page link) |
 | Twitch follow auto-sync | Periodic import of new follows / removal of unfollows |
 | Advanced alert options | Ignore keywords, **category filter** (alert only when the streamer is online in selected Twitch games; up to 5), delayed send, restart mute, repeats and overlap guard, delete previous, pin until stream ends, multistream (prefer GG/VK/YouTube/TikTok online; send after 15 min anyway), AI cover from the game description on send, schedule stream cancel, **private-chat topic per streamer** (up to 5; otherwise alerts by type) |
-| Twitch schedule tools | Publish slots, fix a day, vacation mode on Twitch |
+| Twitch schedule tools | Publish slots, fix a day, vacation mode, skip today’s stream on Twitch |
 | Alert history for 60 days | Free plan keeps 7 days |
 | Deleted subscriptions cart for 30 days | Free plan keeps 10 days |
 | Channel Follow/Unfollow | Monitoring and alerts — Premium; Follow / new Follow & Unfollow lists (last 30 days) available without Premium |
@@ -195,6 +195,7 @@ Twitch Console needs Redirect URL: `https://<service>/oauth/twitch/callback` (se
 | **Create schedule for the week** | Starts the wizard immediately: slots as `HH:MM game | description` (multiple lines = multiple slots; `| description` optional) |
 | **Fix slots for a day** | **Premium** (“Twitch schedule tools”): pick a day → text slots → sync to Twitch |
 | **Vacation mode** | **Premium**: if already on vacation — exit / change dates; otherwise calendar → auto-exit → Twitch Vacation; “Upcoming stream” alerts skipped while on vacation |
+| **Skip today’s stream** | **Premium**: OAuth → cancel remaining slots for today on Twitch (same as Creator Dashboard «Skip») |
 | **Time zone** | Set UTC offset (`UTC+3`, `UTC-5`, …); saved for Twitch publishing |
 
 **Weekly wizard:**
@@ -263,7 +264,7 @@ When a subscription is deleted (manually or via Twitch sync) it is saved to the 
 | 📜 Alert history | DM: 7 days free / 60 days Premium; 🙄/🫣 viewed marks, “viewed all below”, **To unwatched** |
 | 📦 Other | Follow/Unfollow (settings Premium), AI clips (Premium / à la carte), whisper alerts, schedule, what to watch (feeling lucky), chat, game info (IGDB card; upcoming / unknown date — “Remind about release” → release alerts wizard; already out — “Find streams”; for **ru** — “Buy” → https://gglead.org/go22483), channel stats (Premium / à la carte), Proxy VOD (Premium / à la carte) |
 | ↳ 📩 Whisper alerts | On after Twitch OAuth; Telegram gets sender, text, conversation link |
-| ↳ 📅 Manage schedule | Week text free; day / vacation / publish — Premium “Twitch schedule tools” |
+| ↳ 📅 Manage schedule | Week text free; day / vacation / skip today’s stream / publish — Premium “Twitch schedule tools” |
 | ↳ 🎲 What to watch? | Feeling lucky immediately; suggest again |
 | ↳ 💬 Chat | Twitch stream chat Mini App |
 | ⚙️ Settings | Premium, sync, **🤖 Bot settings**, beta, system alerts, partner program |

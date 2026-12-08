@@ -605,6 +605,66 @@ async def _smoke_schedule(db) -> None:
     db.set_vacation_auto_exit_at(_FREE_UID, None)
     assert db.has_any_vacation_auto_exit() is False
 
+    # Skip today's stream — Helix is_canceled for remaining today's slots.
+    from handlers.stream_schedule import _pending_schedule_skip_today
+
+    application, bot = _app(db)
+    db.set_schedule_utc_offset_minutes(_FREE_UID, 0)
+    _pending_schedule_skip_today(application)[_FREE_UID] = {"action": "skip_today"}
+    twitch_skip = application.bot_data["twitch"]
+    twitch_skip.update_schedule_segment = MagicMock()
+    with patch(
+        "handlers.stream_schedule._today_skippable_segment_ids",
+        return_value=["seg-today"],
+    ), patch(
+        "oauth_tokens.apply_oauth_success_tokens", MagicMock()
+    ), patch(
+        "oauth_tokens.restore_after_twitch_oauth", new=AsyncMock()
+    ):
+        await _complete_schedule_publish(
+            application,
+            _FREE_UID,
+            None,
+            {
+                "access_token": "tok",
+                "refresh_token": "ref",
+                "twitch_user_id": "b1",
+            },
+        )
+    twitch_skip.update_schedule_segment.assert_called_once_with(
+        "tok", "b1", "seg-today", is_canceled=True
+    )
+    sent_skip = " ".join(
+        str(c.args[1]) for c in bot.send_message.await_args_list if c.args
+    )
+    assert "пропущен" in sent_skip.lower() or "skip" in sent_skip.lower()
+    assert _FREE_UID not in _pending_schedule_skip_today(application)
+
+    application, bot = _app(db)
+    _pending_schedule_skip_today(application)[_FREE_UID] = {"action": "skip_today"}
+    with patch(
+        "handlers.stream_schedule._today_skippable_segment_ids",
+        return_value=[],
+    ), patch(
+        "oauth_tokens.apply_oauth_success_tokens", MagicMock()
+    ), patch(
+        "oauth_tokens.restore_after_twitch_oauth", new=AsyncMock()
+    ):
+        await _complete_schedule_publish(
+            application,
+            _FREE_UID,
+            None,
+            {
+                "access_token": "tok",
+                "refresh_token": "ref",
+                "twitch_user_id": "b1",
+            },
+        )
+    sent_none = " ".join(
+        str(c.args[1]) for c in bot.send_message.await_args_list if c.args
+    )
+    assert "нет эфиров" in sent_none.lower() or "no streams" in sent_none.lower()
+
     # After bot restart: conversation gone, slots/vacation inline still on screen.
     from bot import orphan_stream_schedule_callback
 

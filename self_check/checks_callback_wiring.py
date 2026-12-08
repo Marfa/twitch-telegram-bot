@@ -256,6 +256,7 @@ _EXTRA_CALLBACKS: tuple[tuple[str, str], ...] = (
     ("edit_type_pick_cancel", f"edit_type_pick_cancel:change:{_SAMPLE_SUB}"),
     ("stream_sched_mode", "stream_sched:mode:week"),
     ("stream_sched_vacation", "stream_sched:mode:vacation"),
+    ("stream_sched_skip_today", "stream_sched:mode:skip_today"),
     ("stream_sched_vac_manage", "stream_sched:vac_manage:exit"),
     ("stream_sched_vac_auto", "stream_sched:vac_auto:1"),
     ("vac_month", "vac:month:2026-09"),
