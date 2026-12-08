@@ -470,7 +470,7 @@
   "stream_schedule_confirm": "Сформировать расписание?",
   "stream_schedule_yes": "✅ Создать",
   "stream_schedule_no": "❌ Отменить",
-  "stream_schedule_slots_prompt": "Укажите слоты на {date} — по одному в строке:\n15:30 Deponia\n18:40 Just Chatting | Вечерний чат\n\nФормат: ЧЧ:ММ игра | описание\nИгра — категория на Twitch; текст после | — поле «Описание» в расписании (можно без |).",
+  "stream_schedule_slots_prompt": "Укажите слоты на {date} — по одному в строке:\n15:30 Deponia\n18:40 Just Chatting | Вечерний чат\n\nФормат: ЧЧ:ММ игра | описание",
   "stream_schedule_slots_invalid": "Формат: ЧЧ:ММ игра | описание — по одному слоту в строке.\nПример:\n15:30 Deponia\n18:40 Just Chatting | Вечерний чат\n\nИгра — категория; после | — Описание в расписании Twitch.",
   "stream_schedule_slots_edit_prompt": "Укажите слот на {date} одной строкой:\n15:30 Deponia | Проходим главу 3",
   "stream_schedule_slots_edit_one_line": "При правке слота нужна одна строка: ЧЧ:ММ игра | описание",

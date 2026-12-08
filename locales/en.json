@@ -469,7 +469,7 @@
   "stream_schedule_confirm": "Create the schedule?",
   "stream_schedule_yes": "✅ Create",
   "stream_schedule_no": "❌ Cancel",
-  "stream_schedule_slots_prompt": "Enter slots for {date} — one per line:\n15:30 Deponia\n18:40 Just Chatting | Evening chat\n\nFormat: HH:MM game | description\nGame is the Twitch category; text after | fills the schedule Description ( | is optional).",
+  "stream_schedule_slots_prompt": "Enter slots for {date} — one per line:\n15:30 Deponia\n18:40 Just Chatting | Evening chat\n\nFormat: HH:MM game | description",
   "stream_schedule_slots_invalid": "Format: HH:MM game | description — one slot per line.\nExample:\n15:30 Deponia\n18:40 Just Chatting | Evening chat\n\nGame = category; after | = Description on the Twitch schedule.",
   "stream_schedule_slots_edit_prompt": "Enter one slot for {date} on a single line:\n15:30 Deponia | Chapter 3 run",
   "stream_schedule_slots_edit_one_line": "When editing a slot, send a single line: HH:MM game | description",

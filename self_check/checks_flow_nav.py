@@ -3729,9 +3729,11 @@ async def _scenario_menu_fullwidth_button_rows(db) -> None:
 
     for loc in SUPPORTED_LOCALES:
         other_rows = _rows(other_menu_inline(loc))
-        assert other_rows[0] == [btn("follow_monitor", loc)]
-        assert other_rows[3] == [btn("watch", loc)]
-        assert len(other_rows[1]) == 2 and len(other_rows[2]) == 2
+        assert len(other_rows[0]) == 2 and len(other_rows[1]) == 2
+        assert len(other_rows[2]) == 2
+        assert other_rows[3] == [btn("follow_monitor", loc)]
+        assert other_rows[4] == [btn("watch", loc)]
+        assert other_rows[5] == [btn("channel_stats", loc)]
 
         settings_rows = _rows(
             settings_menu_inline(loc, beta_enrolled=0, beta_total=0)
@@ -3750,12 +3752,14 @@ async def _scenario_menu_fullwidth_button_rows(db) -> None:
         assert [btn("pause_notifications", loc)] in subs_rows
 
         new_other_rows = _rows(new_sub_other_keyboard(loc))
-        assert new_other_rows[0] == [btn("follow_monitor", loc)]
-        assert new_other_rows[3] == [btn("watch", loc)]
+        assert new_other_rows[3] == [btn("follow_monitor", loc)]
+        assert new_other_rows[4] == [btn("watch", loc)]
+        assert new_other_rows[5] == [btn("channel_stats", loc)]
 
         legacy_other = _rows(other_menu(loc))
-        assert legacy_other[0] == [btn("follow_monitor", loc)]
-        assert legacy_other[3] == [btn("watch", loc)]
+        assert legacy_other[3] == [btn("follow_monitor", loc)]
+        assert legacy_other[4] == [btn("watch", loc)]
+        assert legacy_other[5] == [btn("channel_stats", loc)]
 
         legacy_settings = _rows(
             settings_menu(loc, beta_enrolled=0, beta_total=0)
@@ -3781,12 +3785,13 @@ async def _scenario_menu_fullwidth_button_rows(db) -> None:
             for b in row
         )
     )
-    assert len(other_sent.inline_keyboard[0]) == 1
-    assert other_sent.inline_keyboard[0][0].callback_data == (
+    assert len(other_sent.inline_keyboard[0]) == 2
+    assert len(other_sent.inline_keyboard[3]) == 1
+    assert other_sent.inline_keyboard[3][0].callback_data == (
         "menu_other:follow_monitor"
     )
-    assert len(other_sent.inline_keyboard[3]) == 1
-    assert other_sent.inline_keyboard[3][0].callback_data == "menu_other:watch"
+    assert len(other_sent.inline_keyboard[4]) == 1
+    assert other_sent.inline_keyboard[4][0].callback_data == "menu_other:watch"
     cap.assert_turn("menu_fullwidth_other")
 
     application, bot = _app(db)
@@ -3857,12 +3862,12 @@ async def _scenario_wizard_alert_type_other(db) -> None:
             for b in row
         )
     )
-    assert len(other_kb.inline_keyboard[0]) == 1
-    assert other_kb.inline_keyboard[0][0].callback_data == (
+    assert len(other_kb.inline_keyboard[3]) == 1
+    assert other_kb.inline_keyboard[3][0].callback_data == (
         "new_sub_other:follow_monitor"
     )
-    assert len(other_kb.inline_keyboard[3]) == 1
-    assert other_kb.inline_keyboard[3][0].callback_data == "new_sub_other:watch"
+    assert len(other_kb.inline_keyboard[4]) == 1
+    assert other_kb.inline_keyboard[4][0].callback_data == "new_sub_other:watch"
     cap.assert_turn("wizard_alert_type_other")
 
     cap = _BotCapture()
@@ -4201,9 +4206,10 @@ async def _scenario_other_channel_stats(db) -> None:
 
     other_labels = [b.text for row in other_menu("ru").keyboard for b in row]
     assert btn("channel_stats", "ru") in other_labels
-    assert other_labels.index(btn("game_info", "ru")) < other_labels.index(
-        btn("channel_stats", "ru")
-    )
+    gi = other_labels.index(btn("game_info", "ru"))
+    assert gi < other_labels.index(btn("follow_monitor", "ru"))
+    assert gi < other_labels.index(btn("watch", "ru"))
+    assert gi < other_labels.index(btn("channel_stats", "ru"))
     assert markup_has_escape_hatch(other_menu("ru"))
     assert markup_has_escape_hatch(new_sub_other_keyboard("ru"))
     assert any(

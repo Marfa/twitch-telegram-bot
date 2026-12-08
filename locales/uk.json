@@ -453,7 +453,7 @@
   "stream_schedule_confirm": "Сформувати розклад?",
   "stream_schedule_yes": "✅ Створити",
   "stream_schedule_no": "❌ Скасувати",
-  "stream_schedule_slots_prompt": "Вкажіть слоти на {date} — по одному в рядку:\n15:30 Deponia\n18:40 Just Chatting | Вечірній чат\n\nФормат: ГГ:ХХ гра | опис\nГра — категорія на Twitch; текст після | — поле «Опис» у розкладі (можна без |).",
+  "stream_schedule_slots_prompt": "Вкажіть слоти на {date} — по одному в рядку:\n15:30 Deponia\n18:40 Just Chatting | Вечірній чат\n\nФормат: ГГ:ХХ гра | опис",
   "stream_schedule_slots_invalid": "Формат: ГГ:ХХ гра | опис — по одному слоту в рядку.\nПриклад:\n15:30 Deponia\n18:40 Just Chatting | Вечірній чат\n\nГра — категорія; після | — Опис у розкладі Twitch.",
   "stream_schedule_slots_edit_prompt": "Вкажіть слот на {date} одним рядком:\n15:30 Deponia | Проходимо главу 3",
   "stream_schedule_slots_edit_one_line": "При правці слоту потрібен один рядок: ГГ:ХХ гра | опис",

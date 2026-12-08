@@ -502,13 +502,13 @@ def other_menu(lang: str, *, user_id: int | None = None) -> ReplyKeyboardMarkup:
             return stream_chat_reply_button(lang, user_id=user_id)
         return KeyboardButton(btn(key, lang))
 
-    # follow_monitor / watch / channel_stats stay full-width (half-row truncates).
+    # Pairs first; full-width long labels after «Об игре».
     rows = [
-        [_kb("follow_monitor")],
         [_kb("ai_clips"), _kb("vod_proxy")],
         [_kb("whisper_alerts"), _kb("create_schedule")],
-        [_kb("watch")],
         [_kb("chat"), _kb("game_info")],
+        [_kb("follow_monitor")],
+        [_kb("watch")],
         [_kb("channel_stats")],
         [_kb("back")],
     ]
@@ -541,13 +541,13 @@ def other_menu_inline(
             )
         return InlineKeyboardButton(btn(key, lang), callback_data=f"menu_other:{key}")
 
-    # follow_monitor / watch stay full-width (labels too long for half-row).
+    # Pairs first; full-width long labels after «Об игре».
     rows = [
-        [_btn("follow_monitor")],
         [_btn("ai_clips"), _btn("vod_proxy")],
         [_btn("whisper_alerts"), _btn("create_schedule")],
-        [_btn("watch")],
         [_btn("chat"), _btn("game_info")],
+        [_btn("follow_monitor")],
+        [_btn("watch")],
         [_btn("channel_stats")],
     ]
     # No «Главное меню» — main reply keyboard stays; panel is just a picker.
@@ -3213,13 +3213,13 @@ def new_sub_other_keyboard(
             btn(key, lang), callback_data=f"new_sub_other:{key}"
         )
 
-    # Same row layout as other_menu_inline (full-width long labels).
+    # Same row layout as other_menu_inline (pairs, then full-width).
     rows = [
-        [_btn("follow_monitor")],
         [_btn("ai_clips"), _btn("vod_proxy")],
         [_btn("whisper_alerts"), _btn("create_schedule")],
-        [_btn("watch")],
         [_btn("chat"), _btn("game_info")],
+        [_btn("follow_monitor")],
+        [_btn("watch")],
         [_btn("channel_stats")],
         [
             InlineKeyboardButton(

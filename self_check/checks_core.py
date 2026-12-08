@@ -2590,11 +2590,11 @@ def check_core() -> None:
         ]
         other_kb = other_menu(loc).keyboard
         assert [[b.text for b in row] for row in other_kb] == [
-            [btn("follow_monitor", loc)],
             [btn("ai_clips", loc), btn("vod_proxy", loc)],
             [btn("whisper_alerts", loc), btn("create_schedule", loc)],
-            [btn("watch", loc)],
             [btn("chat", loc), btn("game_info", loc)],
+            [btn("follow_monitor", loc)],
+            [btn("watch", loc)],
             [btn("channel_stats", loc)],
             [btn("back", loc)],
         ]

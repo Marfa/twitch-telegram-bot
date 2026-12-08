@@ -453,7 +453,7 @@
   "stream_schedule_confirm": "Creare il programma?",
   "stream_schedule_yes": "✅ Crea",
   "stream_schedule_no": "❌ Annulla",
-  "stream_schedule_slots_prompt": "Inserisci gli slot per {date} — uno per riga:\n15:30 Deponia\n18:40 Just Chatting | Chat serale\n\nFormato: HH:MM gioco | descrizione\nIl gioco è la categoria Twitch; il testo dopo | riempie la Descrizione del programma ( | è opzionale).",
+  "stream_schedule_slots_prompt": "Inserisci gli slot per {date} — uno per riga:\n15:30 Deponia\n18:40 Just Chatting | Chat serale\n\nFormato: HH:MM gioco | descrizione",
   "stream_schedule_slots_invalid": "Formato: HH:MM gioco | descrizione — uno slot per riga.\nEsempio:\n15:30 Deponia\n18:40 Just Chatting | Chat serale\n\nGioco = categoria; dopo | = Descrizione nel programma Twitch.",
   "stream_schedule_slots_edit_prompt": "Inserisci uno slot per {date} su una sola riga:\n15:30 Deponia | Capitolo 3",
   "stream_schedule_slots_edit_one_line": "Quando modifichi uno slot, invia una sola riga: HH:MM gioco | descrizione",
