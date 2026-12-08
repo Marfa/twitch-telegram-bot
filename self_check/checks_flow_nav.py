@@ -66,6 +66,23 @@ _FREE_UID = 900001
 _ADMIN_UID = 1
 
 
+def _assert_no_submenu_sticky(
+    markups: list, *, lang: str = "ru", user_id: int = _FREE_UID
+) -> None:
+    """Inline panels may pulse main_menu; submenu reply keyboards stay forbidden."""
+    from bot_helpers import _menu
+
+    expected = {b.text for row in _menu(lang, user_id).keyboard for b in row}
+    for m in markups:
+        kb = getattr(m, "keyboard", None)
+        if not kb:
+            continue
+        got = {b.text for row in kb for b in row}
+        assert got == expected, (
+            f"submenu sticky reply keyboard not allowed: {sorted(got - expected)}"
+        )
+
+
 class _BotCapture:
     def __init__(self) -> None:
         self.markups: list = []
@@ -3946,8 +3963,8 @@ async def _scenario_stream_chat_webapp_and_menu_commands(db) -> None:
             )
             for m in cap.markups
         )
-        # Other is an inline panel — must not replace the main reply keyboard.
-        assert not any(getattr(m, "keyboard", None) for m in cap.markups)
+        # Other is an inline panel; pulse may refresh main_menu (Android sticky).
+        _assert_no_submenu_sticky(cap.markups, user_id=_FREE_UID)
         cap.assert_turn("other_menu_chat_webapp")
 
         application, bot = _app(db)
@@ -6444,7 +6461,7 @@ async def _scenario_inline_nav_panels(db) -> None:
     update = _msg_update(_FREE_UID, btn("settings", "ru"), cap)
     await open_settings_menu(update, ctx)
     assert "menu_settings:bot_settings" in _inline_cbs(cap)
-    assert not any(getattr(m, "keyboard", None) for m in cap.markups)
+    _assert_no_submenu_sticky(cap.markups, user_id=_FREE_UID)
     cap.assert_turn("inline_nav_settings")
 
     update = _msg_update(_FREE_UID, btn("bot_settings", "ru"), cap)
@@ -6499,7 +6516,7 @@ async def _scenario_inline_nav_panels(db) -> None:
     with patch("bot._is_admin", return_value=True):
         await open_admin_menu(update, ctx)
     assert "menu_admin:broadcast" in _inline_cbs(cap)
-    assert not any(getattr(m, "keyboard", None) for m in cap.markups)
+    _assert_no_submenu_sticky(cap.markups, user_id=_ADMIN_UID)
 
     update = _msg_update(_ADMIN_UID, btn("broadcast", "ru"), cap)
     with patch("handlers.broadcast._can_use_admin_tools", return_value=True):
@@ -6507,7 +6524,7 @@ async def _scenario_inline_nav_panels(db) -> None:
     cbs = _inline_cbs(cap)
     assert "menu_broadcast:broadcast_new" in cbs
     assert "menu_broadcast:scheduled_broadcasts" in cbs
-    assert not any(getattr(m, "keyboard", None) for m in cap.markups)
+    _assert_no_submenu_sticky(cap.markups, user_id=_ADMIN_UID)
 
     update, query = _cb_update(_ADMIN_UID, "menu_broadcast:back", cap)
     with patch("handlers.broadcast._can_use_admin_tools", return_value=True):
@@ -8250,7 +8267,8 @@ async def _scenario_premium_early_soft(db) -> None:
 
 
 async def _run_flow_nav_checks() -> None:
-    with tempfile.TemporaryDirectory() as td:
+    # Skip pulse settle delay (0.35s) so flow_nav stays fast under CI.
+    with patch("bot_helpers.asyncio.sleep", new=AsyncMock()), tempfile.TemporaryDirectory() as td:
         db = open_database(Path(td) / "flow_nav.db")
         db.upsert_user(_FREE_UID)
         db.set_user_locale(_FREE_UID, "ru")
