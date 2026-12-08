@@ -216,6 +216,75 @@ def _cb_update(user_id: int, data: str, capture: _BotCapture | None = None):
     return update, query
 
 
+def _btn_vis_len(text: str) -> int:
+    """Rough display width: emoji / symbol blocks ≈ 2 columns."""
+    text = text.replace("\ufe0f", "")
+    n = 0
+    for ch in text:
+        o = ord(ch)
+        if o == 0x200D:
+            continue
+        if o >= 0x1F300 or 0x2600 <= o <= 0x27BF or 0x1F1E6 <= o <= 0x1F1FF:
+            n += 2
+        else:
+            n += 1
+    return n
+
+
+# Soft budgets for ~360px Telegram mobile (single-line ellipsis).
+_BTN_FIT_BUDGET = {1: 28, 2: 16, 3: 10}
+
+
+def _check_menu_button_label_fit() -> None:
+    """Paired menu rows must keep labels within mobile half-width budgets."""
+    from i18n import (
+        bot_settings_menu_inline,
+        other_menu_inline,
+        settings_menu_inline,
+        subscriptions_menu_inline,
+    )
+
+    builders = (
+        ("main_menu", lambda loc: main_menu(loc)),
+        ("other_menu", lambda loc: other_menu(loc)),
+        ("other_menu_inline", lambda loc: other_menu_inline(loc)),
+        (
+            "settings_menu",
+            lambda loc: settings_menu(loc, beta_enrolled=0, beta_total=0),
+        ),
+        (
+            "settings_menu_inline",
+            lambda loc: settings_menu_inline(loc, beta_enrolled=0, beta_total=0),
+        ),
+        ("bot_settings_menu", lambda loc: bot_settings_menu(loc)),
+        ("bot_settings_menu_inline", lambda loc: bot_settings_menu_inline(loc)),
+        (
+            "subscriptions_menu_inline",
+            lambda loc: subscriptions_menu_inline(
+                loc, delete=True, cart=True, pause_notifications=True
+            ),
+        ),
+        ("new_sub_other_keyboard", lambda loc: new_sub_other_keyboard(loc)),
+    )
+    for loc in SUPPORTED_LOCALES:
+        for name, build in builders:
+            markup = build(loc)
+            rows = getattr(markup, "inline_keyboard", None) or getattr(
+                markup, "keyboard", None
+            )
+            assert rows, f"{name} ({loc}) empty keyboard"
+            for i, row in enumerate(rows):
+                cols = len(row)
+                budget = _BTN_FIT_BUDGET.get(cols, 7)
+                for b in row:
+                    label = getattr(b, "text", None) or ""
+                    vl = _btn_vis_len(label)
+                    assert vl <= budget, (
+                        f"{name} ({loc}) row {i} cols={cols}: "
+                        f"{label!r} vis={vl} > budget {budget}"
+                    )
+
+
 def _check_submenu_reply_keyboards() -> None:
     from i18n import (
         admin_menu_inline,
@@ -3639,6 +3708,116 @@ async def _scenario_wizard_giveaways_discount(db) -> None:
     cap.assert_turn("wizard_giveaways_discount_back_hub")
 
 
+async def _scenario_menu_fullwidth_button_rows(db) -> None:
+    """§1.4 / §8 — long labels stay full-width (Other / Settings / Subs / New→Other)."""
+    from handlers.settings import open_other_menu, open_settings_menu
+    from i18n import (
+        other_menu_inline,
+        settings_menu_inline,
+        subscriptions_menu_inline,
+    )
+
+    def _rows(markup):
+        return [
+            [b.text for b in row]
+            for row in (
+                getattr(markup, "inline_keyboard", None)
+                or getattr(markup, "keyboard", None)
+                or []
+            )
+        ]
+
+    for loc in SUPPORTED_LOCALES:
+        other_rows = _rows(other_menu_inline(loc))
+        assert other_rows[0] == [btn("follow_monitor", loc)]
+        assert other_rows[3] == [btn("watch", loc)]
+        assert len(other_rows[1]) == 2 and len(other_rows[2]) == 2
+
+        settings_rows = _rows(
+            settings_menu_inline(loc, beta_enrolled=0, beta_total=0)
+        )
+        assert any(
+            row == [btn("sys_notifications", loc)] for row in settings_rows
+        )
+
+        subs_rows = _rows(
+            subscriptions_menu_inline(
+                loc, delete=True, cart=True, pause_notifications=True
+            )
+        )
+        assert subs_rows[0] == [btn("delete", loc)]
+        assert [btn("cart", loc)] in subs_rows
+        assert [btn("pause_notifications", loc)] in subs_rows
+
+        new_other_rows = _rows(new_sub_other_keyboard(loc))
+        assert new_other_rows[0] == [btn("follow_monitor", loc)]
+        assert new_other_rows[3] == [btn("watch", loc)]
+
+        legacy_other = _rows(other_menu(loc))
+        assert legacy_other[0] == [btn("follow_monitor", loc)]
+        assert legacy_other[3] == [btn("watch", loc)]
+
+        legacy_settings = _rows(
+            settings_menu(loc, beta_enrolled=0, beta_total=0)
+        )
+        assert any(
+            row == [btn("sys_notifications", loc)] for row in legacy_settings
+        )
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    await open_other_menu(_msg_update(_FREE_UID, btn("other", "ru"), cap), ctx)
+    other_sent = next(
+        m
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        and any(
+            (b.callback_data or "") == "menu_other:follow_monitor"
+            for row in m.inline_keyboard
+            for b in row
+        )
+    )
+    assert len(other_sent.inline_keyboard[0]) == 1
+    assert other_sent.inline_keyboard[0][0].callback_data == (
+        "menu_other:follow_monitor"
+    )
+    assert len(other_sent.inline_keyboard[3]) == 1
+    assert other_sent.inline_keyboard[3][0].callback_data == "menu_other:watch"
+    cap.assert_turn("menu_fullwidth_other")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    await open_settings_menu(
+        _msg_update(_FREE_UID, btn("settings", "ru"), cap), ctx
+    )
+    settings_sent = next(
+        m
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        and any(
+            (b.callback_data or "") == "menu_settings:sys_notifications"
+            for row in m.inline_keyboard
+            for b in row
+        )
+    )
+    sys_row = next(
+        row
+        for row in settings_sent.inline_keyboard
+        if any(
+            (b.callback_data or "") == "menu_settings:sys_notifications"
+            for b in row
+        )
+    )
+    assert len(sys_row) == 1
+    cap.assert_turn("menu_fullwidth_settings")
+
+
 async def _scenario_wizard_alert_type_other(db) -> None:
     """§2.1 Other — inline Other features; Back returns to alert type."""
     from handlers.wizard import _wz, alert_type_open_other, receive_new_sub_other
@@ -3668,6 +3847,22 @@ async def _scenario_wizard_alert_type_other(db) -> None:
     assert btn("channel_stats", "ru") in labels
     assert btn("wizard_back", "ru") in labels
     assert btn("wizard_cancel", "ru") not in labels
+    other_kb = next(
+        m
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        and any(
+            (b.callback_data or "") == "new_sub_other:follow_monitor"
+            for row in m.inline_keyboard
+            for b in row
+        )
+    )
+    assert len(other_kb.inline_keyboard[0]) == 1
+    assert other_kb.inline_keyboard[0][0].callback_data == (
+        "new_sub_other:follow_monitor"
+    )
+    assert len(other_kb.inline_keyboard[3]) == 1
+    assert other_kb.inline_keyboard[3][0].callback_data == "new_sub_other:watch"
     cap.assert_turn("wizard_alert_type_other")
 
     cap = _BotCapture()
@@ -8106,6 +8301,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_giveaways_hub(db)
         await _scenario_wizard_giveaways_discount(db)
         await _scenario_wizard_alert_type_other(db)
+        await _scenario_menu_fullwidth_button_rows(db)
         await _scenario_stream_chat_webapp_and_menu_commands(db)
         await _scenario_other_game_info(db)
         await _scenario_other_channel_stats(db)
@@ -8150,4 +8346,5 @@ async def _run_flow_nav_checks() -> None:
 def check_flow_nav() -> None:
     _check_submenu_reply_keyboards()
     _check_inline_wizard_keyboards()
+    _check_menu_button_label_fit()
     asyncio.run(_run_flow_nav_checks())

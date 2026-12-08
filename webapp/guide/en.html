@@ -59,10 +59,10 @@
  <table>
  <thead><tr><th>Button</th><th>Purpose</th></tr></thead>
  <tbody>
- <tr><td>➕ New subscription</td><td>Create an alert for a streamer</td></tr>
- <tr><td>⬇️ Import subscriptions</td><td>Pull follows from Twitch</td></tr>
- <tr><td>📋 My subscriptions</td><td>List, toggle, edit, delete</td></tr>
- <tr><td>📜 Alert history</td><td>What the bot already sent</td></tr>
+ <tr><td>➕ New</td><td>Create an alert for a streamer</td></tr>
+ <tr><td>⬇️ Import</td><td>Pull follows from Twitch</td></tr>
+ <tr><td>📋 Subs</td><td>List, toggle, edit, delete</td></tr>
+ <tr><td>📜 History</td><td>What the bot already sent</td></tr>
  <tr><td>📦 Other</td><td>Follow/Unfollow, AI clips (Premium / à la carte), Proxy VOD (Premium / à la carte), whispers, schedule, What to watch (feeling lucky), chat, game info, channel stats (Premium / à la carte)</td></tr>
  <tr><td>⚙️ Settings</td><td>Premium, sync, default settings, language, partner, …</td></tr>
  <tr><td>❓ Help</td><td>Contacts and this guide</td></tr>
@@ -70,7 +70,7 @@
  </table>
 
  <h2 id="new">3. New subscription</h2>
- <p>Tap <strong>➕ New subscription</strong>. First choose an alert type:</p>
+ <p>Tap <strong>➕ New</strong>. First choose an alert type:</p>
  <table>
  <thead><tr><th>Type</th><th>When you get a message</th></tr></thead>
  <tbody>
@@ -98,7 +98,7 @@
  <div class="note">Free plan: at most <strong>5 active</strong> alerts. A 6th is created paused — enable after upgrade or pause another. marfapr and paid streamer channel advertising do not count toward that cap.</div>
 
  <h2 id="import">4. Import from Twitch</h2>
- <p><strong>⬇️ Import subscriptions</strong> → if Twitch is already authorized: <strong>Import subscriptions manually</strong>; otherwise OAuth (the bot shows a short privacy notice and Twitch disclaimer; details on <code>/privacy</code>) → pick a mode:</p>
+ <p><strong>⬇️ Import</strong> → if Twitch is already authorized: <strong>Import subscriptions manually</strong>; otherwise OAuth (the bot shows a short privacy notice and Twitch disclaimer; details on <code>/privacy</code>) → pick a mode:</p>
  <ul>
  <li><strong>One-time import</strong> — add follows now; token is not stored.</li>
  <li><strong>Sync</strong> <span class="star">⭐</span> — every N days add new follows and remove unfollowed imports. Manual/edited alerts are left alone unless you confirm. Period is managed in Settings.</li>
@@ -106,7 +106,7 @@
  <p>After import, new alerts stay <strong>paused</strong>. The bot explains the free active-alert cap (usually 5) and offers <strong>«Enable first N»</strong> or pick channels one by one.</p>
 
  <h2 id="subs">5. My subscriptions</h2>
- <p><strong>📋 My subscriptions</strong> — paginated list. Per subscription:</p>
+ <p><strong>📋 Subs</strong> — paginated list. Per subscription:</p>
  <ul>
  <li>enable / disable;</li>
  <li>edit (channel, text, options, destination);</li>
@@ -116,8 +116,8 @@
  <p>Lower list buttons: <strong>delete subscription</strong> (multi-select), <strong>cart</strong> (restore deleted with the same details as the subscriptions list: 10 days free, 30 Premium) and <strong>pause all alerts</strong>.</p>
 
  <h2 id="history">6. Alert history</h2>
- <p><strong>📜 Alert history</strong> — what the bot already sent. Kept 7 days free, 60 with Premium. You can mark items as viewed.</p>
- <p>DM alerts include a <strong>⏸ Pause alert</strong> button — it disables only that subscription (without blocking the bot). It is not shown in groups or channels. Turn it back on in <strong>📋 My subscriptions</strong>.</p>
+ <p><strong>📜 History</strong> — what the bot already sent. Kept 7 days free, 60 with Premium. You can mark items as viewed.</p>
+ <p>DM alerts include a <strong>⏸ Pause alert</strong> button — it disables only that subscription (without blocking the bot). It is not shown in groups or channels. Turn it back on in <strong>📋 Subs</strong>.</p>
 
  <h2 id="other">7. Other</h2>
  <h3>👥 Follow/Unfollow</h3>
@@ -129,7 +129,7 @@
  <h3>▶️ Proxy VOD</h3>
  <p>⭐ Premium / à la carte. If a Twitch VOD is unavailable in your country, open <strong>📦 Other → ▶️ Proxy VOD</strong> and send a VOD link (for example, <code>https://www.twitch.tv/videos/1234567890</code>). The bot replies with a personal player page: playback goes through the bot server, quality goes up to source, and you can pick another quality in the player. The link is valid for 24 hours; do not share it publicly — anyone with the link can watch. Public VODs only: subscriber-only recordings will not play via proxy. The player has a theatre mode (button or the T key), a frame preview when hovering the seek bar, and it remembers where you stopped — reopening the page resumes from the same point. If the bot tracked this broadcast live, category chapters appear under the video — click one to jump to its start. While a link is still active, it is also listed on the Proxy VOD screen under “Generated links”.</p>
 
- <h3>📩 Whisper alerts</h3>
+ <h3>📩 Whispers</h3>
  <p>Notify you about incoming Twitch whispers. First enable requires Twitch OAuth.</p>
 
  <h3 id="schedule">📅 Stream schedule</h3>
@@ -139,20 +139,20 @@
  <p>In <strong>📦 Other</strong> — feeling-lucky immediately (random games → live). “Filters / new search” opens the <strong>Game alert</strong> wizard.</p>
 
  <h3>🎲 Game alert</h3>
- <p>Entry: <strong>➕ New subscription</strong> → type “Game alert” (under Drops). One Twitch category → filters next (tags, viewers, language, exclude 18+ — checkbox, no extra step). When creating an alert — choose <strong>real-time</strong> or <strong>hourly digest</strong> (with “Show more” pagination). If nothing is live — recent VODs. Save a filter and catch new streams (realtime: up to 5 in one message); listed under its own category in My subscriptions; <strong>✏️</strong> edits tags / viewers / language / exclude 18+ / delivery mode / frequency in minutes for realtime (default 60, 0 = off).</p>
+ <p>Entry: <strong>➕ New</strong> → type “Game alert” (under Drops). One Twitch category → filters next (tags, viewers, language, exclude 18+ — checkbox, no extra step). When creating an alert — choose <strong>real-time</strong> or <strong>hourly digest</strong> (with “Show more” pagination). If nothing is live — recent VODs. Save a filter and catch new streams (realtime: up to 5 in one message); listed under its own category in My subscriptions; <strong>✏️</strong> edits tags / viewers / language / exclude 18+ / delivery mode / frequency in minutes for realtime (default 60, 0 = off).</p>
 
  <h3>📅 Release alerts</h3>
- <p><strong>➕ New subscription</strong> → “Release alerts” (under Game alert). Search a game in IGDB (“Searching games…” — local dump first, live API if missing), pick dates/platforms, and how many days before to notify (0 = on release day). If the release date is unknown, the alert is still created and filled in when the date appears in the database. One subscription per game; shared free active cap of 5 with all alert types; after notify for every selected platform the alert is paused (note in the message + “Delete alert” button). Editor can change only days and platforms. Share (📤) is available. On the game card for <strong>ru</strong> locale — a “Buy” button (https://gglead.org/go22483). Data source: <a href="https://www.igdb.com">IGDB.com</a>.</p>
+ <p><strong>➕ New</strong> → “Release alerts” (under Game alert). Search a game in IGDB (“Searching games…” — local dump first, live API if missing), pick dates/platforms, and how many days before to notify (0 = on release day). If the release date is unknown, the alert is still created and filled in when the date appears in the database. One subscription per game; shared free active cap of 5 with all alert types; after notify for every selected platform the alert is paused (note in the message + “Delete alert” button). Editor can change only days and platforms. Share (📤) is available. On the game card for <strong>ru</strong> locale — a “Buy” button (https://gglead.org/go22483). Data source: <a href="https://www.igdb.com">IGDB.com</a>.</p>
 
  <h3>🎁 Game giveaways</h3>
- <p><strong>➕ New subscription</strong> → “Game giveaways” (under Release alerts). Pick stores and platforms (multi-select). Optionally “Choose discount percent” (0–99: also include IsThereAnyDeal deals at that cut or higher; 100 — free giveaways only). When stores and platforms are set, you get game cards right away (photo + caption; “Go to store” / “Find streams”; 5 at a time, “Show more”). New games arrive as a short list summary with a “Details” button. Sources: <a href="https://www.gamerpower.com">GamerPower.com</a>, <a href="https://isthereanydeal.com">IsThereAnyDeal.com</a>, <a href="https://www.igdb.com">IGDB.com</a>.</p>
+ <p><strong>➕ New</strong> → “Game giveaways” (under Release alerts). Pick stores and platforms (multi-select). Optionally “Choose discount percent” (0–99: also include IsThereAnyDeal deals at that cut or higher; 100 — free giveaways only). When stores and platforms are set, you get game cards right away (photo + caption; “Go to store” / “Find streams”; 5 at a time, “Show more”). New games arrive as a short list summary with a “Details” button. Sources: <a href="https://www.gamerpower.com">GamerPower.com</a>, <a href="https://isthereanydeal.com">IsThereAnyDeal.com</a>, <a href="https://www.igdb.com">IGDB.com</a>.</p>
 
  <h3 id="chat">💬 Chat</h3>
  <p>Mini App to read and send Twitch stream chat. In Embed mode, type in the field under the chat (after “Log in Twitch” in the header) — Twitch’s own login inside Telegram does not work; “Simple” is a lighter chat view. Read and send are free with no daily cap.</p>
 
- <h3>🎮 Game info</h3>
+ <h3>🎮 Game</h3>
  <p>In <strong>📦 Other</strong> — search a game in IGDB (same search as Release alerts: local dump, then live API). After you pick a game — a card with genre, publisher, developer, platforms, release dates (out or planned) and summary. If the release is still upcoming or the date is unknown — “Remind about release” (opens the Release alerts wizard for that game); if it is already out — “Find streams for this game”. For <strong>ru</strong> locale the card also has “Buy” (https://gglead.org/go22483). Source: <a href="https://www.igdb.com">IGDB.com</a>.</p>
- <h3>📊 Channel stats</h3>
+ <h3>📊 Channel</h3>
  <p>Premium / à la carte. Confirm your Twitch via OAuth — the bot sends a PNG card (average/peak viewers, airtime, games). While the feature is active, Helix polls about every 10 minutes; some figures may be enriched from TwitchTracker. When Premium ends, polling pauses and history is kept.</p>
 
  <h2 id="settings">8. Settings &amp; Premium</h2>
@@ -163,7 +163,7 @@
  <li><strong>System notifications</strong> — bot updates, availability (bot / Twitch), other, promotions; status DMs note that you can turn them off.</li>
  <li><strong>Beta mode</strong> — early access to new features.</li>
  <li><strong>Partner program</strong> — referral link and a cut of invitees’ Stars Premium.</li>
- <li><strong>🤖 Bot settings</strong> — language, ignored words (incl. IGDB), auth tokens, topic support (on by default for new users; legacy users can enable in settings or via the prompt after the first alert; turning off offers to delete Telegram topics or keep them), <strong>default settings</strong> (stream-alert template and options; in create/edit a checkbox applies them and locks editing while on).</li>
+ <li><strong>🤖 Bot</strong> — language, ignored words (incl. IGDB), auth tokens, topic support (on by default for new users; legacy users can enable in settings or via the prompt after the first alert; turning off offers to delete Telegram topics or keep them), <strong>default settings</strong> (stream-alert template and options; in create/edit a checkbox applies them and locks editing while on).</li>
  </ul>
  <p>After a successful Stars payment the bot says: “Premium activated. Thank you!” and below that — how to contact @immarfa with your user ID if something goes wrong.</p>
 

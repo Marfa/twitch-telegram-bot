@@ -2590,16 +2590,14 @@ def check_core() -> None:
         ]
         other_kb = other_menu(loc).keyboard
         assert [[b.text for b in row] for row in other_kb] == [
-            [btn("follow_monitor", loc), btn("ai_clips", loc)],
-            [btn("vod_proxy", loc), btn("whisper_alerts", loc)],
-            [btn("create_schedule", loc), btn("watch", loc)],
+            [btn("follow_monitor", loc)],
+            [btn("ai_clips", loc), btn("vod_proxy", loc)],
+            [btn("whisper_alerts", loc), btn("create_schedule", loc)],
+            [btn("watch", loc)],
             [btn("chat", loc), btn("game_info", loc)],
-            [btn("channel_stats", loc), btn("back", loc)],
+            [btn("channel_stats", loc)],
+            [btn("back", loc)],
         ]
-        for i, row in enumerate(other_kb):
-            assert len(row) == 2, (
-                f"other_menu row {i} must be paired: {[b.text for b in row]}"
-            )
         from i18n import subscriptions_menu_inline, wizard_nav_inline
 
         subs_kb = subscriptions_menu(loc).keyboard
@@ -2634,6 +2632,8 @@ def check_core() -> None:
         ] == [
             [
                 (btn("delete", loc), "menu_subs:delete"),
+            ],
+            [
                 (btn("cart", loc), "menu_subs:cart"),
             ],
             [
@@ -2667,14 +2667,20 @@ def check_core() -> None:
         assert any(
             btn("bot_settings", loc) in [b.text for b in row] for row in settings_kb
         )
+        sys_row = next(
+            row
+            for row in settings_kb
+            if btn("sys_notifications", loc) in [b.text for b in row]
+        )
+        assert [b.text for b in sys_row] == [btn("sys_notifications", loc)]
         partner_row = next(
             row
             for row in settings_kb
             if btn("partner", loc) in [b.text for b in row]
         )
         assert [b.text for b in partner_row] == [
-            btn("sys_notifications", loc),
             btn("partner", loc),
+            btn("back", loc),
         ]
         assert btn("default_alert_settings", loc) not in [
             b.text for row in settings_kb for b in row

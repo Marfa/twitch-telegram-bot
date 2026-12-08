@@ -1,0 +1,43 @@
+---
+description: Check Telegram button label fit on mobile; propose shorten or full-width row
+globs: locales/**/*.json,i18n.py,handlers/**/*.py
+alwaysApply: false
+---
+
+# Telegram button label fit
+
+Official clients size reply/inline buttons by **equal share of the row**. Text is a **single line** with ellipsis — Bot API has no width API and no documented max label length.
+
+## Soft budgets (~360px phone, emoji ≈ 2 cols)
+
+| Buttons in row | Max visible units (safe) |
+|---|---|
+| 1 (full width) | ≤ ~28 |
+| 2 | ≤ ~16 |
+| 3+ | ≤ ~10 |
+
+Visible units ≈ characters; emoji / symbols in the emoji ranges count as ~2.
+
+## When this applies
+
+Any change that **adds a button** or **edits `btn_*` / keyboard label text** in `locales/*`, `i18n.py`, or handlers that build `KeyboardButton` / `InlineKeyboardButton`.
+
+## Required — before finishing
+
+1. **Check fit** for every locale (`ru` / `en` / `uk` / `it`) in the **actual row** (how many siblings share the width). Prefer the paired layout helpers (`_pair_*_rows`) and known full-width exceptions.
+2. If over budget — **propose options to the user** (do not silently ship truncated labels):
+   - shorten the label (keep meaning; details stay in screen text);
+   - put the button on its **own full-width row**;
+   - or both (shorten neighbors so a pair still fits).
+3. After agreement — update **all** locales that share the key, `cmd_*_desc` when Menu Button descriptions must stay a substring of the reply label, and docs that quote the exact button (`user-flow-map`, README, guide) when product surface rules apply.
+4. Prefer self_check coverage: layout asserts and/or `_check_menu_button_label_fit` in `checks_flow_nav.py`.
+
+## Do not
+
+- Leave a long label in a 2-col row “because desktop is fine”
+- Shorten admin-only buttons only when the user asked to skip admin
+- Invent a third button type or client CSS — Telegram does not expose button width
+
+## Reference
+
+Regression: `self_check/checks_flow_nav.py` (`_check_menu_button_label_fit`, `_scenario_menu_fullwidth_button_rows`).

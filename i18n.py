@@ -457,51 +457,62 @@ def subscriptions_menu_inline(
     cart: bool = False,
     pause_notifications: bool = False,
 ) -> InlineKeyboardMarkup:
-    """Delete / Cart / Pause rows for My subscriptions list (delete on list only)."""
-    buttons: list[InlineKeyboardButton] = []
+    """Delete / Cart / Pause rows for My subscriptions list (delete on list only).
+
+    ``delete`` stays full-width so the long label is not truncated on mobile.
+    """
+    rows: list[list[InlineKeyboardButton]] = []
     if delete:
-        buttons.append(
-            InlineKeyboardButton(btn("delete", lang), callback_data="menu_subs:delete")
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    btn("delete", lang), callback_data="menu_subs:delete"
+                )
+            ]
         )
+    # cart / pause stay full-width — pause label does not fit half a row.
     if cart:
-        buttons.append(
-            InlineKeyboardButton(btn("cart", lang), callback_data="menu_subs:cart")
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    btn("cart", lang), callback_data="menu_subs:cart"
+                )
+            ]
         )
     if pause_notifications:
-        buttons.append(
-            InlineKeyboardButton(
-                btn("pause_notifications", lang),
-                callback_data="menu_subs:pause",
-            )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    btn("pause_notifications", lang),
+                    callback_data="menu_subs:pause",
+                )
+            ]
         )
-    if not buttons:
+    if not rows:
         return InlineKeyboardMarkup([])
-    return InlineKeyboardMarkup(_pair_inline_rows(buttons))
+    return InlineKeyboardMarkup(rows)
 
 
 def other_menu(lang: str, *, user_id: int | None = None) -> ReplyKeyboardMarkup:
     """Legacy reply keyboard (feature exits / old clients). Prefer other_menu_inline."""
     from chat_webapp import stream_chat_reply_button
 
-    keys = [
-        "follow_monitor",
-        "ai_clips",
-        "vod_proxy",
-        "whisper_alerts",
-        "create_schedule",
-        "watch",
-        "chat",
-        "game_info",
-        "channel_stats",
-        "back",
+    def _kb(key: str) -> KeyboardButton:
+        if key == "chat":
+            return stream_chat_reply_button(lang, user_id=user_id)
+        return KeyboardButton(btn(key, lang))
+
+    # follow_monitor / watch / channel_stats stay full-width (half-row truncates).
+    rows = [
+        [_kb("follow_monitor")],
+        [_kb("ai_clips"), _kb("vod_proxy")],
+        [_kb("whisper_alerts"), _kb("create_schedule")],
+        [_kb("watch")],
+        [_kb("chat"), _kb("game_info")],
+        [_kb("channel_stats")],
+        [_kb("back")],
     ]
-    buttons = [
-        stream_chat_reply_button(lang, user_id=user_id)
-        if k == "chat"
-        else KeyboardButton(btn(k, lang))
-        for k in keys
-    ]
-    return _reply_keyboard(_pair_reply_rows(buttons))
+    return _reply_keyboard(rows)
 
 
 def _pair_inline_rows(
@@ -523,27 +534,24 @@ def other_menu_inline(
     """Other features as a message — does not replace the main reply keyboard."""
     from chat_webapp import stream_chat_menu_inline_button
 
-    keys = [
-        "follow_monitor",
-        "ai_clips",
-        "vod_proxy",
-        "whisper_alerts",
-        "create_schedule",
-        "watch",
-        "chat",
-        "game_info",
-        "channel_stats",
-    ]
-    buttons = [
-        stream_chat_menu_inline_button(
-            lang, user_id=user_id, fallback_callback="menu_other:chat"
-        )
-        if k == "chat"
-        else InlineKeyboardButton(btn(k, lang), callback_data=f"menu_other:{k}")
-        for k in keys
+    def _btn(key: str) -> InlineKeyboardButton:
+        if key == "chat":
+            return stream_chat_menu_inline_button(
+                lang, user_id=user_id, fallback_callback="menu_other:chat"
+            )
+        return InlineKeyboardButton(btn(key, lang), callback_data=f"menu_other:{key}")
+
+    # follow_monitor / watch stay full-width (labels too long for half-row).
+    rows = [
+        [_btn("follow_monitor")],
+        [_btn("ai_clips"), _btn("vod_proxy")],
+        [_btn("whisper_alerts"), _btn("create_schedule")],
+        [_btn("watch")],
+        [_btn("chat"), _btn("game_info")],
+        [_btn("channel_stats")],
     ]
     # No «Главное меню» — main reply keyboard stays; panel is just a picker.
-    return InlineKeyboardMarkup(_pair_inline_rows(buttons))
+    return InlineKeyboardMarkup(rows)
 
 
 def settings_menu(
@@ -562,15 +570,23 @@ def settings_menu(
         )
     else:
         rows.append([KeyboardButton(btn("sync_subs", lang))])
-    mid: list[KeyboardButton] = [
-        KeyboardButton(btn("bot_settings", lang)),
-        KeyboardButton(beta_mode_btn(lang, beta_enrolled, beta_total)),
-        KeyboardButton(btn("sys_notifications", lang)),
-    ]
+    rows.append(
+        [
+            KeyboardButton(btn("bot_settings", lang)),
+            KeyboardButton(beta_mode_btn(lang, beta_enrolled, beta_total)),
+        ]
+    )
+    # Full-width — label does not fit half a row on mobile.
+    rows.append([KeyboardButton(btn("sys_notifications", lang))])
     if show_partner_ui():
-        mid.append(KeyboardButton(btn("partner", lang)))
-    mid.append(KeyboardButton(btn("back", lang)))
-    rows.extend(_pair_reply_rows(mid))
+        rows.append(
+            [
+                KeyboardButton(btn("partner", lang)),
+                KeyboardButton(btn("back", lang)),
+            ]
+        )
+    else:
+        rows.append([KeyboardButton(btn("back", lang))])
     return _reply_keyboard(rows)
 
 
@@ -600,26 +616,34 @@ def settings_menu_inline(
                 )
             ]
         )
-    mid: list[InlineKeyboardButton] = [
-        InlineKeyboardButton(
-            btn("bot_settings", lang), callback_data="menu_settings:bot_settings"
-        ),
-        InlineKeyboardButton(
-            beta_mode_btn(lang, beta_enrolled, beta_total),
-            callback_data="menu_settings:beta_mode",
-        ),
-        InlineKeyboardButton(
-            btn("sys_notifications", lang),
-            callback_data="menu_settings:sys_notifications",
-        ),
-    ]
-    if show_partner_ui():
-        mid.append(
+    rows.append(
+        [
             InlineKeyboardButton(
-                btn("partner", lang), callback_data="menu_settings:partner"
+                btn("bot_settings", lang), callback_data="menu_settings:bot_settings"
+            ),
+            InlineKeyboardButton(
+                beta_mode_btn(lang, beta_enrolled, beta_total),
+                callback_data="menu_settings:beta_mode",
+            ),
+        ]
+    )
+    # Full-width — label does not fit half a row on mobile.
+    rows.append(
+        [
+            InlineKeyboardButton(
+                btn("sys_notifications", lang),
+                callback_data="menu_settings:sys_notifications",
             )
+        ]
+    )
+    if show_partner_ui():
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    btn("partner", lang), callback_data="menu_settings:partner"
+                )
+            ]
         )
-    rows.extend(_pair_inline_rows(mid))
     return InlineKeyboardMarkup(rows)
 
 
@@ -3182,38 +3206,28 @@ def new_sub_other_keyboard(
     """Other features from New subscription (§2.1); Back returns to alert type."""
     from chat_webapp import stream_chat_menu_inline_button
 
-    keys = [
-        "follow_monitor",
-        "ai_clips",
-        "vod_proxy",
-        "whisper_alerts",
-        "create_schedule",
-        "watch",
-        "chat",
-        "game_info",
-        "channel_stats",
-    ]
-    buttons = [
-        stream_chat_menu_inline_button(lang, user_id=user_id)
-        if k == "chat"
-        else InlineKeyboardButton(btn(k, lang), callback_data=f"new_sub_other:{k}")
-        for k in keys
-    ]
-    rows: list[list[InlineKeyboardButton]] = []
-    i = 0
-    while i + 1 < len(buttons):
-        rows.append([buttons[i], buttons[i + 1]])
-        i += 2
-    if i < len(buttons):
-        rows.append([buttons[i]])
-    rows.append(
+    def _btn(key: str) -> InlineKeyboardButton:
+        if key == "chat":
+            return stream_chat_menu_inline_button(lang, user_id=user_id)
+        return InlineKeyboardButton(
+            btn(key, lang), callback_data=f"new_sub_other:{key}"
+        )
+
+    # Same row layout as other_menu_inline (full-width long labels).
+    rows = [
+        [_btn("follow_monitor")],
+        [_btn("ai_clips"), _btn("vod_proxy")],
+        [_btn("whisper_alerts"), _btn("create_schedule")],
+        [_btn("watch")],
+        [_btn("chat"), _btn("game_info")],
+        [_btn("channel_stats")],
         [
             InlineKeyboardButton(
                 btn("wizard_back", lang),
                 callback_data="new_sub_other:back",
             )
-        ]
-    )
+        ],
+    ]
     return InlineKeyboardMarkup(rows)
 
 

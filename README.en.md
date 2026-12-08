@@ -23,9 +23,9 @@
 | Destinations | DM, channel/group/community (with topics), Discord, Max, or a universal HTTPS Webhook (JSON + HMAC) |
 | Channel | Twitch: link, `m.twitch.tv`, or username; **Twitch Team** — `twitch.tv/team/…` (live / category change / end; `{team_name}`, `{team_member}`); for **stream start** also a YouTube Live / TikTok / VK Play Live / GoodGame / Kick link (simplified wizard). A Twitch link in DM outside a wizard → offer to create an alert |
 | Message template | Placeholders; examples `{username}`, `{game}`, `{name}` — [full list](https://twitchbot.games/placeholders?lang=en). **Clean title** — in Extras on create and in the edit menu on edit: strips `@streamers` (only if the channel exists on Twitch) and `!commands` from `{name}` (off by default) |
-| 🎲 Game alert | In **➕ New subscription** (under Drops): search streams or alert; category → filters (tags / viewers / language / 18+) → **realtime or hourly digest**; live → else VOD; own category in **📋 My subscriptions** |
-| 📅 Release alerts | **➕ New subscription** under Game alert; IGDB search (local dump, live API on miss); dates/platforms (if unknown — still create, backfill later); N days before; shared free active cap of 5; pauses after notify for every selected platform; on the card for **ru** — “Buy” → https://gglead.org/go22483 |
-| 🎁 Game giveaways | **➕ New subscription** under Release alerts; stores + platforms (GamerPower + IsThereAnyDeal); optional minimum discount % (ITAD deals from N%+); cards 5 at a time (photo+caption, discount after dates, store / streams, “Show more”); new games as a short summary + “Details”; **Notify about giveaway** — wait for a giveaway/discount of a chosen game (IGDB platforms + discount %), then pause |
+| 🎲 Game alert | In **➕ New** (under Drops): search streams or alert; category → filters (tags / viewers / language / 18+) → **realtime or hourly digest**; live → else VOD; own category in **📋 Subs** |
+| 📅 Release alerts | **➕ New** under Game alert; IGDB search (local dump, live API on miss); dates/platforms (if unknown — still create, backfill later); N days before; shared free active cap of 5; pauses after notify for every selected platform; on the card for **ru** — “Buy” → https://gglead.org/go22483 |
+| 🎁 Game giveaways | **➕ New** under Release alerts; stores + platforms (GamerPower + IsThereAnyDeal); optional minimum discount % (ITAD deals from N%+); cards 5 at a time (photo+caption, discount after dates, store / streams, “Show more”); new games as a short summary + “Details”; **Notify about giveaway** — wait for a giveaway/discount of a chosen game (IGDB platforms + discount %), then pause |
 | 🎲 What to watch? | In **📦 Other**: feeling lucky immediately |
 | Cover | Optional alert cover — stream preview (frame, 30‑min refresh), stream GIF preview ⭐ (~30s autoplay MP4, 30‑min refresh), stream video preview ⭐ (~30s muted MP4, 30‑min refresh), game cover, **AI image** ⭐ (generated from the game description when the alert is sent; Advanced options), or your own photo; caption above or below; link preview then off |
 | Delayed send | N minutes after go-live, category change, or going offline (Helix re-check); ⭐ on Extras |
@@ -35,10 +35,10 @@
 | Schedule reminders | If the streamer has a Twitch schedule — remind N minutes before |
 | Alert history | DM only: last 7 days free, 60 days with Premium (or pay-per-feature); viewed / unviewed marks, “viewed all below”, **To unwatched** pagination jump |
 | Advanced options | Extras checklist for everyone (**Main features** / **Advanced settings** sections): image, clean title, ignore / **categories** (alert only when the streamer is online in selected Twitch games) / delay / restart mute / **repeats** / **overlap guard** (stream start) / delete previous / **pin message** until stream ends (not in DMs) / **custom URL buttons** ⭐, chat button, remind about stream (upcoming), **top donations** (stream end: DonationAlerts), **stream cancel** ⭐ (upcoming: day’s slots removed without replacement), **multistream** ⭐ (stream start: GoodGame / VK Play / YouTube / TikTok — prefer all online, send after 15 min anyway), **Create topic** ⭐ (setup step when destination is DM; up to 5 streamers), **button color** (default / blue / green / red when any button option is on), **silent publication** (Telegram: alert without sound), link preview (if URL in template; off with image/chat button). DM alerts include a **⏸ Pause alert** button (disables that subscription without blocking the bot; not shown in groups/channels) |
-| Subscriptions | **📋 My subscriptions** in the main menu: paginated list; per sub — enable/disable, edit, delete, **Share**; bottom of the list — **🗑 Delete several** (multi-select), **🧺 Cart** and **⏸ Pause** (cart/pause also on type pick; bottom reply stays main menu); **💬 Stream chat** — Mini App with embed + Helix send / Simple IRC |
+| Subscriptions | **📋 Subs** in the main menu: paginated list; per sub — enable/disable, edit, delete, **Share**; bottom of the list — **🗑 Delete several** (multi-select), **🧺 Cart** and **⏸ Pause** (cart/pause also on type pick; bottom reply stays main menu); **💬 Stream chat** — Mini App with embed + Helix send / Simple IRC |
 | Streamer Telegram | After manually creating a stream alert, TG channels are appended to the “Setup complete” message after the alert note (Helix/seeds = curated, no disclaimer; otherwise crowd with disclaimer) |
 | Import from Twitch | OAuth → one-time or periodic sync; new follows only, manual subs kept |
-| Stream schedule | **📅 Manage schedule** in **📦 Other**: weekly text wizard; **fix a day** / **vacation** / **skip today’s stream** / Twitch publish — **Premium** (“Twitch schedule tools”); **Time zone** (UTC) |
+| Stream schedule | **📅 Schedule** in **📦 Other**: weekly text wizard; **fix a day** / **vacation** / **skip today’s stream** / Twitch publish — **Premium** (“Twitch schedule tools”); **Time zone** (UTC) |
 | System alerts | Toggle admin broadcasts (updates / availability / other / **promotions** for non-Premium users / sync / **new betas**, default off, auto-on on first beta opt-in); Twitch outages (status.twitch.com) when availability is on; Cursor (status.cursor.com) — admins with the same toggle; status DMs include a “turn off in Settings” footer |
 | Premium | Trial / Stars month·year·lifetime / à la carte / Twitch sub / premium channel / **gift** — see [Premium](#premium) |
 | Partner program | Referral link, 10% of invitees’ Stars Premium, manual withdrawal requests |
@@ -74,7 +74,7 @@ Also: a Twitch sub to `PREMIUM_TWITCH_LOGIN` (default `marfapr`) grants full Pre
 | Deleted subscriptions cart for 30 days | Free plan keeps 10 days |
 | Channel Follow/Unfollow | Monitoring and alerts — Premium; Follow / new Follow & Unfollow lists (last 30 days) available without Premium |
 | AI clips from VOD | **📦 Other → 🤖 AI clips** (Premium / à la carte `ai_clips`): up to 5 clips — chat «clip»/«клип» → Groq emotion (ASR+score>3) → Groq game context on chat spikes → remaining audio → remaining spikes; without Groq falls back to peaks; Helix Create Clip From VOD; auto for new VODs; **Make compilation** — top clips from your channel for day/week/month → MP4 download link (3 days) |
-| Channel stats | **📦 Other → 📊 Channel stats** (Premium / à la carte `channel_stats`): OAuth your channel → PNG card (avg/peak/airtime/games); Helix poll ~10 min; TwitchTracker summary enrich; polling pauses when Premium ends |
+| Channel stats | **📦 Other → 📊 Channel** (Premium / à la carte `channel_stats`): OAuth your channel → PNG card (avg/peak/airtime/games); Helix poll ~10 min; TwitchTracker summary enrich; polling pauses when Premium ends |
 | Proxy VOD | **📦 Other → ▶️ Proxy VOD** (Premium / à la carte `vod_proxy`): send a public VOD link — the bot creates a personal player page for 24 hours; video streams through the bot server (for when Twitch is unavailable in your country), quality up to source with a picker in the player; while a link is active it is also listed on the Proxy VOD screen under “Generated links”; subscriber-only VODs are not shown |
 | Channel advertising for streamers | Free bot interactions for viewers, Game alert priority, welcome recommend; while live — preview on twitchbot.games (Stars subscription) |
 
@@ -112,7 +112,7 @@ On first `/start` the bot asks for a language (Russian / English / Ukrainian / I
 
 ### New subscription
 
-**➕ New subscription** — pick an alert type first (same wizard starts if you paste a `twitch.tv` link in DM outside a wizard):
+**➕ New** — pick an alert type first (same wizard starts if you paste a `twitch.tv` link in DM outside a wizard):
 
 | Type | What it does |
 |---|---|
@@ -156,13 +156,13 @@ Bot permissions in a group: **send messages** (admin is not required for alerts)
 
 With “delete old” enabled, the bot removes the previous alert before a new one and also auto-deletes it after about 47 hours (Telegram’s ~48-hour limit), without waiting for the next stream.
 
-After setup the bot sends **“✅ Setup complete!”** (and after edit — **“Subscription updated”**) with an inline **“📨 Send test alert”** for stream alerts: live / end / category / upcoming (full test to the chosen destination from the last stream; placeholder if none). The same button sits in the alert editor under Copy / Copy and change type — stream alerts only.
+After setup the bot sends **“✅ Setup complete!”** (and after edit — **“Subscription updated”**) with an inline **“📨 Test alert”** for stream alerts: live / end / category / upcoming (full test to the chosen destination from the last stream; placeholder if none). The same button sits in the alert editor under Copy / Copy and change type — stream alerts only.
 
 ### Game alert / What to watch?
 
 **🎲 What to watch?** (**📦 Other**) — feeling lucky immediately (random games → live).
 
-**🎲 Game alert** (**➕ New subscription**, under Drops) — no feeling lucky. First pick a mode:
+**🎲 Game alert** (**➕ New**, under Drops) — no feeling lucky. First pick a mode:
 
 | Mode | What it does |
 |---|---|
@@ -177,7 +177,7 @@ The bot polls live streams by `game_id` and notifies when a **new** matching str
 
 ### Import from Twitch
 
-**⬇️ Import subscriptions** — Twitch OAuth, then choose **one-time import** or **sync**:
+**⬇️ Import** — Twitch OAuth, then choose **one-time import** or **sync**:
 
 - if a refresh token is already stored (sync or schedule) — **Import subscriptions manually** instead of authorize (one-time import, paused);
 - one-time — same as before, token not stored;
@@ -188,7 +188,7 @@ Twitch Console needs Redirect URL: `https://<service>/oauth/twitch/callback` (se
 
 ### Stream schedule
 
-**📅 Manage schedule** in **📦 Other** (everyone) — choose a mode:
+**📅 Schedule** in **📦 Other** (everyone) — choose a mode:
 
 | Mode | What it does |
 |---|---|
@@ -225,7 +225,7 @@ Optionally **publish to Twitch** (**Premium**):
 
 ### Deleted subscriptions cart
 
-When a subscription is deleted (manually or via Twitch sync) it is saved to the cart. **📋 My subscriptions** includes **🧺 Cart**:
+When a subscription is deleted (manually or via Twitch sync) it is saved to the cart. **📋 Subs** includes **🧺 Cart**:
 
 - If there are several alert types — pick a type first (same as view / edit / delete)
 - Lists deleted subscriptions from the last **10 days** (free) or **30 days** (Premium / à la carte)
@@ -238,17 +238,17 @@ When a subscription is deleted (manually or via Twitch sync) it is saved to the 
 
 ### Pause notifications
 
-**📋 My subscriptions** includes **⏸ Pause notifications**: enter a number of days (0 turns them back on). Subscriptions stay active; the bot does not deliver stream or system messages until that date.
+**📋 Subs** includes **⏸ Pause notifications**: enter a number of days (0 turns them back on). Subscriptions stay active; the bot does not deliver stream or system messages until that date.
 
 ### Menu and commands
 
 | Button / command | Action |
 |---|---|
 | `/start` | Main menu |
-| `/new` | ➕ New subscription |
-| `/import` | ⬇️ Import subscriptions |
-| `/list` | 📋 My subscriptions |
-| `/history` | 📜 Alert history |
+| `/new` | ➕ New |
+| `/import` | ⬇️ Import |
+| `/list` | 📋 Subs |
+| `/history` | 📜 History |
 | `/other` | 📦 Other (alias `/etc`) |
 | `/settings` | ⚙️ Settings |
 | `/help` | ❓ Help (alias `/feedback`) |
@@ -258,20 +258,20 @@ When a subscription is deleted (manually or via Twitch sync) it is saved to the 
 | `/when` | When is the stream? In a group (next Twitch schedule slot; witty reply if none). Slash reply is ephemeral (only the caller; status → result; no auto-delete). Multiple streamers — pick buttons. Free-text “When stream?” stays a public reply |
 | `/day` | Today’s schedule (MSK): `- date time game` lines. Also “schedule for the day”. In a group, slash is ephemeral like `/when` |
 | `/week` | Next 7 days (MSK). Also “schedule for the week”. All other bot management is DM-only |
-| ➕ New subscription | Alert type → wizard |
-| ⬇️ Import subscriptions | OAuth → one-time or sync |
-| 📋 My subscriptions | List with enable/disable, edit, delete, share; **🗑 Delete several** (multi-select) / **🧺 Cart** / **⏸ Pause** — last inline on the list |
-| 📜 Alert history | DM: 7 days free / 60 days Premium; 🙄/🫣 viewed marks, “viewed all below”, **To unwatched** |
+| ➕ New | Alert type → wizard |
+| ⬇️ Import | OAuth → one-time or sync |
+| 📋 Subs | List with enable/disable, edit, delete, share; **🗑 Delete several** (multi-select) / **🧺 Cart** / **⏸ Pause** — last inline on the list |
+| 📜 History | DM: 7 days free / 60 days Premium; 🙄/🫣 viewed marks, “viewed all below”, **To unwatched** |
 | 📦 Other | Follow/Unfollow (settings Premium), AI clips (Premium / à la carte), whisper alerts, schedule, what to watch (feeling lucky), chat, game info (IGDB card; upcoming / unknown date — “Remind about release” → release alerts wizard; already out — “Find streams”; for **ru** — “Buy” → https://gglead.org/go22483), channel stats (Premium / à la carte), Proxy VOD (Premium / à la carte) |
-| ↳ 📩 Whisper alerts | On after Twitch OAuth; Telegram gets sender, text, conversation link |
-| ↳ 📅 Manage schedule | Week text free; day / vacation / skip today’s stream / publish — Premium “Twitch schedule tools” |
+| ↳ 📩 Whispers | On after Twitch OAuth; Telegram gets sender, text, conversation link |
+| ↳ 📅 Schedule | Week text free; day / vacation / skip today’s stream / publish — Premium “Twitch schedule tools” |
 | ↳ 🎲 What to watch? | Feeling lucky immediately; suggest again |
 | ↳ 💬 Chat | Twitch stream chat Mini App |
-| ⚙️ Settings | Premium, sync, **🤖 Bot settings**, beta, system alerts, partner program |
-| ↳ 🤖 Bot settings | Ignored words (incl. IGDB), language, auth tokens, **🗂 Topic support** (on by default for new users; PostHog A/B `topics-default-on`; legacy users get an opt-in after the first alert; turning off offers to delete Telegram topics or keep them; alerts only → private topics, all other UI stays in General; Premium: optional topic per streamer), **⚙️ Default settings** (stream-alert template/options) |
+| ⚙️ Settings | Premium, sync, **🤖 Bot**, beta, system alerts, partner program |
+| ↳ 🤖 Bot | Ignored words (incl. IGDB), language, auth tokens, **🗂 Topics** (on by default for new users; PostHog A/B `topics-default-on`; legacy users get an opt-in after the first alert; turning off offers to delete Telegram topics or keep them; alerts only → private topics, all other UI stays in General; Premium: optional topic per streamer), **⚙️ Defaults** (stream-alert template/options) |
 | ↳ ⭐ Premium | Stars or free via Twitch channel sub |
-| ↳ 🧪 Beta mode | Opt-in for new features before public release; Premium features are free during beta |
-| ↳ 🔑 Auth tokens | Revoke Twitch or DonationAlerts (from Bot settings) |
+| ↳ 🧪 Beta | Opt-in for new features before public release; Premium features are free during beta |
+| ↳ 🔑 Tokens | Revoke Twitch or DonationAlerts (from Bot settings) |
 | ↳ 🤝 Partner program | Stats, link, withdraw (≥ 500 Stars), your requests |
 | ↳ 🔔 System notifications | Bot update, availability (bot / Twitch status), other, promotions, sync, and new-beta alerts |
 | ⚙️ Admin | Broadcast, stats, withdrawals, demo mode (`ADMIN_USER_IDS` only) |
