@@ -17,6 +17,7 @@
 | Chat | Mini App | Watch/write Twitch chat from Telegram |
 | History / cart | Retention UI | Free 7 vs Premium 60 days |
 | Drops | Viewer rewards | Active campaigns, digest, streams with Drops tag |
+| Releases | Game launch watch | TBA / platform dates / slip — Telegram alert via IGDB |
 
 ## Information-gain rule
 
@@ -33,3 +34,4 @@ Append one row per draft or publish. Status: `idea` · `draft` · `published` ·
 | 2026-12-02 | kak-upravlyat-raspisaniem-twitch-cherez-bota | Как удобно вести расписание Twitch через бота, если панель неудобна, а без Affiliate возможности сильно ограничены? | ru | published | HTML webapp/blog/…ru.html; card-schedule; sitemap + hub list |
 | 2026-12-03 | kak-uznat-o-twitch-drops-cherez-bota | Как зрителю узнать, какие Twitch Drops сейчас активны, и вовремя попасть на стрим, где их можно получить? | ru | published | HTML webapp/blog/…ru.html; cards drops-catalog/streams; sitemap + hub list |
 | 2026-12-03 | gta6-life-prilozhenie-kompanon | Какое приложение поможет пройти GTA VI на 100% — с картой Леониды, подсказками к миссиям, трофеями и чит-кодами? | ru | published | HTML webapp/blog/…ru.html; banner assets/blog/gta6-life-companion-banner.ru.jpg; sitemap + hub list; CTA Play Store |
+| 2026-12-08 | kak-otsledivat-vyhod-relizov-igr | Как вовремя узнать о выходе интересующей игры на нужную платформу, если дата неизвестна, по платформам разная или релиз переносят? | ru | draft | draft + sitemap URL + assets/blog/release-watch-*.ru.png; HTML/hub/BLOG_POSTS_RU — при деплое с остальными доработками |

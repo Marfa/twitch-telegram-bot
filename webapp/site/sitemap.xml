@@ -79,6 +79,13 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog?lang=ru"/>
   </url>
   <url>
+    <loc>https://twitchbot.games/blog/kak-otsledivat-vyhod-relizov-igr?lang=ru</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.55</priority>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-otsledivat-vyhod-relizov-igr?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-otsledivat-vyhod-relizov-igr?lang=ru"/>
+  </url>
+  <url>
     <loc>https://twitchbot.games/blog/gta6-life-prilozhenie-kompanon?lang=ru</loc>
     <changefreq>monthly</changefreq>
     <priority>0.55</priority>
