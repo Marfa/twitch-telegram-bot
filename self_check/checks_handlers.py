@@ -1886,8 +1886,8 @@ def check_handlers() -> None:
     )
     assert "2026" in until_label
 
-    assert btn("beta_mode", "ru") == "🧪 Бета-режим"
-    assert btn("beta_mode", "en") == "🧪 Beta mode"
+    assert btn("beta_mode", "ru") == "🧪 Бета"
+    assert btn("beta_mode", "en") == "🧪 Beta"
 
     assert beta_mode_btn("ru", 0, 0) == "🧪 Бета-режим (0/0)"
     assert beta_mode_btn("en", 1, 3) == "🧪 Beta mode (1/3)"
