@@ -641,7 +641,833 @@ def apply_css_asset_versions(css: bytes, css_rel: str) -> bytes:
     return _CSS_URL_RE.sub(_sub, text).encode("utf-8")
 
 
-def landing_page() -> bytes | None:
+# Stillwater landing copy (index.html is the RU shell).
+_LANDING = {
+    "ru": {
+        "title": "Twitch X Telegram — оповещения о стримах",
+        "description": (
+            "Старт стрима на Twitch, YouTube Live, TikTok, VK Play, GoodGame и Kick — "
+            "в Telegram, Discord, Max или на ваш HTTPS webhook. Бесплатно и Premium за Stars."
+        ),
+        "og_description": "Оповещения о стримах в Telegram, Discord, Max или на ваш webhook.",
+        "hero_img_alt": "Типы оповещений в боте",
+        "nav_aria": "Навигация",
+        "nav_features": "Возможности",
+        "nav_pricing": "Тарифы",
+        "nav_guide": "Инструкция",
+        "nav_blog": "Статьи",
+        "nav_start": "Открыть бота",
+        "badge": "Оповещения о стримах",
+        "h1": "Не пропустите стрим, который ждёте.",
+        "lead": (
+            "Выберите канал Twitch или ссылку на старт эфира YouTube Live, TikTok, "
+            "VK Play Live, GoodGame или Kick; момент оповещения и куда слать — "
+            "личка, канал, Discord, Max или подписанный webhook."
+        ),
+        "cta_tg": "Открыть в Telegram",
+        "cta_phone": "Открыть в телефоне",
+        "cta_phone_aria": "Открыть QR-код: бот в телефоне",
+        "cta_guide": "Читать инструкцию",
+        "stats_aria": "Кратко о тарифах",
+        "stat_active": "Активных free",
+        "stat_langs": "Языка UI",
+        "stat_stars_n": "от 20",
+        "stat_stars": "Stars ≈ 30 ₽",
+        "footnote": (
+            'Бесплатно: тип «начало стрима». <a href="/features?lang=ru">Возможности</a> '
+            "и <a href=\"/pricing?lang=ru\">тарифы</a> — Premium открывает остальные типы, "
+            "sync фолловов, продвинутые опции, историю, AI-клипы, Proxy VOD и другое."
+        ),
+        "live_pill": "Бот онлайн — статус",
+        "cards_aria": "Возможности",
+        "cards_hint": "Листайте карточки →",
+        "card_alerts_t": "Типы оповещений",
+        "card_alerts_d": (
+            "Старт стрима, смена категории, schedule, конец эфира, Drops, игра, релизы и раздачи."
+        ),
+        "card_drops_t": "Каталог Drops",
+        "card_drops_d": (
+            "Активные кампании в чате и опциональный дайджест, когда появляются новые Drops."
+        ),
+        "card_drops_live_t": "Стримы с Drops",
+        "card_drops_live_d": "Live по кампании, блок «как получить» и ссылка на подробности.",
+        "card_dest_t": "Куда угодно",
+        "card_dest_d": (
+            "Личка, канал/группа Telegram (темы), Discord, Max или свой HTTPS webhook с HMAC."
+        ),
+        "card_settings_t": "Настройки",
+        "card_settings_d": (
+            "Premium, язык, sync, топики и настройки по умолчанию для новых оповещений."
+        ),
+        "card_history_t": "История",
+        "card_history_d": "Что бот уже отправил: 7 дней бесплатно, 60 дней на Premium.",
+        "card_schedule_t": "Расписание",
+        "card_schedule_d": "Недельный мастер, слоты на день, отпуск и публикация на Twitch.",
+        "card_chat_t": "Чат",
+        "card_chat_d": "Mini App: смотреть и писать в чат стрима Twitch прямо из Telegram.",
+        "compare_title": "Сравнение с аналогами",
+        "compare_lead": (
+            "Live, смена категории, конец, предстоящий, Drops, Discord и webhook — "
+            "и сколько это стоит у нас и у платных сервисов. Зелёная колонка и "
+            "подсветка строк — фичи, где мы заметно шире рынка."
+        ),
+        "footer_blurb": (
+            "Оповещения о стримах с разных площадок для Telegram и Discord. "
+            "Сделано Marfa. Не аффилировано с Twitch."
+        ),
+        "footer_contact": "Контакты",
+        "footer_links": "Ссылки",
+        "footer_home": "Главная",
+        "footer_features": "Возможности",
+        "footer_pricing": "Тарифы",
+        "footer_guide": "Инструкция",
+        "footer_blog": "Статьи",
+        "footer_webhook": "Документация webhook",
+        "footer_privacy": "Конфиденциальность",
+        "footer_placeholders": "Плейсхолдеры",
+        "footer_github": "GitHub",
+        "footer_donate": "Донат",
+        "footer_crypto": "Донат криптой",
+        "lightbox_aria": "Просмотр",
+        "lightbox_close": "Закрыть",
+        "lightbox_qr_alt": "QR-код бота Twitch X Telegram",
+        "lightbox_qr_aria": "QR-код бота",
+        "lightbox_shot_aria": "Просмотр скриншота",
+        "shot_open": "Открыть скриншот:",
+        "alt_dest": "Куда слать",
+        "alt_history": "История оповещений",
+        "alt_schedule": "Управление расписанием",
+        "alt_chat": "Чат стрима",
+        "compare_feature": "Фича",
+        "compare_legend_yes": "<strong class=\"yes\">Да</strong> — есть как продукт",
+        "compare_legend_partial": "<strong class=\"partial\">~</strong> — похоже, но другая модель",
+        "compare_legend_no": "<strong class=\"no\">Нет</strong> — публично не заявлено",
+        "compare_legend_hl": "<strong>Подсветка строк</strong> — у нас есть, у большинства нет или иначе",
+        "compare_note": (
+            "Срез по публичным сайтам (Aximo, Streamcord, Twitch&nbsp;Alerts/Sunkwi, ttt.so, "
+            "Stream-Alert, Satomi). Цены и состав тарифов меняются — актуальные "
+            '<a href="/pricing?lang=ru">наши тарифы</a> и '
+            '<a href="/features?lang=ru">возможности</a> в боте. '
+            "★ = Telegram Stars; ₽ рядом — ориентир ≈1,5&nbsp;₽ за ★ при покупке Stars "
+            "(не фиксированный курс)."
+        ),
+    },
+    "en": {
+        "title": "Twitch X Telegram — stream alerts",
+        "description": (
+            "Go-live for Twitch, YouTube Live, TikTok, VK Play, GoodGame, and Kick — "
+            "in Telegram, Discord, Max, or your HTTPS webhook. Free plan + Premium Stars."
+        ),
+        "og_description": "Stream alerts in Telegram, Discord, Max, or your webhook.",
+        "hero_img_alt": "Alert types in the bot",
+        "nav_aria": "Navigation",
+        "nav_features": "Features",
+        "nav_pricing": "Pricing",
+        "nav_guide": "Guide",
+        "nav_blog": "Articles",
+        "nav_start": "Open bot",
+        "badge": "Stream alerts",
+        "h1": "Never miss a stream you care about.",
+        "lead": (
+            "Pick a Twitch channel or a go-live link from YouTube Live, TikTok, "
+            "VK Play Live, GoodGame, or Kick; choose when to notify and where to send it — "
+            "DM, channel, Discord, Max, or a signed webhook."
+        ),
+        "cta_tg": "Open in Telegram",
+        "cta_phone": "Open on phone",
+        "cta_phone_aria": "Open QR code: bot on your phone",
+        "cta_guide": "Read the guide",
+        "stats_aria": "Pricing at a glance",
+        "stat_active": "Active free",
+        "stat_langs": "UI languages",
+        "stat_stars_n": "from 20",
+        "stat_stars": "Stars ≈ $0.30",
+        "footnote": (
+            'Free: stream-start type. <a href="/features?lang=en">Features</a> '
+            'and <a href="/pricing?lang=en">pricing</a> — Premium unlocks other types, '
+            "follow sync, advanced options, history, AI clips, Proxy VOD, and more."
+        ),
+        "live_pill": "Bot online — status",
+        "cards_aria": "Features",
+        "cards_hint": "Swipe cards →",
+        "card_alerts_t": "Alert types",
+        "card_alerts_d": (
+            "Stream start, category change, schedule, stream end, Drops, games, releases, and giveaways."
+        ),
+        "card_drops_t": "Drops catalog",
+        "card_drops_d": "Active campaigns in chat plus an optional digest when new Drops appear.",
+        "card_drops_live_t": "Streams with Drops",
+        "card_drops_live_d": "Live by campaign, how-to block, and a details link.",
+        "card_dest_t": "Anywhere you need",
+        "card_dest_d": (
+            "DM, Telegram channel/group (topics), Discord, Max, or your own HTTPS webhook with HMAC."
+        ),
+        "card_settings_t": "Settings",
+        "card_settings_d": "Premium, language, sync, topics, and defaults for new alerts.",
+        "card_history_t": "History",
+        "card_history_d": "What the bot already sent: 7 days free, 60 days on Premium.",
+        "card_schedule_t": "Schedule",
+        "card_schedule_d": "Weekly wizard, day slots, vacation, and publish to Twitch.",
+        "card_chat_t": "Chat",
+        "card_chat_d": "Mini App: watch and write Twitch stream chat from Telegram.",
+        "compare_title": "Compared with alternatives",
+        "compare_lead": (
+            "Live, category change, end, upcoming, Drops, Discord, and webhook — "
+            "and what it costs here vs paid services. Green column and row highlights "
+            "mark where we are clearly broader."
+        ),
+        "footer_blurb": (
+            "Multi-platform stream alerts for Telegram and Discord. "
+            "Built by Marfa. Not affiliated with Twitch."
+        ),
+        "footer_contact": "Contact",
+        "footer_links": "Site links",
+        "footer_home": "Home",
+        "footer_features": "Features",
+        "footer_pricing": "Pricing",
+        "footer_guide": "Guide",
+        "footer_blog": "Articles",
+        "footer_webhook": "Webhook docs",
+        "footer_privacy": "Privacy",
+        "footer_placeholders": "Placeholders",
+        "footer_github": "GitHub",
+        "footer_donate": "Donate",
+        "footer_crypto": "Crypto donate",
+        "lightbox_aria": "Preview",
+        "lightbox_close": "Close",
+        "lightbox_qr_alt": "Twitch X Telegram bot QR code",
+        "lightbox_qr_aria": "Bot QR code",
+        "lightbox_shot_aria": "Screenshot preview",
+        "shot_open": "Open screenshot:",
+        "alt_dest": "Destinations",
+        "alt_history": "Alert history",
+        "alt_schedule": "Schedule tools",
+        "alt_chat": "Stream chat",
+        "compare_feature": "Feature",
+        "compare_legend_yes": "<strong class=\"yes\">Yes</strong> — shipped as a product",
+        "compare_legend_partial": "<strong class=\"partial\">~</strong> — similar, different model",
+        "compare_legend_no": "<strong class=\"no\">No</strong> — not publicly offered",
+        "compare_legend_hl": "<strong>Highlighted rows</strong> — we have it; most others don’t or do it differently",
+        "compare_note": (
+            "Based on public sites (Aximo, Streamcord, Twitch&nbsp;Alerts/Sunkwi, ttt.so, "
+            "Stream-Alert, Satomi). Prices and plans change — see our "
+            '<a href="/pricing?lang=en">pricing</a> and '
+            '<a href="/features?lang=en">features</a>. '
+            "★ = Telegram Stars; $ nearby is a rough guide, not a fixed rate."
+        ),
+    },
+    "uk": {
+        "title": "Twitch X Telegram — сповіщення про стріми",
+        "description": (
+            "Старт стріму на Twitch, YouTube Live, TikTok, VK Play, GoodGame і Kick — "
+            "у Telegram, Discord, Max або на ваш HTTPS webhook. Безкоштовно і Premium за Stars."
+        ),
+        "og_description": "Сповіщення про стріми в Telegram, Discord, Max або на ваш webhook.",
+        "hero_img_alt": "Типи сповіщень у боті",
+        "nav_aria": "Навігація",
+        "nav_features": "Можливості",
+        "nav_pricing": "Тарифи",
+        "nav_guide": "Інструкція",
+        "nav_blog": "Статті",
+        "nav_start": "Відкрити бота",
+        "badge": "Сповіщення про стріми",
+        "h1": "Не пропустіть стрім, на який чекаєте.",
+        "lead": (
+            "Оберіть канал Twitch або посилання на старт ефіру YouTube Live, TikTok, "
+            "VK Play Live, GoodGame чи Kick; момент сповіщення і куди надсилати — "
+            "особисті, канал, Discord, Max або підписаний webhook."
+        ),
+        "cta_tg": "Відкрити в Telegram",
+        "cta_phone": "Відкрити на телефоні",
+        "cta_phone_aria": "Відкрити QR-код: бот на телефоні",
+        "cta_guide": "Читати інструкцію",
+        "stats_aria": "Коротко про тарифи",
+        "stat_active": "Активних free",
+        "stat_langs": "Мови UI",
+        "stat_stars_n": "від 20",
+        "stat_stars": "Stars ≈ 30 ₽",
+        "footnote": (
+            'Безкоштовно: тип «початок стріму». <a href="/features?lang=uk">Можливості</a> '
+            'і <a href="/pricing?lang=uk">тарифи</a> — Premium відкриває інші типи, '
+            "sync фолловів, розширені опції, історію, AI-кліпи, Proxy VOD та інше."
+        ),
+        "live_pill": "Бот онлайн — статус",
+        "cards_aria": "Можливості",
+        "cards_hint": "Гортайте картки →",
+        "card_alerts_t": "Типи сповіщень",
+        "card_alerts_d": (
+            "Старт стріму, зміна категорії, schedule, кінець ефіру, Drops, гра, релізи та роздачі."
+        ),
+        "card_drops_t": "Каталог Drops",
+        "card_drops_d": "Активні кампанії в чаті та опційний дайджест, коли з’являються нові Drops.",
+        "card_drops_live_t": "Стріми з Drops",
+        "card_drops_live_d": "Live за кампанією, блок «як отримати» і посилання на деталі.",
+        "card_dest_t": "Куди завгодно",
+        "card_dest_d": (
+            "Особисті, канал/група Telegram (теми), Discord, Max або свій HTTPS webhook з HMAC."
+        ),
+        "card_settings_t": "Налаштування",
+        "card_settings_d": "Premium, мова, sync, топіки та типові налаштування для нових сповіщень.",
+        "card_history_t": "Історія",
+        "card_history_d": "Що бот уже надіслав: 7 днів безкоштовно, 60 днів на Premium.",
+        "card_schedule_t": "Розклад",
+        "card_schedule_d": "Тижневий майстер, слоти на день, відпустка і публікація на Twitch.",
+        "card_chat_t": "Чат",
+        "card_chat_d": "Mini App: дивитися і писати в чат стріму Twitch прямо з Telegram.",
+        "compare_title": "Порівняння з аналогами",
+        "compare_lead": (
+            "Live, зміна категорії, кінець, майбутній, Drops, Discord і webhook — "
+            "і скільки це коштує в нас і в платних сервісів. Зелена колонка та "
+            "підсвітка рядків — фічі, де ми помітно ширші."
+        ),
+        "footer_blurb": (
+            "Сповіщення про стріми з різних платформ для Telegram і Discord. "
+            "Зроблено Marfa. Не афілійовано з Twitch."
+        ),
+        "footer_contact": "Контакти",
+        "footer_links": "Посилання",
+        "footer_home": "Головна",
+        "footer_features": "Можливості",
+        "footer_pricing": "Тарифи",
+        "footer_guide": "Інструкція",
+        "footer_blog": "Статті",
+        "footer_webhook": "Документація webhook",
+        "footer_privacy": "Конфіденційність",
+        "footer_placeholders": "Плейсхолдери",
+        "footer_github": "GitHub",
+        "footer_donate": "Донат",
+        "footer_crypto": "Донат криптою",
+        "lightbox_aria": "Перегляд",
+        "lightbox_close": "Закрити",
+        "lightbox_qr_alt": "QR-код бота Twitch X Telegram",
+        "lightbox_qr_aria": "QR-код бота",
+        "lightbox_shot_aria": "Перегляд скріншота",
+        "shot_open": "Відкрити скріншот:",
+        "alt_dest": "Куди надсилати",
+        "alt_history": "Історія сповіщень",
+        "alt_schedule": "Керування розкладом",
+        "alt_chat": "Чат стріму",
+        "compare_feature": "Фіча",
+        "compare_legend_yes": "<strong class=\"yes\">Так</strong> — є як продукт",
+        "compare_legend_partial": "<strong class=\"partial\">~</strong> — схоже, інша модель",
+        "compare_legend_no": "<strong class=\"no\">Ні</strong> — публічно не заявлено",
+        "compare_legend_hl": "<strong>Підсвітка рядків</strong> — у нас є, у більшості немає або інакше",
+        "compare_note": (
+            "Зріз за публічними сайтами (Aximo, Streamcord, Twitch&nbsp;Alerts/Sunkwi, ttt.so, "
+            "Stream-Alert, Satomi). Ціни змінюються — актуальні "
+            '<a href="/pricing?lang=uk">тарифи</a> і '
+            '<a href="/features?lang=uk">можливості</a>. '
+            "★ = Telegram Stars; ₽ поруч — орієнтир, не фіксований курс."
+        ),
+    },
+    "it": {
+        "title": "Twitch X Telegram — avvisi live",
+        "description": (
+            "Go-live per Twitch, YouTube Live, TikTok, VK Play, GoodGame e Kick — "
+            "su Telegram, Discord, Max o il tuo webhook HTTPS. Piano gratis + Premium Stars."
+        ),
+        "og_description": "Avvisi live su Telegram, Discord, Max o il tuo webhook.",
+        "hero_img_alt": "Tipi di avviso nel bot",
+        "nav_aria": "Navigazione",
+        "nav_features": "Funzioni",
+        "nav_pricing": "Prezzi",
+        "nav_guide": "Guida",
+        "nav_blog": "Articoli",
+        "nav_start": "Apri il bot",
+        "badge": "Avvisi live",
+        "h1": "Non perdere lo stream che aspetti.",
+        "lead": (
+            "Scegli un canale Twitch o un link go-live di YouTube Live, TikTok, "
+            "VK Play Live, GoodGame o Kick; quando avvisare e dove inviare — "
+            "DM, canale, Discord, Max o webhook firmato."
+        ),
+        "cta_tg": "Apri in Telegram",
+        "cta_phone": "Apri sul telefono",
+        "cta_phone_aria": "Apri QR: bot sul telefono",
+        "cta_guide": "Leggi la guida",
+        "stats_aria": "Prezzi in breve",
+        "stat_active": "Attivi free",
+        "stat_langs": "Lingue UI",
+        "stat_stars_n": "da 20",
+        "stat_stars": "Stars ≈ $0.30",
+        "footnote": (
+            'Gratis: tipo inizio live. <a href="/features?lang=it">Funzioni</a> '
+            'e <a href="/pricing?lang=it">prezzi</a> — Premium sblocca altri tipi, '
+            "sync follow, opzioni avanzate, cronologia, AI clip, Proxy VOD e altro."
+        ),
+        "live_pill": "Bot online — stato",
+        "cards_aria": "Funzioni",
+        "cards_hint": "Scorri le card →",
+        "card_alerts_t": "Tipi di avviso",
+        "card_alerts_d": (
+            "Inizio live, cambio categoria, schedule, fine stream, Drops, giochi, uscite e giveaway."
+        ),
+        "card_drops_t": "Catalogo Drops",
+        "card_drops_d": "Campagne attive in chat e digest opzionale quando compaiono nuovi Drops.",
+        "card_drops_live_t": "Stream con Drops",
+        "card_drops_live_d": "Live per campagna, blocco come ottenerli e link ai dettagli.",
+        "card_dest_t": "Dove serve",
+        "card_dest_d": (
+            "DM, canale/gruppo Telegram (topic), Discord, Max o il tuo webhook HTTPS con HMAC."
+        ),
+        "card_settings_t": "Impostazioni",
+        "card_settings_d": "Premium, lingua, sync, topic e default per i nuovi avvisi.",
+        "card_history_t": "Cronologia",
+        "card_history_d": "Cosa il bot ha già inviato: 7 giorni gratis, 60 con Premium.",
+        "card_schedule_t": "Schedule",
+        "card_schedule_d": "Wizard settimanale, slot giornalieri, ferie e pubblicazione su Twitch.",
+        "card_chat_t": "Chat",
+        "card_chat_d": "Mini App: guarda e scrivi nella chat dello stream Twitch da Telegram.",
+        "compare_title": "Confronto con le alternative",
+        "compare_lead": (
+            "Live, cambio categoria, fine, upcoming, Drops, Discord e webhook — "
+            "e quanto costa qui rispetto ai servizi a pagamento. Colonna verde e "
+            "righe evidenziate: dove siamo chiaramente più ampi."
+        ),
+        "footer_blurb": (
+            "Avvisi multi-piattaforma per Telegram e Discord. "
+            "Fatto da Marfa. Non affiliato a Twitch."
+        ),
+        "footer_contact": "Contatti",
+        "footer_links": "Link",
+        "footer_home": "Home",
+        "footer_features": "Funzioni",
+        "footer_pricing": "Prezzi",
+        "footer_guide": "Guida",
+        "footer_blog": "Articoli",
+        "footer_webhook": "Docs webhook",
+        "footer_privacy": "Privacy",
+        "footer_placeholders": "Placeholder",
+        "footer_github": "GitHub",
+        "footer_donate": "Donazione",
+        "footer_crypto": "Donazione crypto",
+        "lightbox_aria": "Anteprima",
+        "lightbox_close": "Chiudi",
+        "lightbox_qr_alt": "QR del bot Twitch X Telegram",
+        "lightbox_qr_aria": "QR del bot",
+        "lightbox_shot_aria": "Anteprima screenshot",
+        "shot_open": "Apri screenshot:",
+        "alt_dest": "Destinazioni",
+        "alt_history": "Cronologia avvisi",
+        "alt_schedule": "Gestione schedule",
+        "alt_chat": "Chat dello stream",
+        "compare_feature": "Funzione",
+        "compare_legend_yes": "<strong class=\"yes\">Sì</strong> — offerto come prodotto",
+        "compare_legend_partial": "<strong class=\"partial\">~</strong> — simile, modello diverso",
+        "compare_legend_no": "<strong class=\"no\">No</strong> — non dichiarato pubblicamente",
+        "compare_legend_hl": "<strong>Righe evidenziate</strong> — ce l’abbiamo; la maggior parte no o altrimenti",
+        "compare_note": (
+            "Da siti pubblici (Aximo, Streamcord, Twitch&nbsp;Alerts/Sunkwi, ttt.so, "
+            "Stream-Alert, Satomi). Prezzi e piani cambiano — vedi "
+            '<a href="/pricing?lang=it">prezzi</a> e '
+            '<a href="/features?lang=it">funzioni</a>. '
+            "★ = Telegram Stars; $ vicino è orientativo, non un tasso fisso."
+        ),
+    },
+}
+
+# Shared EN compare matrix for non-RU landings (cells stay English).
+_COMPARE_CELL_EN = (
+    ("Фича", "Feature"),
+    ("Live (старт стрима)", "Live (stream start)"),
+    ("Да · free до&nbsp;5", "Yes · free up to&nbsp;5"),
+    ("Да · платный интервал", "Yes · paid interval"),
+    ("Да · free/Pro", "Yes · free/Pro"),
+    ("Да · free/Premium", "Yes · free/Premium"),
+    ("Да · free+", "Yes · free+"),
+    ("Да · за пост", "Yes · per post"),
+    ("Да · Pro", "Yes · Pro"),
+    ("Category (смена категории)", "Category (game change)"),
+    ("Да · алерт о смене · от&nbsp;20★", "Yes · change alert · from&nbsp;20★"),
+    ("~ фильтр игры, не смена", "~ game filter, not change"),
+    ("~ правит пост", "~ edits the post"),
+    ("End (конец эфира)", "End (stream end)"),
+    ("Да · от&nbsp;20★", "Yes · from&nbsp;20★"),
+    ("~ VOD/запись, не end-алерт", "~ VOD/recording, not end alert"),
+    ("Да · cleanup Pro", "Yes · cleanup Pro"),
+    ("~ правка/удаление", "~ edit/delete"),
+    ("Да · Streamer+", "Yes · Streamer+"),
+    ("Да · правка/удаление", "Yes · edit/delete"),
+    ("Upcoming (расписание Twitch)", "Upcoming (Twitch schedule)"),
+    ("~ sync в Discord events · Pro", "~ sync to Discord events · Pro"),
+    ("Да · каталог + live · от&nbsp;20★", "Yes · catalog + live · from&nbsp;20★"),
+    ("Да · кампании", "Yes · campaigns"),
+    ("Да · free", "Yes · free"),
+    ("Нет (Telegram)", "No (Telegram)"),
+    ("Да · native", "Yes · native"),
+    ("Нет (TG/VK)", "No (TG/VK)"),
+    ("Webhook (свой HTTPS)", "Webhook (your HTTPS)"),
+    ("Да · JSON+HMAC · free", "Yes · JSON+HMAC · free"),
+    ("~ Discord webhook · Pro", "~ Discord webhook · Pro"),
+    ("~ Discord webhook · Premium", "~ Discord webhook · Premium"),
+    ("Да · ссылка /team/… · free/⭐", "Yes · /team/… link · free/⭐"),
+    ("Отслеживание релизов", "Release tracking"),
+    ("Да · IGDB · free до&nbsp;5", "Yes · IGDB · free up to&nbsp;5"),
+    ("Мониторинг скидок", "Deal monitoring"),
+    ("Да · раздачи / ITAD · free до&nbsp;5", "Yes · giveaways / ITAD · free up to&nbsp;5"),
+    ("Да · мониторинг от&nbsp;20★ · списки free", "Yes · monitor from&nbsp;20★ · lists free"),
+    ("AI-клипы", "AI clips"),
+    ("Да · из VOD · от&nbsp;20★", "Yes · from VOD · from&nbsp;20★"),
+    ("Да · просмотр VOD, если Twitch недоступен · от&nbsp;20★",
+     "Yes · watch VOD when Twitch is blocked · from&nbsp;20★"),
+    ("Стоимость", "Pricing"),
+    (
+        "Live free · типы / опции à&nbsp;la&nbsp;carte от&nbsp;20★/мес (≈30&nbsp;₽) ·\n"
+        "              полный Premium 100★/мес (≈150&nbsp;₽) · 1000★/год (≈1&nbsp;500&nbsp;₽) ·\n"
+        "              2000★ lifetime (≈3&nbsp;000&nbsp;₽)",
+        "Live free · types / options à&nbsp;la&nbsp;carte from&nbsp;20★/mo · "
+        "full Premium 100★/mo · 1000★/yr · 2000★ lifetime",
+    ),
+    ("Pro ≈$10 · Expert ≈$25 · Ultra ≈$40/мес", "Pro ≈$10 · Expert ≈$25 · Ultra ≈$40/mo"),
+    ("Pro $2.99/мес", "Pro $2.99/mo"),
+    ("Premium: Discord Nitro-style sub / саб Twitch",
+     "Premium: Discord Nitro-style sub / Twitch sub"),
+    ("Streamer $5 · Pro $39/мес", "Streamer $5 · Pro $39/mo"),
+    ("~8 коинов за пост в TG", "~8 coins per TG post"),
+    ("Satomi Pro через Steam (цена кошелька)", "Satomi Pro via Steam (wallet price)"),
+)
+
+
+def _landing_copy(lang: str) -> dict[str, str]:
+    loc = lang if lang in _LANDING else "ru"
+    return _LANDING[loc]
+
+
+def _home_href(lang: str) -> str:
+    return "/" if lang == "ru" else f"/?lang={lang}"
+
+
+def _apply_landing_locale(text: str, lang: str) -> str:
+    """Rewrite RU Stillwater shell into a localized landing with SEO tags."""
+    loc = lang if lang in _LANDING else "ru"
+    c = _landing_copy(loc)
+    ru = _LANDING["ru"]
+    esc = html.escape
+    origin = public_origin()
+    canonical = _page_canonical("/", loc)
+    og_locale = _OG_LOCALE.get(loc, "en_US")
+    home = _home_href(loc)
+
+    text = text.replace('<html lang="ru">', f'<html lang="{esc(loc)}">', 1)
+    text = re.sub(
+        r"<title>.*?</title>",
+        f"<title>{esc(c['title'])}</title>",
+        text,
+        count=1,
+        flags=re.I | re.S,
+    )
+    text = re.sub(
+        r'<meta name="description" content="[^"]*"',
+        f'<meta name="description" content="{esc(c["description"], quote=True)}"',
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'<link rel="canonical" href="[^"]*"\s*/?>',
+        f'<link rel="canonical" href="{esc(canonical, quote=True)}">',
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'(?:\s*<link rel="alternate" hreflang="[^"]+" href="[^"]+"\s*/?>)+',
+        "\n  " + _hreflang_links("/").replace("\n", "\n  "),
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'<meta property="og:locale" content="[^"]*"',
+        f'<meta property="og:locale" content="{esc(og_locale)}"',
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'<meta property="og:title" content="[^"]*"',
+        f'<meta property="og:title" content="{esc(c["title"], quote=True)}"',
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'<meta property="og:description" content="[^"]*"',
+        f'<meta property="og:description" content="{esc(c["og_description"], quote=True)}"',
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'<meta property="og:url" content="[^"]*"',
+        f'<meta property="og:url" content="{esc(canonical, quote=True)}"',
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'<meta name="twitter:title" content="[^"]*"',
+        f'<meta name="twitter:title" content="{esc(c["title"], quote=True)}"',
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'<meta name="twitter:description" content="[^"]*"',
+        f'<meta name="twitter:description" content="{esc(c["og_description"], quote=True)}"',
+        text,
+        count=1,
+    )
+    # JSON-LD only — do not touch hreflang/canonical hrefs that share the origin.
+    def _patch_json_ld(match: re.Match[str]) -> str:
+        block = match.group(0)
+        if loc != "ru":
+            block = block.replace(f'"{origin}/"', f'"{canonical}"')
+            block = block.replace(
+                '"inLanguage":["ru","en","uk","it"]',
+                f'"inLanguage":["{loc}"]',
+                1,
+            )
+            block = block.replace(
+                "Оповещения о старте стримов с Twitch и других площадок в Telegram, Discord, Max или webhook.",
+                c["og_description"],
+                1,
+            )
+        return block
+
+    text = re.sub(
+        r'<script type="application/ld\+json">.*?</script>',
+        _patch_json_ld,
+        text,
+        count=1,
+        flags=re.S,
+    )
+
+    text = text.replace("__LANG_SWITCH__", _lang_switch("/", loc), 1)
+    text = text.replace('href="/"', f'href="{esc(home, quote=True)}"', 1)
+    text = re.sub(
+        r'aria-label="Навигация"',
+        f'aria-label="{esc(c["nav_aria"], quote=True)}"',
+        text,
+        count=1,
+    )
+
+    # Nav labels (shell is RU).
+    if loc != "ru":
+        text = text.replace(
+            f'>{ru["nav_features"]}</a>',
+            f'>{esc(c["nav_features"])}</a>',
+            1,
+        )
+        text = text.replace(
+            f'>{ru["nav_pricing"]}</a>',
+            f'>{esc(c["nav_pricing"])}</a>',
+            1,
+        )
+        text = text.replace(
+            f'>{ru["nav_guide"]}</a>',
+            f'>{esc(c["nav_guide"])}</a>',
+            1,
+        )
+        text = text.replace(
+            f'>{ru["nav_blog"]}</a>',
+            f'>{esc(c["nav_blog"])}</a>',
+            1,
+        )
+        text = text.replace(
+            f'>{ru["nav_start"]}</a>',
+            f'>{esc(c["nav_start"])}</a>',
+            1,
+        )
+
+    # Point chrome links at this locale (blog stays RU-only).
+    for path in ("/features", "/pricing", "/guide", "/webhook", "/privacy", "/placeholders"):
+        text = text.replace(f"{path}?lang=ru", f"{path}?lang={loc}")
+    if loc != "ru":
+        text = re.sub(
+            r'<a href="/blog\?lang=ru"[^>]*>.*?</a>\s*',
+            "",
+            text,
+            count=2,
+            flags=re.S,
+        )
+        text = re.sub(
+            r'<li><a href="/blog\?lang=ru">.*?</a></li>\s*',
+            "",
+            text,
+            count=1,
+            flags=re.S,
+        )
+
+    # Hero + CTAs + stats + footnote.
+    text = text.replace(
+        f'alt="{ru["hero_img_alt"]}"',
+        f'alt="{esc(c["hero_img_alt"], quote=True)}"',
+        1,
+    )
+    text = text.replace(
+        f'</span> {ru["badge"]}</div>',
+        f'</span> {esc(c["badge"])}</div>',
+        1,
+    )
+    text = text.replace(f"<h1>{ru['h1']}</h1>", f"<h1>{esc(c['h1'])}</h1>", 1)
+    # Lead paragraph: replace inner HTML block after <h1>…</h1>.
+    text = re.sub(
+        r"(<div class=\"hero\">.*?<h1>.*?</h1>\s*<p>).*?(</p>)",
+        rf"\1\n          {c['lead']}\n        \2",
+        text,
+        count=1,
+        flags=re.S,
+    )
+    text = text.replace(ru["cta_tg"], c["cta_tg"], 1)
+    text = text.replace(
+        f'aria-label="{ru["cta_phone_aria"]}"',
+        f'aria-label="{esc(c["cta_phone_aria"], quote=True)}"',
+        1,
+    )
+    text = text.replace(ru["cta_phone"], c["cta_phone"], 1)
+    text = text.replace(ru["cta_guide"], c["cta_guide"], 1)
+    text = text.replace(
+        f'aria-label="{ru["stats_aria"]}"',
+        f'aria-label="{esc(c["stats_aria"], quote=True)}"',
+        1,
+    )
+    text = text.replace(ru["stat_active"], c["stat_active"], 1)
+    text = text.replace(ru["stat_langs"], c["stat_langs"], 1)
+    text = text.replace(
+        f"<strong>{ru['stat_stars_n']}</strong>",
+        f"<strong>{esc(c['stat_stars_n'])}</strong>",
+        1,
+    )
+    text = text.replace(ru["stat_stars"], c["stat_stars"], 1)
+    text = re.sub(
+        r'<p class="footnote">.*?</p>',
+        f'<p class="footnote">\n          {c["footnote"]}\n        </p>',
+        text,
+        count=1,
+        flags=re.S,
+    )
+
+    text = text.replace(
+        f'aria-label="{ru["cards_aria"]}"',
+        f'aria-label="{esc(c["cards_aria"], quote=True)}"',
+        1,
+    )
+    text = text.replace(ru["live_pill"], c["live_pill"], 1)
+    text = text.replace(ru["cards_hint"], c["cards_hint"], 1)
+
+    card_map = (
+        ("card_alerts_t", "card_alerts_d"),
+        ("card_drops_t", "card_drops_d"),
+        ("card_drops_live_t", "card_drops_live_d"),
+        ("card_dest_t", "card_dest_d"),
+        ("card_settings_t", "card_settings_d"),
+        ("card_history_t", "card_history_d"),
+        ("card_schedule_t", "card_schedule_d"),
+        ("card_chat_t", "card_chat_d"),
+    )
+    for t_key, d_key in card_map:
+        text = text.replace(ru[t_key], c[t_key], 1)
+        text = text.replace(ru[d_key], c[d_key], 1)
+        # alt / aria on card media often mirrors title
+        text = text.replace(
+            f'alt="{ru[t_key]}"',
+            f'alt="{esc(c[t_key], quote=True)}"',
+            1,
+        )
+
+    text = text.replace(ru["compare_title"], c["compare_title"], 1)
+    text = re.sub(
+        r'(<div class="compare-head">.*?<p>).*?(</p>)',
+        rf"\1\n        {c['compare_lead']}\n      \2",
+        text,
+        count=1,
+        flags=re.S,
+    )
+    if loc != "ru":
+        text = text.replace(ru["alt_dest"], c["alt_dest"])
+        text = text.replace(ru["alt_history"], c["alt_history"])
+        text = text.replace(ru["alt_schedule"], c["alt_schedule"])
+        text = text.replace(ru["alt_chat"], c["alt_chat"])
+        # Full aria-labels (RU shell uses lowercase titles after the colon).
+        aria_ru = (
+            ("типы оповещений", "card_alerts_t"),
+            ("каталог Drops", "card_drops_t"),
+            ("стримы с Drops", "card_drops_live_t"),
+            ("куда слать", "card_dest_t"),
+            ("настройки", "card_settings_t"),
+            ("история оповещений", "card_history_t"),
+            ("управление расписанием", "card_schedule_t"),
+            ("чат стрима", "card_chat_t"),
+        )
+        for ru_tail, key in aria_ru:
+            text = text.replace(
+                f'aria-label="{ru["shot_open"]} {ru_tail}"',
+                f'aria-label="{esc(c["shot_open"] + " " + c[key], quote=True)}"',
+            )
+        text = text.replace(ru["compare_legend_yes"], c["compare_legend_yes"], 1)
+        text = text.replace(ru["compare_legend_partial"], c["compare_legend_partial"], 1)
+        text = text.replace(ru["compare_legend_no"], c["compare_legend_no"], 1)
+        text = text.replace(ru["compare_legend_hl"], c["compare_legend_hl"], 1)
+        text = re.sub(
+            r'<p class="compare-note">.*?</p>',
+            f'<p class="compare-note">\n      {c["compare_note"]}\n    </p>',
+            text,
+            count=1,
+            flags=re.S,
+        )
+        for src, dst in sorted(_COMPARE_CELL_EN, key=lambda p: -len(p[0])):
+            text = text.replace(src, dst)
+        text = text.replace(">Нет<", ">No<")
+        text = text.replace(">Да<", ">Yes<")
+
+    # Footer chrome (first matching blocks).
+    text = text.replace(f"<p>{ru['footer_blurb']}</p>", f"<p>{esc(c['footer_blurb'])}</p>", 1)
+    text = text.replace(f"<h4>{ru['footer_contact']}</h4>", f"<h4>{esc(c['footer_contact'])}</h4>", 1)
+    text = text.replace(f"<h4>{ru['footer_links']}</h4>", f"<h4>{esc(c['footer_links'])}</h4>", 1)
+    text = text.replace(
+        f'<li><a href="{esc(home, quote=True)}">{ru["footer_home"]}</a></li>',
+        f'<li><a href="{esc(home, quote=True)}">{esc(c["footer_home"])}</a></li>',
+        1,
+    )
+    # Fallback if home link still points at bare "/" in footer list.
+    text = text.replace(
+        f'<li><a href="/">{ru["footer_home"]}</a></li>',
+        f'<li><a href="{esc(home, quote=True)}">{esc(c["footer_home"])}</a></li>',
+        1,
+    )
+    for key, path in (
+        ("footer_features", f"/features?lang={loc}"),
+        ("footer_pricing", f"/pricing?lang={loc}"),
+        ("footer_guide", f"/guide?lang={loc}"),
+        ("footer_webhook", f"/webhook?lang={loc}"),
+        ("footer_privacy", f"/privacy?lang={loc}"),
+        ("footer_placeholders", f"/placeholders?lang={loc}"),
+    ):
+        text = text.replace(
+            f">{ru[key]}</a></li>",
+            f">{esc(c[key])}</a></li>",
+            1,
+        )
+    text = text.replace(f">{ru['footer_github']}</a></li>", f">{esc(c['footer_github'])}</a></li>", 1)
+    text = text.replace(f">{ru['footer_donate']}</a></li>", f">{esc(c['footer_donate'])}</a></li>", 1)
+    text = text.replace(f">{ru['footer_crypto']}</a></li>", f">{esc(c['footer_crypto'])}</a></li>", 1)
+
+    text = text.replace(
+        f'aria-label="{ru["lightbox_aria"]}"',
+        f'aria-label="{esc(c["lightbox_aria"], quote=True)}"',
+        1,
+    )
+    text = text.replace(
+        f'aria-label="{ru["lightbox_close"]}"',
+        f'aria-label="{esc(c["lightbox_close"], quote=True)}"',
+        1,
+    )
+    text = text.replace(ru["lightbox_qr_alt"], c["lightbox_qr_alt"], 1)
+    text = text.replace(ru["lightbox_qr_aria"], c["lightbox_qr_aria"])
+    text = text.replace(ru["lightbox_shot_aria"], c["lightbox_shot_aria"])
+
+    # Nav/feature hrefs already rewritten; ensure CTA guide uses locale.
+    text = text.replace('href="/guide?lang=ru"', f'href="/guide?lang={loc}"')
+    return text
+
+
+def landing_page(lang: str = "ru") -> bytes | None:
+    """Localized Stillwater landing. Bare `/` defaults to RU (marketing + GSC)."""
+    raw_lang = (lang or "ru").strip().lower()
+    loc = raw_lang if raw_lang in _LANDING else "ru"
     got = read_site_file("index.html")
     if got is None:
         return None
@@ -650,8 +1476,11 @@ def landing_page() -> bytes | None:
         text = strip_marks(raw.decode("utf-8"))
     except UnicodeDecodeError:
         return apply_html_asset_versions(raw)
-    widget = twitch_live_widget_html("ru")
-    if "id=\"twitch-live\"" not in text and "</body>" in text:
+    if "__LANG_SWITCH__" not in text:
+        return None
+    text = _apply_landing_locale(text, loc)
+    widget = twitch_live_widget_html(loc)
+    if 'id="twitch-live"' not in text and "</body>" in text:
         text = text.replace("</body>", widget + "\n</body>", 1)
     return apply_html_asset_versions(strip_marks(text).encode("utf-8"))
 
@@ -685,11 +1514,21 @@ def _ui(lang: str) -> dict[str, str]:
     return _UI.get(lang) or _UI["en"]
 
 
+def _lang_href(path: str, code: str) -> str:
+    """Locale URL for a path. Homepage RU stays bare `/` (indexed default)."""
+    base = path if path.startswith("/") else f"/{path}"
+    if base in ("", "/"):
+        return "/" if code == "ru" else f"/?lang={code}"
+    if _is_blog_path(base):
+        return f"{base}?lang=ru"
+    return f"{base}?lang={code}"
+
+
 def _lang_switch(path: str, lang: str) -> str:
     bits: list[str] = []
     for code in ("en", "ru", "uk", "it"):
         cls = ' class="is-active"' if code == lang else ""
-        href = html.escape(f"{path}?lang={code}", quote=True)
+        href = html.escape(_lang_href(path, code), quote=True)
         bits.append(
             f'<a href="{href}" data-lang="{code}"{cls}>{code.upper()}</a>'
         )
@@ -912,11 +1751,17 @@ def _blog_hub_list_html() -> str:
 
 
 def _page_canonical(path: str, lang: str) -> str:
-    """EN prefers bare path (matches sitemap <loc> + homepage); others keep ?lang=."""
+    """Canonical URL for a public page.
+
+    Homepage is RU-default on bare `/`. Doc pages keep EN on the bare path
+    (matches sitemap <loc> / x-default); other locales use ?lang=.
+    """
     base = _absolute_url(path)
     if _is_blog_path(path):
         # RU-only blog: always canonical with ?lang=ru.
         return f"{base}?lang=ru"
+    if path in ("", "/"):
+        return base if lang == "ru" else f"{base}?lang={lang}"
     if lang == "en":
         return base
     return f"{base}?lang={lang}"
@@ -926,16 +1771,23 @@ def _hreflang_links(path: str) -> str:
     """xhtml-style alternate links for HTML head."""
     bits: list[str] = []
     codes = _BLOG_LANGS if _is_blog_path(path) else _SITE_LANGS
+    origin_path = _absolute_url(path)
     for code in codes:
-        # Same pattern as homepage: en alternate may be ?lang=en while canonical is bare.
-        href = html.escape(f"{_absolute_url(path)}?lang={code}", quote=True)
+        if path in ("", "/"):
+            href = html.escape(
+                origin_path if code == "ru" else f"{origin_path}?lang={code}",
+                quote=True,
+            )
+        else:
+            # Doc EN alternate may be ?lang=en while canonical is bare.
+            href = html.escape(f"{origin_path}?lang={code}", quote=True)
         bits.append(
             f'<link rel="alternate" hreflang="{code}" href="{href}">'
         )
     if _is_blog_path(path):
-        default_href = html.escape(f"{_absolute_url(path)}?lang=ru", quote=True)
+        default_href = html.escape(f"{origin_path}?lang=ru", quote=True)
     else:
-        default_href = html.escape(_absolute_url(path), quote=True)
+        default_href = html.escape(origin_path, quote=True)
     bits.append(
         f'<link rel="alternate" hreflang="x-default" href="{default_href}">'
     )
@@ -952,7 +1804,7 @@ def _doc_json_ld(
 ) -> str:
     origin = public_origin()
     canonical = _page_canonical(path, lang)
-    home_item = f"{origin}/" if lang == "en" else f"{origin}/?lang={lang}"
+    home_item = _page_canonical("/", lang)
     u = _ui(lang)
     graph: list[dict] = [
         {
@@ -1411,6 +2263,7 @@ def wrap_doc_page(
         return ' class="is-active"' if nav_current == key else ""
 
     switch = _lang_switch(path, lang)
+    home = _lang_href("/", lang)
     page = f"""<!DOCTYPE html>
 <html lang="{esc(lang)}">
 <head>
@@ -1445,12 +2298,12 @@ def wrap_doc_page(
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-M26XCRLZ" height="0" width="0" style="display:none;visibility:hidden" title="Google Tag Manager"></iframe></noscript>
 <div class="sw-shell">
   <header class="sw-nav">
-    <a class="sw-logo" href="/?lang={esc(lang)}">
+    <a class="sw-logo" href="{esc(home, quote=True)}">
       <img src="/site/images/logo-square.png" alt="" width="28" height="28">
       {esc(u["brand"])}
     </a>
     <nav class="sw-nav-links" aria-label="Navigation">
-      <a href="/?lang={esc(lang)}"{_nav_cls("home")}>{esc(u["nav_home"])}</a>
+      <a href="{esc(home, quote=True)}"{_nav_cls("home")}>{esc(u["nav_home"])}</a>
       <a href="/features?lang={esc(lang)}"{_nav_cls("features")}>{esc(u["nav_features"])}</a>
       <a href="/pricing?lang={esc(lang)}"{_nav_cls("pricing")}>{esc(u["nav_pricing"])}</a>
       <a href="/guide?lang={esc(lang)}"{_nav_cls("guide")}>{esc(u["nav_guide"])}</a>
@@ -1498,7 +2351,7 @@ def footer_html(lang: str) -> str:
     <div>
       <h4>{esc(u["footer_links"])}</h4>
       <ul>
-        <li><a href="/?lang={esc(lang)}">{esc(u["footer_home"])}</a></li>
+        <li><a href="{esc(_lang_href("/", lang), quote=True)}">{esc(u["footer_home"])}</a></li>
         <li><a href="/features?lang={esc(lang)}">{esc(u["footer_features"])}</a></li>
         <li><a href="/pricing?lang={esc(lang)}">{esc(u["footer_pricing"])}</a></li>
         <li><a href="/guide?lang={esc(lang)}">{esc(u["footer_guide"])}</a></li>

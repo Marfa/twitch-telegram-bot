@@ -333,7 +333,7 @@ def check_web_site_locale_helpers() -> None:
     assert (web_site.ASSETS_DIR / "gallery" / "cards" / "card-chat.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "gallery" / "cards" / "card-drops-catalog.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "gallery" / "cards" / "card-drops-streams.ru.png").is_file()
-    landing = web_site.landing_page() or b""
+    landing = web_site.landing_page("ru") or b""
     assert b'url("/site/images/hero-bg.jpg")' in landing
     assert b'rel="preload"' in landing and b"hero-bg.jpg" in landing
     assert b"application/ld+json" in landing
@@ -345,6 +345,10 @@ def check_web_site_locale_helpers() -> None:
     assert b"/assets/gallery/cards/card-drops-streams.ru.png" in landing
     assert b"/assets/gallery/cards/card-settings.ru.png" in landing
     assert b"/assets/gallery/cards/card-chat.ru.png" in landing
+    assert b"/assets/gallery/ph-gallery-02-alert-types.ru.png" in landing
+    assert b"hero-visual" in landing
+    assert b'class="lang-switch"' in landing
+    assert b'rel="canonical" href="https://twitchbot.games/"' in landing
     assert b'href="/features?lang=ru"' in landing
     assert b'href="/pricing?lang=ru"' in landing
     assert b'href="/blog?lang=ru"' in landing
@@ -354,6 +358,18 @@ def check_web_site_locale_helpers() -> None:
     assert "Расписание".encode() in landing and "Чат".encode() in landing
     assert b'id="twitch-live"' in landing
     assert b"/site/js/twitch-live.js" in landing
+    landing_en = web_site.landing_page("en") or b""
+    assert b'rel="canonical" href="https://twitchbot.games/?lang=en"' in landing_en
+    assert b"<html lang=\"en\">" in landing_en
+    assert b"Never miss a stream you care about." in landing_en
+    assert b'href="/features?lang=en"' in landing_en
+    assert b'href="/blog?lang=ru"' not in landing_en
+    assert b'class="lang-switch"' in landing_en
+    assert b'data-lang="en" class="is-active"' in landing_en
+    landing_uk = web_site.landing_page("uk") or b""
+    assert b'rel="canonical" href="https://twitchbot.games/?lang=uk"' in landing_uk
+    assert "Не пропустіть стрім".encode() in landing_uk
+    assert b'hreflang="ru" href="https://twitchbot.games/"' in landing_en
     features = web_site.features_page("ru")
     features_en = web_site.features_page("en")
     pricing = web_site.pricing_page("ru")
@@ -444,6 +460,7 @@ def check_web_site_locale_helpers() -> None:
     assert b'href="/blog?lang=ru"' not in features_en_nav
     sitemap = web_site.sitemap_bytes() or b""
     assert b"/features" in sitemap and b"/pricing" in sitemap
+    assert b'hreflang="ru" href="https://twitchbot.games/"' in sitemap
     assert b"https://twitchbot.games/blog?lang=ru" in sitemap
     assert (
         b"https://twitchbot.games/blog/kak-otsledivat-skidki-na-igry?lang=ru"

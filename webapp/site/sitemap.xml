@@ -5,8 +5,8 @@
     <loc>https://twitchbot.games/</loc>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://twitchbot.games/?lang=en"/>
-    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/?lang=ru"/>
     <xhtml:link rel="alternate" hreflang="uk" href="https://twitchbot.games/?lang=uk"/>
     <xhtml:link rel="alternate" hreflang="it" href="https://twitchbot.games/?lang=it"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/"/>

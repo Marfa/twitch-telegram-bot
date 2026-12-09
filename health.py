@@ -2134,7 +2134,10 @@ class _HealthHandler(BaseHTTPRequestHandler):
         if path == "/":
             import web_site
 
-            body = web_site.landing_page()
+            # Apex marketing default is RU; ?lang= serves real localized HTML.
+            query = parse_qs(urlparse(self.path).query)
+            raw_lang = (query.get("lang") or [None])[0]
+            body = web_site.landing_page(raw_lang or "ru")
             if body is None:
                 self.send_response(404)
                 self.end_headers()
