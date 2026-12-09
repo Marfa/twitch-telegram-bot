@@ -6,6 +6,11 @@
         "command": ".cursor/hooks/after-git-commit-cleanup.sh",
         "matcher": "git\\s+commit"
       }
+    ],
+    "afterFileEdit": [
+      {
+        "command": "python .cursor/hooks/after_file_edit_strip_marks.py"
+      }
     ]
   }
 }

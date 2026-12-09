@@ -1,0 +1,46 @@
+# Weekly sync of vendored Layer A from guillaumemeyer/watermarks-remover
+# (как Dependabot, но для vendored файла — не pip).
+name: Sync watermarks-remover
+
+on:
+  schedule:
+    # Monday 06:15 UTC (рядом с Dependabot Monday)
+    - cron: "15 6 * * 1"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    name: sync-layer-a
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Apply upstream Layer A
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/sync_watermarks_remover.py --apply
+
+      - name: Create pull request
+        uses: peter-evans/create-pull-request@v8.1.3
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "chore(vendored): sync watermarks-remover Layer A"
+          title: "chore(vendored): sync watermarks-remover Layer A"
+          body: |
+            Автообновление vendored Layer A из [watermarks-remover](https://github.com/guillaumemeyer/watermarks-remover).
+
+            Скрипт: `python scripts/sync_watermarks_remover.py --apply`
+            Pin: `config/vendored/watermarks-remover.json`
+
+            Политика без изменений: только Layer A, без LATIN_CONFUSABLES / Layer B.
+          branch: chore/sync-watermarks-remover
+          delete-branch: true
+          labels: dependencies

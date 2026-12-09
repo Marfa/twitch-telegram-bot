@@ -1,0 +1,33 @@
+---
+description: Снимать невидимые Unicode-метки с текстов сайта перед публикацией
+alwaysApply: true
+---
+
+# Снять невидимые метки (Layer A)
+
+Источник: [watermarks-remover](https://github.com/guillaumemeyer/watermarks-remover) — только **Layer A**
+(`text_unicode.py` → `lib/strip_ai_marks.py`, pin в `config/vendored/watermarks-remover.json`).
+
+Автообновление: `python scripts/sync_watermarks_remover.py --check|--apply` и weekly workflow `.github/workflows/sync-watermarks-remover.yml` (PR).
+
+Не делать **Layer B** (пересказ) — ломает product voice и SEO-формулировки.
+Не мапить кириллицу на латиницу (aggressive confusables не переносим).
+По умолчанию сохраняются directional marks (LRM/RLM/isolates) и load-bearing emoji/script glue — как в upstream `clean_text`.
+
+## Сайт (twitchbot.games)
+
+`web_site.wrap_doc_page` / `landing_page` очищают отдаваемый HTML в рантайме.
+
+Исходники (blog / guide / landing / drafts) — CLI или hook после правки:
+
+```
+python scripts/strip_ai_marks.py
+python scripts/strip_ai_marks.py --check webapp/blog
+python scripts/strip_ai_marks.py webapp/blog/foo.ru.html
+```
+
+Черновик до публикации:
+
+```
+python -c "from lib.strip_ai_marks import strip_marks; from pathlib import Path; p=Path('.agents/blog-drafts/slug.md'); p.write_text(strip_marks(p.read_text(encoding='utf-8')), encoding='utf-8')"
+```

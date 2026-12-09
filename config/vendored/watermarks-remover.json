@@ -1,0 +1,12 @@
+{
+  "repo": "guillaumemeyer/watermarks-remover",
+  "source_path": "skills/clean-user-facing-text/scripts/text_unicode.py",
+  "pin": "c2c79590cbe5ce6f05cf53251cc0d02ebc216fff",
+  "target": "lib/strip_ai_marks.py",
+  "policy": {
+    "layer": "A",
+    "drop_latin_confusables": true,
+    "drop_inspect_api": true,
+    "default_strip_bidi": false
+  }
+}

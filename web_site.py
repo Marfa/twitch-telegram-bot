@@ -8,6 +8,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from lib.strip_ai_marks import strip_marks
+
 _ROOT = Path(__file__).resolve().parent
 SITE_DIR = (_ROOT / "webapp" / "site").resolve()
 ASSETS_DIR = (_ROOT / "assets").resolve()
@@ -645,13 +647,13 @@ def landing_page() -> bytes | None:
         return None
     raw = got[0]
     try:
-        text = raw.decode("utf-8")
+        text = strip_marks(raw.decode("utf-8"))
     except UnicodeDecodeError:
         return apply_html_asset_versions(raw)
     widget = twitch_live_widget_html("ru")
     if "id=\"twitch-live\"" not in text and "</body>" in text:
         text = text.replace("</body>", widget + "\n</body>", 1)
-    return apply_html_asset_versions(text.encode("utf-8"))
+    return apply_html_asset_versions(strip_marks(text).encode("utf-8"))
 
 
 def sitemap_bytes() -> bytes | None:
@@ -1457,7 +1459,7 @@ def wrap_doc_page(
 </body>
 </html>
 """
-    return apply_html_asset_versions(page.encode("utf-8"))
+    return apply_html_asset_versions(strip_marks(page).encode("utf-8"))
 
 
 def footer_html(lang: str) -> str:

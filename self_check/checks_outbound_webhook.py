@@ -293,6 +293,20 @@ def check_max_api_subscribe_mock() -> None:
 
 def check_web_site_locale_helpers() -> None:
     import web_site
+    from lib.strip_ai_marks import strip_marks
+
+    assert strip_marks("a\u200bb") == "ab"
+    assert strip_marks("Оповещения") == "Оповещения"
+    dirty = web_site.wrap_doc_page(
+        lang="ru",
+        title="t",
+        hero="h",
+        lead="l",
+        content_html="<p>x\u200by</p>",
+        nav_current="blog",
+        path="/blog",
+    )
+    assert b"\xe2\x80\x8b" not in dirty and b"<p>xy</p>" in dirty
 
     assert web_site.lang_from_accept("ru-RU,ru;q=0.9,en;q=0.8") == "ru"
     assert web_site.lang_from_accept("it-IT,it;q=0.9") == "it"
