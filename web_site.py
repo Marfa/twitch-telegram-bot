@@ -743,6 +743,21 @@ class BlogPost:
 # Published RU posts (newest first). Bodies: webapp/blog/{slug}.ru.html
 BLOG_POSTS_RU: tuple[BlogPost, ...] = (
     BlogPost(
+        slug="kak-otsledivat-skidki-na-igry",
+        title=(
+            "Как отслеживать скидки на игры по платформам "
+            "и проценту, не проверяя каждый магазин"
+        ),
+        description=(
+            "Игры лежат в Steam, Epic, GOG и консольных магазинах — "
+            "руками не уследить. Как в боте включить дайджест раздач "
+            "и скидок с фильтром по платформам и минимальному %, "
+            "плюс оповещение по конкретной игре."
+        ),
+        date_published="2026-12-09",
+        og_image="/assets/blog/giveaways-hub.ru.png",
+    ),
+    BlogPost(
         slug="clipjack-gta6-klipy",
         title=(
             "Clipjack: как нарезать вертикальные клипы "

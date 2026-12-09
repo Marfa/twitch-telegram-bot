@@ -18,6 +18,7 @@
 | History / cart | Retention UI | Free 7 vs Premium 60 days |
 | Drops | Viewer rewards | Active campaigns, digest, streams with Drops tag |
 | Releases | Game launch watch | TBA / platform dates / slip — Telegram alert via IGDB |
+| Giveaways / deals | Store sales & freebies | Filter by store/platform/%; watch one game for cut |
 
 ## Information-gain rule
 
@@ -36,3 +37,4 @@ Append one row per draft or publish. Status: `idea` · `draft` · `published` ·
 | 2026-12-03 | gta6-life-prilozhenie-kompanon | Какое приложение поможет пройти GTA VI на 100% — с картой Леониды, подсказками к миссиям, трофеями и чит-кодами? | ru | published | HTML webapp/blog/…ru.html; banner assets/blog/gta6-life-companion-banner.ru.jpg; sitemap + hub list; CTA Play Store |
 | 2026-12-08 | kak-otsledivat-vyhod-relizov-igr | Как вовремя узнать о выходе интересующей игры на нужную платформу, если дата неизвестна, по платформам разная или релиз переносят? | ru | published | HTML webapp/blog/…ru.html; assets/blog/release-watch-*.ru.png; sitemap + hub BLOG_POSTS_RU |
 | 2026-12-08 | clipjack-gta6-klipy | Как быстро нарезать вертикальные клипы из записи или стрима GTA VI для YouTube Shorts и X, не сидя часами в таймлайне? | ru | published | HTML webapp/blog/…ru.html; assets/blog/clipjack-gta6-klipy.ru.png; sitemap + hub; CTA = clipjack.gg; абзац AI-клипы |
+| 2026-12-09 | kak-otsledivat-skidki-na-igry | Как получать оповещения о скидках на игры только по нужным платформам и от заданного процента, не проверяя каждый магазин вручную? | ru | published | HTML webapp/blog/…ru.html; assets/blog/giveaways-hub|card.ru.png; sitemap + hub BLOG_POSTS_RU; GA Новая → Раздачи игр |

@@ -385,12 +385,21 @@ def check_web_site_locale_helpers() -> None:
     assert b'rel="canonical" href="https://twitchbot.games/blog?lang=ru"' in blog
     assert b'hreflang="en"' not in blog
     assert b'id="twitch-live"' in blog
+    assert b"/blog/kak-otsledivat-skidki-na-igry?lang=ru" in blog
     assert b"/blog/kak-uznat-o-twitch-drops-cherez-bota?lang=ru" in blog
     assert b"/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota?lang=ru" in blog
     assert b"/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah?lang=ru" in blog
     assert b"/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru" in blog
     assert b"sw-post-card" in blog
     assert b"sw-post-grid" in blog
+    giveaways = web_site.blog_post_page("kak-otsledivat-skidki-na-igry")
+    assert giveaways is not None
+    assert b"BlogPosting" in giveaways
+    assert b"/assets/blog/giveaways-hub.ru.png" in giveaways
+    assert b"/assets/blog/giveaways-card.ru.png" in giveaways
+    assert b"IsThereAnyDeal.com" in giveaways
+    assert (web_site.ASSETS_DIR / "blog" / "giveaways-hub.ru.png").is_file()
+    assert (web_site.ASSETS_DIR / "blog" / "giveaways-card.ru.png").is_file()
     drops = web_site.blog_post_page("kak-uznat-o-twitch-drops-cherez-bota")
     assert drops is not None
     assert b"BlogPosting" in drops
@@ -436,6 +445,10 @@ def check_web_site_locale_helpers() -> None:
     sitemap = web_site.sitemap_bytes() or b""
     assert b"/features" in sitemap and b"/pricing" in sitemap
     assert b"https://twitchbot.games/blog?lang=ru" in sitemap
+    assert (
+        b"https://twitchbot.games/blog/kak-otsledivat-skidki-na-igry?lang=ru"
+        in sitemap
+    )
     assert (
         b"https://twitchbot.games/blog/kak-uznat-o-twitch-drops-cherez-bota?lang=ru"
         in sitemap
