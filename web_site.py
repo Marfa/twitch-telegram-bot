@@ -1137,6 +1137,124 @@ def _home_href(lang: str) -> str:
     return "/" if lang == "ru" else f"/?lang={lang}"
 
 
+def _replace_tag_inner(
+    text: str,
+    open_prefix: str,
+    close: str,
+    new_inner: str,
+    *,
+    count: int = 1,
+) -> str:
+    """Replace inner HTML of open_prefix…>…close (linear scan, no ReDoS)."""
+    out = text
+    pos = 0
+    replaced = 0
+    while replaced < count:
+        start = out.find(open_prefix, pos)
+        if start < 0:
+            break
+        gt = out.find(">", start)
+        if gt < 0:
+            break
+        end = out.find(close, gt + 1)
+        if end < 0:
+            break
+        out = out[: gt + 1] + new_inner + out[end:]
+        pos = gt + 1 + len(new_inner) + len(close)
+        replaced += 1
+    return out
+
+
+def _replace_attr_value(text: str, attr_prefix: str, new_value: str) -> str:
+    """Replace content=\"…\" after a fixed attr prefix (linear)."""
+    start = text.find(attr_prefix)
+    if start < 0:
+        return text
+    # attr_prefix ends at content="
+    q0 = start + len(attr_prefix)
+    if q0 > len(text) or text[q0 - 1] != '"':
+        # prefix must include the opening quote as last char
+        return text
+    q1 = text.find('"', q0)
+    if q1 < 0:
+        return text
+    return text[:q0] + new_value + text[q1:]
+
+
+def _replace_hreflang_cluster(text: str, replacement: str) -> str:
+    """Swap the consecutive <link rel=\"alternate\" …> block (linear)."""
+    needle = '<link rel="alternate"'
+    start = text.find(needle)
+    if start < 0:
+        return text
+    line_start = text.rfind("\n", 0, start) + 1
+    pos = start
+    while True:
+        ws = pos
+        while ws < len(text) and text[ws] in " \t\r\n":
+            ws += 1
+        if not text.startswith(needle, ws):
+            break
+        gt = text.find(">", ws)
+        if gt < 0:
+            break
+        pos = gt + 1
+    return text[:line_start] + replacement + text[pos:]
+
+
+def _remove_href_anchors(
+    text: str, href: str, *, count: int = 1, wrap_li: bool = False
+) -> str:
+    """Remove <a href=…>…</a> (optionally wrapped in <li>) via find, not regex."""
+    out = text
+    removed = 0
+    while removed < count:
+        if wrap_li:
+            needle = f'<li><a href="{href}"'
+        else:
+            needle = f'<a href="{href}"'
+        start = out.find(needle)
+        if start < 0:
+            break
+        end = out.find("</a>", start)
+        if end < 0:
+            break
+        end += len("</a>")
+        if wrap_li:
+            close_li = out.find("</li>", end)
+            if close_li < 0:
+                break
+            end = close_li + len("</li>")
+        while end < len(out) and out[end] in " \t\r\n":
+            end += 1
+        out = out[:start] + out[end:]
+        removed += 1
+    return out
+
+
+def _replace_after_h1_paragraph(
+    text: str, section_marker: str, new_inner: str
+) -> str:
+    """Inside section_marker, replace the first <p>…</p> after </h1> (linear)."""
+    section = text.find(section_marker)
+    if section < 0:
+        return text
+    h1_end = text.find("</h1>", section)
+    if h1_end < 0:
+        return text
+    p_open = text.find("<p>", h1_end)
+    if p_open < 0 or p_open - h1_end > 80:
+        return text
+    p_close = text.find("</p>", p_open)
+    if p_close < 0:
+        return text
+    return (
+        text[: p_open + len("<p>")]
+        + f"\n          {new_inner}\n        "
+        + text[p_close:]
+    )
+
+
 def _apply_landing_locale(text: str, lang: str) -> str:
     """Rewrite RU Stillwater shell into a localized landing with SEO tags."""
     loc = lang if lang in _LANDING else "ru"
@@ -1149,99 +1267,80 @@ def _apply_landing_locale(text: str, lang: str) -> str:
     home = _home_href(loc)
 
     text = text.replace('<html lang="ru">', f'<html lang="{esc(loc)}">', 1)
-    text = re.sub(
-        r"<title>.*?</title>",
-        f"<title>{esc(c['title'])}</title>",
+    text = _replace_tag_inner(text, "<title", "</title>", esc(c["title"]))
+    text = _replace_attr_value(
         text,
-        count=1,
-        flags=re.I | re.S,
+        '<meta name="description" content="',
+        esc(c["description"], quote=True),
     )
-    text = re.sub(
-        r'<meta name="description" content="[^"]*"',
-        f'<meta name="description" content="{esc(c["description"], quote=True)}"',
-        text,
-        count=1,
+    # Canonical: rewrite whole tag so optional " /" forms stay one line.
+    can_start = text.find('<link rel="canonical"')
+    if can_start >= 0:
+        can_gt = text.find(">", can_start)
+        if can_gt >= 0:
+            text = (
+                text[:can_start]
+                + f'<link rel="canonical" href="{esc(canonical, quote=True)}">'
+                + text[can_gt + 1 :]
+            )
+    text = _replace_hreflang_cluster(
+        text, "  " + _hreflang_links("/").replace("\n", "\n  ")
     )
-    text = re.sub(
-        r'<link rel="canonical" href="[^"]*"\s*/?>',
-        f'<link rel="canonical" href="{esc(canonical, quote=True)}">',
-        text,
-        count=1,
+    text = _replace_attr_value(
+        text, '<meta property="og:locale" content="', esc(og_locale)
     )
-    text = re.sub(
-        r'(?:\s*<link rel="alternate" hreflang="[^"]+" href="[^"]+"\s*/?>)+',
-        "\n  " + _hreflang_links("/").replace("\n", "\n  "),
+    text = _replace_attr_value(
         text,
-        count=1,
+        '<meta property="og:title" content="',
+        esc(c["title"], quote=True),
     )
-    text = re.sub(
-        r'<meta property="og:locale" content="[^"]*"',
-        f'<meta property="og:locale" content="{esc(og_locale)}"',
+    text = _replace_attr_value(
         text,
-        count=1,
+        '<meta property="og:description" content="',
+        esc(c["og_description"], quote=True),
     )
-    text = re.sub(
-        r'<meta property="og:title" content="[^"]*"',
-        f'<meta property="og:title" content="{esc(c["title"], quote=True)}"',
+    text = _replace_attr_value(
         text,
-        count=1,
+        '<meta property="og:url" content="',
+        esc(canonical, quote=True),
     )
-    text = re.sub(
-        r'<meta property="og:description" content="[^"]*"',
-        f'<meta property="og:description" content="{esc(c["og_description"], quote=True)}"',
+    text = _replace_attr_value(
         text,
-        count=1,
+        '<meta name="twitter:title" content="',
+        esc(c["title"], quote=True),
     )
-    text = re.sub(
-        r'<meta property="og:url" content="[^"]*"',
-        f'<meta property="og:url" content="{esc(canonical, quote=True)}"',
+    text = _replace_attr_value(
         text,
-        count=1,
-    )
-    text = re.sub(
-        r'<meta name="twitter:title" content="[^"]*"',
-        f'<meta name="twitter:title" content="{esc(c["title"], quote=True)}"',
-        text,
-        count=1,
-    )
-    text = re.sub(
-        r'<meta name="twitter:description" content="[^"]*"',
-        f'<meta name="twitter:description" content="{esc(c["og_description"], quote=True)}"',
-        text,
-        count=1,
+        '<meta name="twitter:description" content="',
+        esc(c["og_description"], quote=True),
     )
     # JSON-LD only — do not touch hreflang/canonical hrefs that share the origin.
-    def _patch_json_ld(match: re.Match[str]) -> str:
-        block = match.group(0)
-        if loc != "ru":
-            block = block.replace(f'"{origin}/"', f'"{canonical}"')
-            block = block.replace(
-                '"inLanguage":["ru","en","uk","it"]',
-                f'"inLanguage":["{loc}"]',
-                1,
-            )
-            block = block.replace(
-                "Оповещения о старте стримов с Twitch и других площадок в Telegram, Discord, Max или webhook.",
-                c["og_description"],
-                1,
-            )
-        return block
-
-    text = re.sub(
-        r'<script type="application/ld\+json">.*?</script>',
-        _patch_json_ld,
-        text,
-        count=1,
-        flags=re.S,
-    )
+    ld_open = '<script type="application/ld+json">'
+    ld_start = text.find(ld_open)
+    if ld_start >= 0:
+        ld_end = text.find("</script>", ld_start)
+        if ld_end >= 0:
+            block = text[ld_start : ld_end + len("</script>")]
+            if loc != "ru":
+                block = block.replace(f'"{origin}/"', f'"{canonical}"')
+                block = block.replace(
+                    '"inLanguage":["ru","en","uk","it"]',
+                    f'"inLanguage":["{loc}"]',
+                    1,
+                )
+                block = block.replace(
+                    "Оповещения о старте стримов с Twitch и других площадок в Telegram, Discord, Max или webhook.",
+                    c["og_description"],
+                    1,
+                )
+            text = text[:ld_start] + block + text[ld_end + len("</script>") :]
 
     text = text.replace("__LANG_SWITCH__", _lang_switch("/", loc), 1)
     text = text.replace('href="/"', f'href="{esc(home, quote=True)}"', 1)
-    text = re.sub(
-        r'aria-label="Навигация"',
+    text = text.replace(
+        'aria-label="Навигация"',
         f'aria-label="{esc(c["nav_aria"], quote=True)}"',
-        text,
-        count=1,
+        1,
     )
 
     # Nav labels (shell is RU).
@@ -1276,20 +1375,11 @@ def _apply_landing_locale(text: str, lang: str) -> str:
     for path in ("/features", "/pricing", "/guide", "/webhook", "/privacy", "/placeholders"):
         text = text.replace(f"{path}?lang=ru", f"{path}?lang={loc}")
     if loc != "ru":
-        text = re.sub(
-            r'<a href="/blog\?lang=ru"[^>]*>.*?</a>\s*',
-            "",
-            text,
-            count=2,
-            flags=re.S,
+        # Footer <li> first, then remaining nav <a> (blog is RU-only).
+        text = _remove_href_anchors(
+            text, "/blog?lang=ru", count=1, wrap_li=True
         )
-        text = re.sub(
-            r'<li><a href="/blog\?lang=ru">.*?</a></li>\s*',
-            "",
-            text,
-            count=1,
-            flags=re.S,
-        )
+        text = _remove_href_anchors(text, "/blog?lang=ru", count=2)
 
     # Hero + CTAs + stats + footnote.
     text = text.replace(
@@ -1303,14 +1393,8 @@ def _apply_landing_locale(text: str, lang: str) -> str:
         1,
     )
     text = text.replace(f"<h1>{ru['h1']}</h1>", f"<h1>{esc(c['h1'])}</h1>", 1)
-    # Lead paragraph: replace inner HTML block after <h1>…</h1>.
-    text = re.sub(
-        r"(<div class=\"hero\">.*?<h1>.*?</h1>\s*<p>).*?(</p>)",
-        rf"\1\n          {c['lead']}\n        \2",
-        text,
-        count=1,
-        flags=re.S,
-    )
+    # Lead paragraph: first <p> after </h1> inside hero (linear).
+    text = _replace_after_h1_paragraph(text, '<div class="hero">', c["lead"])
     text = text.replace(ru["cta_tg"], c["cta_tg"], 1)
     text = text.replace(
         f'aria-label="{ru["cta_phone_aria"]}"',
@@ -1332,12 +1416,11 @@ def _apply_landing_locale(text: str, lang: str) -> str:
         1,
     )
     text = text.replace(ru["stat_stars"], c["stat_stars"], 1)
-    text = re.sub(
-        r'<p class="footnote">.*?</p>',
-        f'<p class="footnote">\n          {c["footnote"]}\n        </p>',
+    text = _replace_tag_inner(
         text,
-        count=1,
-        flags=re.S,
+        '<p class="footnote"',
+        "</p>",
+        f"\n          {c['footnote']}\n        ",
     )
 
     text = text.replace(
@@ -1369,13 +1452,20 @@ def _apply_landing_locale(text: str, lang: str) -> str:
         )
 
     text = text.replace(ru["compare_title"], c["compare_title"], 1)
-    text = re.sub(
-        r'(<div class="compare-head">.*?<p>).*?(</p>)',
-        rf"\1\n        {c['compare_lead']}\n      \2",
-        text,
-        count=1,
-        flags=re.S,
-    )
+    # compare-head lead: first <p> after </h2> (linear; section has no <h1>).
+    ch = text.find('<div class="compare-head">')
+    if ch >= 0:
+        h2_end = text.find("</h2>", ch)
+        if h2_end >= 0:
+            p_open = text.find("<p>", h2_end)
+            if 0 <= p_open - h2_end <= 80:
+                p_close = text.find("</p>", p_open)
+                if p_close >= 0:
+                    text = (
+                        text[: p_open + len("<p>")]
+                        + f"\n        {c['compare_lead']}\n      "
+                        + text[p_close:]
+                    )
     if loc != "ru":
         text = text.replace(ru["alt_dest"], c["alt_dest"])
         text = text.replace(ru["alt_history"], c["alt_history"])
@@ -1401,12 +1491,11 @@ def _apply_landing_locale(text: str, lang: str) -> str:
         text = text.replace(ru["compare_legend_partial"], c["compare_legend_partial"], 1)
         text = text.replace(ru["compare_legend_no"], c["compare_legend_no"], 1)
         text = text.replace(ru["compare_legend_hl"], c["compare_legend_hl"], 1)
-        text = re.sub(
-            r'<p class="compare-note">.*?</p>',
-            f'<p class="compare-note">\n      {c["compare_note"]}\n    </p>',
+        text = _replace_tag_inner(
             text,
-            count=1,
-            flags=re.S,
+            '<p class="compare-note"',
+            "</p>",
+            f"\n      {c['compare_note']}\n    ",
         )
         for src, dst in sorted(_COMPARE_CELL_EN, key=lambda p: -len(p[0])):
             text = text.replace(src, dst)

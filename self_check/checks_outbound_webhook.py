@@ -413,7 +413,7 @@ def check_web_site_locale_helpers() -> None:
     assert b"BlogPosting" in giveaways
     assert b"/assets/blog/giveaways-hub.ru.png" in giveaways
     assert b"/assets/blog/giveaways-card.ru.png" in giveaways
-    assert b"IsThereAnyDeal.com" in giveaways
+    assert b'href="https://isthereanydeal.com"' in giveaways
     assert (web_site.ASSETS_DIR / "blog" / "giveaways-hub.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "blog" / "giveaways-card.ru.png").is_file()
     drops = web_site.blog_post_page("kak-uznat-o-twitch-drops-cherez-bota")
