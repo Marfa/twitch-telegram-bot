@@ -16,6 +16,8 @@ from dm_topics import (
     TOPIC_KEYS,
     _TOPIC_ICON_COLOR,
     _TOPIC_ICON_EMOJI,
+    _dm_topic_ui_hint_sent,
+    _dm_topic_ui_origin,
     delete_all_user_forum_topics,
     ensure_all_user_topics,
     ensure_streamer_topic,
@@ -25,6 +27,7 @@ from dm_topics import (
     icon_custom_emoji_id_for_emoji,
     icon_custom_emoji_id_for_topic,
     install_private_ui_to_general,
+    maybe_send_dm_topic_ui_hint,
     note_dm_topic_user_message_from_update,
     note_pending_dm_topic_user_message,
     private_ui_should_go_to_general,
@@ -413,6 +416,7 @@ def run() -> None:
     _check_coerce_accepts_any_locale_main()
     _check_private_ui_general_gate()
     asyncio.run(_check_reply_text_from_topic_goes_to_general())
+    asyncio.run(_check_dm_topic_ui_hint())
 
 
 def _check_coerce_accepts_any_locale_main() -> None:
@@ -554,6 +558,60 @@ async def _check_reply_text_from_topic_goes_to_general() -> None:
     assert kwargs.get("reply_markup") is kb
     assert "message_thread_id" not in kwargs
     assert "reply_parameters" not in kwargs
+
+
+async def _check_dm_topic_ui_hint() -> None:
+    """Silent tip in the alert topic after UI goes to General; queued for purge."""
+    import tempfile
+    from pathlib import Path
+
+    from db import open_database
+    from telegram.constants import ChatType
+
+    assert t("dm_topic_ui_in_general", "ru")
+    assert "General" in t("dm_topic_ui_in_general", "ru")
+    assert t("dm_topic_ui_in_general", "en")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        db = open_database(Path(tmp) / "dm_topic_hint.db")
+        db.clear_dm_topic_user_messages()
+
+        msg = SimpleNamespace(
+            from_user=SimpleNamespace(is_bot=False, id=7),
+            chat=SimpleNamespace(type=ChatType.PRIVATE, id=1001),
+            is_topic_message=True,
+            message_thread_id=99,
+            message_id=55,
+        )
+        upd = SimpleNamespace(
+            callback_query=None,
+            effective_message=msg,
+            effective_chat=msg.chat,
+        )
+        note_dm_topic_user_message_from_update(upd, db)
+        assert _dm_topic_ui_origin.get() == (1001, 99, 7)
+        assert _dm_topic_ui_hint_sent.get() is False
+
+        tip_msg = SimpleNamespace(message_id=900)
+        bot = AsyncMock()
+        bot.send_message = AsyncMock(return_value=tip_msg)
+        db.get_user_locale = MagicMock(return_value="ru")
+
+        await maybe_send_dm_topic_ui_hint(bot, db=db)
+        assert bot.send_message.await_count == 1
+        args, kwargs = bot.send_message.await_args
+        assert args[0] == 1001
+        assert args[1] == t("dm_topic_ui_in_general", "ru")
+        assert kwargs.get("message_thread_id") == 99
+        assert kwargs.get("disable_notification") is True
+        assert db.list_dm_topic_user_messages(1001, 99) == [55, 900]
+
+        # Once per update — second call is a no-op.
+        await maybe_send_dm_topic_ui_hint(bot, db=db)
+        assert bot.send_message.await_count == 1
+
+        _dm_topic_ui_origin.set(None)
+        _dm_topic_ui_hint_sent.set(False)
 
 
 async def _check_topic_icons() -> None:

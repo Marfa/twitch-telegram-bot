@@ -6,6 +6,7 @@ streamer go there; otherwise routing falls back to alert-type topics.
 """
 from __future__ import annotations
 
+import contextvars
 import logging
 from typing import Any
 
@@ -738,6 +739,16 @@ async def strip_alert_topic_reply_keyboards(
 # --- Private UI → General (alerts alone use message_thread_id) -----------------
 
 _private_ui_patched = False
+_dm_topic_ui_hint_wrapped = False
+_private_ui_db: Any = None
+
+# Inbound user content in an alert topic → tip once when UI lands in General.
+_dm_topic_ui_origin: contextvars.ContextVar[tuple[int, int, int] | None] = (
+    contextvars.ContextVar("dm_topic_ui_origin", default=None)
+)
+_dm_topic_ui_hint_sent: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "dm_topic_ui_hint_sent", default=False
+)
 
 # Message.reply_* → Bot.send_* (content replies that would inherit a topic).
 _REPLY_SEND_MAP: tuple[tuple[str, str], ...] = (
@@ -889,13 +900,123 @@ def note_dm_topic_user_message_from_update(update, db) -> None:
     if mid is None:
         return
     note_pending_dm_topic_user_message(db, int(chat_id), thread_id, int(mid))
+    _dm_topic_ui_origin.set((int(chat_id), thread_id, int(from_user.id)))
+    _dm_topic_ui_hint_sent.set(False)
 
 
 def _kwargs_for_general_send(kwargs: dict) -> dict:
     return {k: v for k, v in kwargs.items() if k not in _TOPIC_REPLY_STRIP}
 
 
-def install_private_ui_to_general() -> None:
+def _send_kwargs_are_general(kwargs: dict) -> bool:
+    tid = kwargs.get("message_thread_id")
+    if tid is None:
+        return True
+    try:
+        return int(tid) == GENERAL_TOPIC_ID
+    except (TypeError, ValueError):
+        return True
+
+
+def _bind_private_ui_db(db) -> None:
+    global _private_ui_db
+    if db is not None:
+        _private_ui_db = db
+
+
+async def maybe_send_dm_topic_ui_hint(bot, db=None) -> None:
+    """Silent tip in the alert topic after UI was posted to General (once per update)."""
+    if _dm_topic_ui_hint_sent.get():
+        return
+    origin = _dm_topic_ui_origin.get()
+    if origin is None:
+        return
+    chat_id, thread_id, user_id = origin
+    if int(thread_id) == GENERAL_TOPIC_ID:
+        return
+
+    db = db if db is not None else _private_ui_db
+    from i18n import DEFAULT_LOCALE, t
+
+    lang = DEFAULT_LOCALE
+    if db is not None:
+        try:
+            lang = db.get_user_locale(user_id) or DEFAULT_LOCALE
+        except Exception:
+            lang = DEFAULT_LOCALE
+
+    # Mark before send so nested General sends (pulse) do not double-tip.
+    _dm_topic_ui_hint_sent.set(True)
+    try:
+        from message_fx import message_fx_disabled
+
+        with message_fx_disabled():
+            tip = await bot.send_message(
+                chat_id,
+                t("dm_topic_ui_in_general", lang),
+                message_thread_id=int(thread_id),
+                disable_notification=True,
+            )
+    except (BadRequest, Forbidden, TelegramError) as exc:
+        logger.info(
+            "DM topic UI hint failed chat=%s thread=%s: %s",
+            chat_id,
+            thread_id,
+            exc,
+        )
+        return
+    except Exception:
+        logger.warning(
+            "DM topic UI hint unexpected chat=%s thread=%s",
+            chat_id,
+            thread_id,
+            exc_info=True,
+        )
+        return
+
+    tip_id = getattr(tip, "message_id", None)
+    if tip_id is not None and db is not None:
+        # Same purge queue as user noise in the topic (next alert / ~47h).
+        note_pending_dm_topic_user_message(
+            db, int(chat_id), int(thread_id), int(tip_id)
+        )
+
+
+def _install_dm_topic_ui_hint_on_send() -> None:
+    """Wrap ExtBot.send_message: after a General UI send, tip in the origin topic."""
+    global _dm_topic_ui_hint_wrapped
+    if _dm_topic_ui_hint_wrapped:
+        return
+
+    from telegram.ext import ExtBot
+
+    original = ExtBot.send_message
+
+    async def send_message(self, *args, **kwargs):
+        result = await original(self, *args, **kwargs)
+        try:
+            chat_id = args[0] if args else kwargs.get("chat_id")
+            origin = _dm_topic_ui_origin.get()
+            if (
+                origin is not None
+                and chat_id is not None
+                and int(chat_id) == origin[0]
+                and _send_kwargs_are_general(kwargs)
+            ):
+                text = args[1] if len(args) > 1 else kwargs.get("text")
+                # Keyboard pulse carrier — not a real UI reply.
+                if text != "·":
+                    await maybe_send_dm_topic_ui_hint(self)
+        except Exception:
+            logger.debug("DM topic UI hint hook failed", exc_info=True)
+        return result
+
+    ExtBot.send_message = send_message  # type: ignore[method-assign]
+    _dm_topic_ui_hint_wrapped = True
+    logger.info("DM topic UI hint hooked on ExtBot.send_message")
+
+
+def install_private_ui_to_general(db=None) -> None:
     """Patch Message.reply_* so private topic replies go to General.
 
     Product rule: only alerts use topics (``send_message(..., message_thread_id=)``).
@@ -904,6 +1025,7 @@ def install_private_ui_to_general() -> None:
     Idempotent — safe to call from ``build_application``.
     """
     global _private_ui_patched
+    _bind_private_ui_db(db)
     if _private_ui_patched:
         return
 
@@ -955,3 +1077,13 @@ def install_private_ui_to_general() -> None:
         "private UI replies patched to General "
         "(topics reserved for alerts)"
     )
+
+
+def install_dm_topic_ui_hint(db=None) -> None:
+    """Hook General sends so a silent tip is left in the origin alert topic.
+
+    Call after ``install_message_fx`` so this wrap sits outside the draft FX
+    chain. Tip messages join ``dm_topic_user_messages`` and clear with user noise.
+    """
+    _bind_private_ui_db(db)
+    _install_dm_topic_ui_hint_on_send()

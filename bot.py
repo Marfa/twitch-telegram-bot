@@ -2996,15 +2996,17 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         .build()
     )
     metrics.instrument_update_loop(app)
-    from dm_topics import install_private_ui_to_general
+    from dm_topics import install_dm_topic_ui_hint, install_private_ui_to_general
     from message_fx import install_message_fx
 
     # Topics = alerts only; menus/wizards/settings always land in General.
-    install_private_ui_to_general()
+    install_private_ui_to_general(db)
     install_message_fx(
         app.bot,
         draft_enabled=lambda uid: db.is_message_draft_enabled(uid),
     )
+    # After message_fx so the hint wrap sees the final General send.
+    install_dm_topic_ui_hint(db)
     app.bot_data["db"] = db
     app.bot_data["twitch"] = twitch
     twitch.bind_igdb_db(db)

@@ -92,6 +92,7 @@
   "menu_bot_settings": "Impostazioni bot:\n\nCon «Supporto topic» puoi mettere ogni tipo di avviso in un thread separato. Menu e altri messaggi restano in General. Con le opzioni avanzate Premium puoi anche creare un topic in chat privata per streamer (fino a 5). Gli utenti non possono creare o modificare i topic.",
   "topics_support_toggle": "Supporto topic",
   "topics_support_on": "✅ Topic attivi. Gli avvisi per tipo vanno nei rispettivi topic; per gli streamer scelti (Premium) — in un topic personale. Tutto il resto del bot resta in General.",
+  "dm_topic_ui_in_general": "Il bot risponde nel topic General. Ho risposto lì.",
   "topics_support_off": "⬜️ Topic disattivati. Gli avvisi tornano nella chat principale (impostazioni dei topic e topic streamer conservati).",
   "topics_support_off_deleted": "⬜️ Topic disattivati e topic Telegram eliminati. Riattiva il supporto topic per ricrearli.",
   "topics_support_delete_ask": "I topic verranno disattivati. Gli avvisi torneranno nella chat principale.\n\nEliminare anche i topic su Telegram? La cronologia dei messaggi andrà persa.",

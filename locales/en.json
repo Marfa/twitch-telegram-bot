@@ -99,6 +99,7 @@
   "menu_bot_settings": "Bot settings:\n\nUse «Topic support» to put each alert type in its own thread. Menu and other messages stay in General. With Premium Advanced options you can also create a private-chat topic per streamer (up to 5). Users cannot create or edit topics.",
   "topics_support_toggle": "Topic support",
   "topics_support_on": "✅ Topics enabled. Alerts by type go to their topics; for chosen streamers (Premium) — to a personal topic. All other bot work stays in General.",
+  "dm_topic_ui_in_general": "Bot work happens in the General topic. Replied there.",
   "topics_support_off": "⬜️ Topics disabled. Alerts go to the main chat again (topic settings and streamer topics are kept).",
   "topics_support_off_deleted": "⬜️ Topics disabled and Telegram topics deleted. Turn topic support back on to recreate them.",
   "topics_support_delete_ask": "Topics will be disabled. Alerts go to the main chat again.\n\nDelete the Telegram topics too? Message history in them will be lost.",
