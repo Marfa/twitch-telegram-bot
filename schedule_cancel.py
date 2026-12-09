@@ -78,16 +78,38 @@ def segment_game_or_title(segment: dict[str, Any]) -> str:
     Schedule publish stores the user-facing label in ``title``; Twitch category
     is optional (search may miss custom names like «Вахта Хоррор»).
     """
+    return segment_fields(segment)[0]
+
+
+def segment_fields(segment: dict[str, Any]) -> tuple[str, str]:
+    """Return ``(game, schedule_description)`` from Helix segment or flat snapshot.
+
+    Twitch schedule Description is Helix ``title``. When publish used only
+    ``HH:MM game`` (no ``| description``), title equals the category name —
+    then description is empty so templates do not repeat ``{game}``.
+    """
     category = segment.get("category") or {}
+    game = ""
     if isinstance(category, dict):
         game = str(category.get("name") or "").strip()
-        if game:
-            return game
-    # Snapshots store flat "game" / "title" (no nested category).
-    stored = str(segment.get("game") or "").strip()
-    if stored:
-        return stored
-    return str(segment.get("title") or "").strip()
+    if not game:
+        # Snapshots store flat "game" (no nested category).
+        game = str(segment.get("game") or "").strip()
+    title = str(segment.get("title") or "").strip()
+    explicit = str(segment.get("description") or "").strip()
+    if not game:
+        # Legacy / no category: whole title was the game label.
+        return title, ""
+    if explicit and explicit != game:
+        return game, explicit
+    if title and title != game:
+        return game, title
+    return game, ""
+
+
+def segment_description(segment: dict[str, Any]) -> str:
+    """Twitch schedule Description for ``{schedule_description}`` (may be empty)."""
+    return segment_fields(segment)[1]
 
 
 def build_schedule_day_map(

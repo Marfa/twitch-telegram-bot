@@ -4060,6 +4060,7 @@ def check_core() -> None:
         assert "{viewer_avg}" in tr("placeholders_page_body", loc)
         assert "{viewer_peak}" in tr("placeholders_page_body", loc)
         assert "{game_description}" in tr("placeholders_page_body", loc)
+        assert "{schedule_description}" in tr("placeholders_page_body", loc)
         assert "{game_igdb}" in tr("placeholders_page_body", loc)
         assert "{game_steam}" in tr("placeholders_page_body", loc)
         assert "{url}" in tr("placeholders_page_body", loc)
@@ -4708,6 +4709,7 @@ def check_core() -> None:
         schedule_cancel_suppressed,
         schedule_reminder_blocked_for_day,
         schedule_reminder_poll_stop_before,
+        segment_description,
         segment_game_or_title,
         suppress_schedule_cancel,
     )
@@ -4735,13 +4737,48 @@ def check_core() -> None:
         == "Вахта Хоррор"
     )
     assert (
+        segment_description(
+            {"title": "Вахта Хоррор", "category": None}
+        )
+        == ""
+    )
+    assert (
         segment_game_or_title(
             {"title": "Custom", "category": {"name": "Just Chatting"}}
         )
         == "Just Chatting"
     )
     assert (
+        segment_description(
+            {"title": "Custom", "category": {"name": "Just Chatting"}}
+        )
+        == "Custom"
+    )
+    assert (
+        segment_description(
+            {
+                "title": "Just Chatting",
+                "category": {"name": "Just Chatting"},
+            }
+        )
+        == ""
+    )
+    assert (
         segment_game_or_title({"title": "Snap", "game": ""}) == "Snap"
+    )
+    assert (
+        render_template(
+            "{game} | {schedule_description}",
+            CHANNEL,
+            "Just Chatting",
+            "Custom",
+            extra={"schedule_description": "Custom"},
+        )
+        == "Just Chatting | Custom"
+    )
+    assert (
+        render_template("{schedule_description}", CHANNEL, "G", "N")
+        == "—"
     )
 
     now_sc = datetime(2026, 9, 22, 12, 0, tzinfo=timezone.utc)

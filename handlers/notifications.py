@@ -2589,6 +2589,7 @@ async def check_schedule_reminders(context: ContextTypes.DEFAULT_TYPE) -> None:
         schedule_reminder_blocked_for_day,
         schedule_reminder_poll_stop_before,
         segment_day_key,
+        segment_description,
         segment_game_or_title,
     )
 
@@ -2680,6 +2681,7 @@ async def check_schedule_reminders(context: ContextTypes.DEFAULT_TYPE) -> None:
                     cancel_sub.message_template = template
                     title = str(first.get("title") or "").strip() or "—"
                     game = segment_game_or_title(first)
+                    sched_desc = segment_description(first) or "—"
                     cover_stream = {
                         "game_id": "",
                         "game_name": game,
@@ -2692,7 +2694,11 @@ async def check_schedule_reminders(context: ContextTypes.DEFAULT_TYPE) -> None:
                         title,
                         twitch=twitch,
                         stream=cover_stream,
-                        extra={"date": day, "minutes": ""},
+                        extra={
+                            "date": day,
+                            "minutes": "",
+                            "schedule_description": sched_desc,
+                        },
                     )
                     ok = await _send_notification(
                         context.bot,
@@ -2738,6 +2744,7 @@ async def check_schedule_reminders(context: ContextTypes.DEFAULT_TYPE) -> None:
                 category = segment.get("category") or {}
                 # No Twitch category → publish segment title as {game} (as on schedule).
                 game = segment_game_or_title(segment)
+                sched_desc = segment_description(segment) or "—"
                 template = (sub.message_template or "").strip()
                 if not template:
                     continue
@@ -2759,7 +2766,10 @@ async def check_schedule_reminders(context: ContextTypes.DEFAULT_TYPE) -> None:
                     title,
                     twitch=twitch,
                     stream=cover_stream,
-                    extra={"minutes": str(max(1, minutes_left))},
+                    extra={
+                        "minutes": str(max(1, minutes_left)),
+                        "schedule_description": sched_desc,
+                    },
                 )
                 ok = await _send_notification(
                     context.bot,

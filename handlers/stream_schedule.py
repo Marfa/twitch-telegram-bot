@@ -488,17 +488,9 @@ async def _enter_skip_today(
 
 def _schedule_segment_fields(seg: dict) -> tuple[str, str]:
     """Return (game/category name, description/title) from a Helix segment."""
-    cat = seg.get("category")
-    game = ""
-    if isinstance(cat, dict):
-        game = str(cat.get("name") or "").strip()
-    title = str(seg.get("title") or "").strip()
-    if not game:
-        # Legacy / no category: whole title was stored as the game label.
-        return title, ""
-    if title and title != game:
-        return game, title
-    return game, ""
+    from schedule_cancel import segment_fields
+
+    return segment_fields(seg)
 
 
 def _schedule_segment_game(seg: dict) -> str:
