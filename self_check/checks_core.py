@@ -4886,6 +4886,33 @@ def check_core() -> None:
 
     _check_screen_registry()
     _check_streamer_telegram_links()
+    _check_admin_sub_table()
+
+
+def _check_admin_sub_table() -> None:
+    """Admin lookup <pre> table stays two columns on phone width."""
+    from handlers.admin_subscription_lookup import (
+        _FIELD_LIMITS,
+        _PRE_LINE_WIDTH,
+        _TABLE_FIELDS,
+        _render_table,
+    )
+
+    rows = [
+        (name, "x" * 80 if name == "message_template" else "true")
+        for name in _TABLE_FIELDS
+    ]
+    text = _render_table(rows, limits=_FIELD_LIMITS)
+    assert "last_sche…segment_id" in text, (
+        "long field names must be clipped head+tail in the name column"
+    )
+    assert "last_sche…minder_day" in text
+    for line in text.splitlines():
+        assert len(line) <= _PRE_LINE_WIDTH, (
+            f"pre line too wide for phone Telegram ({len(line)}): {line!r}"
+        )
+    id_line = next(ln for ln in text.splitlines() if ln.startswith("id "))
+    assert id_line == f"{'id':<20}  true"
 
 
 def _check_streamer_telegram_links() -> None:

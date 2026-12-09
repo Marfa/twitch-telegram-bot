@@ -36,8 +36,12 @@ logger = logging.getLogger(__name__)
 
 _LOOKUP_FLAG = "admin_sub_lookup"
 _CHUNK_LIMIT = 3800
+# Phone Telegram <pre> ~48 monospace cells; keep name+value on one visual line.
+_PRE_LINE_WIDTH = 48
+_NAME_WIDTH_CAP = 20
 _VALUE_LIMIT = 48
-_LONG_VALUE_LIMIT = 300
+_LONG_VALUE_LIMIT = 120
+_LINK_VALUE_LIMIT = 60
 
 _CHAT_FIELDS = ("chat_title", "chat_username", "chat_link", "invite_link")
 # Computed rows inserted right after the stored field they describe.
@@ -53,7 +57,6 @@ _TABLE_FIELDS = tuple(
 )
 
 _LINK_FIELDS = frozenset({"chat_link", "twitch_link", "invite_link"})
-_LINK_VALUE_LIMIT = 96
 _LONG_FIELDS = frozenset(
     {
         "message_template",
@@ -255,15 +258,43 @@ async def _chat_fields(bot, sub: Subscription) -> dict[str, str]:
     }
 
 
+def _clip_label(name: str, width: int) -> str:
+    if len(name) <= width:
+        return name
+    if width <= 1:
+        return name[:width]
+    # Keep head+tail so sibling long names stay distinct in the narrow column.
+    if width >= 8:
+        head = (width - 1) // 2
+        tail = width - 1 - head
+        return f"{name[:head]}…{name[-tail:]}"
+    return name[: width - 1] + "…"
+
+
+def _value_chunks(value: str, width: int) -> list[str]:
+    if width < 1:
+        width = 1
+    if not value:
+        return ["—"]
+    return [value[i : i + width] for i in range(0, len(value), width)]
+
+
 def _render_table(
     rows: list[tuple[str, str]], *, limits: dict[str, int] | None = None
 ) -> str:
-    """Fixed-width two-column table that lines up inside <pre>."""
+    """Fixed-width two-column table that lines up inside <pre>.
+
+    Name column is capped so long dataclass field names do not push the
+    value onto the next visual line on phone Telegram clients.
+    """
     per_field = limits or {}
-    name_width = max(len(name) for name, _ in rows)
+    raw_max = max((len(name) for name, _ in rows), default=len("Поле"))
+    name_width = min(max(raw_max, len("Поле")), _NAME_WIDTH_CAP)
+    value_width = max(8, _PRE_LINE_WIDTH - name_width - 2)
     lines = [f"{'Поле':<{name_width}}  Значение"]
     lines.append(f"{'─' * name_width}  {'─' * 8}")
     for name, raw in rows:
+        label = _clip_label(name, name_width)
         value = " ".join(str(raw).split())
         limit = per_field.get(
             name, _LINK_VALUE_LIMIT if name in _LINK_FIELDS else _VALUE_LIMIT
@@ -271,7 +302,11 @@ def _render_table(
         if len(value) > limit:
             value = value[: limit - 1] + "…"
         value = _esc(value)
-        lines.append(f"{name:<{name_width}}  {value}")
+        chunks = _value_chunks(value, value_width)
+        lines.append(f"{label:<{name_width}}  {chunks[0]}")
+        pad = " " * name_width
+        for extra in chunks[1:]:
+            lines.append(f"{pad}  {extra}")
     return "\n".join(lines)
 
 
