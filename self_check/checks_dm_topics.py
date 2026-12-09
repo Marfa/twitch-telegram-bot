@@ -568,6 +568,7 @@ async def _check_topic_icons() -> None:
         SimpleNamespace(emoji="🔎", custom_emoji_id="id-game"),
         SimpleNamespace(emoji="📰", custom_emoji_id="id-rel"),
         SimpleNamespace(emoji="🎉", custom_emoji_id="id-gv"),
+        SimpleNamespace(emoji="⚔️", custom_emoji_id="id-faceit"),
     ]
     bot.get_forum_topic_icon_stickers = AsyncMock(return_value=stickers)
     assert await icon_custom_emoji_id_for_topic(bot, "live") == "id-live"
@@ -609,6 +610,7 @@ async def _check_topic_icons() -> None:
     }
     assert "id-live" in edited_ids
     assert "id-drops" in edited_ids
+    assert "id-faceit" in edited_ids
 
     bot.edit_forum_topic.reset_mock()
     reset_topic_icon_cache_for_tests()
