@@ -401,6 +401,7 @@ def check_web_site_locale_helpers() -> None:
     assert b'rel="canonical" href="https://twitchbot.games/blog?lang=ru"' in blog
     assert b'hreflang="en"' not in blog
     assert b'id="twitch-live"' in blog
+    assert b"/blog/kak-otsledivat-follow-unfollow-twitch?lang=ru" in blog
     assert b"/blog/kak-otsledivat-skidki-na-igry?lang=ru" in blog
     assert b"/blog/kak-uznat-o-twitch-drops-cherez-bota?lang=ru" in blog
     assert b"/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota?lang=ru" in blog
@@ -408,6 +409,15 @@ def check_web_site_locale_helpers() -> None:
     assert b"/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru" in blog
     assert b"sw-post-card" in blog
     assert b"sw-post-grid" in blog
+    follow_mon = web_site.blog_post_page("kak-otsledivat-follow-unfollow-twitch")
+    assert follow_mon is not None
+    assert b"BlogPosting" in follow_mon
+    assert b"/assets/blog/follow-monitor-hub.ru.png" in follow_mon
+    assert b"/assets/blog/follow-monitor-twitch-gap.ru.png" in follow_mon
+    assert b"/assets/blog/follow-monitor-digest.ru.png" in follow_mon
+    assert (web_site.ASSETS_DIR / "blog" / "follow-monitor-hub.ru.png").is_file()
+    assert (web_site.ASSETS_DIR / "blog" / "follow-monitor-twitch-gap.ru.png").is_file()
+    assert (web_site.ASSETS_DIR / "blog" / "follow-monitor-digest.ru.png").is_file()
     giveaways = web_site.blog_post_page("kak-otsledivat-skidki-na-igry")
     assert giveaways is not None
     assert b"BlogPosting" in giveaways
@@ -462,6 +472,10 @@ def check_web_site_locale_helpers() -> None:
     assert b"/features" in sitemap and b"/pricing" in sitemap
     assert b'hreflang="ru" href="https://twitchbot.games/"' in sitemap
     assert b"https://twitchbot.games/blog?lang=ru" in sitemap
+    assert (
+        b"https://twitchbot.games/blog/kak-otsledivat-follow-unfollow-twitch?lang=ru"
+        in sitemap
+    )
     assert (
         b"https://twitchbot.games/blog/kak-otsledivat-skidki-na-igry?lang=ru"
         in sitemap

@@ -1671,6 +1671,20 @@ class BlogPost:
 # Published RU posts (newest first). Bodies: webapp/blog/{slug}.ru.html
 BLOG_POSTS_RU: tuple[BlogPost, ...] = (
     BlogPost(
+        slug="kak-otsledivat-follow-unfollow-twitch",
+        title=(
+            "Как отслеживать Follow и Unfollow на Twitch, "
+            "если платформа не показывает отписки"
+        ),
+        description=(
+            "Twitch отдаёт список фолловеров, но не список отписчиков "
+            "и не шлёт алерт об Unfollow. Как в боте включить ежедневный "
+            "мониторинг Follow/Unfollow, смотреть списки и искать по имени."
+        ),
+        date_published="2026-12-10",
+        og_image="/assets/blog/follow-monitor-hub.ru.png",
+    ),
+    BlogPost(
         slug="kak-otsledivat-skidki-na-igry",
         title=(
             "Как отслеживать скидки на игры по платформам "

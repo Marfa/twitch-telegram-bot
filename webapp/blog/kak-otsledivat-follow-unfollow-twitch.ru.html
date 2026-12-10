@@ -1,0 +1,68 @@
+<p>Twitch даёт посмотреть, кто сейчас подписан на канал, но не даёт список тех, кто отписался, и не присылает уведомление об Unfollow. В <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Twitch X Telegram</a> раздел <strong>Follow/Unfollow</strong> раз в сутки сверяет фолловеров вашего канала и запоминает всех, кто подписался или отписался от вас. А затем присылает оповещения об этом прямо в Telegram.</p>
+
+<h2>Что не так у Twitch</h2>
+<ol>
+<li><strong>Есть список фолловеров</strong> — в Creator Dashboard видно текущих подписчиков канала.</li>
+<li><strong>Нет списка отписчиков</strong> — об отписках нет никакой информации.</li>
+<li><strong>Нет пуша об Unfollow</strong> — оповещение о новой подписке ещё можно поймать в интерфейсе Twitch, об отписке — нет.</li>
+</ol>
+
+<figure>
+  <img src="/assets/blog/follow-monitor-twitch-gap.ru.png" alt="Twitch Creator Dashboard: список фолловеров без истории отписок" width="1080" height="629" loading="lazy" decoding="async">
+  <figcaption>Dashboard Twitch: текущие фолловеры есть, отписок и истории изменений — нет</figcaption>
+</figure>
+
+<p>Для стримера это слепая зона: отток фолловеров незаметен.</p>
+
+<h2>Что делает бот</h2>
+<p>Раздел <strong>📦 Прочее → 👥 Follow/Unfollow</strong>:</p>
+<ul>
+<li>после авторизации в вашем Twitch бот получит права отслеживать ваших подписчиков;</li>
+<li><strong>раз в сутки</strong> он автоматически сравнивает кто появился — Follow, кого не стало — Unfollow;</li>
+<li>при необходимости вы можете включать оповещения о новых Follow и о новых Unfollow;</li>
+<li>в меню — <strong>Список Follow</strong>, <strong>новые Follow / Unfollow за 30 дней</strong> (с датой), полный <strong>Список Unfollow</strong>, <strong>Поиск</strong> по логину или отображаемому имени.</li>
+</ul>
+<p>Включение мониторинга и оповещений — <strong>Premium</strong> (полный план или оплата функции à la carte). Сами списки и поиск остаются доступны и без Premium, если данные уже накопились.</p>
+
+<h2>Как включить мониторинг</h2>
+<p>В личке с ботом:</p>
+<ol>
+<li><strong>📦 Прочее → 👥 Follow/Unfollow</strong>.</li>
+<li><strong>Включить мониторинг</strong> — откроется авторизация Twitch (нужно право читать фолловеров вашего канала).</li>
+<li>После успеха бот подтвердит включение и поставит первую синхронизацию в очередь.</li>
+<li>Когда мониторинг активен, появятся переключатели <strong>Оповещать о новых Follow</strong> и <strong>Оповещать о новых Unfollow</strong> — включите нужные.</li>
+</ol>
+
+<figure>
+  <img src="/assets/blog/follow-monitor-hub.ru.png" alt="Экран Follow/Unfollow в боте: мониторинг, оповещения, списки и поиск" width="1080" height="854" loading="lazy" decoding="async">
+  <figcaption>Прочее → Follow/Unfollow: мониторинг, тумблеры оповещений, списки и поиск</figcaption>
+</figure>
+
+<p>Дальше раз в сутки приходит дайджест с изменениями (если соответствующий тумблер включён): блоки новых Follow и Unfollow со ссылками на профили.</p>
+
+<figure>
+  <img src="/assets/blog/follow-monitor-digest.ru.png" alt="Дайджест Follow/Unfollow в Telegram: новый Follow со ссылкой на Twitch" width="1012" height="390" loading="lazy" decoding="async">
+  <figcaption>Дайджест после sync: новые Follow (и Unfollow) со ссылками на профили</figcaption>
+</figure>
+
+<h2>Списки и поиск</h2>
+<p>На экране Follow/Unfollow:</p>
+<ul>
+<li><strong>Список Follow</strong> — текущие фолловеры по последней sync;</li>
+<li><strong>Список новых Follow</strong> — кто подписался за последние 30 дней;</li>
+<li><strong>Список новых Unfollow</strong> — кто отписался за последние 30 дней;</li>
+<li><strong>Список Unfollow</strong> — накопленные отписки с момента включения мониторинга;</li>
+<li><strong>Поиск</strong> — логин или имя; в ответе — пометка, в каком списке нашлось.</li>
+</ul>
+
+<h2>Когда это полезно</h2>
+<ul>
+<li>Смотрите отток после долгого оффлайна, смены расписания или спорного стрима.</li>
+<li>Ищете конкретного человека: «был ли @login в фолловерах / когда отписался».</li>
+<li>Нужен тихий журнал Unfollow без ручного контроля.</li>
+</ul>
+
+<h2>Открыть бота</h2>
+<p><a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Открыть Twitch X Telegram</a> → <strong>Прочее → Follow/Unfollow</strong>. Кратко в <a href="/guide?lang=ru#other">справке</a>.</p>
+<p>Читать ещё: <a href="/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru">как оповещать зрителей о стримах</a>, <a href="/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota?lang=ru">расписание Twitch через бота</a>, <a href="/blog?lang=ru">все статьи</a>.</p>
+<p><em>Бот не аффилирован с Twitch Interactive, Inc.</em></p>
