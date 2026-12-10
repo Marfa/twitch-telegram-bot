@@ -1008,7 +1008,7 @@ def premium_actions_keyboard(
     rows.append(
         [
             InlineKeyboardButton(
-                btn("premium_marfapr", lang), callback_data="premium:marfapr"
+                btn("premium_get_free", lang), callback_data="premium:get_free"
             )
         ]
     )
@@ -1069,6 +1069,47 @@ def premium_actions_keyboard(
             ]
         )
     return InlineKeyboardMarkup(rows)
+
+
+def premium_get_free_keyboard(lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    btn("premium_label", lang), callback_data="premium:label"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    btn("premium_marfapr", lang), callback_data="premium:marfapr"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    btn("premium_feat_back", lang), callback_data="premium:feat_back"
+                )
+            ],
+        ]
+    )
+
+
+def premium_label_keyboard(lang: str, *, enabled: bool) -> InlineKeyboardMarkup:
+    mark = "✅ " if enabled else "⬜️ "
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    f"{mark}{btn('premium_label', lang)}",
+                    callback_data="premium:label_toggle",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    btn("premium_feat_back", lang), callback_data="premium:feat_back"
+                )
+            ],
+        ]
+    )
 
 
 def premium_gift_keyboard(lang: str, *, user_id: int | None = None) -> InlineKeyboardMarkup:

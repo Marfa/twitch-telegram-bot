@@ -7819,6 +7819,67 @@ async def _scenario_premium_marfapr_wizard(db) -> None:
     assert markup_has_escape_hatch(dm_main_menu_keyboard("ru"))
 
 
+async def _scenario_premium_get_free_label(db) -> None:
+    """§8 Premium — Get for free / Add label screens keep Back; refuse toggle."""
+    from premium_handlers import on_premium_callback
+
+    uid = _FREE_UID + 43
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, query = _cb_update(uid, "premium:get_free", cap)
+    ctx = _ctx(application)
+    with patch("config.show_premium_ui", return_value=True):
+        await on_premium_callback(update, ctx)
+    query.edit_message_text.assert_awaited()
+    markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    assert markup is not None
+    cbs = {
+        cell.callback_data
+        for row in markup.inline_keyboard
+        for cell in row
+        if cell.callback_data
+    }
+    assert "premium:label" in cbs
+    assert "premium:marfapr" in cbs
+    assert "premium:feat_back" in cbs
+    assert markup_has_escape_hatch(markup), "get_free submenu missing Back"
+    cap.assert_turn("premium_get_free")
+
+    update, query = _cb_update(uid, "premium:label", cap)
+    with patch("config.show_premium_ui", return_value=True):
+        await on_premium_callback(update, ctx)
+    markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    assert markup is not None
+    cbs = {
+        cell.callback_data
+        for row in markup.inline_keyboard
+        for cell in row
+        if cell.callback_data
+    }
+    assert "premium:label_toggle" in cbs
+    assert "premium:feat_back" in cbs
+    assert markup_has_escape_hatch(markup), "label screen missing Back"
+    text = query.edit_message_text.await_args.args[0]
+    assert "500" in text
+    cap.assert_turn("premium_label")
+
+    # Toggle on without conditions → alert refuse; checkbox stays off.
+    update, query = _cb_update(uid, "premium:label_toggle", cap)
+    with patch("config.show_premium_ui", return_value=True), patch(
+        "premium.premium_label_conditions_ok", new=AsyncMock(return_value=False)
+    ):
+        await on_premium_callback(update, ctx)
+    query.answer.assert_awaited()
+    ans_kwargs = query.answer.await_args.kwargs
+    assert ans_kwargs.get("show_alert") is True
+    assert not db.is_premium_label_enabled(uid)
+    query.edit_message_text.assert_not_awaited()
+
+
 async def _scenario_premium_channel_ad(db) -> None:
     """§8 Premium — channel advertising intro Back; owned cancel escape."""
     import time
@@ -8336,6 +8397,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_premium_promo_step(db)
         await _scenario_premium_stars_invoice(db)
         await _scenario_premium_marfapr_wizard(db)
+        await _scenario_premium_get_free_label(db)
         await _scenario_premium_channel_ad(db)
         await _scenario_premium_gate_buy_feat(db)
         await _scenario_premium_cancel_reason(db)

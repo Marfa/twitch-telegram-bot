@@ -1462,6 +1462,25 @@ async def check_streams(context: ContextTypes.DEFAULT_TYPE) -> None:
 
     await _notify_premium_expiries(context, db)
 
+    lost_labels = await prem.revoke_stale_premium_labels(context.bot, db)
+    if lost_labels:
+        logger.info("Premium label revoked for %s user(s)", len(lost_labels))
+        from bot_helpers import _user_lang
+        from i18n import dm_main_menu_keyboard
+
+        for uid in lost_labels:
+            if db.is_bot_blocked(uid):
+                continue
+            lang = _user_lang(context, uid) or DEFAULT_LOCALE
+            await _send_dm_html(
+                context.bot,
+                db,
+                uid,
+                t("premium_label_lost", lang),
+                reply_markup=dm_main_menu_keyboard(lang),
+                outbound_kind="premium_label_lost",
+            )
+
     paused_unentitled = await prem.expire_unentitled_alerts(context.bot, db)
     if paused_unentitled:
         logger.info(

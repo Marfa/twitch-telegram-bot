@@ -2588,7 +2588,23 @@ async def _send_notification(
 
     started = time.monotonic()
     try:
-        return await _send_notification_inner(bot, db, sub, text, *args, **kwargs)
+        import premium as prem
+
+        lang = None
+        try:
+            lang = db.get_user_locale(sub.owner_id)
+        except Exception:
+            lang = None
+        labeled = prem.append_premium_label_mark(
+            text,
+            db,
+            sub.owner_id,
+            getattr(sub, "dest_type", "") or "",
+            lang=lang,
+        )
+        return await _send_notification_inner(
+            bot, db, sub, labeled, *args, **kwargs
+        )
     except NetworkError as exc:
         # BadRequest subclasses NetworkError in PTB — leave that path to the inner
         # handler (unreachable / typo / parse). TimedOut stays here as transport.

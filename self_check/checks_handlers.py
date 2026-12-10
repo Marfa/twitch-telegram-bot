@@ -580,8 +580,10 @@ def check_handlers() -> None:
     assert ru_first.text == tr("btn_premium_buy_stars_card", "ru")
     assert ru_first.url == PREMIUM_STARS_CARD_URL
     assert ru_kb.inline_keyboard[1][0].callback_data == "premium:trial"
+    assert ru_kb.inline_keyboard[2][0].callback_data == "premium:get_free"
     en_kb = premium_actions_keyboard("en", show_trial=True, user_id=1)
     assert en_kb.inline_keyboard[0][0].callback_data == "premium:trial"
+    assert en_kb.inline_keyboard[1][0].callback_data == "premium:get_free"
     assert all(not (b.url or "").startswith("https://donatov.net/") for row in en_kb.inline_keyboard for b in row)
     ru_inv = premium_invoice_link_keyboard(
         "ru", pay_label=tr("btn_premium_pay", "ru"), pay_url="https://t.me/$x"

@@ -625,6 +625,15 @@ _CHAT_MEMBER_TIMEOUT_SEC = 3.0
 # Cap premium-phase Telegram work so check_streams stays under CHECK_INTERVAL.
 _EXPIRE_UNENTITLED_BUDGET_SEC = 20.0
 
+# Free Premium via channel/group attribution label.
+PREMIUM_LABEL_MIN_MEMBERS = 500
+PREMIUM_LABEL_WEEK_DAYS = 7
+PREMIUM_LABEL_SITE_URL = "https://twitchbot.games/"
+_CHAT_MEMBER_COUNT_CACHE: dict[int, tuple[float, int]] = {}
+_CHAT_MEMBER_COUNT_CACHE_TTL_SEC = 300.0
+_PREMIUM_LABEL_COND_CACHE: dict[int, tuple[float, bool]] = {}
+_PREMIUM_LABEL_COND_CACHE_TTL_SEC = 60.0
+
 
 async def is_free_chat_member(
     bot: Bot, user_id: int, *, raise_on_timeout: bool = False
@@ -663,6 +672,152 @@ async def is_free_chat_member(
         }
     _FREE_CHAT_CACHE[user_id] = (time.monotonic(), ok)
     return ok
+
+
+async def _chat_member_count(bot: Bot, chat_id: int) -> int:
+    """Cached getChatMemberCount; 0 on failure."""
+    hit = _CHAT_MEMBER_COUNT_CACHE.get(int(chat_id))
+    if hit is not None and time.monotonic() - hit[0] < _CHAT_MEMBER_COUNT_CACHE_TTL_SEC:
+        return hit[1]
+    try:
+        count = await asyncio.wait_for(
+            bot.get_chat_member_count(int(chat_id)),
+            timeout=_CHAT_MEMBER_TIMEOUT_SEC,
+        )
+        n = int(count or 0)
+    except Exception:
+        logger.debug(
+            "getChatMemberCount failed for %s", chat_id, exc_info=True
+        )
+        n = 0
+    _CHAT_MEMBER_COUNT_CACHE[int(chat_id)] = (time.monotonic(), n)
+    return n
+
+
+def _premium_label_channel_subs(db: "Database", user_id: int) -> list[Any]:
+    """Enabled Telegram channel/group subscriptions for the owner."""
+    out: list[Any] = []
+    for sub in db.get_subscriptions_by_owner(user_id):
+        if not sub.enabled or bool(getattr(sub, "is_demo", False)):
+            continue
+        dest = (getattr(sub, "dest_type", "") or "").strip().lower()
+        if dest not in ("channel", "group"):
+            continue
+        try:
+            chat_id = int(getattr(sub, "chat_id", 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        if not chat_id:
+            continue
+        out.append(sub)
+    return out
+
+
+async def premium_label_conditions_ok(
+    bot: Bot, db: "Database", user_id: int, *, use_cache: bool = True
+) -> bool:
+    """True when owner has an active alert into a ≥500 TG channel/group with a weekly send."""
+    from datetime import timedelta
+
+    uid = int(user_id)
+    if use_cache:
+        hit = _PREMIUM_LABEL_COND_CACHE.get(uid)
+        if (
+            hit is not None
+            and time.monotonic() - hit[0] < _PREMIUM_LABEL_COND_CACHE_TTL_SEC
+        ):
+            return hit[1]
+    subs = _premium_label_channel_subs(db, uid)
+    if not subs:
+        _PREMIUM_LABEL_COND_CACHE[uid] = (time.monotonic(), False)
+        return False
+    qualifying_ids: set[int] = set()
+    for sub in subs:
+        try:
+            chat_id = int(sub.chat_id)
+            sub_id = int(sub.id)
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if await _chat_member_count(bot, chat_id) >= PREMIUM_LABEL_MIN_MEMBERS:
+            qualifying_ids.add(sub_id)
+    if not qualifying_ids:
+        _PREMIUM_LABEL_COND_CACHE[uid] = (time.monotonic(), False)
+        return False
+    since = datetime.now(timezone.utc) - timedelta(days=PREMIUM_LABEL_WEEK_DAYS)
+    try:
+        logs = db.list_alert_delivery_log(owner_id=uid, since=since, limit=500)
+    except Exception:
+        logger.exception("list_alert_delivery_log failed for label check %s", uid)
+        _PREMIUM_LABEL_COND_CACHE[uid] = (time.monotonic(), False)
+        return False
+    ok = any(
+        int(getattr(entry, "subscription_id", 0) or 0) in qualifying_ids
+        for entry in (logs or [])
+    )
+    _PREMIUM_LABEL_COND_CACHE[uid] = (time.monotonic(), ok)
+    return ok
+
+
+async def is_premium_label_entitled(
+    bot: Bot, db: "Database", user_id: int, *, raise_on_timeout: bool = False
+) -> bool:
+    """Opt-in flag set and channel/group conditions currently hold."""
+    _ = raise_on_timeout
+    if not db.is_premium_label_enabled(user_id):
+        return False
+    return await premium_label_conditions_ok(bot, db, user_id)
+
+
+def premium_label_suffix(dest_type: str, *, lang: str = "en") -> str:
+    """Footer line for publications while the label opt-in is on."""
+    from config import TELEGRAM_BOT_USERNAME
+    from i18n import t
+
+    dest = (dest_type or "").strip().lower()
+    if dest in ("discord", "webhook", "max"):
+        return t("premium_label_mark_web", lang, url=PREMIUM_LABEL_SITE_URL)
+    bot = (TELEGRAM_BOT_USERNAME or "twitchbot_game").lstrip("@")
+    return t("premium_label_mark_tg", lang, bot=bot)
+
+
+def append_premium_label_mark(
+    text: str,
+    db: "Database",
+    owner_id: int,
+    dest_type: str,
+    *,
+    lang: str | None = None,
+) -> str:
+    """Append attribution footer when the owner has the label checkbox on."""
+    if not db.is_premium_label_enabled(owner_id):
+        return text
+    from i18n import DEFAULT_LOCALE
+
+    locale = lang or db.get_user_locale(owner_id) or DEFAULT_LOCALE
+    mark = premium_label_suffix(dest_type, lang=locale)
+    if not mark:
+        return text
+    body = text or ""
+    if mark in body:
+        return body
+    if not body.strip():
+        return mark
+    return f"{body.rstrip()}\n\n{mark}"
+
+
+def clear_premium_label_cond_cache(user_id: int | None = None) -> None:
+    if user_id is None:
+        _PREMIUM_LABEL_COND_CACHE.clear()
+        _CHAT_MEMBER_COUNT_CACHE.clear()
+        return
+    _PREMIUM_LABEL_COND_CACHE.pop(int(user_id), None)
+
+
+def clear_chat_member_count_cache(chat_id: int | None = None) -> None:
+    if chat_id is None:
+        _CHAT_MEMBER_COUNT_CACHE.clear()
+        return
+    _CHAT_MEMBER_COUNT_CACHE.pop(int(chat_id), None)
 
 
 def has_feature_sync(
@@ -831,7 +986,9 @@ async def has_feature(
         return is_promo_channel(channel, db)
     if has_feature_sync(db, user_id, feature_id, channel=channel):
         return True
-    return await is_free_chat_member(bot, user_id)
+    if await is_free_chat_member(bot, user_id):
+        return True
+    return await is_premium_label_entitled(bot, db, user_id)
 
 
 async def has_premium(bot: Bot, db: Database, user_id: int) -> bool:
@@ -845,7 +1002,9 @@ async def has_premium(bot: Bot, db: Database, user_id: int) -> bool:
         return False
     if get_status(db, user_id).has_full_plan:
         return True
-    return await is_free_chat_member(bot, user_id)
+    if await is_free_chat_member(bot, user_id):
+        return True
+    return await is_premium_label_entitled(bot, db, user_id)
 
 
 def free_active_limit() -> int:
@@ -1754,6 +1913,45 @@ def _unentitled_candidate_user_ids(db: Database) -> list[int]:
     return candidates
 
 
+async def revoke_stale_premium_labels(
+    bot: Bot, db: Database
+) -> list[int]:
+    """Clear label opt-in when conditions fail. Returns user ids that lost it.
+
+    Caller sends the one-shot DM. Checkbox off → no more attribution footer.
+    """
+    if paid_features_free():
+        return []
+    try:
+        user_ids = await asyncio.to_thread(db.list_users_with_premium_label_enabled)
+    except Exception:
+        logger.exception("list_users_with_premium_label_enabled failed")
+        return []
+    lost: list[int] = []
+    for user_id in user_ids:
+        clear_premium_label_cond_cache(user_id)
+        if await premium_label_conditions_ok(
+            bot, db, user_id, use_cache=False
+        ):
+            continue
+        try:
+            db.set_premium_label_enabled(user_id, False)
+        except Exception:
+            logger.exception("clear premium_label_enabled failed for %s", user_id)
+            continue
+        clear_premium_label_cond_cache(user_id)
+        # Skip pause when another full-plan path still applies.
+        if get_status(db, user_id).has_full_plan:
+            lost.append(int(user_id))
+            continue
+        if await is_free_chat_member(bot, user_id):
+            lost.append(int(user_id))
+            continue
+        await asyncio.to_thread(pause_unentitled_subscriptions, db, user_id)
+        lost.append(int(user_id))
+    return lost
+
+
 async def expire_unentitled_alerts(bot: Bot, db: Database) -> int:
     """Pause alerts that lost entitlement after Stars / feature expiry.
 
@@ -1787,6 +1985,8 @@ async def expire_unentitled_alerts(bot: Bot, db: Database) -> int:
             )
             continue
         if member:
+            continue
+        if await is_premium_label_entitled(bot, db, user_id):
             continue
         n = await asyncio.to_thread(pause_unentitled_subscriptions, db, user_id)
         if n:

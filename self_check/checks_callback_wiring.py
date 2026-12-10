@@ -44,7 +44,9 @@ from i18n import (
     link_preview_keyboard,
     premium_actions_keyboard,
     premium_gate_keyboard,
+    premium_get_free_keyboard,
     premium_gift_keyboard,
+    premium_label_keyboard,
     premium_owned_keyboard,
     schedule_calendar_days_keyboard,
     schedule_keyboard,
@@ -616,6 +618,21 @@ def _keyboard_samples() -> list[tuple[str, InlineKeyboardMarkup]]:
             "premium_actions",
             premium_actions_keyboard,
             {"lang": loc, "user_id": 1, "show_gift": True},
+        ),
+        (
+            "premium_get_free",
+            premium_get_free_keyboard,
+            {"lang": loc},
+        ),
+        (
+            "premium_label_off",
+            premium_label_keyboard,
+            {"lang": loc, "enabled": False},
+        ),
+        (
+            "premium_label_on",
+            premium_label_keyboard,
+            {"lang": loc, "enabled": True},
         ),
         (
             "premium_gift",

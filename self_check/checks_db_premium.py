@@ -2715,3 +2715,113 @@ def check_db_premium() -> None:
         assert prem.get_status(gdb, 502).permanent
         prem.revoke_premium_for_charge(gdb, 501, "stx_gift_life")
         assert not prem.get_status(gdb, 502).permanent
+
+    # Free Premium via channel/group attribution label.
+    with tempfile.TemporaryDirectory() as label_tmp:
+        import asyncio
+        from unittest.mock import AsyncMock, MagicMock
+
+        from i18n import (
+            premium_actions_keyboard,
+            premium_get_free_keyboard,
+            premium_label_keyboard,
+        )
+
+        ldb = SqliteDatabase(Path(label_tmp) / "label.db")
+        ldb.upsert_user(9001)
+        assert not ldb.is_premium_label_enabled(9001)
+        ldb.set_premium_label_enabled(9001, True)
+        assert ldb.is_premium_label_enabled(9001)
+        assert ldb.list_users_with_premium_label_enabled() == [9001]
+        ldb.set_premium_label_enabled(9001, False)
+        assert not ldb.is_premium_label_enabled(9001)
+
+        tg_mark = prem.premium_label_suffix("channel", lang="ru")
+        assert "@twitchbot_game" in tg_mark or "twitchbot_game" in tg_mark
+        web_mark = prem.premium_label_suffix("discord", lang="en")
+        assert "twitchbot.games" in web_mark
+        assert prem.append_premium_label_mark(
+            "hello", ldb, 9001, "channel", lang="en"
+        ) == "hello"
+        ldb.set_premium_label_enabled(9001, True)
+        labeled = prem.append_premium_label_mark(
+            "hello", ldb, 9001, "channel", lang="ru"
+        )
+        assert labeled.startswith("hello") and tg_mark in labeled
+        # Idempotent append.
+        assert prem.append_premium_label_mark(
+            labeled, ldb, 9001, "channel", lang="ru"
+        ) == labeled
+
+        actions = premium_actions_keyboard("ru", user_id=9001)
+        cbs = [
+            b.callback_data
+            for row in actions.inline_keyboard
+            for b in row
+            if b.callback_data
+        ]
+        assert "premium:get_free" in cbs
+        assert "premium:marfapr" not in cbs
+        free_kb = premium_get_free_keyboard("ru")
+        free_cbs = [
+            b.callback_data
+            for row in free_kb.inline_keyboard
+            for b in row
+            if b.callback_data
+        ]
+        assert "premium:label" in free_cbs and "premium:marfapr" in free_cbs
+        off_kb = premium_label_keyboard("ru", enabled=False)
+        assert any(
+            "⬜️" in (b.text or "") for row in off_kb.inline_keyboard for b in row
+        )
+        on_kb = premium_label_keyboard("ru", enabled=True)
+        assert any(
+            "✅" in (b.text or "") for row in on_kb.inline_keyboard for b in row
+        )
+
+        chat_id = -100500
+        sub_id = ldb.add_subscription(
+            owner_id=9001,
+            twitch_username="labelstreamer",
+            twitch_user_id="lbl1",
+            message_template="live",
+            dest_type="channel",
+            chat_id=chat_id,
+            thread_id=None,
+            enabled=True,
+        )
+        bot = MagicMock()
+        bot.get_chat_member_count = AsyncMock(return_value=600)
+        bot.get_chat_member = AsyncMock(side_effect=RuntimeError("skip free-chat"))
+
+        async def _run_label_checks() -> None:
+            prem.clear_premium_label_cond_cache()
+            # No deliveries yet → conditions fail.
+            assert not await prem.premium_label_conditions_ok(
+                bot, ldb, 9001, use_cache=False
+            )
+            ldb.add_alert_delivery_log(
+                9001,
+                subscription_id=sub_id,
+                dest_type="channel",
+                chat_id=chat_id,
+                twitch_username="labelstreamer",
+            )
+            prem.clear_premium_label_cond_cache()
+            assert await prem.premium_label_conditions_ok(
+                bot, ldb, 9001, use_cache=False
+            )
+            ldb.set_premium_label_enabled(9001, True)
+            assert await prem.is_premium_label_entitled(bot, ldb, 9001)
+            assert await prem.has_premium(bot, ldb, 9001)
+            # Drop below size threshold → revoke clears flag.
+            bot.get_chat_member_count = AsyncMock(return_value=100)
+            prem.clear_chat_member_count_cache(chat_id)
+            prem.clear_premium_label_cond_cache(9001)
+            # Avoid FREE_CHAT_ID getChatMember on a bare MagicMock.
+            bot.get_chat_member = AsyncMock(side_effect=RuntimeError("skip"))
+            lost = await prem.revoke_stale_premium_labels(bot, ldb)
+            assert 9001 in lost
+            assert not ldb.is_premium_label_enabled(9001)
+
+        asyncio.run(_run_label_checks())

@@ -642,6 +642,7 @@ class SqliteDatabase:
             ("topics_intro_sent", "INTEGER NOT NULL DEFAULT 1"),
             ("notifications_paused_until", "INTEGER NOT NULL DEFAULT 0"),
             ("template_typo_notice_sent", "INTEGER NOT NULL DEFAULT 0"),
+            ("premium_label_enabled", "INTEGER NOT NULL DEFAULT 0"),
         ):
             if col not in {row[1] for row in conn.execute("PRAGMA table_info(users)")}:
                 conn.execute(f"ALTER TABLE users ADD COLUMN {col} {decl}")
@@ -4819,6 +4820,37 @@ owner_id, twitch_username, twitch_user_id,
                 """,
                 (1 if enabled else 0, user_id),
             )
+
+    def is_premium_label_enabled(self, user_id: int) -> bool:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT premium_label_enabled FROM users WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+        if row is None:
+            return False
+        return bool(row["premium_label_enabled"])
+
+    def set_premium_label_enabled(self, user_id: int, enabled: bool) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                """
+                UPDATE users SET
+                    premium_label_enabled = ?
+                WHERE user_id = ?
+                """,
+                (1 if enabled else 0, int(user_id)),
+            )
+
+    def list_users_with_premium_label_enabled(self) -> list[int]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT user_id FROM users
+                WHERE COALESCE(premium_label_enabled, 0) = 1
+                """
+            ).fetchall()
+        return [int(r["user_id"]) for r in rows]
 
     def get_user_topic_thread(self, user_id: int, topic_key: str) -> int | None:
         with self._conn() as conn:

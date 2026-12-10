@@ -901,6 +901,7 @@ class PostgresDatabase:
                 "topics_intro_sent BOOLEAN NOT NULL DEFAULT TRUE",
                 "notifications_paused_until BIGINT NOT NULL DEFAULT 0",
                 "template_typo_notice_sent BOOLEAN NOT NULL DEFAULT FALSE",
+                "premium_label_enabled BOOLEAN NOT NULL DEFAULT FALSE",
             ):
                 cur.execute(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {col_sql}")
             # Legacy rows keep topics_enabled=false; only the column default for
@@ -5263,6 +5264,42 @@ owner_id, twitch_username, twitch_user_id,
                 """,
                 (bool(enabled), user_id),
             )
+
+    def is_premium_label_enabled(self, user_id: int) -> bool:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                "SELECT premium_label_enabled FROM users WHERE user_id = %s",
+                (user_id,),
+            )
+            row = cur.fetchone()
+        if row is None:
+            return False
+        return bool(row["premium_label_enabled"])
+
+    def set_premium_label_enabled(self, user_id: int, enabled: bool) -> None:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                UPDATE users SET
+                    premium_label_enabled = %s
+                WHERE user_id = %s
+                """,
+                (bool(enabled), int(user_id)),
+            )
+
+    def list_users_with_premium_label_enabled(self) -> list[int]:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT user_id FROM users
+                WHERE COALESCE(premium_label_enabled, FALSE) = TRUE
+                """
+            )
+            rows = cur.fetchall()
+        return [int(r["user_id"]) for r in rows]
 
     def get_user_topic_thread(self, user_id: int, topic_key: str) -> int | None:
         with self._conn() as conn:

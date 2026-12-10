@@ -29,7 +29,9 @@ from i18n import (
     premium_cancel_reason_other_keyboard,
     premium_early_keyboard,
     premium_features_keyboard,
+    premium_get_free_keyboard,
     premium_gift_keyboard,
+    premium_label_keyboard,
     premium_owned_keyboard,
     premium_promo_keyboard,
     premium_trial_offer_keyboard,
@@ -182,10 +184,16 @@ def _fmt_until(unix: int) -> str:
 
 
 def _has_premium_without_autorenew(
-    st: prem.PremiumStatus, *, free_chat: bool = False
+    st: prem.PremiumStatus, *, free_chat: bool = False, label_premium: bool = False
 ) -> bool:
     """True if any active entitlement is not on Stars auto-renew."""
-    if st.permanent or st.trial_active or st.twitch_active or free_chat:
+    if (
+        st.permanent
+        or st.trial_active
+        or st.twitch_active
+        or free_chat
+        or label_premium
+    ):
         return True
     if st.stars_active and st.stars_canceled:
         return True
@@ -220,6 +228,7 @@ def _status_text(
     lang: str,
     *,
     free_chat: bool = False,
+    label_premium: bool = False,
     force_free: bool = False,
 ) -> str:
     if force_free:
@@ -270,9 +279,13 @@ def _status_text(
                 body = t("premium_status_features", lang, features="\n".join(lines))
             elif free_chat:
                 body = t("premium_status_permanent", lang)
+            elif label_premium:
+                body = t("premium_status_label", lang)
             else:
                 body = t("premium_status_none", lang)
-    if _has_premium_without_autorenew(st, free_chat=free_chat):
+    if _has_premium_without_autorenew(
+        st, free_chat=free_chat, label_premium=label_premium
+    ):
         body = body + "\n" + t("premium_buy_after_current", lang)
     debt = prem.refund_surcharge_total(db, user_id)
     if debt > 0:
@@ -306,6 +319,7 @@ def premium_screen_text(
     lang: str,
     *,
     free_chat: bool = False,
+    label_premium: bool = False,
     force_free: bool = False,
 ) -> str:
     return t(
@@ -314,13 +328,24 @@ def premium_screen_text(
         benefits=premium_benefits_text(lang),
         channel=prem.twitch_channel_login(),
         status=_status_text(
-            db, user_id, lang, free_chat=free_chat, force_free=force_free
+            db,
+            user_id,
+            lang,
+            free_chat=free_chat,
+            label_premium=label_premium,
+            force_free=force_free,
         ),
     )
 
 
 def _premium_markup(
-    db: Database, user_id: int, lang: str, *, free_chat: bool, force_free: bool
+    db: Database,
+    user_id: int,
+    lang: str,
+    *,
+    free_chat: bool,
+    label_premium: bool,
+    force_free: bool,
 ) -> InlineKeyboardMarkup | None:
     """Action buttons for free / partial UX; cancel when Stars auto-renew is on."""
     from handlers.premium_gift import gift_enabled
@@ -340,7 +365,21 @@ def _premium_markup(
     owned_channels = db.list_premium_channels_for_owner(user_id)
     has_owned_channels = bool(owned_channels)
     # Custom 1⭐ (etc.) testers still need pay buttons even with free-chat Premium.
-    if (st.permanent or free_chat) and not prem.has_custom_stars_price(user_id):
+    # Label Premium must keep «Get for free» so the checkbox can be turned off.
+    if (
+        (st.permanent or free_chat or label_premium)
+        and not prem.has_custom_stars_price(user_id)
+    ):
+        if label_premium and not st.permanent and not free_chat:
+            return premium_actions_keyboard(
+                lang,
+                show_trial=False,
+                show_plans=False,
+                show_features=False,
+                show_owned=has_owned_channels,
+                show_gift=show_gift,
+                user_id=user_id,
+            )
         if show_gift or has_owned_channels:
             return premium_actions_keyboard(
                 lang,
@@ -391,6 +430,7 @@ def _premium_markup(
         and not full
         and not st.has_active_features
         and not free_chat
+        and not label_premium
         and has_value
     )
     return premium_actions_keyboard(
@@ -520,18 +560,31 @@ async def send_premium_screen(
     force_free = demo_mode.is_active(user_id)
     prem.ensure_trial_expired(db, user_id)
     st = prem.get_status(db, user_id)
+    label_premium = False
     if force_free:
         free_chat = False
     elif st.permanent or st.stars_active or st.twitch_active or st.trial_active:
-        # Full Premium already in DB — skip getChatMember.
+        # Full Premium already in DB — skip getChatMember / label checks.
         free_chat = False
     else:
         free_chat = await prem.is_free_chat_member(bot, user_id)
+        if not free_chat:
+            label_premium = await prem.is_premium_label_entitled(bot, db, user_id)
     text = premium_screen_text(
-        db, user_id, lang, free_chat=free_chat, force_free=force_free
+        db,
+        user_id,
+        lang,
+        free_chat=free_chat,
+        label_premium=label_premium,
+        force_free=force_free,
     )
     markup = _premium_markup(
-        db, user_id, lang, free_chat=free_chat, force_free=force_free
+        db,
+        user_id,
+        lang,
+        free_chat=free_chat,
+        label_premium=label_premium,
+        force_free=force_free,
     )
     if edit_message is not None:
         await edit_message.edit_text(
@@ -1414,6 +1467,47 @@ async def on_premium_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         await query.answer(t("premium_trial_used", lang), show_alert=True)
         return
 
+    if action == "label_toggle":
+        currently = db.is_premium_label_enabled(user_id)
+        if currently:
+            await query.answer()
+            db.set_premium_label_enabled(user_id, False)
+            prem.clear_premium_label_cond_cache(user_id)
+            if not (
+                prem.get_status(db, user_id).has_full_plan
+                or await prem.is_free_chat_member(context.bot, user_id)
+            ):
+                await asyncio.to_thread(
+                    prem.pause_unentitled_subscriptions, db, user_id
+                )
+            await query.edit_message_text(
+                t("premium_label_intro", lang),
+                reply_markup=premium_label_keyboard(lang, enabled=False),
+                parse_mode=ParseMode.HTML,
+                disable_web_page_preview=True,
+            )
+            return
+        prem.clear_premium_label_cond_cache(user_id)
+        ok = await prem.premium_label_conditions_ok(
+            context.bot, db, user_id, use_cache=False
+        )
+        if not ok:
+            await query.answer(
+                t("premium_label_need_conditions", lang),
+                show_alert=True,
+            )
+            return
+        await query.answer()
+        db.set_premium_label_enabled(user_id, True)
+        prem.clear_premium_label_cond_cache(user_id)
+        await query.edit_message_text(
+            t("premium_label_intro", lang),
+            reply_markup=premium_label_keyboard(lang, enabled=True),
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
+        )
+        return
+
     await query.answer()
 
     if action == "trial":
@@ -1435,6 +1529,25 @@ async def on_premium_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
                     ],
                 ]
             ),
+        )
+        return
+
+    if action == "get_free":
+        await query.edit_message_text(
+            t("premium_get_free_intro", lang),
+            reply_markup=premium_get_free_keyboard(lang),
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
+        )
+        return
+
+    if action == "label":
+        enabled = db.is_premium_label_enabled(user_id)
+        await query.edit_message_text(
+            t("premium_label_intro", lang),
+            reply_markup=premium_label_keyboard(lang, enabled=enabled),
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
         )
         return
 
