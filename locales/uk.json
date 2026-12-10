@@ -47,6 +47,8 @@
   "btn_premium_channel": "Реклама каналу",
   "btn_premium_channel_confirm": "Підтвердити",
   "btn_premium_channel_pay": "Оплатити {stars} ⭐ / міс",
+  "btn_welcome_new": "Нова підписка",
+  "btn_welcome_help": "Допомога",
   "btn_welcome_demo_edit": "Перейти до сповіщення",
   "btn_welcome_demo_enable": "Увімкнути сповіщення",
   "btn_welcome_demo_delete": "Видалити підписку",

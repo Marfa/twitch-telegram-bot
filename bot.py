@@ -1127,18 +1127,23 @@ async def _send_welcome_bundle(
     lucky_nth: int | None = None,
 ) -> None:
     from message_fx import message_fx_disabled
+    from i18n import welcome_start_keyboard
 
     db: Database = application.bot_data["db"]
     await sync_stream_chat_menu_button(bot, db, user_id)
     from outbound_messages import note_outbound
 
+    # Inline CTAs on welcome; sticky main menu via pulse (one message = one markup).
     with message_fx_disabled():
         await bot.send_message(
             chat_id,
             t("start_welcome", lang),
-            reply_markup=_menu(lang, user_id),
+            reply_markup=welcome_start_keyboard(lang),
             link_preview_options=LinkPreviewOptions(is_disabled=True),
         )
+    await _pulse_reply_keyboard(
+        bot, chat_id, _menu(lang, user_id), user_id=user_id, lang=lang
+    )
     note_outbound(user_id, "welcome")
     if lucky_nth:
         await grant_and_announce_lucky_nth(
@@ -1154,6 +1159,33 @@ async def _send_welcome_bundle(
         "welcome_demo_offer_scheduled",
         {"due_at": due, "after_sec": WELCOME_DEMO_OFFER_AFTER_SEC},
     )
+
+
+async def on_welcome_start_new(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    """Inline «Новая подписка» on ``start_welcome`` → subscription wizard."""
+    query = update.callback_query
+    await query.answer()
+    analytics.capture(query.from_user.id, "welcome_start_new")
+    return await start_new_subscription(update, context)
+
+
+async def on_welcome_start_help(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    """Inline «Помощь» on ``start_welcome`` → Help / feedback screen."""
+    query = update.callback_query
+    await query.answer()
+    user_id = query.from_user.id
+    lang = _user_lang(context, user_id)
+    await _send_feedback_help(
+        context.bot,
+        reply_chat_id(update),
+        user_id=user_id,
+        lang=lang,
+    )
+    return ConversationHandler.END
 
 
 async def _send_welcome(
@@ -3845,6 +3877,14 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             CallbackQueryHandler(
                 dm_only_conv_entry(on_welcome_demo_offer_new),
                 pattern=r"^welcome_offer:new$",
+            ),
+            CallbackQueryHandler(
+                dm_only_conv_entry(on_welcome_start_new),
+                pattern=r"^welcome_start:new$",
+            ),
+            CallbackQueryHandler(
+                dm_only_conv_entry(on_welcome_start_help),
+                pattern=r"^welcome_start:help$",
             ),
             MessageHandler(
                 _btn_filter("watch"), dm_only_conv_entry(start_watch_lucky)

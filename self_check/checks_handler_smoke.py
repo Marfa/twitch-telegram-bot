@@ -2356,7 +2356,9 @@ async def _smoke_welcome_demo_deferred_offer(db) -> None:
     )
     twitch.get_live_streams = MagicMock(return_value={})
 
-    with patch("bot.sync_stream_chat_menu_button", new=AsyncMock()):
+    with patch("bot.sync_stream_chat_menu_button", new=AsyncMock()), patch(
+        "bot._pulse_reply_keyboard", new=AsyncMock()
+    ):
         await _send_welcome_bundle(
             application, bot, uid, uid, "ru", first_start=True
         )
@@ -2369,7 +2371,7 @@ async def _smoke_welcome_demo_deferred_offer(db) -> None:
     ctx = _ctx(application)
     ctx.bot = bot
     await offer_due_welcome_demos(ctx)
-    assert bot.send_message.await_count == 1  # welcome only
+    assert bot.send_message.await_count == 1  # welcome only (pulse patched)
     assert db.get_welcome_demo_due_at(uid) == due
 
     db.set_welcome_demo_due_at(uid, 1)

@@ -47,6 +47,8 @@
   "btn_premium_channel": "Channel ads",
   "btn_premium_channel_confirm": "Confirm",
   "btn_premium_channel_pay": "Pay {stars} Stars / mo",
+  "btn_welcome_new": "New subscription",
+  "btn_welcome_help": "Help",
   "btn_welcome_demo_edit": "Go to alert",
   "btn_welcome_demo_enable": "Enable alert",
   "btn_welcome_demo_delete": "Delete subscription",

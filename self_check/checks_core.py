@@ -4401,10 +4401,16 @@ def check_core() -> None:
         premium_early_keyboard,
         welcome_demo_keyboard,
         welcome_demo_offer_keyboard,
+        welcome_start_keyboard,
     )
     from handlers.subscriptions import _import_result_keyboard
     from premium_handlers import user_needs_early_premium_soft
 
+    start_kb = welcome_start_keyboard("ru")
+    assert [b.callback_data for b in start_kb.inline_keyboard[0]] == [
+        "welcome_start:new",
+        "welcome_start:help",
+    ]
     kb = welcome_demo_keyboard("ru", 42)
     assert kb.inline_keyboard[0][0].callback_data == "welcome_en:42"
     assert kb.inline_keyboard[0][1].callback_data == "welcome_del:42"

@@ -1841,6 +1841,24 @@ def language_keyboard(lang: str | None = None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(rows)
 
 
+def welcome_start_keyboard(lang: str) -> InlineKeyboardMarkup:
+    """Inline CTAs on ``start_welcome`` (reply menu is pulsed separately)."""
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    btn("welcome_new", lang),
+                    callback_data="welcome_start:new",
+                ),
+                InlineKeyboardButton(
+                    btn("welcome_help", lang),
+                    callback_data="welcome_start:help",
+                ),
+            ]
+        ]
+    )
+
+
 def welcome_demo_keyboard(
     lang: str, sub_id: int, *, enabled: bool = False
 ) -> InlineKeyboardMarkup:

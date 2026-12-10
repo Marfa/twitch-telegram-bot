@@ -316,6 +316,7 @@ def _check_menu_button_label_fit() -> None:
         other_menu_inline,
         settings_menu_inline,
         subscriptions_menu_inline,
+        welcome_start_keyboard,
     )
 
     builders = (
@@ -339,6 +340,7 @@ def _check_menu_button_label_fit() -> None:
             ),
         ),
         ("new_sub_other_keyboard", lambda loc: new_sub_other_keyboard(loc)),
+        ("welcome_start_keyboard", lambda loc: welcome_start_keyboard(loc)),
     )
     for loc in SUPPORTED_LOCALES:
         for name, build in builders:
@@ -5933,6 +5935,8 @@ async def _scenario_share_alert_offer(db) -> None:
 
     update, _query = _cb_update(newbie, "lang:ru", cap)
     with patch("bot.sync_stream_chat_menu_button", new=AsyncMock()), patch(
+        "bot._pulse_reply_keyboard", new=AsyncMock()
+    ), patch(
         "bot.offer_shared_alert", new=AsyncMock()
     ) as offer_mock:
         await receive_language(update, ctx)
@@ -7667,6 +7671,56 @@ async def _scenario_welcome_demo(db) -> None:
     cap.assert_turn("welcome_demo_deleted")
 
 
+async def _scenario_welcome_start_ctas(db) -> None:
+    """§1.2 welcome Inline — «Новая подписка» → wizard; «Помощь» → Help."""
+    from bot import on_welcome_start_help, on_welcome_start_new
+    from handlers.wizard import _wz
+    from i18n import welcome_start_keyboard
+    from telegram.ext import ConversationHandler
+
+    kb = welcome_start_keyboard("ru")
+    cbs = {
+        b.callback_data
+        for row in kb.inline_keyboard
+        for b in row
+        if b.callback_data
+    }
+    assert cbs == {"welcome_start:new", "welcome_start:help"}
+
+    uid = _FREE_UID + 23
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    ctx.bot = bot
+
+    update, query = _cb_update(uid, "welcome_start:new", cap)
+    state = await on_welcome_start_new(update, ctx)
+    query.answer.assert_awaited()
+    assert state == _wz()["ALERT_TYPE"]
+    assert any(
+        markup_has_escape_hatch(m) for m in cap.markups
+    ), "wizard alert-type step needs Cancel"
+    cap.assert_turn("welcome_start_new")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    ctx.bot = bot
+    update, query = _cb_update(uid, "welcome_start:help", cap)
+    with patch("bot._pulse_reply_keyboard", new=AsyncMock()):
+        state = await on_welcome_start_help(update, ctx)
+    query.answer.assert_awaited()
+    assert state == ConversationHandler.END
+    assert any(
+        markup_has_escape_hatch(m) for m in cap.markups
+    ), "Help screen needs menu / guide escape"
+    cap.assert_turn("welcome_start_help")
+
+
 async def _scenario_welcome_demo_offer(db) -> None:
     """§1.2 deferred demo offer — soft-exit «Не нужно»; accept creates enabled demo."""
     from bot import _send_welcome_bundle
@@ -7700,17 +7754,27 @@ async def _scenario_welcome_demo_offer(db) -> None:
 
     cap = _BotCapture()
     cap.wrap(bot)
-    with patch("bot.sync_stream_chat_menu_button", new=AsyncMock()):
+    with patch("bot.sync_stream_chat_menu_button", new=AsyncMock()), patch(
+        "bot._pulse_reply_keyboard", new=AsyncMock()
+    ) as pulse:
         await _send_welcome_bundle(
             application, bot, uid, uid, "ru", first_start=True
         )
     assert db.get_subscriptions_by_owner(uid) == []
     assert db.get_welcome_demo_due_at(uid) is not None
-    # One bubble: welcome text + reply menu.
+    # Welcome bubble with inline CTAs; sticky main menu via pulse.
     assert bot.send_message.await_count == 1
     welcome_kwargs = bot.send_message.await_args.kwargs
-    assert welcome_kwargs.get("reply_markup") is not None
-    assert markup_has_escape_hatch(welcome_kwargs["reply_markup"])
+    markup = welcome_kwargs.get("reply_markup")
+    assert markup is not None
+    cbs = {
+        b.callback_data
+        for row in markup.inline_keyboard
+        for b in row
+        if b.callback_data
+    }
+    assert cbs == {"welcome_start:new", "welcome_start:help"}
+    pulse.assert_awaited()
 
     db.set_welcome_demo_due_at(uid, 1)
     bot.send_message.reset_mock()
@@ -8392,6 +8456,7 @@ async def _run_flow_nav_checks() -> None:
         db.set_user_locale(_FREE_UID, "ru")
         await _scenario_menus_and_wizards(db)
         await _scenario_welcome_demo(db)
+        await _scenario_welcome_start_ctas(db)
         await _scenario_welcome_demo_offer(db)
         await _scenario_premium_early_soft(db)
         await _scenario_premium_promo_step(db)

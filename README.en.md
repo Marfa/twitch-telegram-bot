@@ -108,7 +108,7 @@ Live checks use **Client Credentials**. Follow import uses user OAuth (`user:rea
 
 ## Usage
 
-On first `/start` the bot asks for a language (Russian / English / Ukrainian / Italian), then shows the welcome text and **main menu**, pointing users to New subscription first. The Premium-channel demo is **not** created immediately: if after **~24 h** the user still has zero subscriptions, the bot sends an opt-in offer (enable demo / add own streamer / decline). For **en**/**it**, `PREMIUM_TWITCH_LOGIN` (`marfapr`) is excluded from the demo candidate pool.
+On first `/start` the bot asks for a language (Russian / English / Ukrainian / Italian), then shows the welcome text with inline **New subscription** / **Help** buttons and the main menu. The Premium-channel demo is **not** created immediately: if after **~24 h** the user still has zero subscriptions, the bot sends an opt-in offer (enable demo / add own streamer / decline). For **en**/**it**, `PREMIUM_TWITCH_LOGIN` (`marfapr`) is excluded from the demo candidate pool.
 
 ### New subscription
 

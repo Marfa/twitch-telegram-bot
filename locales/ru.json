@@ -48,6 +48,8 @@
   "btn_premium_channel": "Реклама канала",
   "btn_premium_channel_confirm": "Подтвердить",
   "btn_premium_channel_pay": "Оплатить {stars} ⭐ / мес",
+  "btn_welcome_new": "Новая подписка",
+  "btn_welcome_help": "Помощь",
   "btn_welcome_demo_edit": "Перейти к оповещению",
   "btn_welcome_demo_enable": "Включить оповещение",
   "btn_welcome_demo_delete": "Удалить подписку",
