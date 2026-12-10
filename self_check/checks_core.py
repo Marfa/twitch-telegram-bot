@@ -1498,6 +1498,10 @@ def check_core() -> None:
         _sc._ffmpeg_reencode_light
     ).parameters
     assert "scale=640" not in _renc_src
+    # Every 720p refresh re-encodes; a slower preset or long timeout stalls the preview job.
+    assert _sc._REENCODE_PRESET in ("superfast", "ultrafast")
+    assert _sc._REENCODE_TIMEOUT_SEC <= 90.0
+    assert "_REENCODE_TIMEOUT_SEC" in _renc_src
     # After a refresh capture, shared cache must remain for later first-sends.
     assert _inspect.getsource(refresh_live_stream_previews).count(
         "invalidate_shared"
