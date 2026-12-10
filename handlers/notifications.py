@@ -53,6 +53,10 @@ LIVE_GAME_RECHECK_SECONDS = 20
 LIVE_GAME_RECHECK_COVER_ATTEMPTS = 2
 # Multistream: if secondary platforms are offline, wait then send anyway.
 MULTISTREAM_WAIT_SECONDS = 15 * 60
+# External live probes: provider blips (Kick 5xx, resets) only warn; a channel
+# still failing after this many polls in a row logs one error.
+EXTERNAL_PROBE_ERROR_AFTER = 10
+_external_probe_failures: dict[str, int] = {}
 
 ALERT_JOB_LIVE = "live"
 ALERT_JOB_END = "end"
@@ -2088,6 +2092,35 @@ async def check_streams(context: ContextTypes.DEFAULT_TYPE) -> None:
     _log_duration()
 
 
+def _note_external_probe_failure(uid: str, platform: str, exc: Exception) -> None:
+    """Warn on a provider blip; log one error once a channel keeps failing."""
+    n = _external_probe_failures.get(uid, 0) + 1
+    _external_probe_failures[uid] = n
+    if n < EXTERNAL_PROBE_ERROR_AFTER:
+        logger.warning(
+            "External live probe failed uid=%s platform=%s attempt=%d: %s",
+            uid,
+            platform,
+            n,
+            exc,
+        )
+    elif n == EXTERNAL_PROBE_ERROR_AFTER:
+        logger.error(
+            "External live probe failed uid=%s platform=%s %d polls in a row; "
+            "go-live alerts for it wait until the probe recovers",
+            uid,
+            platform,
+            n,
+            exc_info=exc,
+        )
+
+
+def _note_external_probe_ok(uid: str) -> None:
+    n = _external_probe_failures.pop(uid, 0)
+    if n >= EXTERNAL_PROBE_ERROR_AFTER:
+        logger.info("External live probe recovered uid=%s after %d failed polls", uid, n)
+
+
 async def _check_external_live_alerts(
     context: ContextTypes.DEFAULT_TYPE, subs: list[Subscription]
 ) -> None:
@@ -2132,14 +2165,11 @@ async def _check_external_live_alerts(
         for uid, ch in channels.items():
             try:
                 online, stream_url = sp.external_live_state(ch)
-            except Exception:
-                logger.exception(
-                    "External live probe failed uid=%s platform=%s",
-                    uid,
-                    getattr(ch, "platform", ""),
-                )
+            except Exception as exc:
+                _note_external_probe_failure(uid, getattr(ch, "platform", ""), exc)
                 unknown.add(uid)
                 continue
+            _note_external_probe_ok(uid)
             if not online:
                 continue
             login = (

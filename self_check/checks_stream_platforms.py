@@ -88,6 +88,44 @@ def check_external_live_stream_id_stable() -> None:
     ast.parse(src)
 
 
+def check_external_probe_failure_logging() -> None:
+    """Provider blips warn; only a channel that keeps failing logs one error."""
+    import logging
+
+    from handlers import notifications as notif
+
+    records: list[logging.LogRecord] = []
+
+    class _Capture(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            records.append(record)
+
+    handler = _Capture(level=logging.DEBUG)
+    notif.logger.addHandler(handler)
+    uid = "ext:kick:selfcheck"
+    notif._external_probe_failures.pop(uid, None)
+    try:
+        for _ in range(notif.EXTERNAL_PROBE_ERROR_AFTER + 5):
+            notif._note_external_probe_failure(uid, "kick", RuntimeError("Kick HTTP 500"))
+        errors = [r for r in records if r.levelno >= logging.ERROR]
+        warnings = [r for r in records if r.levelno == logging.WARNING]
+        assert len(errors) == 1 and errors[0].exc_info
+        assert len(warnings) == notif.EXTERNAL_PROBE_ERROR_AFTER - 1
+        assert all(not r.exc_info for r in warnings)
+
+        records.clear()
+        notif._note_external_probe_ok(uid)
+        assert uid not in notif._external_probe_failures
+        assert [r.levelno for r in records] == [logging.INFO]
+
+        records.clear()
+        notif._note_external_probe_failure(uid, "kick", RuntimeError("reset"))
+        assert [r.levelno for r in records] == [logging.WARNING]
+    finally:
+        notif._external_probe_failures.pop(uid, None)
+        notif.logger.removeHandler(handler)
+
+
 def check_external_subscription_db() -> None:
     from db import open_database
 

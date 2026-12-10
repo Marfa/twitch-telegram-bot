@@ -214,7 +214,6 @@ def _kick_live_state(slug: str) -> tuple[bool, str]:
     if resp.status_code == 404:
         return False, f"https://kick.com/{name}"
     if resp.status_code != 200:
-        logger.warning("Kick status HTTP %s for %s", resp.status_code, name)
         raise RuntimeError(f"Kick HTTP {resp.status_code}")
     data = resp.json()
     if not isinstance(data, dict):
