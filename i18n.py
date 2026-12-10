@@ -3309,6 +3309,12 @@ def alert_type_keyboard(
         ],
         [
             InlineKeyboardButton(
+                t("alert_type_ai", lang),
+                callback_data="alert_type:ai",
+            )
+        ],
+        [
+            InlineKeyboardButton(
                 t("alert_type_category", lang),
                 callback_data="alert_type:category",
             )

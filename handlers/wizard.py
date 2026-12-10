@@ -127,6 +127,8 @@ def _wz() -> dict[str, int]:
         ADMIN_MSG_SCHEDULE,
         ADMIN_MSG_TEXT,
         ADMIN_MSG_TYPE,
+        AI_SUB_CONFIRM,
+        AI_SUB_PROMPT,
         ALERT_TYPE,
         CHANNEL,
         CHANNEL_DUP,
@@ -177,6 +179,8 @@ def _wz() -> dict[str, int]:
         "ADMIN_MSG_SCHEDULE": ADMIN_MSG_SCHEDULE,
         "ADMIN_MSG_TEXT": ADMIN_MSG_TEXT,
         "ADMIN_MSG_TYPE": ADMIN_MSG_TYPE,
+        "AI_SUB_CONFIRM": AI_SUB_CONFIRM,
+        "AI_SUB_PROMPT": AI_SUB_PROMPT,
         "ALERT_TYPE": ALERT_TYPE,
         "CHANNEL": CHANNEL,
         "CHANNEL_DUP": CHANNEL_DUP,
@@ -2718,6 +2722,20 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         await update.callback_query.answer()
     lang = _user_lang(context, update.effective_user.id)
     state = context.user_data.get("wizard_back_state")
+    if state == _wz()["AI_SUB_CONFIRM"]:
+        from handlers.ai_subscription import go_ai_sub_prompt_from_back
+
+        return await go_ai_sub_prompt_from_back(update, context, lang)
+    if state == _wz()["AI_SUB_PROMPT"]:
+        for key in (
+            "ai_sub_intent",
+            "ai_sub_twitch_user_id",
+            "ai_sub_twitch_display_name",
+            "ai_sub_advanced_note",
+            "ai_sub_flow",
+        ):
+            context.user_data.pop(key, None)
+        return await _go_alert_type_prompt(update, context, lang)
     if state == _wz()["CHANNEL"]:
         # Drop channel + everything after it. Keep alert_type + early dest when present.
         keep_early_dest = bool(
@@ -3183,6 +3201,8 @@ def subscription_setup_states() -> frozenset[int]:
     """Conversation states for create/edit subscription wizard (not watch/schedule/…)."""
     from bot import (
         ADVANCED_OPTIONS,
+        AI_SUB_CONFIRM,
+        AI_SUB_PROMPT,
         ALERT_TYPE,
         CATEGORY_FILTER,
         CHANNEL,
@@ -3233,6 +3253,8 @@ def subscription_setup_states() -> frozenset[int]:
     return frozenset(
         {
             ADVANCED_OPTIONS,
+            AI_SUB_CONFIRM,
+            AI_SUB_PROMPT,
             ALERT_TYPE,
             CATEGORY_FILTER,
             CHANNEL,
@@ -7090,6 +7112,7 @@ async def _finish_subscription(
         return _wz()["SCHEDULE_LIVE_ASK"]
 
     created_disabled = bool(context.user_data.pop("premium_created_disabled", False))
+    ai_sub_flow = bool(data.get("ai_sub_flow"))
     context.user_data.clear()
     telegram_channels_note = ""
     user_sub_num = _owner_sub_number(db, owner_id, sub_id)
@@ -7284,6 +7307,12 @@ async def _finish_subscription(
         await context.bot.send_message(
             reply_chat_id(update),
             t("premium_created_disabled", lang, limit=prem.free_active_limit()),
+            reply_markup=menu_kb,
+        )
+    if ai_sub_flow and not wizard_edit:
+        await context.bot.send_message(
+            reply_chat_id(update),
+            t("ai_sub_advanced_tip", lang),
             reply_markup=menu_kb,
         )
     return ConversationHandler.END

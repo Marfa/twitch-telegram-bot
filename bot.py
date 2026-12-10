@@ -548,6 +548,11 @@ from handlers.faceit_matches import (
     start_edit_faceit,
     start_faceit_streamer_wizard,
 )
+from handlers.ai_subscription import (
+    receive_ai_subscription_callback,
+    receive_ai_subscription_text,
+    start_ai_subscription,
+)
 from handlers.wizard import (
     _GATE_FEATURE_LABEL,
     _LIVE_ADDON_CLEAR_KEYS,
@@ -928,7 +933,9 @@ logger = logging.getLogger(__name__)
     FACEIT_NICKNAME,
     FACEIT_EVENTS,
     FACEIT_TWITCH_LINK,
-) = range(97)
+    AI_SUB_PROMPT,
+    AI_SUB_CONFIRM,
+) = range(99)
 
 def _delay_current_label(minutes: int, lang: str) -> str:
     if minutes <= 0:
@@ -4049,8 +4056,30 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                     pattern=r"^new_sub_other:(back|follow_monitor|ai_clips|whisper_alerts|create_schedule|watch|chat|game_info|channel_stats|vod_proxy)$",
                 ),
                 CallbackQueryHandler(
+                    start_ai_subscription, pattern=r"^alert_type:ai$"
+                ),
+                CallbackQueryHandler(
                     receive_alert_type,
                     pattern=r"^alert_type:(live|category|upcoming|end|drops|game|release|giveaways|faceit)$",
+                ),
+            ],
+            AI_SUB_PROMPT: [
+                _wiz_cancel,
+                _wiz_back,
+                _wiz_cancel_cb,
+                _wiz_back_cb,
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND, receive_ai_subscription_text
+                ),
+            ],
+            AI_SUB_CONFIRM: [
+                _wiz_cancel,
+                _wiz_back,
+                _wiz_cancel_cb,
+                _wiz_back_cb,
+                CallbackQueryHandler(
+                    receive_ai_subscription_callback,
+                    pattern=r"^ai_sub:(confirm|retry|cancel)$",
                 ),
             ],
             PREMIUM_GATE: [

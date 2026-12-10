@@ -1259,24 +1259,35 @@ def _groq_context_label(
     return parse_context_label(raw)
 
 
-def _groq_chat(prompt: str, *, max_tokens: int = 16) -> str:
+def groq_chat_completion(
+    messages: list[dict[str, str]],
+    *,
+    max_tokens: int = 16,
+    json_mode: bool = False,
+) -> str:
+    """OpenAI-compatible Groq chat; raises GroqUnavailable on key/429/5xx."""
     key = groq_api_key()
     if not key:
         raise GroqUnavailable("no_key")
+    if not messages:
+        return ""
     import requests
 
+    body: dict = {
+        "model": _GROQ_CHAT_MODEL,
+        "temperature": 0,
+        "max_tokens": max_tokens,
+        "messages": messages,
+    }
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
     resp = requests.post(
         _GROQ_CHAT_URL,
         headers={
             "Authorization": f"Bearer {key}",
             "Content-Type": "application/json",
         },
-        json={
-            "model": _GROQ_CHAT_MODEL,
-            "temperature": 0,
-            "max_tokens": max_tokens,
-            "messages": [{"role": "user", "content": prompt}],
-        },
+        json=body,
         timeout=60,
     )
     if resp.status_code == 429:
@@ -1313,6 +1324,13 @@ def _groq_chat(prompt: str, *, max_tokens: int = 16) -> str:
         return content
     # Reasoning models may leave content empty.
     return str(msg.get("reasoning") or "").strip()
+
+
+def _groq_chat(prompt: str, *, max_tokens: int = 16) -> str:
+    return groq_chat_completion(
+        [{"role": "user", "content": prompt}],
+        max_tokens=max_tokens,
+    )
 
 
 def _extract_vod_audio_window(

@@ -768,6 +768,34 @@ def check_core() -> None:
         else:
             _os.environ["GROQ_API_KEY"] = _prev_groq
 
+    from ai_subscription_intent import (
+        IntentReject,
+        SubscriptionIntent,
+        parse_intent_payload,
+    )
+
+    ok = parse_intent_payload(
+        '{"ok":true,"alert_type":"live","twitch_login":"xQc","dest":"dm",'
+        '"message_template":null,"advanced_requested":["delay"]}'
+    )
+    assert isinstance(ok, SubscriptionIntent)
+    assert ok.twitch_login == "xqc"
+    assert ok.alert_type == "live"
+    assert ok.advanced_requested == ["delay"]
+    reject = parse_intent_payload(
+        '{"ok":false,"reason":"not_subscription"}'
+    )
+    assert isinstance(reject, IntentReject)
+    assert reject.reason == "not_subscription"
+    # Model prose / non-JSON must not become a chat reply path.
+    assert isinstance(parse_intent_payload("Sure! Here's how…"), IntentReject)
+    assert isinstance(
+        parse_intent_payload(
+            '{"ok":true,"alert_type":"drops","twitch_login":"xqc"}'
+        ),
+        IntentReject,
+    )
+
     # Durable AI clips job row survives restart (queued → resumable).
     import tempfile as _tempfile
 

@@ -3966,6 +3966,160 @@ async def _scenario_wizard_alert_type_other(db) -> None:
     assert markup_has_escape_hatch(alert_type_keyboard("ru", show_drops=True))
 
 
+async def _scenario_wizard_ai_subscription(db) -> None:
+    """§2.1c Create with AI — prompt / reject / confirm keep Cancel·Back."""
+    from ai_subscription_intent import IntentReject, SubscriptionIntent
+    from bot import AI_SUB_CONFIRM, AI_SUB_PROMPT
+    from handlers.ai_subscription import (
+        ai_sub_confirm_keyboard,
+        receive_ai_subscription_callback,
+        receive_ai_subscription_text,
+        start_ai_subscription,
+    )
+    from handlers.wizard import _wz, wizard_back
+
+    kb = alert_type_keyboard("ru", show_drops=True)
+    callbacks = [
+        b.callback_data
+        for row in kb.inline_keyboard
+        for b in row
+    ]
+    assert "alert_type:ai" in callbacks
+    assert callbacks.index("alert_type:ai") == callbacks.index("alert_type:live") + 1
+    assert markup_has_escape_hatch(kb)
+    assert markup_has_escape_hatch(ai_sub_confirm_keyboard("ru"))
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    update, query = _cb_update(_FREE_UID, "alert_type:ai", cap)
+    update.effective_message = query.message
+    ctx = _ctx(application)
+    with patch(
+        "handlers.ai_subscription.groq_api_ready", return_value=True
+    ):
+        state = await start_ai_subscription(update, ctx)
+    assert state == AI_SUB_PROMPT
+    assert any(
+        getattr(m, "inline_keyboard", None)
+        and any(
+            (b.callback_data or "") == "wizard_nav:cancel"
+            for row in m.inline_keyboard
+            for b in row
+        )
+        for m in cap.markups
+    )
+    cap.assert_turn("wizard_ai_sub_prompt")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, "расскажи анекдот", cap)
+    ctx = _ctx(application, user_data=ctx.user_data)
+    with patch(
+        "handlers.ai_subscription.extract_subscription_intent",
+        return_value=IntentReject("not_subscription"),
+    ):
+        state = await receive_ai_subscription_text(update, ctx)
+    assert state == AI_SUB_PROMPT
+    cap.assert_turn("wizard_ai_sub_reject")
+
+    twitch = application.bot_data["twitch"]
+    twitch.parse_username = MagicMock(return_value="xqcow")
+    twitch.get_user = MagicMock(
+        return_value={
+            "id": "123",
+            "login": "xqcow",
+            "display_name": "xQcOW",
+        }
+    )
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(
+        _FREE_UID, "алерт когда xQc в эфире, в личку", cap
+    )
+    ctx = _ctx(application, user_data=ctx.user_data)
+    with patch(
+        "handlers.ai_subscription.extract_subscription_intent",
+        return_value=SubscriptionIntent(
+            alert_type="live",
+            twitch_login="xqcow",
+            dest="dm",
+            message_template=None,
+            advanced_requested=[],
+        ),
+    ), patch(
+        "handlers.ai_subscription.prem.has_feature",
+        new=AsyncMock(return_value=True),
+    ):
+        state = await receive_ai_subscription_text(update, ctx)
+    assert state == AI_SUB_CONFIRM
+    assert ctx.user_data.get("wizard_back_state") == AI_SUB_CONFIRM
+    cap.assert_turn("wizard_ai_sub_confirm")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("wizard_back", "ru"), cap)
+    ctx = _ctx(application, user_data=ctx.user_data)
+    state = await wizard_back(update, ctx)
+    assert state == AI_SUB_PROMPT
+    cap.assert_turn("wizard_ai_sub_confirm_back")
+
+    # Re-open confirm path for retry callback.
+    twitch.parse_username = MagicMock(return_value="xqcow")
+    twitch.get_user = MagicMock(
+        return_value={
+            "id": "123",
+            "login": "xqcow",
+            "display_name": "xQcOW",
+        }
+    )
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, "xQc live DM", cap)
+    ctx = _ctx(application, user_data=ctx.user_data)
+    with patch(
+        "handlers.ai_subscription.extract_subscription_intent",
+        return_value=SubscriptionIntent(
+            alert_type="live",
+            twitch_login="xqcow",
+            dest="dm",
+            message_template=None,
+            advanced_requested=[],
+        ),
+    ), patch(
+        "handlers.ai_subscription.prem.has_feature",
+        new=AsyncMock(return_value=True),
+    ):
+        state = await receive_ai_subscription_text(update, ctx)
+    assert state == AI_SUB_CONFIRM
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, query = _cb_update(_FREE_UID, "ai_sub:retry", cap)
+    update.effective_message = query.message
+    state = await receive_ai_subscription_callback(update, ctx)
+    assert state == AI_SUB_PROMPT
+    cap.assert_turn("wizard_ai_sub_retry")
+
+    # Back from prompt → alert type picker.
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("wizard_back", "ru"), cap)
+    ctx = _ctx(application, user_data=ctx.user_data)
+    state = await wizard_back(update, ctx)
+    assert state == _wz()["ALERT_TYPE"]
+    assert any(
+        (b.callback_data or "") == "alert_type:ai"
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    )
+    cap.assert_turn("wizard_ai_sub_prompt_back")
+
+
 async def _scenario_stream_chat_webapp_and_menu_commands(db) -> None:
     """§1.4 Chat WebApp (Other + New→Other) and private Menu Button commands."""
     from handlers.settings import (
@@ -8509,7 +8663,9 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_giveaways_hub(db)
         await _scenario_wizard_giveaways_discount(db)
         await _scenario_wizard_alert_type_other(db)
+        await _scenario_wizard_ai_subscription(db)
         await _scenario_menu_fullwidth_button_rows(db)
+
         await _scenario_stream_chat_webapp_and_menu_commands(db)
         await _scenario_other_game_info(db)
         await _scenario_other_channel_stats(db)

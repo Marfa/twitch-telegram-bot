@@ -117,9 +117,12 @@ On first `/start` the bot asks for a language (Russian / English / Ukrainian / I
 | Type | What it does |
 |---|---|
 | Stream start | Notify when the channel goes live |
+| Create with AI | Free-text → basic alert (live/end/category/upcoming); advanced options only after Premium |
 | Category change | Watches the stream start silently; notifies on every category change until the stream ends (no repeat-suppression step; **Premium**) |
 | Upcoming stream | Remind N minutes ahead if the streamer has a Twitch schedule (error if none) |
 | Stream end | Notify when the stream ends (same wizard, no repeat-suppression step) |
+
+Under **Stream start** — **Create with AI** (free, needs `GROQ_API_KEY`): describe the alert in your own words → confirm → DM or group/channel bind. The AI only handles subscription create, not open-ended chat.
 
 Then the wizard (for stream start / category change / stream end / upcoming):
 
