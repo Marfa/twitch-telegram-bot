@@ -47,6 +47,12 @@ _MIN_PACKETS = 40
 _MAX_BYTES = 8_000_000
 # Animation frame is capped at 720p; a lower-quality capture is never upscaled.
 _ANIM_MAX_WIDTH = 1280
+# 720p captures almost always exceed _MAX_BYTES, so every refresh re-encodes.
+# veryfast on the bot's 0.75 vCPU pushed refreshes past two minutes; superfast
+# is ~40% faster at the same bitrate cap with a small quality cost.
+_REENCODE_PRESET = "superfast"
+# Per pass; a stuck encode should fail this refresh, not hold the preview job.
+_REENCODE_TIMEOUT_SEC = 90.0
 
 
 @dataclass(frozen=True)
@@ -586,7 +592,7 @@ def _ffmpeg_reencode_light(src: Path, dest: Path, *, duration: float) -> bool:
             "-level",
             "3.1",
             "-preset",
-            "veryfast",
+            _REENCODE_PRESET,
             "-threads",
             "1",
             "-crf",
@@ -604,7 +610,7 @@ def _ffmpeg_reencode_light(src: Path, dest: Path, *, duration: float) -> bool:
             str(dest),
         ]
         try:
-            proc = _run_killable(cmd, timeout=180.0)
+            proc = _run_killable(cmd, timeout=_REENCODE_TIMEOUT_SEC)
         except (OSError, subprocess.TimeoutExpired) as exc:
             logger.warning("ffmpeg light re-encode failed: %s", exc)
             return False
