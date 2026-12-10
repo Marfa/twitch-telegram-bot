@@ -344,8 +344,8 @@ def _premium_markup(
     lang: str,
     *,
     free_chat: bool,
-    label_premium: bool,
     force_free: bool,
+    label_premium: bool = False,
 ) -> InlineKeyboardMarkup | None:
     """Action buttons for free / partial UX; cancel when Stars auto-renew is on."""
     from handlers.premium_gift import gift_enabled
