@@ -45,6 +45,7 @@ Schema when the user wants to create a stream alert subscription:
 Rules:
 - ok=true ONLY for creating/configuring a stream alert subscription (go-live, end, category change, upcoming schedule).
 - twitch_login: Twitch login or channel name from the text. Strip @ and URLs to login. Required for ok=true.
+- A bare Twitch login, @login, or twitch.tv/<login> URL alone (no other request) is ok=true with alert_type=live, dest=dm, message_template=null.
 - alert_type default "live" if unspecified.
 - dest: dm=private messages, group=Telegram group, channel=Telegram channel. null if unspecified (treated as dm).
 - message_template: only if the user dictated alert text; else null. Keep placeholders like {username}.
@@ -150,6 +151,47 @@ def parse_intent_payload(raw: str) -> SubscriptionIntent | IntentReject:
     )
 
 
+def try_bare_channel_intent(user_text: str) -> SubscriptionIntent | None:
+    """Username / @login / standalone twitch.tv URL → default live+DM alert.
+
+    Used before Groq so a lone channel continues the create wizard without
+    needing prose like «alert when … goes live».
+    """
+    from twitch import (
+        TWITCH_PATH_RESERVED,
+        TWITCH_TEAM_URL_RE,
+        TWITCH_URL_RE,
+        USERNAME_RE,
+    )
+
+    text = (user_text or "").strip()
+    if not text:
+        return None
+    # Standalone profile link may carry ?lang= / #… — strip before fullmatch.
+    text = text.split("?", 1)[0].split("#", 1)[0].rstrip("/")
+    if not text:
+        return None
+    if TWITCH_TEAM_URL_RE.fullmatch(text):
+        return None
+    login: str | None = None
+    url_match = TWITCH_URL_RE.fullmatch(text)
+    if url_match:
+        login = url_match.group(1).lower()
+    else:
+        cleaned = text.lstrip("@").lower()
+        if USERNAME_RE.fullmatch(cleaned):
+            login = cleaned
+    if not login or login in TWITCH_PATH_RESERVED:
+        return None
+    return SubscriptionIntent(
+        alert_type="live",
+        twitch_login=login,
+        dest="dm",
+        message_template=None,
+        advanced_requested=[],
+    )
+
+
 def extract_subscription_intent(user_text: str) -> SubscriptionIntent | IntentReject:
     """Call Groq; map any failure / off-topic to IntentReject (no model prose)."""
     text = (user_text or "").strip()
@@ -157,6 +199,9 @@ def extract_subscription_intent(user_text: str) -> SubscriptionIntent | IntentRe
         return IntentReject("unclear")
     if len(text) > 2000:
         text = text[:2000]
+    bare = try_bare_channel_intent(text)
+    if bare is not None:
+        return bare
     if not groq_api_ready():
         return IntentReject("unavailable")
     try:

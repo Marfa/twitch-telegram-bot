@@ -2834,11 +2834,18 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
 
         return await go_ai_sub_prompt_from_back(update, context, lang)
     if state == _wz()["AI_SUB_PROMPT"]:
+        if context.user_data.get("ai_sub_editing_description") and context.user_data.get(
+            "ai_sub_intent"
+        ):
+            from handlers.ai_subscription import go_ai_sub_confirm_from_back
+
+            return await go_ai_sub_confirm_from_back(update, context, lang)
         for key in (
             "ai_sub_intent",
             "ai_sub_twitch_user_id",
             "ai_sub_twitch_display_name",
             "ai_sub_advanced_note",
+            "ai_sub_editing_description",
             "ai_sub_flow",
         ):
             context.user_data.pop(key, None)

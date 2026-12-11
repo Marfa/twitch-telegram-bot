@@ -106,6 +106,7 @@ async def start_ai_subscription(
         "ai_sub_twitch_user_id",
         "ai_sub_twitch_display_name",
         "ai_sub_advanced_note",
+        "ai_sub_editing_description",
     ):
         context.user_data.pop(key, None)
 
@@ -237,6 +238,7 @@ async def receive_ai_subscription_text(
         reply_markup=ai_sub_confirm_keyboard(lang),
         disable_web_page_preview=True,
     )
+    context.user_data.pop("ai_sub_editing_description", None)
     _set_wizard_back(context, states["AI_SUB_CONFIRM"])
     analytics.capture(
         user_id,
@@ -275,13 +277,8 @@ async def receive_ai_subscription_callback(
         return await cancel(update, context)
 
     if action == "retry":
-        for key in (
-            "ai_sub_intent",
-            "ai_sub_twitch_user_id",
-            "ai_sub_twitch_display_name",
-            "ai_sub_advanced_note",
-        ):
-            context.user_data.pop(key, None)
+        # Keep draft so Back from the prompt restores this confirm card.
+        context.user_data["ai_sub_editing_description"] = True
         try:
             await query.edit_message_text(
                 t("ai_sub_prompt", lang),
@@ -392,7 +389,7 @@ def _apply_intent_to_wizard_user_data(
 async def go_ai_sub_prompt_from_back(
     update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
 ) -> int:
-    """wizard_back from confirm → free-text prompt."""
+    """wizard_back from confirm → free-text prompt (abandons draft)."""
     from handlers.wizard import _set_wizard_back
 
     states = _ai_states()
@@ -401,6 +398,7 @@ async def go_ai_sub_prompt_from_back(
         "ai_sub_twitch_user_id",
         "ai_sub_twitch_display_name",
         "ai_sub_advanced_note",
+        "ai_sub_editing_description",
     ):
         context.user_data.pop(key, None)
     await update.effective_message.reply_text(
@@ -409,3 +407,40 @@ async def go_ai_sub_prompt_from_back(
     )
     _set_wizard_back(context, states["AI_SUB_PROMPT"])
     return states["AI_SUB_PROMPT"]
+
+
+async def go_ai_sub_confirm_from_back(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
+    """wizard_back from prompt after «Edit description» → restore confirm card."""
+    from handlers.wizard import _set_wizard_back
+
+    states = _ai_states()
+    intent = intent_from_dict(context.user_data.get("ai_sub_intent"))
+    display = str(context.user_data.get("ai_sub_twitch_display_name") or "")
+    helix_login = (intent.twitch_login if intent else "") or ""
+    if intent is None or not helix_login:
+        context.user_data.pop("ai_sub_editing_description", None)
+        return await go_ai_sub_prompt_from_back(update, context, lang)
+
+    type_label = _alert_type_label(intent.alert_type, lang)
+    dest_lbl = dest_label(intent.dest, lang)
+    template = intent.message_template or t("import_default_template", lang)
+    card = t(
+        "ai_sub_confirm_card",
+        lang,
+        alert_type=type_label,
+        channel=html_escape(display or helix_login),
+        login=html_escape(helix_login),
+        dest=dest_lbl,
+        template=html_escape(template),
+    )
+    context.user_data.pop("ai_sub_editing_description", None)
+    await update.effective_message.reply_text(
+        card,
+        parse_mode=ParseMode.HTML,
+        reply_markup=ai_sub_confirm_keyboard(lang),
+        disable_web_page_preview=True,
+    )
+    _set_wizard_back(context, states["AI_SUB_CONFIRM"])
+    return states["AI_SUB_CONFIRM"]

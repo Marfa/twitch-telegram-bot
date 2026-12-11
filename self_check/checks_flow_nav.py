@@ -4400,9 +4400,37 @@ async def _scenario_wizard_ai_subscription(db) -> None:
     update.effective_message = query.message
     state = await receive_ai_subscription_callback(update, ctx)
     assert state == AI_SUB_PROMPT
+    assert ctx.user_data.get("ai_sub_editing_description") is True
+    assert ctx.user_data.get("ai_sub_intent")
     cap.assert_turn("wizard_ai_sub_retry")
 
-    # Back from prompt → alert type picker.
+    # Back from prompt after «Edit description» → restore confirm card.
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("wizard_back", "ru"), cap)
+    ctx = _ctx(application, user_data=ctx.user_data)
+    state = await wizard_back(update, ctx)
+    assert state == AI_SUB_CONFIRM
+    assert ctx.user_data.get("ai_sub_editing_description") is None
+    assert any(
+        (b.callback_data or "") == "ai_sub:confirm"
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    )
+    cap.assert_turn("wizard_ai_sub_retry_back_confirm")
+
+    # Back from confirm abandons draft → prompt; further Back → alert type.
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("wizard_back", "ru"), cap)
+    ctx = _ctx(application, user_data=ctx.user_data)
+    state = await wizard_back(update, ctx)
+    assert state == AI_SUB_PROMPT
+    assert not ctx.user_data.get("ai_sub_intent")
+    cap.assert_turn("wizard_ai_sub_confirm_back_abandon")
+
     cap = _BotCapture()
     cap.wrap(bot)
     update = _msg_update(_FREE_UID, btn("wizard_back", "ru"), cap)

@@ -772,6 +772,7 @@ def check_core() -> None:
         IntentReject,
         SubscriptionIntent,
         parse_intent_payload,
+        try_bare_channel_intent,
     )
 
     ok = parse_intent_payload(
@@ -795,6 +796,16 @@ def check_core() -> None:
         ),
         IntentReject,
     )
+    bare = try_bare_channel_intent("xqcow")
+    assert isinstance(bare, SubscriptionIntent)
+    assert bare.twitch_login == "xqcow" and bare.alert_type == "live"
+    assert try_bare_channel_intent("@Shroud").twitch_login == "shroud"
+    assert (
+        try_bare_channel_intent("https://www.twitch.tv/shroud").twitch_login
+        == "shroud"
+    )
+    assert try_bare_channel_intent("алерт когда xQc в эфире") is None
+    assert try_bare_channel_intent("https://www.twitch.tv/team/livecoders") is None
 
     # Durable AI clips job row survives restart (queued → resumable).
     import tempfile as _tempfile
