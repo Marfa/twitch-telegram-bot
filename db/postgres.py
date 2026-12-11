@@ -929,6 +929,8 @@ class PostgresDatabase:
                 "notifications_paused_until BIGINT NOT NULL DEFAULT 0",
                 "template_typo_notice_sent BOOLEAN NOT NULL DEFAULT FALSE",
                 "premium_label_enabled BOOLEAN NOT NULL DEFAULT FALSE",
+                # KnockAds: unix time of last successful ad send (at most 1/UTC day).
+                "knockads_last_ad_at BIGINT NOT NULL DEFAULT 0",
             ):
                 cur.execute(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {col_sql}")
             # Legacy rows keep topics_enabled=false; only the column default for
@@ -5330,6 +5332,56 @@ owner_id, twitch_username, twitch_user_id,
                 """,
                 (1 if enabled else 0, user_id),
             )
+
+    def get_knockads_last_ad_at(self, user_id: int) -> int:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                "SELECT knockads_last_ad_at FROM users WHERE user_id = %s",
+                (user_id,),
+            )
+            row = cur.fetchone()
+        if row is None or row["knockads_last_ad_at"] is None:
+            return 0
+        return int(row["knockads_last_ad_at"] or 0)
+
+    def mark_knockads_ad_sent(self, user_id: int, sent_at: int | None = None) -> None:
+        import time as _time
+
+        ts = int(sent_at if sent_at is not None else _time.time())
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                UPDATE users SET knockads_last_ad_at = %s
+                WHERE user_id = %s
+                """,
+                (ts, user_id),
+            )
+
+    def list_knockads_daily_candidates(
+        self,
+        *,
+        day_start_unix: int,
+        min_interaction_unix: int,
+        limit: int = 150,
+    ) -> list[int]:
+        lim = max(1, min(int(limit), 500))
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT user_id FROM users
+                WHERE COALESCE(bot_blocked, FALSE) = FALSE
+                  AND COALESCE(knockads_last_ad_at, 0) < %s
+                  AND COALESCE(last_interaction_at, 0) >= %s
+                ORDER BY last_interaction_at DESC NULLS LAST
+                LIMIT %s
+                """,
+                (int(day_start_unix), int(min_interaction_unix), lim),
+            )
+            rows = cur.fetchall()
+        return [int(r["user_id"]) for r in rows]
 
     def is_topics_enabled(self, user_id: int) -> bool:
         """Private-chat alert topics; on for new users, opt-in for legacy."""

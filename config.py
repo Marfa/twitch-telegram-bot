@@ -166,6 +166,17 @@ FACEIT_FEATURE_ENABLED = os.getenv("FACEIT_FEATURE_ENABLED", "0").strip().lower(
     "yes",
     "on",
 )
+# Optional: KnockAds in-bot ads (private chats). Empty key = off.
+# https://knockads.com/ — Authorization Bearer only; never send TELEGRAM_BOT_TOKEN.
+KNOCKADS_API_KEY = os.getenv("KNOCKADS_API_KEY", "").strip()
+KNOCKADS_BLOCK_ID = os.getenv("KNOCKADS_BLOCK_ID", "").strip()
+# Default on when key+block are set; set 0 to pause without removing secrets.
+KNOCKADS_ENABLED = os.getenv("KNOCKADS_ENABLED", "1").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+    "on",
+)
 # How often to refresh stream preview photo / video MP4 while live (seconds).
 STREAM_PREVIEW_REFRESH_SECONDS = int(os.getenv("STREAM_PREVIEW_REFRESH_SECONDS", "1800"))
 BOT_VERSION = (os.getenv("BOT_VERSION") or "dev").strip() or "dev"

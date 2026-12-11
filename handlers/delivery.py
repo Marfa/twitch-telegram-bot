@@ -3059,6 +3059,24 @@ async def _send_notification_inner(
         from outbound_messages import note_outbound
 
         note_outbound(sub.owner_id, f"alert_{alert_type}")
+    # Free-user KnockAds: at most once/UTC day, prefer next to live DM alerts.
+    if (
+        msg
+        and not test_send
+        and sub.dest_type == "dm"
+        and alert_type == "live"
+        and not is_scheduled_repeat
+    ):
+        try:
+            from knockads import maybe_offer_after_live_alert
+
+            await maybe_offer_after_live_alert(bot, db, sub.owner_id)
+        except Exception:
+            logger.debug(
+                "KnockAds after live alert failed owner=%s",
+                sub.owner_id,
+                exc_info=True,
+            )
     # Track message id for every successful send (DM + channel/group) so
     # delete_previous / same-streamer cleanup / overlap / repeats can use it;
     # also drives live preview refresh when the image is dynamic.

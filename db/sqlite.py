@@ -662,6 +662,8 @@ class SqliteDatabase:
             ("notifications_paused_until", "INTEGER NOT NULL DEFAULT 0"),
             ("template_typo_notice_sent", "INTEGER NOT NULL DEFAULT 0"),
             ("premium_label_enabled", "INTEGER NOT NULL DEFAULT 0"),
+            # KnockAds: unix time of last successful ad send (at most 1/UTC day).
+            ("knockads_last_ad_at", "INTEGER NOT NULL DEFAULT 0"),
         ):
             if col not in {row[1] for row in conn.execute("PRAGMA table_info(users)")}:
                 conn.execute(f"ALTER TABLE users ADD COLUMN {col} {decl}")
@@ -4865,6 +4867,51 @@ owner_id, twitch_username, twitch_user_id,
         if row is None or row["message_draft"] is None:
             return True
         return bool(row["message_draft"])
+
+    def get_knockads_last_ad_at(self, user_id: int) -> int:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT knockads_last_ad_at FROM users WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+        if row is None or row["knockads_last_ad_at"] is None:
+            return 0
+        return int(row["knockads_last_ad_at"] or 0)
+
+    def mark_knockads_ad_sent(self, user_id: int, sent_at: int | None = None) -> None:
+        import time as _time
+
+        ts = int(sent_at if sent_at is not None else _time.time())
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE users SET knockads_last_ad_at = ?
+                WHERE user_id = ?
+                """,
+                (ts, user_id),
+            )
+
+    def list_knockads_daily_candidates(
+        self,
+        *,
+        day_start_unix: int,
+        min_interaction_unix: int,
+        limit: int = 150,
+    ) -> list[int]:
+        lim = max(1, min(int(limit), 500))
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT user_id FROM users
+                WHERE COALESCE(bot_blocked, 0) = 0
+                  AND COALESCE(knockads_last_ad_at, 0) < ?
+                  AND COALESCE(last_interaction_at, 0) >= ?
+                ORDER BY last_interaction_at DESC
+                LIMIT ?
+                """,
+                (int(day_start_unix), int(min_interaction_unix), lim),
+            ).fetchall()
+        return [int(r["user_id"]) for r in rows]
 
     def set_message_draft_enabled(self, user_id: int, enabled: bool) -> None:
         with self._conn() as conn:

@@ -1129,6 +1129,7 @@ def check_core() -> None:
     privacy_html = _privacy_page("en")
     assert b"Privacy" in privacy_html or b"privacy" in privacy_html.lower()
     assert "Developer Services Agreement".encode() in privacy_html
+    assert b"KnockAds" in privacy_html
     assert b"sw-doc" in privacy_html and b"/site/css/stillwater.css" in privacy_html
     from scripts.classify_deploy_paths import classify_deploy_paths
 

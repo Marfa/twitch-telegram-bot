@@ -230,6 +230,9 @@ def main() -> None:
     from .checks_faceit import run as check_faceit
 
     check_faceit()
+    from .checks_knockads import run as check_knockads
+
+    check_knockads()
     from .checks_giveaway_watch import run as check_giveaway_watch
 
     check_giveaway_watch()

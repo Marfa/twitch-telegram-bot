@@ -415,6 +415,7 @@ from handlers.settings import (
     sync_stream_chat_menu_button,
     announce_new_beta_features,
 )
+from knockads import run_daily_knockads
 from handlers.stream_defaults import (
     on_advopt_locked,
     on_defedit_callback,
@@ -5464,6 +5465,13 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         job_kwargs=_stream_job_kwargs(
             "check_release_watch_alerts", misfire_grace=24 * 3600
         ),
+    )
+    # Free-user KnockAds: fill-in DM if no live-alert ad was sent today.
+    app.job_queue.run_daily(
+        run_daily_knockads,
+        time=time(15, 0, tzinfo=timezone.utc),
+        name="knockads_daily",
+        job_kwargs=_stream_job_kwargs("knockads_daily", misfire_grace=6 * 3600),
     )
     app.job_queue.run_once(
         check_release_watch_alerts,
