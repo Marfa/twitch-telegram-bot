@@ -1,6 +1,7 @@
 """Guest Star collab alerts — own-channel EventSub + delivery to subscription dests."""
 from __future__ import annotations
 
+import html
 import logging
 from typing import Any
 
@@ -202,10 +203,66 @@ async def complete_collab_oauth(
             reply_markup=other_menu_inline(lang, user_id=owner_id),
         )
         return
+    ud = application.user_data[owner_id]
+    await_template = bool(ud.pop("collab_template_after_oauth", None))
     await application.bot.send_message(
         owner_id,
-        t("collab_oauth_done", lang, login=twitch_login or "—"),
-        reply_markup=other_menu_inline(lang, user_id=owner_id),
+        t(
+            "collab_oauth_done",
+            lang,
+            login=html.escape(twitch_login or "—"),
+        ),
+        parse_mode=ParseMode.HTML,
+        reply_markup=(
+            None
+            if await_template
+            else other_menu_inline(lang, user_id=owner_id)
+        ),
+    )
+    if await_template:
+        await _send_pending_collab_template_prompt(
+            application, owner_id, lang, ud
+        )
+
+
+async def _send_pending_collab_template_prompt(
+    application: Application,
+    owner_id: int,
+    lang: str,
+    ud: dict[str, Any],
+) -> None:
+    """After OAuth: ask for collab template (wizard or edit)."""
+    from bot_helpers import _wizard
+    from i18n import placeholders_link_html
+
+    edit_sub_id = ud.get("edit_sub_id")
+    if edit_sub_id:
+        from bot import _owner_sub_number
+
+        db: Database = application.bot_data["db"]
+        sub_num = _owner_sub_number(db, owner_id, int(edit_sub_id))
+        await application.bot.send_message(
+            owner_id,
+            t(
+                "edit_collab_prompt",
+                lang,
+                sub_id=sub_num,
+                current=t("edit_collab_current_off", lang),
+                placeholders_link=placeholders_link_html(lang),
+            ),
+            parse_mode=ParseMode.HTML,
+            reply_markup=_wizard(lang, back=False),
+        )
+        return
+    await application.bot.send_message(
+        owner_id,
+        t(
+            "collab_template_prompt",
+            lang,
+            placeholders_link=placeholders_link_html(lang),
+        ),
+        parse_mode=ParseMode.HTML,
+        reply_markup=_wizard(lang, back=True),
     )
 
 

@@ -1728,7 +1728,7 @@
   "giveaway_watch_steam_price": "Steam (GaugeDB): {price}",
   "giveaways_btn_steam_import": "Импорт из Steam",
   "release_btn_steam_import": "Импорт из Steam",
-  "steam_import_prompt": "Пришлите SteamID64 или ссылку на профиль Steam.\nИгры в профиле должны быть <b>публичными</b>.\n\nИсточник библиотеки: <a href=\"https://gaugedb.com\">GaugeDB</a>.",
+  "steam_import_prompt": "Пришлите SteamID64 или ссылку на профиль Steam.\nИгры в профиле должны быть <b>публичными</b>. Будет синхронизирована библиотека уже купленных игр.\n\nИсточник библиотеки: <a href=\"https://gaugedb.com\">GaugeDB</a>.",
   "steam_import_saved_id": "Ранее использовался: <code>{steam_id}</code>",
   "steam_import_id_invalid": "Не распознал Steam-профиль. Пришлите SteamID64 (17 цифр) или ссылку вида steamcommunity.com/profiles/… или /id/…",
   "steam_import_private": "Библиотека приватная. В Steam: Профиль → Настройки приватности → «Игры» = Публичный, затем повторите импорт.",
@@ -1745,5 +1745,10 @@
   "steam_import_giveaway_stats": "Раздачи/скидки: создано {imported}, уже было {skipped}.",
   "steam_import_release_stats": "Релизы: создано {imported}, уже было {skipped}.",
   "steam_import_limited": "Достигнут лимит подписок ({limit}). Часть игр не добавлена.",
-  "steam_import_sync_enabled": "Синхронизация Steam-библиотеки включена (раз в {days} дн.)."
+  "steam_import_sync_enabled": "Синхронизация Steam-библиотеки включена (раз в {days} дн.).",
+  "steam_import_sync_days_prompt": "Как часто сверять библиотеку Steam с ботом?\nОтправьте число дней (1–365).",
+  "steam_import_sync_days_invalid": "Отправьте целое число от 1 до 365.",
+  "steam_sync_list_toggle": "Синхронизация Steam",
+  "steam_sync_need_import": "Сначала импортируйте библиотеку Steam.",
+  "steam_sync_need_import_hint": "Импорт из Steam доступен при создании оповещения «Выход релизов»."
 }

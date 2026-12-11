@@ -135,6 +135,7 @@ _EXTRA_CALLBACKS: tuple[tuple[str, str], ...] = (
     ("edit_pick", f"edit:{_SAMPLE_SUB}"),
     ("edit_type", "edit_type:live"),
     ("list_type", "list_type:live"),
+    ("list_steam_sync", "list_steam_sync:toggle"),
     ("list_page", "list_page:1"),
     ("list_page_noop", "list_page:noop"),
     ("edit_page", "edit_page:1"),

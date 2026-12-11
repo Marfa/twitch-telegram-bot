@@ -1,4 +1,4 @@
-"""Import Steam library via GaugeDB → giveaway_watch / release_watch alerts."""
+"""Import Steam library via GaugeDB → release_watch alerts (PC/Steam dates only)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import asyncio
 import logging
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Literal
+from typing import Any
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
@@ -19,34 +19,18 @@ import premium as prem
 from bot_helpers import _menu, reply_chat_id
 from config import MAX_SUBSCRIPTIONS_PER_OWNER
 from db import Database, SteamSync
-from db.models import (
-    GiveawayPlatformPref,
-    GiveawayWatchPrefs,
-    ReleasePlatformPref,
-    ReleaseWatchPrefs,
-)
-from handlers.giveaway_watch import (
-    canonicalize_igdb_platform_name,
-    create_giveaway_watch_subscription,
-    giveaways_feature_available,
-)
-from handlers.release_watch import (
-    create_release_subscription,
-    game_has_upcoming_release,
-    load_game_release_dates,
-)
+from db.models import ReleasePlatformPref, ReleaseWatchPrefs
+from handlers.giveaway_watch import canonicalize_igdb_platform_name
+from handlers.release_watch import create_release_subscription, load_game_release_dates
 from i18n import DEFAULT_LOCALE, btn, gaugedb_attribution, igdb_attribution, t
 from request_progress import request_progress
 from twitch import TwitchClient
 
 logger = logging.getLogger(__name__)
 
-SteamImportKind = Literal["giveaway", "release"]
-
 _SYNC_PERIOD_MIN = 1
 _SYNC_PERIOD_MAX = 30
 _DEFAULT_DAYS_BEFORE = 1
-_DEFAULT_DEAL_CUT_MIN = 1  # any Steam discount ≥1% (+ free offers still match)
 _MAX_LIBRARY_GAMES = 2000
 
 
@@ -105,26 +89,23 @@ def _next_sync_iso(days: int, *, from_dt: datetime | None = None) -> str:
     return (base + timedelta(days=max(0, int(days)))).isoformat()
 
 
-def _steam_pc_platform_prefs(db: Database, game_id: int) -> list[GiveawayPlatformPref]:
-    out: list[GiveawayPlatformPref] = []
-    for p in db.igdb_platforms_for_game(game_id):
-        name = str(p.get("platform_name") or "")
-        if "pc" not in canonicalize_igdb_platform_name(name):
-            continue
-        try:
-            pid = int(p["platform_id"])
-        except (TypeError, ValueError, KeyError):
-            continue
-        out.append(GiveawayPlatformPref(platform_id=pid, platform_name=name or "PC"))
-    return out
+def _is_pc_or_steam_platform(name: str) -> bool:
+    n = str(name or "")
+    if "steam" in n.casefold():
+        return True
+    return "pc" in canonicalize_igdb_platform_name(n)
 
 
-def _steam_release_platform_prefs(
+def _steam_future_pc_platforms(
     all_dates: list[dict[str, Any]],
     *,
     now: int,
-) -> tuple[list[ReleasePlatformPref], bool]:
-    """Pick future Steam/PC dates; else date_unknown."""
+) -> list[ReleasePlatformPref]:
+    """Future PC/Steam dates only — never console ports or date_unknown.
+
+    Owned Steam games are already out on PC; console-only future dates must not
+    create release watches (Dome Keeper Switch / Inzoi PS5 class of bug).
+    """
     future: list[ReleasePlatformPref] = []
     for row in all_dates:
         try:
@@ -135,8 +116,7 @@ def _steam_release_platform_prefs(
         if date_ts <= now:
             continue
         name = str(row.get("platform_name") or row.get("human") or "")
-        if "pc" not in canonicalize_igdb_platform_name(name) and "steam" not in name.casefold():
-            # Keep non-PC future dates only if nothing PC-like exists later
+        if not _is_pc_or_steam_platform(name):
             continue
         future.append(
             ReleasePlatformPref(
@@ -146,45 +126,19 @@ def _steam_release_platform_prefs(
                 human=str(row.get("human") or ""),
             )
         )
-    if future:
-        return future, False
-    # No PC future rows — any future platform, else unknown
-    for row in all_dates:
-        try:
-            date_ts = int(row["date"])
-            pid = int(row["platform_id"])
-        except (TypeError, ValueError, KeyError):
-            continue
-        if date_ts <= now:
-            continue
-        name = str(row.get("platform_name") or "")
-        future.append(
-            ReleasePlatformPref(
-                platform_id=pid,
-                platform_name=name or f"#{pid}",
-                date=date_ts,
-                human=str(row.get("human") or ""),
-            )
-        )
-    if future:
-        return future, False
-    return [], True
+    return future
 
 
 async def classify_library_games(
     db: Database,
     twitch: TwitchClient | None,
     steam_games: list[dict[str, Any]],
-    *,
-    want_giveaways: bool,
-    want_releases: bool,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
-    """Map Steam apps → IGDB and split released / upcoming.
+) -> tuple[list[dict[str, Any]], int]:
+    """Map Steam apps → IGDB; keep only games with a future PC/Steam date.
 
-    Returns (giveaway_candidates, release_candidates, unmapped_count).
-    Each candidate: {igdb_game_id, game_name, steam_app_id, …}.
+    Returns (release_candidates, unmapped_count).
+    Each candidate: {igdb_game_id, game_name, steam_app_id, platforms, …}.
     """
-    giveaways: list[dict[str, Any]] = []
     releases: list[dict[str, Any]] = []
     unmapped = 0
     seen_igdb: set[int] = set()
@@ -207,19 +161,20 @@ async def classify_library_games(
         }
         name = str(game.get("name") or row.get("name") or f"#{gid}")
         dates = await load_game_release_dates(db, gid, twitch)
-        upcoming = game_has_upcoming_release(game, dates, now=now)
-        item = {
-            "igdb_game_id": gid,
-            "game_name": name,
-            "steam_app_id": app_id,
-            "dates": dates,
-            "game": game,
-        }
-        if upcoming and want_releases:
-            releases.append(item)
-        elif (not upcoming) and want_giveaways:
-            giveaways.append(item)
-    return giveaways, releases, unmapped
+        plats = _steam_future_pc_platforms(dates, now=now)
+        if not plats:
+            continue
+        releases.append(
+            {
+                "igdb_game_id": gid,
+                "game_name": name,
+                "steam_app_id": app_id,
+                "dates": dates,
+                "platforms": plats,
+                "game": game,
+            }
+        )
+    return releases, unmapped
 
 
 async def import_steam_library_alerts(
@@ -229,16 +184,12 @@ async def import_steam_library_alerts(
     lang: str,
     steam_id: str,
     *,
-    want_giveaways: bool,
-    want_releases: bool,
     enabled: bool = False,
     twitch: TwitchClient | None = None,
 ) -> dict[str, Any]:
-    """Fetch library and create matching watches. Returns counters."""
+    """Fetch library and create matching release watches. Returns counters."""
     stats: dict[str, Any] = {
         "library": 0,
-        "giveaway_imported": 0,
-        "giveaway_skipped": 0,
         "release_imported": 0,
         "release_skipped": 0,
         "limited": 0,
@@ -262,15 +213,7 @@ async def import_steam_library_alerts(
     stats["status_ok"] = 1
     stats["library_status"] = status
     stats["library"] = len(games)
-    if want_giveaways and not giveaways_feature_available(db, user_id):
-        want_giveaways = False
-    giveaways, releases, unmapped = await classify_library_games(
-        db,
-        twitch,
-        games,
-        want_giveaways=want_giveaways,
-        want_releases=want_releases,
-    )
+    releases, unmapped = await classify_library_games(db, twitch, games)
     stats["unmapped"] = unmapped
     owned = len(db.get_subscriptions_by_owner(user_id))
     remaining = max(0, MAX_SUBSCRIPTIONS_PER_OWNER - owned)
@@ -282,52 +225,16 @@ async def import_steam_library_alerts(
             bot, db, user_id, twitch_username=login
         )
 
-    for item in giveaways:
-        if remaining <= 0:
-            stats["limited"] += 1
-            continue
-        platforms = _steam_pc_platform_prefs(db, item["igdb_game_id"])
-        prefs = GiveawayWatchPrefs(
-            igdb_game_id=int(item["igdb_game_id"]),
-            game_name=str(item["game_name"]),
-            platforms=platforms,
-            deal_cut_min=_DEFAULT_DEAL_CUT_MIN,
-        )
-        # create_* sets enabled via may_enable; we want paused for one-shot
-        # unless sync path — temporarily patch by calling and then disabling
-        sub, status = await create_giveaway_watch_subscription(
-            bot, db, user_id, lang, prefs=prefs, allow_duplicate=False
-        )
-        if status == "giveaway_watch_already_subscribed":
-            stats["giveaway_skipped"] += 1
-            continue
-        if status in ("sub_limit", "giveaways_beta_required", "giveaway_watch_create_failed"):
-            if status == "sub_limit":
-                stats["limited"] += 1
-            break
-        if sub is None:
-            continue
-        want_on = await _maybe_enable(sub.twitch_username)
-        if bool(sub.enabled) != want_on:
-            db.update_subscription(
-                sub.id, user_id, enabled=want_on, mark_sync_edited=False
-            )
-        stats["giveaway_imported"] += 1
-        remaining -= 1
-
     for item in releases:
         if remaining <= 0:
             stats["limited"] += 1
             continue
-        plats, date_unknown = _steam_release_platform_prefs(
-            item.get("dates") or [], now=int(time.time())
-        )
         prefs = ReleaseWatchPrefs(
             igdb_game_id=int(item["igdb_game_id"]),
             game_name=str(item["game_name"]),
             days_before=_DEFAULT_DAYS_BEFORE,
-            platforms=plats,
-            date_unknown=date_unknown,
+            platforms=list(item.get("platforms") or []),
+            date_unknown=False,
         )
         sub, status = await create_release_subscription(
             bot, db, user_id, lang, prefs=prefs, allow_duplicate=False
@@ -351,7 +258,7 @@ async def import_steam_library_alerts(
     return stats
 
 
-def _format_import_result(lang: str, kind: SteamImportKind, stats: dict[str, Any]) -> str:
+def _format_import_result(lang: str, stats: dict[str, Any]) -> str:
     if not stats.get("status_ok"):
         status = str(stats.get("library_status") or "unavailable")
         key = {
@@ -365,26 +272,14 @@ def _format_import_result(lang: str, kind: SteamImportKind, stats: dict[str, Any
             lang,
             library=stats.get("library", 0),
             unmapped=stats.get("unmapped", 0),
-        )
+        ),
+        t(
+            "steam_import_release_stats",
+            lang,
+            imported=stats.get("release_imported", 0),
+            skipped=stats.get("release_skipped", 0),
+        ),
     ]
-    if kind == "giveaway" or stats.get("giveaway_imported") or stats.get("giveaway_skipped"):
-        lines.append(
-            t(
-                "steam_import_giveaway_stats",
-                lang,
-                imported=stats.get("giveaway_imported", 0),
-                skipped=stats.get("giveaway_skipped", 0),
-            )
-        )
-    if kind == "release" or stats.get("release_imported") or stats.get("release_skipped"):
-        lines.append(
-            t(
-                "steam_import_release_stats",
-                lang,
-                imported=stats.get("release_imported", 0),
-                skipped=stats.get("release_skipped", 0),
-            )
-        )
     if stats.get("limited"):
         lines.append(
             t("steam_import_limited", lang, limit=MAX_SUBSCRIPTIONS_PER_OWNER)
@@ -397,10 +292,8 @@ def _format_import_result(lang: str, kind: SteamImportKind, stats: dict[str, Any
 async def start_steam_import(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
-    *,
-    kind: SteamImportKind,
 ) -> int:
-    """Entry: prompt for SteamID / profile URL."""
+    """Entry: prompt for SteamID / profile URL (releases only)."""
     query = update.callback_query
     user = update.effective_user
     if not user:
@@ -408,14 +301,6 @@ async def start_steam_import(
     db: Database = context.application.bot_data["db"]
     lang = _user_lang(db, user.id)
     chat_id = reply_chat_id(update)
-    if kind == "giveaway" and not giveaways_feature_available(db, user.id):
-        text = t("giveaways_beta_required", lang)
-        if query:
-            await query.answer()
-            await query.edit_message_text(text)
-        else:
-            await context.bot.send_message(chat_id, text)
-        return ConversationHandler.END
     if not gaugedb.api_configured():
         text = t("steam_import_unavailable", lang)
         if query:
@@ -435,7 +320,6 @@ async def start_steam_import(
             )
         return ConversationHandler.END
     context.user_data.clear()
-    context.user_data["steam_import_kind"] = kind
     saved = db.get_steam_sync(user.id)
     hint = ""
     if saved and saved.steam_id:
@@ -463,20 +347,14 @@ async def start_steam_import(
             parse_mode=ParseMode.HTML,
             disable_web_page_preview=True,
         )
-    analytics.capture(user.id, "steam_import_started", {"kind": kind})
+    analytics.capture(user.id, "steam_import_started", {"kind": "release"})
     return _wz()["STEAM_LIB_ID"]
-
-
-async def start_steam_import_giveaway(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> int:
-    return await start_steam_import(update, context, kind="giveaway")
 
 
 async def start_steam_import_release(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> int:
-    return await start_steam_import(update, context, kind="release")
+    return await start_steam_import(update, context)
 
 
 async def cancel_steam_import(
@@ -509,7 +387,6 @@ async def receive_steam_id_text(
         return ConversationHandler.END
     lang = _user_lang(db, user.id)
     raw = (update.effective_message.text or "").strip()
-    kind: SteamImportKind = context.user_data.get("steam_import_kind") or "giveaway"
     async with request_progress(context.bot, reply_chat_id(update), lang):
         steam_id = await asyncio.to_thread(gaugedb.resolve_steam_id64, raw)
         if not steam_id:
@@ -545,19 +422,10 @@ async def receive_steam_id_text(
             )
             return _wz()["STEAM_LIB_ID"]
         twitch: TwitchClient = context.application.bot_data["twitch"]
-        want_g = kind == "giveaway"
-        want_r = kind == "release"
-        giveaways, releases, unmapped = await classify_library_games(
-            db,
-            twitch,
-            games,
-            want_giveaways=want_g,
-            want_releases=want_r,
-        )
+        releases, unmapped = await classify_library_games(db, twitch, games)
     context.user_data["steam_id"] = steam_id
     context.user_data["steam_preview"] = {
         "library": len(games),
-        "giveaways": len(giveaways),
         "releases": len(releases),
         "unmapped": unmapped,
     }
@@ -571,13 +439,9 @@ async def receive_steam_id_text(
         steam_id=steam_id,
         name=name or "—",
         library=len(games),
-        matches=len(giveaways) if kind == "giveaway" else len(releases),
+        matches=len(releases),
         unmapped=unmapped,
-        kind_label=(
-            t("steam_import_kind_giveaway", lang)
-            if kind == "giveaway"
-            else t("steam_import_kind_release", lang)
-        ),
+        kind_label=t("steam_import_kind_release", lang),
     )
     await update.effective_message.reply_text(
         preview,
@@ -600,7 +464,6 @@ async def on_steam_import_mode(
     lang = _user_lang(db, user_id)
     data = (query.data or "").strip()
     steam_id = str(context.user_data.get("steam_id") or "")
-    kind: SteamImportKind = context.user_data.get("steam_import_kind") or "giveaway"
     if not steam_id:
         await query.edit_message_text(t("steam_import_failed", lang))
         context.user_data.clear()
@@ -627,7 +490,7 @@ async def on_steam_import_mode(
         await query.edit_message_text(t("steam_import_mode_sync", lang))
         await context.bot.send_message(
             reply_chat_id(update),
-            t("import_sync_days_prompt", lang),
+            t("steam_import_sync_days_prompt", lang),
             reply_markup=_cancel_kb(lang),
         )
         return _wz()["STEAM_LIB_SYNC_DAYS"]
@@ -642,12 +505,10 @@ async def on_steam_import_mode(
             user_id,
             lang,
             steam_id,
-            want_giveaways=(kind == "giveaway"),
-            want_releases=(kind == "release"),
             enabled=False,
             twitch=twitch,
         )
-    text = _format_import_result(lang, kind, stats)
+    text = _format_import_result(lang, stats)
     await context.bot.send_message(
         reply_chat_id(update),
         text,
@@ -658,7 +519,7 @@ async def on_steam_import_mode(
     analytics.capture(
         user_id,
         "steam_import_done",
-        {"kind": kind, "mode": "once", **{k: v for k, v in stats.items() if isinstance(v, int)}},
+        {"kind": "release", "mode": "once", **{k: v for k, v in stats.items() if isinstance(v, int)}},
     )
     context.user_data.clear()
     return ConversationHandler.END
@@ -675,13 +536,12 @@ async def receive_steam_sync_days(
     raw = (update.effective_message.text or "").strip()
     if not raw.isdigit() or not (_SYNC_PERIOD_MIN <= int(raw) <= _SYNC_PERIOD_MAX):
         await update.effective_message.reply_text(
-            t("import_sync_days_invalid", lang),
+            t("steam_import_sync_days_invalid", lang),
             reply_markup=_cancel_kb(lang),
         )
         return _wz()["STEAM_LIB_SYNC_DAYS"]
     days = int(raw)
     steam_id = str(context.user_data.get("steam_id") or "")
-    kind: SteamImportKind = context.user_data.get("steam_import_kind") or "giveaway"
     if not steam_id:
         await update.effective_message.reply_text(t("steam_import_failed", lang))
         context.user_data.clear()
@@ -694,8 +554,8 @@ async def receive_steam_sync_days(
         period_days=days,
         next_sync_at=next_at,
         last_sync_at=now.isoformat(),
-        sync_giveaways=True if kind == "giveaway" else None,
-        sync_releases=True if kind == "release" else None,
+        sync_giveaways=False,
+        sync_releases=True,
     )
     from handlers.background_jobs import sync_optional_jobs
 
@@ -711,12 +571,10 @@ async def receive_steam_sync_days(
             user.id,
             lang,
             steam_id,
-            want_giveaways=(kind == "giveaway"),
-            want_releases=(kind == "release"),
             enabled=True,
             twitch=twitch,
         )
-    text = _format_import_result(lang, kind, stats)
+    text = _format_import_result(lang, stats)
     await update.effective_message.reply_text(
         text,
         reply_markup=_menu(lang, user.id),
@@ -726,7 +584,12 @@ async def receive_steam_sync_days(
     analytics.capture(
         user.id,
         "steam_import_done",
-        {"kind": kind, "mode": "sync", "days": days, **{k: v for k, v in stats.items() if isinstance(v, int)}},
+        {
+            "kind": "release",
+            "mode": "sync",
+            "days": days,
+            **{k: v for k, v in stats.items() if isinstance(v, int)},
+        },
     )
     context.user_data.clear()
     return ConversationHandler.END
@@ -744,6 +607,8 @@ async def _sync_owner_steam_library(
             "Skipping Steam sync for owner %s: no twitch_sync feature", row.owner_id
         )
         return None
+    if not row.sync_releases:
+        return None
     lang = _user_lang(db, row.owner_id)
     twitch: TwitchClient | None = application.bot_data.get("twitch")
     stats = await import_steam_library_alerts(
@@ -752,8 +617,6 @@ async def _sync_owner_steam_library(
         row.owner_id,
         lang,
         row.steam_id,
-        want_giveaways=bool(row.sync_giveaways),
-        want_releases=bool(row.sync_releases),
         enabled=True,
         twitch=twitch,
     )

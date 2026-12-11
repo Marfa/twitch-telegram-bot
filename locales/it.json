@@ -1708,7 +1708,7 @@
   "giveaway_watch_steam_price": "Steam (GaugeDB): {price}",
   "giveaways_btn_steam_import": "Importa da Steam",
   "release_btn_steam_import": "Importa da Steam",
-  "steam_import_prompt": "Invia il tuo SteamID64 o URL del profilo Steam.\nI dettagli dei giochi devono essere <b>pubblici</b>.\n\nFonte libreria: <a href=\"https://gaugedb.com\">GaugeDB</a>.",
+  "steam_import_prompt": "Invia il tuo SteamID64 o URL del profilo Steam.\nI dettagli dei giochi devono essere <b>pubblici</b>. Verrà sincronizzata la libreria dei giochi già acquistati.\n\nFonte libreria: <a href=\"https://gaugedb.com\">GaugeDB</a>.",
   "steam_import_saved_id": "Usato in precedenza: <code>{steam_id}</code>",
   "steam_import_id_invalid": "Profilo Steam non riconosciuto. Invia uno SteamID64 (17 cifre) o un URL steamcommunity.com/profiles/… o /id/…",
   "steam_import_private": "La libreria è privata. Su Steam: Profilo → Privacy → Dettagli gioco = Pubblico, poi riprova.",
@@ -1725,5 +1725,10 @@
   "steam_import_giveaway_stats": "Giveaway/sconti: creati {imported}, già presenti {skipped}.",
   "steam_import_release_stats": "Uscite: create {imported}, già presenti {skipped}.",
   "steam_import_limited": "Limite iscrizioni raggiunto ({limit}). Alcuni giochi non sono stati aggiunti.",
-  "steam_import_sync_enabled": "Sincronizzazione libreria Steam attiva (ogni {days} giorni)."
+  "steam_import_sync_enabled": "Sincronizzazione libreria Steam attiva (ogni {days} giorni).",
+  "steam_import_sync_days_prompt": "Ogni quanto sincronizzare la libreria Steam con il bot?\nInvia un numero di giorni (1–365).",
+  "steam_import_sync_days_invalid": "Invia un intero da 1 a 365.",
+  "steam_sync_list_toggle": "Sincronizzazione Steam",
+  "steam_sync_need_import": "Prima importa la libreria Steam.",
+  "steam_sync_need_import_hint": "L’import Steam è disponibile quando crei un avviso «Uscite»."
 }

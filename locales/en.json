@@ -1727,7 +1727,7 @@
   "giveaway_watch_steam_price": "Steam (GaugeDB): {price}",
   "giveaways_btn_steam_import": "Import from Steam",
   "release_btn_steam_import": "Import from Steam",
-  "steam_import_prompt": "Send your SteamID64 or Steam profile URL.\nGame details on the profile must be <b>public</b>.\n\nLibrary source: <a href=\"https://gaugedb.com\">GaugeDB</a>.",
+  "steam_import_prompt": "Send your SteamID64 or Steam profile URL.\nGame details on the profile must be <b>public</b>. The library of already purchased games will be synced.\n\nLibrary source: <a href=\"https://gaugedb.com\">GaugeDB</a>.",
   "steam_import_saved_id": "Previously used: <code>{steam_id}</code>",
   "steam_import_id_invalid": "Could not parse that Steam profile. Send a SteamID64 (17 digits) or a steamcommunity.com/profiles/… or /id/… URL.",
   "steam_import_private": "Library is private. On Steam: Profile → Privacy settings → Game details = Public, then try again.",
@@ -1744,5 +1744,10 @@
   "steam_import_giveaway_stats": "Giveaways/discounts: created {imported}, already had {skipped}.",
   "steam_import_release_stats": "Releases: created {imported}, already had {skipped}.",
   "steam_import_limited": "Subscription limit reached ({limit}). Some games were not added.",
-  "steam_import_sync_enabled": "Steam library sync enabled (every {days} days)."
+  "steam_import_sync_enabled": "Steam library sync enabled (every {days} days).",
+  "steam_import_sync_days_prompt": "How often should the bot sync your Steam library?\nSend a number of days (1–365).",
+  "steam_import_sync_days_invalid": "Send an integer from 1 to 365.",
+  "steam_sync_list_toggle": "Steam sync",
+  "steam_sync_need_import": "Import your Steam library first.",
+  "steam_sync_need_import_hint": "Steam import is available when creating a «Release» alert."
 }

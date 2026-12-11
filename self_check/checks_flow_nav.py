@@ -1294,17 +1294,14 @@ async def _scenario_wizard_deep(db) -> None:
 
 
 async def _scenario_steam_library_import(db) -> None:
-    """§6.3/§6.4 Steam import — ID prompt + mode keyboards expose Cancel."""
+    """§6.4 Steam import (releases) — ID prompt + mode keyboards expose Cancel."""
     from bot import STEAM_LIB_ID
-    from handlers.giveaways import GIVEAWAYS_BETA_ID
     from handlers.steam_library import (
         _cancel_kb,
         _mode_kb,
         cancel_steam_import,
-        start_steam_import_giveaway,
         start_steam_import_release,
     )
-    from i18n import t
     from telegram.ext import ConversationHandler
 
     assert markup_has_escape_hatch(_cancel_kb("ru"))
@@ -1320,29 +1317,6 @@ async def _scenario_steam_library_import(db) -> None:
 
     db.upsert_user(_FREE_UID)
     db.set_user_locale(_FREE_UID, "ru")
-    db.set_beta_enrollment(_FREE_UID, GIVEAWAYS_BETA_ID, True)
-
-    application, bot = _app(db)
-    cap = _BotCapture()
-    cap.wrap(bot)
-    update, query = _cb_update(_FREE_UID, "gv:steam", cap)
-    update.effective_message = query.message
-    with patch("handlers.steam_library.gaugedb.api_configured", return_value=True), patch(
-        "handlers.steam_library.analytics.capture"
-    ):
-        state = await start_steam_import_giveaway(update, _ctx(application))
-    assert state == STEAM_LIB_ID
-    assert any(
-        getattr(m, "inline_keyboard", None)
-        and any(
-            (b.callback_data or "") == "steam:cancel"
-            for row in m.inline_keyboard
-            for b in row
-        )
-        for m in cap.markups
-    )
-    assert any("SteamID64" in (txt or "") for txt in cap.texts)
-    cap.assert_turn("steam_import_giveaway_prompt")
 
     application, bot = _app(db)
     cap = _BotCapture()
@@ -1363,6 +1337,11 @@ async def _scenario_steam_library_import(db) -> None:
         )
         for m in cap.markups
     )
+    assert any("SteamID64" in (txt or "") for txt in cap.texts)
+    assert any(
+        "купленных" in (txt or "") or "purchased" in (txt or "").lower()
+        for txt in cap.texts
+    )
     cap.assert_turn("steam_import_release_prompt")
 
     update, query = _cb_update(_FREE_UID, "steam:cancel")
@@ -1370,6 +1349,109 @@ async def _scenario_steam_library_import(db) -> None:
     assert state == ConversationHandler.END
     query.answer.assert_awaited()
     query.edit_message_text.assert_awaited()
+
+
+async def _scenario_subscriptions_list_steam_sync(db) -> None:
+    """§4 / §6.4 — My subscriptions → Releases shows Steam sync checkbox."""
+    from db.models import (
+        ReleasePlatformPref,
+        ReleaseWatchPrefs,
+        dump_release_watch_prefs,
+    )
+    from handlers.subscriptions import (
+        _deliver_subs_list,
+        on_list_steam_sync_toggle,
+    )
+    from i18n import t
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    for sub in list(db.get_subscriptions_by_owner(_FREE_UID)):
+        db.delete_subscription(sub.id, _FREE_UID, to_cart=False)
+
+    prefs = ReleaseWatchPrefs(
+        igdb_game_id=101,
+        game_name="Sync Game",
+        days_before=1,
+        platforms=[ReleasePlatformPref(6, "PC", 2_000_000_000, "2030")],
+        date_unknown=False,
+    )
+    db.add_subscription(
+        owner_id=_FREE_UID,
+        twitch_username="Sync Game",
+        twitch_user_id=f"rel:{_FREE_UID}:sync",
+        message_template="release",
+        dest_type="dm",
+        chat_id=_FREE_UID,
+        thread_id=None,
+        notify_on_live=False,
+        release_watch_prefs=dump_release_watch_prefs(prefs),
+    )
+    db.upsert_steam_sync(
+        _FREE_UID,
+        "76561197960287930",
+        period_days=7,
+        next_sync_at="2026-01-01T00:00:00+00:00",
+        last_sync_at="2026-01-01T00:00:00+00:00",
+        sync_giveaways=False,
+        sync_releases=True,
+    )
+
+    application, bot = _app(db)
+    bot.get_me = AsyncMock(return_value=SimpleNamespace(username="testbot"))
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    update = _msg_update(_FREE_UID, btn("list", "ru"), cap)
+    release_subs = [
+        s
+        for s in db.get_subscriptions_by_owner(_FREE_UID)
+        if (getattr(s, "release_watch_prefs", "") or "").strip()
+    ]
+    with patch(
+        "handlers.subscriptions.beta_features.is_enabled", return_value=False
+    ), patch(
+        "handlers.subscriptions.prem.has_feature",
+        new=AsyncMock(return_value=True),
+    ):
+        await _deliver_subs_list(
+            bot=bot,
+            db=db,
+            owner_id=_FREE_UID,
+            lang="ru",
+            subs=release_subs,
+            reply_message=update.effective_message,
+            context=ctx,
+        )
+    cbs = {
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    }
+    assert "list_steam_sync:toggle" in cbs
+    labels = [
+        b.text or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert any(t("steam_sync_list_toggle", "ru") in lab for lab in labels)
+    assert any(lab.startswith("✅") for lab in labels)
+    cap.assert_turn("subscriptions_list_steam_sync_on")
+
+    update, query = _cb_update(_FREE_UID, "list_steam_sync:toggle", cap)
+    with patch(
+        "handlers.subscriptions.prem.has_feature",
+        new=AsyncMock(return_value=True),
+    ), patch("handlers.background_jobs.sync_optional_jobs"):
+        await on_list_steam_sync_toggle(update, ctx)
+    row = db.get_steam_sync(_FREE_UID)
+    assert row is not None and row.sync_releases is False
+    query.edit_message_reply_markup.assert_awaited()
+    cap.assert_turn("subscriptions_list_steam_sync_off")
 
 
 async def _scenario_import(db) -> None:
@@ -3792,8 +3874,8 @@ async def _scenario_wizard_giveaways_hub(db) -> None:
     assert t("giveaways_btn_stores", "ru") in labels
     assert t("giveaways_btn_platforms", "ru") in labels
     assert t("giveaways_btn_discount", "ru") in labels
-    assert t("giveaways_btn_steam_import", "ru") in labels
-    assert any(
+    assert t("giveaways_btn_steam_import", "ru") not in labels
+    assert not any(
         getattr(m, "inline_keyboard", None)
         and any(
             (b.callback_data or "") == "gv:steam"
@@ -8877,6 +8959,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_giveaways_hub(db)
         await _scenario_wizard_giveaways_discount(db)
         await _scenario_steam_library_import(db)
+        await _scenario_subscriptions_list_steam_sync(db)
         await _scenario_wizard_alert_type_other(db)
         await _scenario_wizard_ai_subscription(db)
         await _scenario_menu_fullwidth_button_rows(db)

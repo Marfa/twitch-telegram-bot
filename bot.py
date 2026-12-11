@@ -545,7 +545,6 @@ from handlers.steam_library import (
     on_steam_import_mode,
     receive_steam_id_text,
     receive_steam_sync_days,
-    start_steam_import_giveaway,
     start_steam_import_release,
 )
 from handlers.faceit_matches import (
@@ -774,6 +773,7 @@ from handlers.subscriptions import (
     on_import_mode_sync,
     on_import_oauth_manual,
     on_list_type,
+    on_list_steam_sync_toggle,
     on_list_page,
     on_list_page_noop,
     on_list_delete,
@@ -2215,9 +2215,22 @@ async def start_edit_collab(
     await query.answer()
     context.user_data["edit_sub_id"] = sub_id
     context.user_data["wizard_edit"] = True
+    await query.edit_message_text("✓")
+    from handlers.collab import maybe_prompt_collab_oauth
+
+    needs_oauth = await maybe_prompt_collab_oauth(
+        context.bot,
+        db,
+        context.application.bot_data["twitch"],
+        query.from_user.id,
+        lang,
+    )
+    if needs_oauth:
+        # Auth first; template prompt follows in complete_collab_oauth.
+        context.user_data["collab_template_after_oauth"] = True
+        return EDIT_COLLAB
     current_label = t("edit_collab_current_off", lang)
     sub_num = _owner_sub_number(db, query.from_user.id, sub_id)
-    await query.edit_message_text("✓")
     await context.bot.send_message(
         reply_chat_id(update),
         t(
@@ -3931,6 +3944,12 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     )
     app.add_handler(CallbackQueryHandler(schedule_save_token_callback, pattern=r"^sched_save_token:"), group=0)
     app.add_handler(CallbackQueryHandler(on_list_type, pattern=r"^list_type:\w+$"), group=0)
+    app.add_handler(
+        CallbackQueryHandler(
+            on_list_steam_sync_toggle, pattern=r"^list_steam_sync:toggle$"
+        ),
+        group=0,
+    )
     app.add_handler(CallbackQueryHandler(on_list_page, pattern=r"^list_page:\d+$"), group=0)
     app.add_handler(CallbackQueryHandler(on_list_page_noop, pattern=r"^list_page:noop$"), group=0)
     app.add_handler(CallbackQueryHandler(on_edit_type, pattern=r"^edit_type:\w+$"), group=0)
@@ -4237,10 +4256,6 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             CallbackQueryHandler(
                 dm_only_conv_entry(start_giveaway_watch_wizard),
                 pattern=r"^gv:watch$",
-            ),
-            CallbackQueryHandler(
-                dm_only_conv_entry(start_steam_import_giveaway),
-                pattern=r"^gv:steam$",
             ),
             CallbackQueryHandler(
                 dm_only_conv_entry(start_steam_import_release),

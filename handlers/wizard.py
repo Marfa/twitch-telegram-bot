@@ -2393,13 +2393,18 @@ async def receive_advanced_options_next(
     ).strip():
         from handlers.collab import maybe_prompt_collab_oauth
 
-        await maybe_prompt_collab_oauth(
+        needs_oauth = await maybe_prompt_collab_oauth(
             context.bot,
             context.application.bot_data["db"],
             context.application.bot_data["twitch"],
             query.from_user.id,
             lang,
         )
+        if needs_oauth:
+            # Auth first; template prompt follows in complete_collab_oauth.
+            context.user_data["collab_template_after_oauth"] = True
+            _set_wizard_back(context, _wz()["COLLAB_TEMPLATE"])
+            return _wz()["COLLAB_TEMPLATE"]
         return await _go_collab_template_prompt(update, context, lang)
     if context.user_data.get("top_donations") and not str(
         context.user_data.get("top_donations_template") or ""

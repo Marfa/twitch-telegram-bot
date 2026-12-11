@@ -1,14 +1,16 @@
-"""Steam library import helpers (GaugeDB parse + routing gates)."""
+"""Steam library import helpers (GaugeDB parse + PC/Steam release matching)."""
 
 from __future__ import annotations
 
+import inspect
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from db.sqlite import SqliteDatabase
 from gaugedb import normalize_steam_id64, parse_steam_profile_input
 from handlers.giveaways import giveaways_hub_keyboard
-from handlers.steam_library import _steam_pc_platform_prefs
+from handlers.steam_library import _steam_future_pc_platforms
+from i18n import t
 
 
 def _check_parse_steam_input() -> None:
@@ -27,10 +29,10 @@ def _check_parse_steam_input() -> None:
     assert parse_steam_profile_input("not a steam id!!!") is None
 
 
-def _check_hub_has_steam_button() -> None:
+def _check_hub_no_steam_on_giveaways() -> None:
     markup = giveaways_hub_keyboard("ru", digest_enabled=False, show_fresh=False)
     flat = [b.callback_data for row in markup.inline_keyboard for b in row]
-    assert "gv:steam" in flat
+    assert "gv:steam" not in flat
     assert "gv:watch" in flat
 
 
@@ -44,15 +46,26 @@ def _check_steam_sync_roundtrip() -> None:
             period_days=7,
             next_sync_at="2026-01-01T00:00:00+00:00",
             last_sync_at="2026-01-01T00:00:00+00:00",
-            sync_giveaways=True,
-            sync_releases=False,
+            sync_giveaways=False,
+            sync_releases=True,
         )
         row = db.get_steam_sync(1)
         assert row is not None
         assert row.steam_id == "76561197960287930"
         assert row.period_days == 7
-        assert row.sync_giveaways is True
-        assert row.sync_releases is False
+        assert row.sync_giveaways is False
+        assert row.sync_releases is True
+        db.upsert_steam_sync(
+            1,
+            "76561197960287930",
+            period_days=7,
+            next_sync_at="2026-01-08T00:00:00+00:00",
+            sync_releases=False,
+        )
+        row2 = db.get_steam_sync(1)
+        assert row2 is not None
+        assert row2.sync_releases is False
+        assert not db.has_any_periodic_steam_sync()
         db.upsert_steam_sync(
             1,
             "76561197960287930",
@@ -60,23 +73,65 @@ def _check_steam_sync_roundtrip() -> None:
             next_sync_at="2026-01-08T00:00:00+00:00",
             sync_releases=True,
         )
-        row2 = db.get_steam_sync(1)
-        assert row2 is not None
-        assert row2.sync_giveaways is True
-        assert row2.sync_releases is True
         assert db.has_any_periodic_steam_sync()
         assert db.delete_steam_sync(1)
         assert db.get_steam_sync(1) is None
 
 
-def _check_steam_pc_prefs_empty_without_platforms() -> None:
-    with TemporaryDirectory() as tmp:
-        db = SqliteDatabase(Path(tmp) / "t.db")
-        assert _steam_pc_platform_prefs(db, 999999999) == []
+def _check_future_pc_ignores_console_ports() -> None:
+    """Dome Keeper / Inzoi class: console-only future dates must not match."""
+    now = 1_700_000_000  # 2023-11-14
+    dates = [
+        {
+            "date": 1_797_206_400,  # 2026-12-14
+            "platform_id": 130,
+            "platform_name": "Nintendo Switch",
+            "human": "Dec 14, 2026",
+        },
+        {
+            "date": 1_806_451_200,  # Q1 2027-ish
+            "platform_id": 167,
+            "platform_name": "PlayStation 5",
+            "human": "Q1 2027",
+        },
+        {
+            "date": 1_664_236_800,  # 2022-09-27 already out
+            "platform_id": 6,
+            "platform_name": "PC (Microsoft Windows)",
+            "human": "Sep 27, 2022",
+        },
+    ]
+    assert _steam_future_pc_platforms(dates, now=now) == []
+    future_pc = [
+        {
+            "date": now + 86400 * 30,
+            "platform_id": 6,
+            "platform_name": "PC (Microsoft Windows)",
+            "human": "soon",
+        }
+    ]
+    plats = _steam_future_pc_platforms(future_pc, now=now)
+    assert len(plats) == 1
+    assert plats[0].platform_id == 6
+
+
+def _check_steam_sync_days_copy() -> None:
+    from handlers.steam_library import on_steam_import_mode, receive_steam_sync_days
+
+    ru = t("steam_import_sync_days_prompt", "ru")
+    en = t("steam_import_sync_days_prompt", "en")
+    assert "Steam" in ru and "фоллов" not in ru.lower()
+    assert "Steam" in en and "follow" not in en.lower()
+    mode_src = inspect.getsource(on_steam_import_mode)
+    days_src = inspect.getsource(receive_steam_sync_days)
+    assert 't("steam_import_sync_days_prompt"' in mode_src
+    assert 't("import_sync_days_prompt"' not in mode_src
+    assert 't("steam_import_sync_days_invalid"' in days_src
 
 
 def run() -> None:
     _check_parse_steam_input()
-    _check_hub_has_steam_button()
+    _check_hub_no_steam_on_giveaways()
     _check_steam_sync_roundtrip()
-    _check_steam_pc_prefs_empty_without_platforms()
+    _check_future_pc_ignores_console_ports()
+    _check_steam_sync_days_copy()
