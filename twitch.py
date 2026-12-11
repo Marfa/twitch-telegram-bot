@@ -3405,6 +3405,9 @@ def _template_values(
         "tiktok_url": "—",
         "team_name": "—",
         "team_member": "—",
+        "guest_login": "—",
+        "guest_name": "—",
+        "guest_url": "—",
     }
     if stream:
         started = stream.get("started_at")
@@ -3472,6 +3475,9 @@ _TEMPLATE_PLACEHOLDERS = (
     "tiktok_url",
     "team_name",
     "team_member",
+    "guest_login",
+    "guest_name",
+    "guest_url",
     "faceit_nickname",
     "faceit_elo",
     "faceit_level",
@@ -3514,6 +3520,12 @@ _PLACEHOLDER_ALIASES: dict[str, str] = {
     "teammember": "team_member",
     "member": "team_member",
     "team_user": "team_member",
+    "guest": "guest_login",
+    "guestlogin": "guest_login",
+    "guestname": "guest_name",
+    "guest_display": "guest_name",
+    "guestlink": "guest_url",
+    "guest_link": "guest_url",
     "stream_url": "url",
     "channel_url": "url",
     "profile_url": "url",

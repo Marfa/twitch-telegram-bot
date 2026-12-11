@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from twitch import USERNAME_RE, twitch_login_link_html
+from twitch import USERNAME_RE, twitch_login_link_html, twitch_profile_url
 
 logger = logging.getLogger(__name__)
 
@@ -242,34 +242,19 @@ def format_whisper_alert(
     )
 
 
-def format_collab_alert(
-    lang: str,
+def collab_template_extra(
     *,
-    host_login: str,
-    host_name: str,
     guest_login: str,
     guest_name: str,
-) -> str:
-    from i18n import t
-
-    host_l = (host_login or "").strip()
-    guest_l = (guest_login or "").strip()
-    host_n = html.escape((host_name or host_l or "?").strip())
-    guest_n = html.escape((guest_name or guest_l or "?").strip())
-    host_url = f"https://www.twitch.tv/{host_l}" if host_l else "https://www.twitch.tv"
-    guest_url = (
-        f"https://www.twitch.tv/{guest_l}" if guest_l else "https://www.twitch.tv"
-    )
-    return t(
-        "collab_alert_message",
-        lang,
-        host_name=host_n,
-        guest_name=guest_n,
-        host_url=html.escape(host_url, quote=True),
-        guest_url=html.escape(guest_url, quote=True),
-        host_login=html.escape(host_l or "—"),
-        guest_login=html.escape(guest_l or "—"),
-    )
+) -> dict[str, str]:
+    """Placeholders for Guest Star / Stream Together collab alerts."""
+    guest_l = (guest_login or "").strip().lstrip("@")
+    guest_n = (guest_name or guest_l or "—").strip() or "—"
+    return {
+        "guest_login": guest_l or "—",
+        "guest_name": guest_n,
+        "guest_url": twitch_profile_url(guest_l) if guest_l else "—",
+    }
 
 
 def handle_eventsub_post(

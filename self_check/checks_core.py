@@ -1978,7 +1978,7 @@ def check_core() -> None:
     from datetime import datetime as dt
     from i18n import t as i18n_t
     from eventsub import (
-        format_collab_alert,
+        collab_template_extra,
         format_whisper_alert,
         handle_eventsub_post,
         parse_guest_star_guest_event,
@@ -2084,16 +2084,24 @@ def check_core() -> None:
     gs_parsed = parse_guest_star_guest_event(gs_payload)
     assert gs_parsed is not None and gs_parsed.state == "live"
     assert gs_parsed.guest_user_login == "guest_two"
-    collab_txt = format_collab_alert(
-        "ru",
-        host_login="cool_host",
-        host_name="Cool Host",
+    collab_extra = collab_template_extra(
         guest_login="guest_two",
         guest_name="Guest Two",
     )
+    assert collab_extra["guest_login"] == "guest_two"
+    assert collab_extra["guest_name"] == "Guest Two"
+    assert "twitch.tv/guest_two" in collab_extra["guest_url"]
+    collab_txt = render_template(
+        "Collab {username} + {guest_name} ({guest_login}) {guest_url}",
+        "cool_host",
+        extra=collab_extra,
+    )
     assert "Guest Two" in collab_txt
-    assert "twitch.tv/cool_host" in collab_txt
+    assert "guest_two" in collab_txt
     assert "twitch.tv/guest_two" in collab_txt
+    assert "Стримлю вместе" not in i18n_t("collab_oauth_prompt", "ru")
+    assert "шаблону" in i18n_t("advanced_options_hint_collab", "ru")
+    assert "{guest_login}" in i18n_t("placeholders_page_body", "ru")
     assert i18n_t("advanced_options_collab", "ru")
     gbody = json.dumps(gs_payload).encode()
     gid = "msg-gs-1"
@@ -4253,6 +4261,9 @@ def check_core() -> None:
         assert "{url}" in tr("placeholders_page_body", loc)
         assert "{team_name}" in tr("placeholders_page_body", loc)
         assert "{team_member}" in tr("placeholders_page_body", loc)
+        assert "{guest_login}" in tr("placeholders_page_body", loc)
+        assert "{guest_name}" in tr("placeholders_page_body", loc)
+        assert "{guest_url}" in tr("placeholders_page_body", loc)
         assert "Twitch Teams" in tr("alert_type_prompt", loc) or "Twitch Team" in tr(
             "alert_type_prompt", loc
         )

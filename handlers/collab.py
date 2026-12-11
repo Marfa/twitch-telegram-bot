@@ -251,8 +251,11 @@ def ensure_collab_for_subscription(
 
 
 async def notify_collab_guest_live(application: Application, event: Any) -> None:
-    from eventsub import format_collab_alert
+    import asyncio
+
+    from eventsub import collab_template_extra
     from handlers.delivery import _send_notification
+    from handlers.wizard import _render_sub_template
     import premium as prem
 
     if str(getattr(event, "state", "") or "").lower() != "live":
@@ -280,9 +283,19 @@ async def notify_collab_guest_live(application: Application, event: Any) -> None
         return
 
     host_login = str(getattr(event, "host_user_login", "") or "")
-    host_name = str(getattr(event, "host_user_name", "") or host_login)
     guest_login = str(getattr(event, "guest_user_login", "") or "")
     guest_name = str(getattr(event, "guest_user_name", "") or guest_login)
+    guest_extra = collab_template_extra(
+        guest_login=guest_login, guest_name=guest_name
+    )
+
+    stream: dict[str, Any] | None = None
+    try:
+        live = await asyncio.to_thread(twitch.get_live_streams, [host_id])
+        if isinstance(live, dict):
+            stream = live.get(host_id) or next(iter(live.values()), None)
+    except Exception:
+        logger.exception("Twitch poll failed for collab host %s", host_id)
 
     for sub in subs:
         if db.is_bot_blocked(sub.owner_id):
@@ -295,12 +308,23 @@ async def notify_collab_guest_live(application: Application, event: Any) -> None
         if not getattr(delivery_sub, "notify_on_collab", False):
             continue
         lang = db.get_user_locale(sub.owner_id) or DEFAULT_LOCALE
-        text = format_collab_alert(
-            lang,
-            host_login=host_login or sub.twitch_username,
-            host_name=host_name or sub.twitch_username,
-            guest_login=guest_login,
-            guest_name=guest_name,
+        username = (
+            str((stream or {}).get("user_login") or "")
+            or host_login
+            or sub.twitch_username
+            or ""
+        )
+        game = str((stream or {}).get("game_name") or "")
+        title = str((stream or {}).get("title") or "")
+        text = _render_sub_template(
+            delivery_sub,
+            username,
+            game,
+            title,
+            twitch=twitch,
+            stream=stream,
+            extra=guest_extra,
+            lang=lang,
         )
         try:
             await _send_notification(
@@ -309,8 +333,9 @@ async def notify_collab_guest_live(application: Application, event: Any) -> None
                 delivery_sub,
                 text,
                 alert_type="collab",
-                stream=None,
-                stream_id=session_id or "",
+                stream=stream,
+                stream_id=session_id
+                or str((stream or {}).get("id") or ""),
                 twitch=twitch,
                 bot_data=application.bot_data,
             )
