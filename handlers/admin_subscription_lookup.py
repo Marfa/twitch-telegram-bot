@@ -685,6 +685,7 @@ async def admin_start_subscription_lookup(
                 ]
             ]
         ),
+        disable_web_page_preview=True,
     )
 
 
@@ -732,8 +733,21 @@ async def handle_admin_subscription_lookup(
             reply_markup=_name_candidates_markup(name_hits, lang),
         )
         raise ApplicationHandlerStop
-    context.user_data.pop(_LOOKUP_FLAG, None)
-    await message.reply_text(t("admin_sub_not_found", lang))
+    # Keep the flag so a follow-up username/ID/forward retries the search.
+    await message.reply_text(
+        t("admin_sub_not_found", lang),
+        reply_markup=InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton(
+                        btn("wizard_cancel", lang),
+                        callback_data="admin_sub:cancel",
+                    )
+                ]
+            ]
+        ),
+        disable_web_page_preview=True,
+    )
     raise ApplicationHandlerStop
 
 

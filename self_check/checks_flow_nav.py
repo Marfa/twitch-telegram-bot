@@ -1121,6 +1121,105 @@ async def _scenario_admin_broadcast(db) -> None:
     cap.assert_turn("admin_broadcast_audience")
 
 
+async def _scenario_admin_subscription_lookup(db) -> None:
+    """Admin «Подписка»: prompt Cancel + no link preview; miss keeps retry armed."""
+    from telegram.ext import ApplicationHandlerStop
+
+    from handlers.admin_subscription_lookup import (
+        admin_cancel_subscription_lookup,
+        admin_start_subscription_lookup,
+        handle_admin_subscription_lookup,
+    )
+
+    db.upsert_user(_ADMIN_UID)
+    db.set_user_locale(_ADMIN_UID, "ru")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    update = _msg_update(_ADMIN_UID, btn("subscription", "ru"), cap)
+    with patch(
+        "handlers.admin_subscription_lookup._can_use_admin_tools", return_value=True
+    ):
+        await admin_start_subscription_lookup(update, ctx)
+    assert ctx.user_data.get("admin_sub_lookup") is True
+    prompt = t("admin_sub_prompt", "ru")
+    assert any(prompt in text for text in cap.texts), cap.texts
+    assert any(
+        c.kwargs.get("disable_web_page_preview") is True
+        for c in bot.send_message.await_args_list
+    ), bot.send_message.await_args_list
+    cap.assert_turn("admin_sub_prompt")
+
+    async def _get_chat(chat_id, *args, **kwargs):
+        if isinstance(chat_id, str) and chat_id.lstrip("@").isalpha():
+            raise RuntimeError("username not found")
+        cid = int(chat_id)
+        return SimpleNamespace(
+            id=cid,
+            username="",
+            first_name="Lookup",
+            last_name="Target",
+            full_name="Lookup Target",
+        )
+
+    bot.get_chat = AsyncMock(side_effect=_get_chat)
+
+    # Unknown @username → not found, but keep the lookup flag for a retry.
+    update = _msg_update(_ADMIN_UID, "@nouserlookupxyz", cap)
+    update.effective_message.forward_origin = None
+    with patch(
+        "handlers.admin_subscription_lookup._can_use_admin_tools", return_value=True
+    ):
+        try:
+            await handle_admin_subscription_lookup(update, ctx)
+            raise AssertionError("expected ApplicationHandlerStop after not found")
+        except ApplicationHandlerStop:
+            pass
+    assert ctx.user_data.get("admin_sub_lookup") is True
+    not_found = t("admin_sub_not_found", "ru")
+    miss_calls = update.effective_message.reply_text.await_args_list
+    assert any(
+        (c.args and not_found in str(c.args[0]))
+        or not_found in str(c.kwargs.get("text") or "")
+        for c in miss_calls
+    ), miss_calls
+    assert any(
+        c.kwargs.get("disable_web_page_preview") is True for c in miss_calls
+    ), miss_calls
+    cap.assert_turn("admin_sub_not_found")
+
+    # Follow-up numeric ID must still search without restarting the wizard.
+    target_uid = 424242424
+    db.upsert_user(target_uid)
+    update = _msg_update(_ADMIN_UID, str(target_uid), cap)
+    update.effective_message.forward_origin = None
+    with patch(
+        "handlers.admin_subscription_lookup._can_use_admin_tools", return_value=True
+    ):
+        try:
+            await handle_admin_subscription_lookup(update, ctx)
+            raise AssertionError("expected ApplicationHandlerStop after hit")
+        except ApplicationHandlerStop:
+            pass
+    assert "admin_sub_lookup" not in ctx.user_data
+    hit_texts = [
+        str(c.args[1] if len(c.args) > 1 else c.kwargs.get("text") or "")
+        for c in bot.send_message.await_args_list
+    ]
+    assert any("Подписок:" in text for text in hit_texts), hit_texts
+    # Result dump has no escape hatch (lookup finished); skip assert_turn.
+    cap.markups.clear()
+    cap.texts.clear()
+
+    # Cancel clears the armed flag after a miss.
+    ctx.user_data["admin_sub_lookup"] = True
+    update, _query = _cb_update(_ADMIN_UID, "admin_sub:cancel", cap)
+    await admin_cancel_subscription_lookup(update, ctx)
+    assert "admin_sub_lookup" not in ctx.user_data
+
+
 async def _scenario_dm_main_menu(db) -> None:
     """§12 admin/status DM: «Вернуться в главное меню» restores Reply menu."""
     from handlers.broadcast import on_dm_main_menu
@@ -8633,6 +8732,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_settings_and_partner(db)
         await _scenario_ignore_igdb(db)
         await _scenario_admin_broadcast(db)
+        await _scenario_admin_subscription_lookup(db)
         await _scenario_dm_main_menu(db)
         await _scenario_feedback(db)
         await _scenario_wizard_deep(db)
