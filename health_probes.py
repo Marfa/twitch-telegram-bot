@@ -78,6 +78,11 @@ _PROBES_LOCK = threading.Lock()
 _SESSION = requests.Session()
 _SESSION.headers.update({"User-Agent": "twitch-telegram-bot/health-probes"})
 
+# Failed Bothub probes stay cached for _CACHE_TTL_SEC, so an outage repeats
+# the same failure every few minutes; only the first one logs an error.
+_BOTHUB_LOCK = threading.Lock()
+_bothub_net_failures = 0
+
 
 def register_component_probes(
     *,
@@ -365,6 +370,30 @@ def _probe_groq() -> tuple[int, bytes]:
     return _fail(b"auth" if r.status_code in (401, 403) else b"http")
 
 
+def _note_bothub_net_failure(exc: Exception) -> None:
+    """Log the first failed probe of a Bothub outage as an error, repeats as warnings."""
+    global _bothub_net_failures
+    with _BOTHUB_LOCK:
+        _bothub_net_failures += 1
+        n = _bothub_net_failures
+    if n == 1:
+        logger.error("health probe bothub failed: %s: %s", type(exc).__name__, exc)
+    else:
+        logger.warning(
+            "health probe bothub still failing probes_in_a_row=%d: %s",
+            n,
+            type(exc).__name__,
+        )
+
+
+def _note_bothub_reachable() -> None:
+    global _bothub_net_failures
+    with _BOTHUB_LOCK:
+        n, _bothub_net_failures = _bothub_net_failures, 0
+    if n:
+        logger.info("health probe bothub recovered after %d failed probes", n)
+
+
 def _probe_bothub() -> tuple[int, bytes]:
     from config import BOTHUB_API_KEY, BOTHUB_BASE_URL
 
@@ -372,15 +401,22 @@ def _probe_bothub() -> tuple[int, bytes]:
     if not key:
         return _na()
     base = (BOTHUB_BASE_URL or "").rstrip("/")
-    try:
-        r = _SESSION.get(
-            f"{base}/models",
-            headers={"Authorization": f"Bearer {key}"},
-            timeout=_HTTP_TIMEOUT,
-        )
-    except Exception:
-        logger.exception("health probe bothub failed")
-        return _fail(b"net")
+    # bothub.chat TLS handshakes time out intermittently, so one timeout is
+    # repeated before it counts as a dependency failure.
+    for attempt in (1, 2):
+        try:
+            r = _SESSION.get(
+                f"{base}/models",
+                headers={"Authorization": f"Bearer {key}"},
+                timeout=_HTTP_TIMEOUT,
+            )
+            break
+        except Exception as exc:
+            if attempt == 2:
+                _note_bothub_net_failure(exc)
+                return _fail(b"net")
+            logger.warning("health probe bothub retrying after %s", type(exc).__name__)
+    _note_bothub_reachable()
     if r.status_code == 200:
         return _ok()
     return _fail(b"auth" if r.status_code in (401, 403) else b"http")

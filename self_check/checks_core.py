@@ -3064,6 +3064,71 @@ def check_core() -> None:
     ):
         assert probes_mod._probe_telegram() == (503, b"net")
         assert telegram_down.calls == 2
+
+    # Bothub repeats one handshake timeout; a sustained outage logs one error,
+    # then warnings, then info on recovery.
+    import logging
+
+    import requests
+
+    class _BothubResp:
+        status_code = 200
+
+    class _BothubSession:
+        def __init__(self, failures):
+            self.failures = failures
+            self.calls = 0
+
+        def get(self, *args, **kwargs):
+            self.calls += 1
+            if self.calls <= self.failures:
+                if self.calls % 2:
+                    raise requests.exceptions.ConnectTimeout("connect timeout")
+                raise requests.exceptions.ReadTimeout("read timeout")
+            return _BothubResp()
+
+    bothub_records: list[logging.LogRecord] = []
+
+    class _Capture(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            bothub_records.append(record)
+
+    capture = _Capture(level=logging.DEBUG)
+    probes_mod.logger.addHandler(capture)
+    probes_mod._bothub_net_failures = 0
+    try:
+        with (
+            patch.object(config_mod, "BOTHUB_API_KEY", "test"),
+            patch.object(config_mod, "BOTHUB_BASE_URL", "https://bothub.test/v1"),
+        ):
+            bothub_flaky = _BothubSession(1)
+            with patch.object(probes_mod, "_SESSION", bothub_flaky):
+                assert probes_mod._probe_bothub() == (200, b"ok")
+                assert bothub_flaky.calls == 2
+            assert [r.levelno for r in bothub_records] == [logging.WARNING]
+
+            bothub_records.clear()
+            for _ in range(3):
+                bothub_down = _BothubSession(2)
+                with patch.object(probes_mod, "_SESSION", bothub_down):
+                    assert probes_mod._probe_bothub() == (503, b"net")
+                    assert bothub_down.calls == 2
+            failures = [r for r in bothub_records if "retrying" not in r.getMessage()]
+            assert [r.levelno for r in failures] == [
+                logging.ERROR,
+                logging.WARNING,
+                logging.WARNING,
+            ]
+            assert all(not r.exc_info for r in bothub_records)
+
+            bothub_records.clear()
+            with patch.object(probes_mod, "_SESSION", _BothubSession(0)):
+                assert probes_mod._probe_bothub() == (200, b"ok")
+            assert [r.levelno for r in bothub_records] == [logging.INFO]
+            assert probes_mod._bothub_net_failures == 0
+    finally:
+        probes_mod.logger.removeHandler(capture)
+        probes_mod._bothub_net_failures = 0
     clear_probe_cache_for_tests()
 
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), _HealthHandler)
