@@ -4611,14 +4611,12 @@ def check_core() -> None:
         assert "@immarfa" in feedback
         assert "t.me/themarfa_gaming" in feedback
         assert "pingzen.dev/status/twitchbot" in feedback
-        assert "igdb.com" in feedback.lower()
+        assert 'href="https://www.igdb.com"' in feedback
         from i18n import gaugedb_attribution, igdb_attribution
 
         attr = igdb_attribution(loc)
-        assert "igdb.com" in attr.lower()
         assert 'href="https://www.igdb.com"' in attr
         gdb_attr = gaugedb_attribution(loc)
-        assert "gaugedb.com" in gdb_attr.lower()
         assert 'href="https://gaugedb.com"' in gdb_attr
         assert "{steam_price}" in tr("placeholders_page_body", loc)
         assert "{gaugedb}" in tr("placeholders_page_body", loc)
@@ -4633,7 +4631,7 @@ def check_core() -> None:
         assert "Версия бота" not in feedback
         assert "Bot version" not in feedback
         assert "GitHub Issues" not in feedback
-        assert "igdb.com" in tr("ignore_igdb_prompt", loc).lower()
+        assert 'href="https://www.igdb.com"' in tr("ignore_igdb_prompt", loc)
         from unittest.mock import patch
 
         from i18n import guide_keyboard, guide_url
