@@ -124,6 +124,8 @@ DROP_SEEN_RETENTION_DAYS = int(os.getenv("DROP_SEEN_RETENTION_DAYS", "90"))
 CHAT_SEND_DAILY_RETENTION_DAYS = int(os.getenv("CHAT_SEND_DAILY_RETENTION_DAYS", "14"))
 # Ops-only log of group/channel alert deliveries (not shown in user alert history).
 ALERT_DELIVERY_LOG_DAYS = int(os.getenv("ALERT_DELIVERY_LOG_DAYS", "30"))
+# Ops-only AI subscription wizard prompts (free text) for intent analysis.
+AI_SUBSCRIPTION_LOG_DAYS = int(os.getenv("AI_SUBSCRIPTION_LOG_DAYS", "30"))
 DEEPL_API_KEY = os.getenv("DEEPL_API_KEY", "").strip()
 # Optional: Groq Whisper + LLM for AI-clips emotion/game scoring on peaks.
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()

@@ -2451,6 +2451,63 @@ def check_db_premium() -> None:
         assert purged2.get("alert_delivery_log", 0) >= 1
         assert ldb.list_alert_delivery_log(owner_id=99001) == []
 
+        # AI subscription wizard free-text log: write + 30-day purge.
+        from config import AI_SUBSCRIPTION_LOG_DAYS
+
+        assert AI_SUBSCRIPTION_LOG_DAYS == 30
+        ldb.add_ai_subscription_log(
+            99001,
+            prompt_text="xqcow",
+            outcome="confirm_shown",
+            alert_type="live",
+            twitch_login="xqcow",
+            dest="dm",
+            source="bare",
+        )
+        ldb.add_ai_subscription_log(
+            99001,
+            prompt_text="расскажи анекдот",
+            outcome="rejected",
+            reject_reason="not_subscription",
+            source="groq",
+        )
+        with ldb._conn() as conn:
+            fresh = conn.execute(
+                "SELECT COUNT(*) AS c FROM ai_subscription_log WHERE user_id = ?",
+                (99001,),
+            ).fetchone()["c"]
+            assert int(fresh) == 2
+            old_ai = (
+                datetime.now(timezone.utc)
+                - timedelta(days=AI_SUBSCRIPTION_LOG_DAYS + 1)
+            ).isoformat()
+            conn.execute(
+                "UPDATE ai_subscription_log SET created_at = ? WHERE user_id = ?",
+                (old_ai, 99001),
+            )
+        purged3 = ldb.purge_stale_log_tables()
+        assert purged3.get("ai_subscription_log", 0) >= 2
+        with ldb._conn() as conn:
+            left = conn.execute(
+                "SELECT COUNT(*) AS c FROM ai_subscription_log WHERE user_id = ?",
+                (99001,),
+            ).fetchone()["c"]
+            assert int(left) == 0
+        ldb.add_ai_subscription_log(
+            99001,
+            prompt_text="keep-until-wipe",
+            outcome="rejected",
+            reject_reason="unclear",
+            source="groq",
+        )
+        assert ldb.delete_user_data(99001) is True
+        with ldb._conn() as conn:
+            wiped = conn.execute(
+                "SELECT COUNT(*) AS c FROM ai_subscription_log WHERE user_id = ?",
+                (99001,),
+            ).fetchone()["c"]
+            assert int(wiped) == 0
+
     with tempfile.TemporaryDirectory() as msg_tmp:
         mdb = SqliteDatabase(Path(msg_tmp) / "purge_prev.db")
         mdb.upsert_user(88001)

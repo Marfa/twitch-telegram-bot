@@ -353,6 +353,19 @@ class Database(Protocol):
         stream_id: str = "",
     ) -> None: ...
 
+    def add_ai_subscription_log(
+        self,
+        user_id: int,
+        *,
+        prompt_text: str,
+        outcome: str,
+        reject_reason: str | None = None,
+        alert_type: str = "",
+        twitch_login: str = "",
+        dest: str = "",
+        source: str = "groq",
+    ) -> None: ...
+
     def list_alert_delivery_log(
         self,
         *,

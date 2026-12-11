@@ -1755,6 +1755,34 @@ class PostgresDatabase:
             )
             cur.execute(
                 """
+                CREATE TABLE IF NOT EXISTS ai_subscription_log (
+                    id SERIAL PRIMARY KEY,
+                    user_id BIGINT NOT NULL,
+                    prompt_text TEXT NOT NULL DEFAULT '',
+                    outcome TEXT NOT NULL,
+                    reject_reason TEXT,
+                    alert_type TEXT NOT NULL DEFAULT '',
+                    twitch_login TEXT NOT NULL DEFAULT '',
+                    dest TEXT NOT NULL DEFAULT '',
+                    source TEXT NOT NULL DEFAULT 'groq',
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_ai_subscription_log_created
+                ON ai_subscription_log(created_at DESC)
+                """
+            )
+            cur.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_ai_subscription_log_user_created
+                ON ai_subscription_log(user_id, created_at DESC)
+                """
+            )
+            cur.execute(
+                """
                 CREATE INDEX IF NOT EXISTS idx_alert_delivery_log_sent
                 ON alert_delivery_log(sent_at DESC)
                 """
@@ -4345,6 +4373,45 @@ owner_id, twitch_username, twitch_user_id,
             rows = cur.fetchall()
         return [_row_to_alert_history(r) for r in rows]
 
+    def add_ai_subscription_log(
+        self,
+        user_id: int,
+        *,
+        prompt_text: str,
+        outcome: str,
+        reject_reason: str | None = None,
+        alert_type: str = "",
+        twitch_login: str = "",
+        dest: str = "",
+        source: str = "groq",
+    ) -> None:
+        text = (prompt_text or "").strip()
+        if len(text) > 2000:
+            text = text[:2000]
+        out = (outcome or "").strip().lower() or "rejected"
+        reason = (reject_reason or "").strip().lower() or None
+        src = (source or "").strip().lower() or "groq"
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                INSERT INTO ai_subscription_log (
+                    user_id, prompt_text, outcome, reject_reason,
+                    alert_type, twitch_login, dest, source
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    int(user_id),
+                    text,
+                    out,
+                    reason,
+                    (alert_type or "").strip().lower(),
+                    (twitch_login or "").strip().lower(),
+                    (dest or "").strip().lower(),
+                    src,
+                ),
+            )
+
     def add_alert_delivery_log(
         self,
         owner_id: int,
@@ -4590,6 +4657,7 @@ owner_id, twitch_username, twitch_user_id,
                 )
             cur.execute("DELETE FROM alert_history WHERE owner_id = %s", (uid,))
             cur.execute("DELETE FROM alert_delivery_log WHERE owner_id = %s", (uid,))
+            cur.execute("DELETE FROM ai_subscription_log WHERE user_id = %s", (uid,))
             cur.execute(
                 "DELETE FROM deleted_subscriptions_cart WHERE owner_id = %s", (uid,)
             )
@@ -7087,6 +7155,7 @@ owner_id, twitch_username, twitch_user_id,
 
     def purge_stale_log_tables(self) -> dict[str, int]:
         from config import (
+            AI_SUBSCRIPTION_LOG_DAYS,
             ALERT_DELIVERY_LOG_DAYS,
             CHAT_SEND_DAILY_RETENTION_DAYS,
             DROP_SEEN_RETENTION_DAYS,
@@ -7115,6 +7184,15 @@ owner_id, twitch_username, twitch_user_id,
                 (int(ALERT_DELIVERY_LOG_DAYS),),
             )
             removed["alert_delivery_log"] = int(cur.rowcount or 0)
+
+            cur.execute(
+                """
+                DELETE FROM ai_subscription_log
+                WHERE created_at < NOW() - make_interval(days => %s)
+                """,
+                (int(AI_SUBSCRIPTION_LOG_DAYS),),
+            )
+            removed["ai_subscription_log"] = int(cur.rowcount or 0)
 
             cur.execute(
                 """
