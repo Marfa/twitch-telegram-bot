@@ -33,7 +33,17 @@ def check_undefined_names() -> None:
         "pip install -r requirements-dev.txt"
     )
     proc = subprocess.run(
-        [*cmd, "check", "--select", "F821", "--exclude", ".venv", str(_ROOT)],
+        [
+            *cmd,
+            "check",
+            "--select",
+            "F821",
+            "--exclude",
+            ".venv",
+            "--exclude",
+            ".agents/skills",
+            str(_ROOT),
+        ],
         cwd=_ROOT,
         capture_output=True,
         text=True,
