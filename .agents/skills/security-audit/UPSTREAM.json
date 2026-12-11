@@ -1,0 +1,6 @@
+{
+  "upstream": "https://github.com/cloudflare/security-audit-skill",
+  "path": "skills/security-audit",
+  "commit": "b76cf16b6b6b9d386f37ca15dbc8b4d292c9a7f6",
+  "cloned_at": "2026-12-11T07:24:47Z"
+}

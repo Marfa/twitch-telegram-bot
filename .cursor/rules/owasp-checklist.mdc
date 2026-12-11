@@ -1,0 +1,26 @@
+---
+description: When running the OWASP security checklist, load Cloudflare security-audit skill first
+globs: docs/owasp-checklist.md,.agents/skills/security-audit/**
+---
+
+# OWASP checklist + security-audit
+
+Canonical checklist: [`docs/owasp-checklist.md`](docs/owasp-checklist.md).  
+Skill: **`security-audit`** ([`.agents/skills/security-audit/`](.agents/skills/security-audit/), upstream [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill)).
+
+## When this applies
+
+User asks to run / pass / refresh the OWASP checklist, a quarterly or pre-release security pass, or works from `docs/owasp-checklist.md` as the run procedure.
+
+## Startup (do not skip)
+
+1. Read `.agents/skills/security-audit/SKILL.md` and use it for the pass.
+2. Default: **guidance** mode scoped to checklist sections A–K (bot handlers, HTTP routes, OAuth/webhooks, AuthZ/premium, secrets). Fill the checklist tables and append a **Run log** entry.
+3. Full **unit review** / six-phase: only after `node .agents/skills/security-audit/advise.cjs --repo .`, showing cost/agents, and explicit user approval.
+4. Do not commit audit report directories with unfixed findings; pin/update via `UPSTREAM.json` when refreshing the skill.
+
+## Complements (do not replace)
+
+- CI: `.github/workflows/security.yml` (`pip-audit`, `gitleaks`, `omerta`)
+- Coding gate: `.cursor/rules/security-devsecops.mdc`
+- Diff-focused review: existing `security-review` / Bugbot when the ask is one change, not the checklist

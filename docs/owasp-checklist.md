@@ -10,6 +10,17 @@ Adapted for this Telegram bot (handlers + small HTTP surface), not a full web AS
 
 **Out of scope here:** SPA XSS/CSRF, cookie session fixation, classic form CSRF. Prefer manual/code review + existing CI (`pip-audit`, `gitleaks`, `omerta`, `self_check`).
 
+### Agent startup (required)
+
+When an agent **runs this checklist** (user asks for OWASP / security checklist pass, or opens this file to execute it):
+
+1. **Read and follow** the project skill [`.agents/skills/security-audit/SKILL.md`](../.agents/skills/security-audit/SKILL.md) (Cloudflare [security-audit-skill](https://github.com/cloudflare/security-audit-skill), pin in `UPSTREAM.json`).
+2. Default mode for a checklist pass: **guidance** over the surfaces in sections A–K (handlers, `health.py` routes, OAuth/webhooks, premium gates, token crypto) — map leads into the tables below as `PASS` / `FAIL` / `RISK` / `N/A`.
+3. Before a **full unit review** or six-phase audit: run `node .agents/skills/security-audit/advise.cjs --repo .`, show the plan/cost to the user, and **wait for approval**. Do not start multi-agent audits silently.
+4. Keep checklist run log in this file; keep full-audit artifacts outside git (or under an ignored path the user names). Findings stay leads until confirmed.
+
+Also: `.cursor/rules/owasp-checklist.mdc`.
+
 ---
 
 ## A. Attack surface map (refresh each run)
