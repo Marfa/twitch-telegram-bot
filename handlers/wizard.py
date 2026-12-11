@@ -1491,6 +1491,7 @@ _ADVOPT_FEATURE = {
     "buttons": "custom_buttons",
     "schedule_cancel": "schedule_cancel",
     "multistream": "multistream",
+    "collab": "advanced_mode",
     "streamer_topic": "advanced_mode",
 }
 
@@ -1789,6 +1790,7 @@ async def _advanced_options_markup(
     )
     show_schedule_cancel = (not external) and alert == "upcoming"
     show_multistream = (not external) and (alert == "live" or not alert)
+    show_collab = (not external) and (alert == "live" or not alert)
     show_top_donations = (
         not external
         and alert == "end"
@@ -1822,6 +1824,7 @@ async def _advanced_options_markup(
             context.user_data.get("adv_want_schedule_block_repeats")
         ),
         want_multistream=bool(context.user_data.get("adv_want_multistream")),
+        want_collab=bool(context.user_data.get("adv_want_collab")),
         want_top_donations=bool(context.user_data.get("adv_want_top_donations")),
         want_preview=bool(context.user_data.get("adv_want_preview")),
         want_streamer_topic=bool(context.user_data.get("adv_want_streamer_topic")),
@@ -1842,6 +1845,7 @@ async def _advanced_options_markup(
         show_schedule_block_repeats=(not external) and alert == "upcoming",
         show_schedule_cancel=show_schedule_cancel,
         show_multistream=show_multistream,
+        show_collab=show_collab,
         show_top_donations=show_top_donations,
         show_streamer_topic=show_streamer_topic,
         show_silent=not external,
@@ -1902,6 +1906,7 @@ def _advanced_options_prompt_text(
             advanced.append(t("advanced_options_hint_schedule_cancel", lang))
         if alert == "live" or not alert:
             advanced.append(t("advanced_options_hint_multistream", lang))
+            advanced.append(t("advanced_options_hint_collab", lang))
         if alert == "end" and beta_features.is_enabled(db, user_id, da.BETA_FEATURE_ID):
             main.append(t("advanced_options_hint_top_donations", lang))
         advanced.append(t("advanced_options_hint_streamer_topic", lang))
@@ -1945,6 +1950,8 @@ async def _go_advanced_options_prompt(
         context.user_data["attach_chat_button"] = False
         context.user_data.pop("adv_want_multistream", None)
         context.user_data["multistream_channels"] = "[]"
+        context.user_data.pop("adv_want_collab", None)
+        context.user_data["notify_on_collab"] = False
         context.user_data.pop("adv_want_preview", None)
         context.user_data.pop("adv_want_live_remind", None)
         context.user_data.pop("adv_want_schedule_block_repeats", None)
@@ -1991,8 +1998,10 @@ async def _go_advanced_options_prompt(
                 "alert_type"
             ):
                 context.user_data.setdefault("adv_want_multistream", False)
+                context.user_data.setdefault("adv_want_collab", False)
             else:
                 context.user_data.pop("adv_want_multistream", None)
+                context.user_data.pop("adv_want_collab", None)
         if context.user_data.get("alert_type") == "end":
             context.user_data.setdefault("adv_want_top_donations", False)
         else:
@@ -2101,6 +2110,7 @@ async def receive_advanced_options_toggle(
         "schedule_block_repeats": "adv_want_schedule_block_repeats",
         "schedule_cancel": "adv_want_schedule_cancel",
         "multistream": "adv_want_multistream",
+        "collab": "adv_want_collab",
         "streamer_topic": "adv_want_streamer_topic",
         "silent": "adv_want_silent",
     }.get(flag)
@@ -2136,6 +2146,10 @@ async def receive_advanced_options_toggle(
             await query.answer()
             return _wz()["ADVANCED_OPTIONS"]
     if flag == "multistream":
+        if context.user_data.get("alert_type") != "live":
+            await query.answer()
+            return _wz()["ADVANCED_OPTIONS"]
+    if flag == "collab":
         if context.user_data.get("alert_type") != "live":
             await query.answer()
             return _wz()["ADVANCED_OPTIONS"]
@@ -2259,6 +2273,7 @@ async def _commit_advanced_options_from_checkboxes(
         ("buttons", "adv_want_buttons"),
         ("schedule_cancel", "adv_want_schedule_cancel"),
         ("multistream", "adv_want_multistream"),
+        ("collab", "adv_want_collab"),
         ("streamer_topic", "adv_want_streamer_topic"),
         ("silent", "adv_want_silent"),
     ):
@@ -2304,6 +2319,13 @@ async def _commit_advanced_options_from_checkboxes(
     if not context.user_data.get("adv_want_multistream"):
         context.user_data["multistream_channels"] = "[]"
         context.user_data["multistream_list"] = []
+    if context.user_data.get("alert_type") == "live" and context.user_data.get(
+        "adv_want_collab"
+    ):
+        context.user_data["notify_on_collab"] = True
+    else:
+        context.user_data["notify_on_collab"] = False
+        context.user_data["adv_want_collab"] = False
     want_chat = bool(context.user_data.get("adv_want_chat"))
     context.user_data["attach_chat_button"] = want_chat
     if context.user_data.get("alert_type") == "upcoming":
@@ -2363,6 +2385,16 @@ async def receive_advanced_options_next(
         await query.edit_message_text("✓")
     except BadRequest:
         pass
+    if context.user_data.get("notify_on_collab"):
+        from handlers.collab import maybe_prompt_collab_oauth
+
+        await maybe_prompt_collab_oauth(
+            context.bot,
+            context.application.bot_data["db"],
+            context.application.bot_data["twitch"],
+            query.from_user.id,
+            lang,
+        )
     if context.user_data.get("top_donations") and not str(
         context.user_data.get("top_donations_template") or ""
     ).strip():
@@ -6720,6 +6752,7 @@ async def _finish_subscription(
                 image_file_id=data.get("image_file_id") or None,
                 image_position=str(data.get("image_position") or ""),
                 notify_on_live=True,
+                notify_on_collab=bool(data.get("notify_on_collab")),
                 discord_webhook=discord_webhook,
                 webhook_url=outbound_webhook_url,
                 webhook_secret=outbound_webhook_secret,
@@ -6885,6 +6918,9 @@ async def _finish_subscription(
                 notify_on_live=notify_on_live,
                 notify_on_end=notify_on_end,
                 notify_on_category_change=notify_on_category_change,
+                notify_on_collab=(
+                    bool(data.get("notify_on_collab")) if notify_on_live else False
+                ),
                 notify_on_drops=notify_on_drops,
                 drops_game_id=drops_game_id,
                 delete_other_alerts=delete_other_alerts,
@@ -6896,6 +6932,27 @@ async def _finish_subscription(
                 stream_platform=str(data.get("stream_platform") or "twitch"),
                 stream_url=str(data.get("stream_url") or ""),
             )
+            if notify_on_live and bool(data.get("notify_on_collab")):
+                from handlers.collab import ensure_collab_for_subscription
+
+                created = db.get_subscription_by_id(sub_id)
+                if created is not None:
+                    err_key = ensure_collab_for_subscription(
+                        db, context.application.bot_data["twitch"], created
+                    )
+                    if err_key == "collab_login_mismatch":
+                        db.update_subscription(
+                            sub_id, owner_id, notify_on_collab=False
+                        )
+                        await context.bot.send_message(
+                            reply_chat_id(update),
+                            t("collab_login_mismatch", lang),
+                        )
+                    elif err_key and err_key != "collab_needs_oauth":
+                        await context.bot.send_message(
+                            reply_chat_id(update),
+                            t(err_key, lang),
+                        )
             if faceit_player_id or alert_type == "faceit_match":
                 db.update_subscription(
                     sub_id,

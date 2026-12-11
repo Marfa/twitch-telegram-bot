@@ -384,6 +384,7 @@ def check_alert_setting_order() -> None:
         "schedule_block_repeats",
         "schedule_cancel",
         "multistream",
+        "collab",
     )
     assert set(EDIT_FIELD) == set(ALERT_SETTING_ORDER)
     assert EDIT_FIELD["categories"] == "category_filter"
@@ -468,6 +469,7 @@ def check_alert_setting_order() -> None:
         show_schedule_block_repeats=True,
         show_schedule_cancel=True,
         show_multistream=True,
+        show_collab=True,
         advanced_expanded=True,
     )
     # Expanded keyboard: main toggles first, then advanced (each group keeps ALERT_SETTING_ORDER).
@@ -496,6 +498,7 @@ def check_alert_setting_order() -> None:
         show_advanced=True,
         show_custom_buttons=True,
         show_multistream=True,
+        show_collab=True,
         show_repeats_overlap=True,
         block_overlap=True,
         block_repeat_when_last=True,
@@ -554,6 +557,7 @@ def check_alert_setting_order() -> None:
             "pin",
             "buttons",
             "multistream",
+            "collab",
             "top_donations",
         )
     ]

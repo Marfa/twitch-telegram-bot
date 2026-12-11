@@ -1,4 +1,4 @@
-"""Twitch EventSub webhook helpers (whisper received)."""
+"""Twitch EventSub webhook helpers (whisper + Guest Star collab)."""
 from __future__ import annotations
 
 import hashlib
@@ -17,6 +17,7 @@ from twitch import USERNAME_RE, twitch_login_link_html
 logger = logging.getLogger(__name__)
 
 WHISPER_TYPE = "user.whisper.message"
+GUEST_STAR_GUEST_UPDATE = "channel.guest_star_guest.update"
 _MAX_AGE = timedelta(minutes=10)
 _FUTURE_SKEW = timedelta(minutes=1)
 _SEEN_MAX = 500
@@ -38,11 +39,26 @@ class WhisperEvent:
 
 
 @dataclass(frozen=True)
+class GuestStarGuestEvent:
+    host_user_id: str
+    host_user_login: str
+    host_user_name: str
+    guest_user_id: str
+    guest_user_login: str
+    guest_user_name: str
+    session_id: str
+    state: str
+    slot_id: str
+    subscription_id: str
+
+
+@dataclass(frozen=True)
 class EventSubResult:
     status: int
     body: bytes
     content_type: str
     whisper: WhisperEvent | None = None
+    guest_star: GuestStarGuestEvent | None = None
     revoked_user_id: str = ""
 
 
@@ -173,6 +189,35 @@ def parse_whisper_event(payload: dict[str, Any]) -> WhisperEvent | None:
     )
 
 
+def parse_guest_star_guest_event(payload: dict[str, Any]) -> GuestStarGuestEvent | None:
+    event = payload.get("event")
+    if not isinstance(event, dict):
+        return None
+    host_id = str(event.get("host_user_id") or "").strip()
+    guest_id = str(event.get("guest_user_id") or "").strip()
+    state = str(event.get("state") or "").strip().lower()
+    if not host_id or not guest_id:
+        return None
+    host_login = str(event.get("host_user_login") or "").strip()
+    guest_login = str(event.get("guest_user_login") or "").strip()
+    sub = payload.get("subscription")
+    sub_id = ""
+    if isinstance(sub, dict):
+        sub_id = str(sub.get("id") or "")
+    return GuestStarGuestEvent(
+        host_user_id=host_id,
+        host_user_login=host_login,
+        host_user_name=str(event.get("host_user_name") or host_login),
+        guest_user_id=guest_id,
+        guest_user_login=guest_login,
+        guest_user_name=str(event.get("guest_user_name") or guest_login),
+        session_id=str(event.get("session_id") or "").strip(),
+        state=state,
+        slot_id=str(event.get("slot_id") or "").strip(),
+        subscription_id=sub_id,
+    )
+
+
 def format_whisper_alert(
     lang: str,
     event: WhisperEvent,
@@ -194,6 +239,36 @@ def format_whisper_alert(
         login=login_html,
         text=html.escape(body) or "—",
         url=html.escape(url, quote=True),
+    )
+
+
+def format_collab_alert(
+    lang: str,
+    *,
+    host_login: str,
+    host_name: str,
+    guest_login: str,
+    guest_name: str,
+) -> str:
+    from i18n import t
+
+    host_l = (host_login or "").strip()
+    guest_l = (guest_login or "").strip()
+    host_n = html.escape((host_name or host_l or "?").strip())
+    guest_n = html.escape((guest_name or guest_l or "?").strip())
+    host_url = f"https://www.twitch.tv/{host_l}" if host_l else "https://www.twitch.tv"
+    guest_url = (
+        f"https://www.twitch.tv/{guest_l}" if guest_l else "https://www.twitch.tv"
+    )
+    return t(
+        "collab_alert_message",
+        lang,
+        host_name=host_n,
+        guest_name=guest_n,
+        host_url=html.escape(host_url, quote=True),
+        guest_url=html.escape(guest_url, quote=True),
+        host_login=html.escape(host_l or "—"),
+        guest_login=html.escape(guest_l or "—"),
     )
 
 
@@ -238,7 +313,11 @@ def handle_eventsub_post(
         if isinstance(sub, dict):
             cond = sub.get("condition")
             if isinstance(cond, dict):
-                user_id = str(cond.get("user_id") or "")
+                user_id = str(
+                    cond.get("user_id")
+                    or cond.get("broadcaster_user_id")
+                    or ""
+                )
         return EventSubResult(
             204, b"", "text/plain", revoked_user_id=user_id
         )
@@ -248,9 +327,14 @@ def handle_eventsub_post(
     sub_type = ""
     if isinstance(sub, dict):
         sub_type = str(sub.get("type") or "")
-    if sub_type and sub_type != WHISPER_TYPE:
-        return EventSubResult(204, b"", "text/plain")
-    event = parse_whisper_event(payload)
-    if event is None:
-        return EventSubResult(204, b"", "text/plain")
-    return EventSubResult(204, b"", "text/plain", whisper=event)
+    if sub_type == WHISPER_TYPE:
+        event = parse_whisper_event(payload)
+        if event is None:
+            return EventSubResult(204, b"", "text/plain")
+        return EventSubResult(204, b"", "text/plain", whisper=event)
+    if sub_type == GUEST_STAR_GUEST_UPDATE:
+        gs = parse_guest_star_guest_event(payload)
+        if gs is None:
+            return EventSubResult(204, b"", "text/plain")
+        return EventSubResult(204, b"", "text/plain", guest_star=gs)
+    return EventSubResult(204, b"", "text/plain")

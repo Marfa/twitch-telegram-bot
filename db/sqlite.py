@@ -17,6 +17,7 @@ from .models import (
     AlertHistoryEntry,
     BotStats,
     ChatAuth,
+    CollabAlert,
     DeletedSubscriptionCartItem,
     DonationAlertsAuth,
     DropsAuth,
@@ -65,6 +66,7 @@ from .models import (
     _row_to_sub,
     _row_to_twitch_sync,
     _row_to_whisper_alert,
+    _row_to_collab_alert,
     _scheduled_broadcast_from_row,
     _subscription_cart_snapshot,
     dump_watch_filters,
@@ -282,6 +284,11 @@ class SqliteDatabase:
         if "notify_on_category_change" not in cols:
             conn.execute(
                 "ALTER TABLE subscriptions ADD COLUMN notify_on_category_change "
+                "INTEGER NOT NULL DEFAULT 0"
+            )
+        if "notify_on_collab" not in cols:
+            conn.execute(
+                "ALTER TABLE subscriptions ADD COLUMN notify_on_collab "
                 "INTEGER NOT NULL DEFAULT 0"
             )
         if "delete_other_alerts" not in cols:
@@ -970,6 +977,35 @@ class SqliteDatabase:
             """
             CREATE INDEX IF NOT EXISTS idx_whisper_alerts_twitch_user
             ON whisper_alerts(twitch_user_id)
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS collab_alerts (
+                owner_id INTEGER PRIMARY KEY,
+                enabled INTEGER NOT NULL DEFAULT 0,
+                twitch_user_id TEXT NOT NULL DEFAULT '',
+                twitch_login TEXT NOT NULL DEFAULT '',
+                refresh_token TEXT NOT NULL DEFAULT '',
+                eventsub_id TEXT NOT NULL DEFAULT '',
+                paused_for_reauth INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_collab_alerts_twitch_user
+            ON collab_alerts(twitch_user_id)
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS collab_guest_seen (
+                session_id TEXT NOT NULL,
+                guest_user_id TEXT NOT NULL,
+                seen_at TEXT NOT NULL,
+                PRIMARY KEY (session_id, guest_user_id)
+            )
             """
         )
         conn.execute(
@@ -2031,6 +2067,7 @@ class SqliteDatabase:
         notify_on_live: bool = True,
         notify_on_end: bool = False,
         notify_on_category_change: bool = False,
+        notify_on_collab: bool = False,
         notify_on_drops: bool = False,
         drops_game_id: str = "",
         delete_other_alerts: bool = False,
@@ -2092,13 +2129,13 @@ owner_id, twitch_username, twitch_user_id,
                     image_file_id, image_position, enabled, from_twitch_sync,
                     from_watch_suggest, category_watch_prefs, release_watch_prefs, giveaway_watch_prefs,
                     notify_on_live, notify_on_end, notify_on_category_change,
-                    notify_on_drops, drops_game_id,
+                    notify_on_collab, notify_on_drops, drops_game_id,
                     delete_other_alerts, pin_message,
                     top_donations, top_donations_template, is_demo,
                     notify_on_schedule_cancel, schedule_cancel_template,
                     use_stream_defaults, discord_webhook, webhook_url, webhook_secret,
                     stream_platform, stream_url, disable_notification, manual_template
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     owner_id,
@@ -2150,6 +2187,7 @@ owner_id, twitch_username, twitch_user_id,
                     int(bool(notify_on_live)),
                     int(bool(notify_on_end)),
                     int(bool(notify_on_category_change)),
+                    int(bool(notify_on_collab)),
                     int(bool(notify_on_drops)),
                     str(drops_game_id or ""),
                     int(bool(delete_other_alerts)),
@@ -2529,13 +2567,13 @@ owner_id, twitch_username, twitch_user_id,
                         from_twitch_sync, from_watch_suggest,
                         category_watch_prefs, release_watch_prefs, giveaway_watch_prefs,
                         notify_on_live, notify_on_end, notify_on_category_change,
-                        notify_on_drops, drops_game_id,
+                        notify_on_collab, notify_on_drops, drops_game_id,
                         delete_other_alerts, pin_message,
                         top_donations, top_donations_template, is_demo,
                         notify_on_schedule_cancel, schedule_cancel_template,
                         use_stream_defaults, discord_webhook, webhook_url, webhook_secret,
                         disable_notification, manual_template
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         owner_id,
@@ -2581,6 +2619,7 @@ owner_id, twitch_username, twitch_user_id,
                         int(bool(payload.get("notify_on_live"))),
                         int(bool(payload.get("notify_on_end"))),
                         int(bool(payload.get("notify_on_category_change"))),
+                        int(bool(payload.get("notify_on_collab"))),
                         int(bool(payload.get("notify_on_drops"))),
                         payload.get("drops_game_id") or "",
                         int(bool(payload.get("delete_other_alerts"))),
@@ -2663,6 +2702,7 @@ owner_id, twitch_username, twitch_user_id,
             "notify_on_live",
             "notify_on_end",
             "notify_on_category_change",
+            "notify_on_collab",
             "notify_on_drops",
             "drops_game_id",
             "faceit_player_id",
@@ -2714,6 +2754,7 @@ owner_id, twitch_username, twitch_user_id,
                 "notify_on_live",
                 "notify_on_end",
                 "notify_on_category_change",
+                "notify_on_collab",
                 "notify_on_drops",
                 "notify_faceit_match_ready",
                 "notify_faceit_match_finished",
@@ -4117,6 +4158,7 @@ owner_id, twitch_username, twitch_user_id,
             conn.execute("DELETE FROM subscriptions WHERE owner_id = ?", (uid,))
             conn.execute("DELETE FROM twitch_sync WHERE owner_id = ?", (uid,))
             conn.execute("DELETE FROM whisper_alerts WHERE owner_id = ?", (uid,))
+            conn.execute("DELETE FROM collab_alerts WHERE owner_id = ?", (uid,))
             conn.execute("DELETE FROM follow_monitor_events WHERE owner_id = ?", (uid,))
             conn.execute(
                 "DELETE FROM follow_monitor_followers WHERE owner_id = ?", (uid,)
@@ -6988,6 +7030,160 @@ owner_id, twitch_username, twitch_user_id,
             )
         return [int(r["owner_id"]) for r in rows]
 
+    def get_collab_alert(self, owner_id: int) -> CollabAlert | None:
+        from token_crypto import try_decrypt_secret
+
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM collab_alerts WHERE owner_id = ?",
+                (owner_id,),
+            ).fetchone()
+        if not row:
+            return None
+        alert = _row_to_collab_alert(row)
+        plain = try_decrypt_secret(alert.refresh_token)
+        if plain is None:
+            with self._conn() as conn:
+                conn.execute(
+                    "UPDATE collab_alerts SET refresh_token = '' WHERE owner_id = ?",
+                    (owner_id,),
+                )
+            alert.refresh_token = ""
+        else:
+            alert.refresh_token = plain
+        return alert
+
+    def upsert_collab_alert(
+        self,
+        owner_id: int,
+        *,
+        enabled: bool,
+        twitch_user_id: str,
+        twitch_login: str,
+        refresh_token: str,
+        eventsub_id: str = "",
+    ) -> None:
+        from token_crypto import encrypt_secret
+
+        enc = encrypt_secret(refresh_token) if refresh_token else ""
+        with self._conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO collab_alerts (
+                    owner_id, enabled, twitch_user_id, twitch_login,
+                    refresh_token, eventsub_id, paused_for_reauth
+                ) VALUES (?, ?, ?, ?, ?, ?, 0)
+                ON CONFLICT(owner_id) DO UPDATE SET
+                    enabled = excluded.enabled,
+                    twitch_user_id = excluded.twitch_user_id,
+                    twitch_login = excluded.twitch_login,
+                    refresh_token = excluded.refresh_token,
+                    eventsub_id = excluded.eventsub_id,
+                    paused_for_reauth = 0
+                """,
+                (
+                    owner_id,
+                    1 if enabled else 0,
+                    twitch_user_id,
+                    twitch_login,
+                    enc,
+                    eventsub_id,
+                ),
+            )
+
+    def disable_collab_alerts_for_twitch_user(self, twitch_user_id: str) -> list[int]:
+        if not twitch_user_id:
+            return []
+        with self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT owner_id FROM collab_alerts
+                WHERE twitch_user_id = ? AND enabled = 1
+                """,
+                (twitch_user_id,),
+            ).fetchall()
+            conn.execute(
+                """
+                UPDATE collab_alerts
+                SET enabled = 0, eventsub_id = ''
+                WHERE twitch_user_id = ?
+                """,
+                (twitch_user_id,),
+            )
+        return [int(r["owner_id"]) for r in rows]
+
+    def list_collab_subscriptions_for_host(
+        self, twitch_user_id: str
+    ) -> list[Subscription]:
+        if not twitch_user_id:
+            return []
+        with self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM subscriptions
+                WHERE twitch_user_id = ?
+                  AND enabled = 1
+                  AND COALESCE(notify_on_collab, 0) = 1
+                  AND COALESCE(delivery_paused, 0) = 0
+                  AND COALESCE(trial_paused, 0) = 0
+                ORDER BY id
+                """,
+                (twitch_user_id,),
+            ).fetchall()
+        return [_row_to_sub(r) for r in rows]
+
+    def claim_collab_guest_seen(self, session_id: str, guest_user_id: str) -> bool:
+        """True if this (session, guest) was not seen before (first claim wins)."""
+        sid = str(session_id or "").strip()
+        gid = str(guest_user_id or "").strip()
+        if not sid or not gid:
+            return True
+        now = datetime.now(timezone.utc).isoformat()
+        with self._conn() as conn:
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO collab_guest_seen (session_id, guest_user_id, seen_at)
+                    VALUES (?, ?, ?)
+                    """,
+                    (sid, gid, now),
+                )
+                return True
+            except sqlite3.IntegrityError:
+                return False
+
+    def take_collab_paused_for_reauth(self, owner_id: int) -> CollabAlert | None:
+        from token_crypto import try_decrypt_secret
+
+        with self._conn() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM collab_alerts
+                WHERE owner_id = ? AND COALESCE(paused_for_reauth, 0) = 1
+                """,
+                (owner_id,),
+            ).fetchone()
+            if not row:
+                return None
+            conn.execute(
+                """
+                UPDATE collab_alerts SET paused_for_reauth = 0 WHERE owner_id = ?
+                """,
+                (owner_id,),
+            )
+        alert = _row_to_collab_alert(row)
+        plain = try_decrypt_secret(alert.refresh_token)
+        if plain is None:
+            with self._conn() as conn:
+                conn.execute(
+                    "UPDATE collab_alerts SET refresh_token = '' WHERE owner_id = ?",
+                    (owner_id,),
+                )
+            alert.refresh_token = ""
+        else:
+            alert.refresh_token = plain
+        return alert
+
     def get_follow_monitor(self, owner_id: int) -> FollowMonitor | None:
         from token_crypto import try_decrypt_secret
 
@@ -7222,6 +7418,19 @@ owner_id, twitch_username, twitch_user_id,
             )
             conn.execute(
                 """
+                INSERT INTO collab_alerts (
+                    owner_id, enabled, twitch_user_id, twitch_login,
+                    refresh_token, eventsub_id, paused_for_reauth
+                ) VALUES (?, 0, ?, ?, ?, '', 0)
+                ON CONFLICT(owner_id) DO UPDATE SET
+                    twitch_user_id = excluded.twitch_user_id,
+                    twitch_login = excluded.twitch_login,
+                    refresh_token = excluded.refresh_token
+                """,
+                (owner_id, twitch_user_id, twitch_login, enc),
+            )
+            conn.execute(
+                """
                 INSERT INTO chat_auth (
                     owner_id, twitch_user_id, twitch_login, refresh_token
                 ) VALUES (?, ?, ?, ?)
@@ -7285,6 +7494,14 @@ owner_id, twitch_username, twitch_user_id,
             conn.execute(
                 """
                 UPDATE whisper_alerts
+                SET refresh_token = '', eventsub_id = ''
+                WHERE owner_id = ?
+                """,
+                (owner_id,),
+            )
+            conn.execute(
+                """
+                UPDATE collab_alerts
                 SET refresh_token = '', eventsub_id = ''
                 WHERE owner_id = ?
                 """,
@@ -7391,6 +7608,21 @@ owner_id, twitch_username, twitch_user_id,
                     (owner_id,),
                 )
                 whisper_paused = True
+            crow = conn.execute(
+                """
+                SELECT enabled FROM collab_alerts WHERE owner_id = ?
+                """,
+                (owner_id,),
+            ).fetchone()
+            if crow and bool(crow["enabled"]):
+                conn.execute(
+                    """
+                    UPDATE collab_alerts
+                    SET enabled = 0, eventsub_id = '', paused_for_reauth = 1
+                    WHERE owner_id = ?
+                    """,
+                    (owner_id,),
+                )
         return subs, whisper_paused
 
     def list_subscriptions_paused_for_reauth(self, owner_id: int) -> list[Subscription]:

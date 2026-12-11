@@ -1686,5 +1686,17 @@
   "edit_faceit": "FACEIT",
   "faceit_twitch_clear": "Clear FACEIT",
   "faceit_link_cleared": "FACEIT link cleared.",
-  "faceit_link_saved": "FACEIT nickname saved."
+  "faceit_link_saved": "FACEIT nickname saved.",
+  "advanced_options_collab": "Supporto collab ⭐",
+  "advanced_options_hint_collab": "• Supporto collab ⭐ — avviso quando un ospite va live in Guest Star (Stream Together) sul tuo canale, con link a entrambi i canali",
+  "collab_oauth_prompt": "Autorizza Twitch così il bot può rilevare i collab Guest Star / Stream Together sul <b>tuo</b> canale.\n\nQuando un ospite va live, riceverai un avviso tipo “In streaming con …” con i link al tuo stream e a quello dell’ospite.",
+  "collab_oauth_button": "Autorizza Twitch",
+  "collab_oauth_unavailable": "Autorizzazione Twitch per i collab non disponibile. Controlla OAuth / EventSub del bot.",
+  "collab_oauth_failed": "Impossibile abilitare Guest Star. Riprova l’autorizzazione.",
+  "collab_oauth_done": "Collab abilitati per <b>{login}</b>. Quando un ospite va live in Guest Star, verrà inviato un avviso.",
+  "collab_login_mismatch": "“Supporto collab” funziona solo per un abbonamento al <b>tuo</b> login Twitch (lo stesso account dell’autorizzazione).",
+  "collab_needs_oauth": "Serve l’autorizzazione Twitch con accesso Guest Star.",
+  "collab_eventsub_revoked": "Twitch ha revocato la sottoscrizione Guest Star. Riattiva Supporto collab e, se serve, autorizza di nuovo.",
+  "collab_alert_message": "🤝 In streaming con <b>{guest_name}</b> ({guest_login})\n\n<a href=\"{host_url}\">Stream {host_login}</a>\n<a href=\"{guest_url}\">Stream {guest_login}</a>",
+  "sub_list_collab": "Collab"
 }

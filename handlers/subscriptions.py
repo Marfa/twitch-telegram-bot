@@ -632,6 +632,8 @@ def _format_sub_line(
     )
     if ms_channels:
         settings.append(t("sub_list_multistream", lang, count=len(ms_channels)))
+    if getattr(sub, "notify_on_collab", False):
+        settings.append(t("sub_list_collab", lang))
     if sub.attach_chat_button:
         settings.append(t("sub_list_chat_button_yes", lang))
     if getattr(sub, "attach_live_remind_button", False):
@@ -2059,6 +2061,11 @@ async def complete_twitch_import(
         return
     if purpose == "whispers":
         await complete_whisper_oauth(application, owner_id, error, token_info)
+        return
+    if purpose == "collab":
+        from handlers.collab import complete_collab_oauth
+
+        await complete_collab_oauth(application, owner_id, error, token_info)
         return
     if purpose == "follow_monitor":
         await complete_follow_monitor_oauth(application, owner_id, error, token_info)
@@ -4958,6 +4965,66 @@ async def on_edit_bool_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 kwargs["button_style"] = ""
         db.update_subscription(sub_id, query.from_user.id, **kwargs)
         sub = db.get_subscription(sub_id, query.from_user.id) or sub
+        await _reshow_edit_menu(sub)
+        return
+    if field == "collab":
+        if _alert_type_from_sub(sub) != "live":
+            await query.answer()
+            return
+        if not await prem.has_feature(
+            context.bot,
+            db,
+            query.from_user.id,
+            "advanced_mode",
+            channel=sub.twitch_username,
+        ):
+            from premium_handlers import open_premium_intent_screen
+
+            await query.answer(t("advanced_options_premium_only", lang), show_alert=True)
+            await open_premium_intent_screen(
+                context.bot,
+                query.from_user.id,
+                lang,
+                db,
+                update=update,
+                context=context,
+                source="edit_field",
+                feature="advanced_mode",
+            )
+            return
+        await query.answer()
+        enabled = not bool(getattr(sub, "notify_on_collab", False))
+        db.update_subscription(sub_id, query.from_user.id, notify_on_collab=enabled)
+        sub = db.get_subscription(sub_id, query.from_user.id) or sub
+        if enabled:
+            from handlers.collab import (
+                ensure_collab_for_subscription,
+                maybe_prompt_collab_oauth,
+            )
+
+            err_key = ensure_collab_for_subscription(
+                db, context.application.bot_data["twitch"], sub
+            )
+            if err_key == "collab_needs_oauth":
+                await maybe_prompt_collab_oauth(
+                    context.bot,
+                    db,
+                    context.application.bot_data["twitch"],
+                    query.from_user.id,
+                    lang,
+                )
+            elif err_key == "collab_login_mismatch":
+                db.update_subscription(
+                    sub_id, query.from_user.id, notify_on_collab=False
+                )
+                sub = db.get_subscription(sub_id, query.from_user.id) or sub
+                await context.bot.send_message(
+                    query.from_user.id, t("collab_login_mismatch", lang)
+                )
+            elif err_key:
+                await context.bot.send_message(
+                    query.from_user.id, t(err_key, lang)
+                )
         await _reshow_edit_menu(sub)
         return
     if field == "live_remind":

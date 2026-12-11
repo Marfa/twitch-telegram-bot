@@ -32,6 +32,8 @@ WHISPERS_SCOPE = "user:read:whispers"
 CHAT_READ_SCOPE = "user:read:chat"
 CHAT_WRITE_SCOPE = "user:write:chat"
 CHAT_OAUTH_SCOPES = f"{CHAT_READ_SCOPE} {CHAT_WRITE_SCOPE}"
+# Guest Star / Stream Together (collab alerts for own channel).
+GUEST_STAR_SCOPE = "channel:read:guest_star"
 # Schedule publish may overwrite twitch_sync used by follow import — keep both.
 SCHEDULE_OAUTH_SCOPES = f"{SCHEDULE_SCOPE} {FOLLOWS_SCOPE}"
 # One authorize → one refresh covers every Twitch feature that stores a user token.
@@ -45,6 +47,7 @@ BOT_TWITCH_OAUTH_SCOPES = " ".join(
         WHISPERS_SCOPE,
         CHAT_READ_SCOPE,
         CHAT_WRITE_SCOPE,
+        GUEST_STAR_SCOPE,
     ]
 )
 
@@ -1961,6 +1964,112 @@ class TwitchClient:
                 if not isinstance(cond, dict):
                     continue
                 if str(cond.get("user_id") or "") != target:
+                    continue
+                status = str(row.get("status") or "")
+                if status in (
+                    "enabled",
+                    "webhook_callback_verification_pending",
+                ):
+                    return str(row.get("id") or "")
+            cursor = (payload.get("pagination") or {}).get("cursor") or None
+            if not cursor:
+                return ""
+
+    def create_guest_star_eventsub(
+        self,
+        *,
+        broadcaster_id: str,
+        moderator_id: str,
+        callback: str,
+        secret: str,
+        event_type: str = "channel.guest_star_guest.update",
+    ) -> str:
+        """Subscribe to Guest Star EventSub (beta); returns subscription id.
+
+        Webhook transport uses an app access token. The user in
+        moderator_id must already have authorized channel:read:guest_star
+        (or manage / moderator:read:guest_star).
+        """
+        body = {
+            "type": event_type,
+            "version": "beta",
+            "condition": {
+                "broadcaster_user_id": str(broadcaster_id),
+                "moderator_user_id": str(moderator_id),
+            },
+            "transport": {
+                "method": "webhook",
+                "callback": callback,
+                "secret": secret,
+            },
+        }
+        headers = {**self._headers(), "Content-Type": "application/json"}
+        resp = self._session.post(
+            "https://api.twitch.tv/helix/eventsub/subscriptions",
+            headers=headers,
+            json=body,
+            timeout=20,
+        )
+        if resp.status_code == 409:
+            existing = self.find_guest_star_eventsub_id(
+                str(broadcaster_id),
+                moderator_id=str(moderator_id),
+                event_type=event_type,
+            )
+            if existing:
+                return existing
+            try:
+                eid = str((resp.json() or {}).get("id") or "")
+            except Exception:
+                eid = ""
+            if eid:
+                return eid
+        if not resp.ok:
+            logger.warning(
+                "Create Guest Star EventSub failed: %s %s",
+                resp.status_code,
+                (resp.text or "")[:300],
+            )
+        resp.raise_for_status()
+        rows = resp.json().get("data") or []
+        if not rows:
+            raise RuntimeError("eventsub_empty")
+        return str(rows[0]["id"])
+
+    def find_guest_star_eventsub_id(
+        self,
+        broadcaster_id: str,
+        *,
+        moderator_id: str = "",
+        event_type: str = "channel.guest_star_guest.update",
+    ) -> str:
+        cursor: str | None = None
+        target_b = str(broadcaster_id)
+        target_m = str(moderator_id or "")
+        while True:
+            params: dict[str, str] = {
+                "type": event_type,
+                "first": "100",
+            }
+            if cursor:
+                params["after"] = cursor
+            resp = self._session.get(
+                "https://api.twitch.tv/helix/eventsub/subscriptions",
+                headers=self._headers(),
+                params=params,
+                timeout=15,
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+            for row in payload.get("data") or []:
+                if not isinstance(row, dict):
+                    continue
+                cond = row.get("condition") or {}
+                if not isinstance(cond, dict):
+                    continue
+                if str(cond.get("broadcaster_user_id") or "") != target_b:
+                    continue
+                if target_m and str(cond.get("moderator_user_id") or "") != target_m:
                     continue
                 status = str(row.get("status") or "")
                 if status in (

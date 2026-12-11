@@ -1933,12 +1933,19 @@ def check_core() -> None:
     assert "offline_access" not in auth_url
     assert "state=abc" in auth_url
     assert "force_verify" not in auth_url
-    from twitch import BOT_TWITCH_OAUTH_SCOPES, CLIPS_MANAGE_SCOPE, FOLLOWERS_SCOPE
+    from twitch import (
+        BOT_TWITCH_OAUTH_SCOPES,
+        CLIPS_MANAGE_SCOPE,
+        FOLLOWERS_SCOPE,
+        GUEST_STAR_SCOPE,
+    )
 
     assert "moderator:read:followers" in BOT_TWITCH_OAUTH_SCOPES
     assert "user:read:follows" in BOT_TWITCH_OAUTH_SCOPES
     assert CLIPS_MANAGE_SCOPE in BOT_TWITCH_OAUTH_SCOPES
     assert "channel:manage:clips" in BOT_TWITCH_OAUTH_SCOPES
+    assert GUEST_STAR_SCOPE in BOT_TWITCH_OAUTH_SCOPES
+    assert GUEST_STAR_SCOPE == "channel:read:guest_star"
     forced = t.build_authorize_url(
         redirect_uri="https://example.com/oauth/twitch/callback",
         state="abc",
@@ -1971,8 +1978,10 @@ def check_core() -> None:
     from datetime import datetime as dt
     from i18n import t as i18n_t
     from eventsub import (
+        format_collab_alert,
         format_whisper_alert,
         handle_eventsub_post,
+        parse_guest_star_guest_event,
         parse_whisper_event,
         remember_message_id,
         verify_signature,
@@ -2050,6 +2059,60 @@ def check_core() -> None:
     assert first.status == 204 and first.whisper is not None
     dup = handle_eventsub_post(headers=headers_n, body=nbody, secret=secret)
     assert dup.status == 204 and dup.whisper is None
+
+    gs_payload = {
+        "subscription": {
+            "id": "gs-1",
+            "type": "channel.guest_star_guest.update",
+            "condition": {
+                "broadcaster_user_id": "1337",
+                "moderator_user_id": "1337",
+            },
+        },
+        "event": {
+            "host_user_id": "1337",
+            "host_user_login": "cool_host",
+            "host_user_name": "Cool Host",
+            "guest_user_id": "99",
+            "guest_user_login": "guest_two",
+            "guest_user_name": "Guest Two",
+            "session_id": "sess-1",
+            "state": "live",
+            "slot_id": "1",
+        },
+    }
+    gs_parsed = parse_guest_star_guest_event(gs_payload)
+    assert gs_parsed is not None and gs_parsed.state == "live"
+    assert gs_parsed.guest_user_login == "guest_two"
+    collab_txt = format_collab_alert(
+        "ru",
+        host_login="cool_host",
+        host_name="Cool Host",
+        guest_login="guest_two",
+        guest_name="Guest Two",
+    )
+    assert "Guest Two" in collab_txt
+    assert "twitch.tv/cool_host" in collab_txt
+    assert "twitch.tv/guest_two" in collab_txt
+    assert i18n_t("advanced_options_collab", "ru")
+    gbody = json.dumps(gs_payload).encode()
+    gid = "msg-gs-1"
+    gts = dt.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    gsig = "sha256=" + hmac_mod.new(
+        secret.encode(), (gid + gts).encode() + gbody, hashlib.sha256
+    ).hexdigest()
+    gs_result = handle_eventsub_post(
+        headers={
+            "Twitch-Eventsub-Message-Id": gid,
+            "Twitch-Eventsub-Message-Timestamp": gts,
+            "Twitch-Eventsub-Message-Signature": gsig,
+            "Twitch-Eventsub-Message-Type": "notification",
+        },
+        body=gbody,
+        secret=secret,
+    )
+    assert gs_result.status == 204 and gs_result.guest_star is not None
+    assert gs_result.guest_star.session_id == "sess-1"
     assert remember_message_id(nid) is False
     assert i18n_t("whisper_alerts_enable", "ru") == "Включить"
     assert "личных сообщениях" in i18n_t("whisper_alerts_screen", "ru")

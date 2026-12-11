@@ -28,6 +28,7 @@ ALERT_SETTING_ORDER: tuple[str, ...] = (
     "schedule_block_repeats",
     "schedule_cancel",
     "multistream",
+    "collab",
 )
 
 # Extras keyboard: main rows always visible; advanced rows behind section toggle.
@@ -56,6 +57,7 @@ ADVOPT_ADVANCED_IDS: frozenset[str] = frozenset(
         "buttons",
         "schedule_cancel",
         "multistream",
+        "collab",
         "streamer_topic",
     }
 )
@@ -82,6 +84,7 @@ EDIT_FIELD: dict[str, str] = {
     "schedule_block_repeats": "sched_block_reps",
     "schedule_cancel": "schedule_cancel",
     "multistream": "multistream",
+    "collab": "collab",
 }
 
 ADVOPT_LABEL_KEY: dict[str, str] = {
@@ -104,6 +107,7 @@ ADVOPT_LABEL_KEY: dict[str, str] = {
     "schedule_block_repeats": "advanced_options_schedule_block_repeats",
     "schedule_cancel": "advanced_options_schedule_cancel",
     "multistream": "advanced_options_multistream",
+    "collab": "advanced_options_collab",
     # Extras-only advanced row (not in ALERT_SETTING_ORDER / edit menu).
     "silent": "advanced_options_silent",
 }

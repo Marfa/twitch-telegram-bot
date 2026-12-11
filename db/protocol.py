@@ -11,6 +11,7 @@ from .models import (
     ClipCompilationJob,
     BotStats,
     ChatAuth,
+    CollabAlert,
     DeletedSubscriptionCartItem,
     DonationAlertsAuth,
     DropsAuth,
@@ -861,6 +862,29 @@ class Database(Protocol):
     ) -> None: ...
 
     def disable_whisper_alerts_for_twitch_user(self, twitch_user_id: str) -> list[int]: ...
+
+    def get_collab_alert(self, owner_id: int) -> CollabAlert | None: ...
+
+    def upsert_collab_alert(
+        self,
+        owner_id: int,
+        *,
+        enabled: bool,
+        twitch_user_id: str,
+        twitch_login: str,
+        refresh_token: str,
+        eventsub_id: str = "",
+    ) -> None: ...
+
+    def disable_collab_alerts_for_twitch_user(self, twitch_user_id: str) -> list[int]: ...
+
+    def list_collab_subscriptions_for_host(
+        self, twitch_user_id: str
+    ) -> list[Subscription]: ...
+
+    def claim_collab_guest_seen(self, session_id: str, guest_user_id: str) -> bool: ...
+
+    def take_collab_paused_for_reauth(self, owner_id: int) -> CollabAlert | None: ...
 
     def get_follow_monitor(self, owner_id: int) -> FollowMonitor | None: ...
 

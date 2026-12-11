@@ -1,0 +1,351 @@
+"""Guest Star collab alerts — own-channel EventSub + delivery to subscription dests."""
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.error import BadRequest, Forbidden
+from telegram.ext import Application
+from telegram.constants import ParseMode
+
+from db import Database, Subscription
+from i18n import DEFAULT_LOCALE, t
+from twitch import GUEST_STAR_SCOPE, TwitchClient
+
+logger = logging.getLogger(__name__)
+
+
+def _log_collab_eventsub_failed(exc_type: str) -> None:
+    logger.warning("collab EventSub enable failed: %s", exc_type)
+
+
+def collab_oauth_ready() -> bool:
+    from config import twitch_eventsub_callback_url, twitch_oauth_redirect_uri
+
+    return bool(twitch_oauth_redirect_uri() and twitch_eventsub_callback_url())
+
+
+def enable_collab_eventsub(
+    db: Database,
+    twitch: TwitchClient,
+    owner_id: int,
+    *,
+    refresh: str,
+    twitch_user_id: str,
+    twitch_login: str,
+) -> str:
+    from eventsub import eventsub_callback_url, eventsub_secret
+
+    callback = eventsub_callback_url()
+    if not callback:
+        raise RuntimeError("no_callback")
+    uid = str(twitch_user_id)
+    sub_id = twitch.create_guest_star_eventsub(
+        broadcaster_id=uid,
+        moderator_id=uid,
+        callback=callback,
+        secret=eventsub_secret(),
+    )
+    db.upsert_collab_alert(
+        owner_id,
+        enabled=True,
+        twitch_user_id=uid,
+        twitch_login=twitch_login,
+        refresh_token=refresh,
+        eventsub_id=sub_id,
+    )
+    return sub_id
+
+
+async def maybe_prompt_collab_oauth(
+    bot: Any,
+    db: Database,
+    twitch: TwitchClient,
+    user_id: int,
+    lang: str,
+) -> bool:
+    """Send OAuth prompt if Guest Star scope is missing. True if prompt sent."""
+    from bot_helpers import with_oauth_legal
+    from config import twitch_oauth_redirect_uri
+    from health import create_pending_login_state
+
+    row = db.get_collab_alert(user_id)
+    if row and row.enabled and row.eventsub_id and row.refresh_token:
+        try:
+            token_data = twitch.refresh_user_token(row.refresh_token)
+            access = token_data.get("access_token") or ""
+            refresh = token_data.get("refresh_token") or row.refresh_token
+            if access and twitch.token_has_scope(access, GUEST_STAR_SCOPE):
+                if refresh != row.refresh_token:
+                    db.upsert_collab_alert(
+                        user_id,
+                        enabled=True,
+                        twitch_user_id=row.twitch_user_id,
+                        twitch_login=row.twitch_login,
+                        refresh_token=refresh,
+                        eventsub_id=row.eventsub_id,
+                    )
+                return False
+        except Exception:
+            pass
+    # Try any fan-out store with a refresh token.
+    refresh = ""
+    if row and row.refresh_token:
+        refresh = row.refresh_token
+    else:
+        sync = db.get_twitch_sync(user_id)
+        if sync and sync.refresh_token:
+            refresh = sync.refresh_token
+    if refresh:
+        try:
+            token_data = twitch.refresh_user_token(refresh)
+            access = token_data.get("access_token") or ""
+            new_refresh = token_data.get("refresh_token") or refresh
+            if access and twitch.token_has_scope(access, GUEST_STAR_SCOPE):
+                info = twitch.validate_user_token(access) or {}
+                twitch_user_id = str(info.get("user_id") or "")
+                twitch_login = str(info.get("login") or "")
+                if twitch_user_id:
+                    enable_collab_eventsub(
+                        db,
+                        twitch,
+                        user_id,
+                        refresh=new_refresh,
+                        twitch_user_id=twitch_user_id,
+                        twitch_login=twitch_login,
+                    )
+                    return False
+        except Exception as exc:
+            _log_collab_eventsub_failed(type(exc).__name__)
+
+    if not collab_oauth_ready():
+        await bot.send_message(user_id, t("collab_oauth_unavailable", lang))
+        return True
+    redirect = twitch_oauth_redirect_uri()
+    state = create_pending_login_state(user_id, lang, purpose="collab")
+    url = twitch.build_authorize_url(
+        redirect_uri=redirect, state=state, force_verify=True
+    )
+    await bot.send_message(
+        user_id,
+        with_oauth_legal(t("collab_oauth_prompt", lang), lang),
+        parse_mode=ParseMode.HTML,
+        reply_markup=InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton(
+                        t("collab_oauth_button", lang), url=url
+                    )
+                ]
+            ]
+        ),
+    )
+    return True
+
+
+async def complete_collab_oauth(
+    application: Application,
+    owner_id: int,
+    error: str | None,
+    token_info: dict[str, str] | None,
+) -> None:
+    from i18n import other_menu_inline
+    from oauth_tokens import apply_oauth_success_tokens, restore_after_twitch_oauth
+
+    db: Database = application.bot_data["db"]
+    twitch: TwitchClient = application.bot_data["twitch"]
+    lang = db.get_user_locale(owner_id) or DEFAULT_LOCALE
+    if error:
+        key = "oauth_denied" if error == "access_denied" else "collab_oauth_failed"
+        await application.bot.send_message(
+            owner_id,
+            t(key, lang),
+            reply_markup=other_menu_inline(lang, user_id=owner_id),
+        )
+        return
+    info = token_info or {}
+    if not info.get("access_token") or not info.get("twitch_user_id"):
+        await application.bot.send_message(
+            owner_id,
+            t("collab_oauth_failed", lang),
+            reply_markup=other_menu_inline(lang, user_id=owner_id),
+        )
+        return
+    access = info.get("access_token") or ""
+    if not twitch.token_has_scope(access, GUEST_STAR_SCOPE):
+        await application.bot.send_message(
+            owner_id,
+            t("collab_oauth_failed", lang),
+            reply_markup=other_menu_inline(lang, user_id=owner_id),
+        )
+        return
+    refresh = info.get("refresh_token") or ""
+    twitch_user_id = info.get("twitch_user_id") or ""
+    twitch_login = info.get("twitch_login") or ""
+    apply_oauth_success_tokens(db, owner_id, info)
+    await restore_after_twitch_oauth(application, owner_id)
+    try:
+        enable_collab_eventsub(
+            db,
+            twitch,
+            owner_id,
+            refresh=refresh,
+            twitch_user_id=twitch_user_id,
+            twitch_login=twitch_login,
+        )
+    except Exception as exc:
+        _log_collab_eventsub_failed(type(exc).__name__)
+        await application.bot.send_message(
+            owner_id,
+            t("collab_oauth_failed", lang),
+            reply_markup=other_menu_inline(lang, user_id=owner_id),
+        )
+        return
+    await application.bot.send_message(
+        owner_id,
+        t("collab_oauth_done", lang, login=twitch_login or "—"),
+        reply_markup=other_menu_inline(lang, user_id=owner_id),
+    )
+
+
+def ensure_collab_for_subscription(
+    db: Database,
+    twitch: TwitchClient,
+    sub: Subscription,
+) -> str:
+    """Enable EventSub when sub wants collab and OAuth login matches. Error key or ''."""
+    if not getattr(sub, "notify_on_collab", False):
+        return ""
+    if not collab_oauth_ready():
+        return "collab_oauth_unavailable"
+    row = db.get_collab_alert(sub.owner_id)
+    if not row or not row.refresh_token:
+        return "collab_needs_oauth"
+    try:
+        token_data = twitch.refresh_user_token(row.refresh_token)
+        access = token_data.get("access_token") or ""
+        refresh = token_data.get("refresh_token") or row.refresh_token
+        if not access or not twitch.token_has_scope(access, GUEST_STAR_SCOPE):
+            return "collab_needs_oauth"
+        info = twitch.validate_user_token(access) or {}
+        login = str(info.get("login") or row.twitch_login or "").strip().lower()
+        uid = str(info.get("user_id") or row.twitch_user_id or "")
+        sub_login = (sub.twitch_username or "").strip().lower()
+        if not login or not sub_login or login != sub_login:
+            return "collab_login_mismatch"
+        if not uid:
+            return "collab_oauth_failed"
+        enable_collab_eventsub(
+            db,
+            twitch,
+            sub.owner_id,
+            refresh=refresh,
+            twitch_user_id=uid,
+            twitch_login=login,
+        )
+    except Exception as exc:
+        _log_collab_eventsub_failed(type(exc).__name__)
+        return "collab_oauth_failed"
+    return ""
+
+
+async def notify_collab_guest_live(application: Application, event: Any) -> None:
+    from eventsub import format_collab_alert
+    from handlers.delivery import _send_notification
+    import premium as prem
+
+    if str(getattr(event, "state", "") or "").lower() != "live":
+        return
+    host_id = str(getattr(event, "host_user_id", "") or "")
+    guest_id = str(getattr(event, "guest_user_id", "") or "")
+    session_id = str(getattr(event, "session_id", "") or "")
+    if not host_id or not guest_id:
+        return
+    # Ignore host's own slot updates.
+    if guest_id == host_id:
+        return
+    slot = str(getattr(event, "slot_id", "") or "")
+    if slot == "0":
+        return
+
+    db: Database = application.bot_data["db"]
+    twitch: TwitchClient = application.bot_data["twitch"]
+
+    if session_id and not db.claim_collab_guest_seen(session_id, guest_id):
+        return
+
+    subs = db.list_collab_subscriptions_for_host(host_id)
+    if not subs:
+        return
+
+    host_login = str(getattr(event, "host_user_login", "") or "")
+    host_name = str(getattr(event, "host_user_name", "") or host_login)
+    guest_login = str(getattr(event, "guest_user_login", "") or "")
+    guest_name = str(getattr(event, "guest_user_name", "") or guest_login)
+
+    for sub in subs:
+        if db.is_bot_blocked(sub.owner_id):
+            continue
+        from bot_helpers import _user_notifications_paused
+
+        if _user_notifications_paused(db, sub.owner_id):
+            continue
+        delivery_sub = prem.subscription_for_delivery(db, sub)
+        if not getattr(delivery_sub, "notify_on_collab", False):
+            continue
+        lang = db.get_user_locale(sub.owner_id) or DEFAULT_LOCALE
+        text = format_collab_alert(
+            lang,
+            host_login=host_login or sub.twitch_username,
+            host_name=host_name or sub.twitch_username,
+            guest_login=guest_login,
+            guest_name=guest_name,
+        )
+        try:
+            await _send_notification(
+                application.bot,
+                db,
+                delivery_sub,
+                text,
+                alert_type="collab",
+                stream=None,
+                stream_id=session_id or "",
+                twitch=twitch,
+                bot_data=application.bot_data,
+            )
+        except Forbidden:
+            from handlers.delivery import apply_user_blocked
+
+            apply_user_blocked(db, sub.owner_id, source="collab")
+        except BadRequest as exc:
+            logger.warning(
+                "Cannot send collab alert sub=%s: %s", sub.id, exc
+            )
+
+
+async def on_collab_eventsub_revoked(
+    application: Application, twitch_user_id: str
+) -> None:
+    db: Database = application.bot_data["db"]
+    owner_ids = db.disable_collab_alerts_for_twitch_user(twitch_user_id)
+    for owner_id in owner_ids:
+        if db.is_bot_blocked(owner_id):
+            continue
+        from bot_helpers import _user_notifications_paused
+
+        if _user_notifications_paused(db, owner_id):
+            continue
+        lang = db.get_user_locale(owner_id) or DEFAULT_LOCALE
+        try:
+            await application.bot.send_message(
+                owner_id, t("collab_eventsub_revoked", lang)
+            )
+        except Forbidden:
+            from handlers.delivery import apply_user_blocked
+
+            apply_user_blocked(db, owner_id, source="collab_revoke")
+        except BadRequest as exc:
+            logger.warning(
+                "Cannot send collab revoke notice to %s: %s", owner_id, exc
+            )

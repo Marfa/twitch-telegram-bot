@@ -2588,6 +2588,7 @@ def advanced_options_keyboard(
     want_schedule_cancel: bool = False,
     want_schedule_block_repeats: bool = False,
     want_multistream: bool = False,
+    want_collab: bool = False,
     want_top_donations: bool = False,
     want_categories: bool = False,
     want_repeats: bool = False,
@@ -2610,6 +2611,7 @@ def advanced_options_keyboard(
     show_schedule_block_repeats: bool = False,
     show_schedule_cancel: bool = False,
     show_multistream: bool = False,
+    show_collab: bool = False,
     show_top_donations: bool = False,
     show_categories: bool = False,
     show_streamer_topic: bool = False,
@@ -2654,6 +2656,7 @@ def advanced_options_keyboard(
         "schedule_block_repeats": want_schedule_block_repeats,
         "schedule_cancel": want_schedule_cancel,
         "multistream": want_multistream,
+        "collab": want_collab,
         "streamer_topic": want_streamer_topic,
     }
     show = {
@@ -2673,6 +2676,7 @@ def advanced_options_keyboard(
         "schedule_block_repeats": show_schedule_block_repeats,
         "schedule_cancel": show_schedule_cancel,
         "multistream": show_multistream,
+        "collab": show_collab,
         "streamer_topic": show_streamer_topic,
     }
 
@@ -4504,6 +4508,8 @@ def edit_options_keyboard(
     notify_on_schedule_cancel: bool = False,
     show_schedule_cancel: bool = False,
     show_multistream: bool = False,
+    show_collab: bool = False,
+    notify_on_collab: bool = False,
     show_top_donations: bool = False,
     show_repeats_overlap: bool = False,
     block_overlap: bool = False,
@@ -4670,6 +4676,13 @@ def edit_options_keyboard(
             if show_advanced and show_multistream:
                 ms_mark = "✅ " if multistream_count > 0 else "⬜️ "
                 rows.append([_btn(ms_mark + t(ADVOPT_LABEL_KEY[sid], lang), field)])
+            continue
+        if sid == "collab":
+            if show_advanced and show_collab:
+                collab_mark = "✅ " if notify_on_collab else "⬜️ "
+                rows.append(
+                    [_btn(collab_mark + t(ADVOPT_LABEL_KEY[sid], lang), field)]
+                )
             continue
         if sid == "top_donations":
             if show_advanced and show_top_donations:

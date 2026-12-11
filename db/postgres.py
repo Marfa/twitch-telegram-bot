@@ -19,6 +19,7 @@ from .models import (
     AlertHistoryEntry,
     BotStats,
     ChatAuth,
+    CollabAlert,
     DeletedSubscriptionCartItem,
     DonationAlertsAuth,
     DropsAuth,
@@ -67,6 +68,7 @@ from .models import (
     _row_to_sub,
     _row_to_twitch_sync,
     _row_to_whisper_alert,
+    _row_to_collab_alert,
     _scheduled_broadcast_from_row,
     _subscription_cart_snapshot,
     dump_watch_filters,
@@ -440,6 +442,13 @@ class PostgresDatabase:
                 """
                 ALTER TABLE subscriptions
                 ADD COLUMN IF NOT EXISTS notify_on_category_change
+                BOOLEAN NOT NULL DEFAULT FALSE
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE subscriptions
+                ADD COLUMN IF NOT EXISTS notify_on_collab
                 BOOLEAN NOT NULL DEFAULT FALSE
                 """
             )
@@ -1247,6 +1256,35 @@ class PostgresDatabase:
                 """
                 CREATE INDEX IF NOT EXISTS idx_whisper_alerts_twitch_user
                 ON whisper_alerts(twitch_user_id)
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS collab_alerts (
+                    owner_id BIGINT PRIMARY KEY,
+                    enabled BOOLEAN NOT NULL DEFAULT FALSE,
+                    twitch_user_id TEXT NOT NULL DEFAULT '',
+                    twitch_login TEXT NOT NULL DEFAULT '',
+                    refresh_token TEXT NOT NULL DEFAULT '',
+                    eventsub_id TEXT NOT NULL DEFAULT '',
+                    paused_for_reauth BOOLEAN NOT NULL DEFAULT FALSE
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_collab_alerts_twitch_user
+                ON collab_alerts(twitch_user_id)
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS collab_guest_seen (
+                    session_id TEXT NOT NULL,
+                    guest_user_id TEXT NOT NULL,
+                    seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    PRIMARY KEY (session_id, guest_user_id)
+                )
                 """
             )
             cur.execute(
@@ -2290,6 +2328,7 @@ class PostgresDatabase:
         notify_on_live: bool = True,
         notify_on_end: bool = False,
         notify_on_category_change: bool = False,
+        notify_on_collab: bool = False,
         notify_on_drops: bool = False,
         drops_game_id: str = "",
         delete_other_alerts: bool = False,
@@ -2435,6 +2474,11 @@ owner_id, twitch_username, twitch_user_id,
             )
             row = cur.fetchone()
             sub_id = int(row["id"])
+            if notify_on_collab:
+                cur.execute(
+                    "UPDATE subscriptions SET notify_on_collab = TRUE WHERE id = %s",
+                    (sub_id,),
+                )
         self.clear_welcome_demo_due_at(owner_id)
         return sub_id
 
@@ -2939,6 +2983,7 @@ owner_id, twitch_username, twitch_user_id,
             "notify_on_live",
             "notify_on_end",
             "notify_on_category_change",
+            "notify_on_collab",
             "notify_on_drops",
             "drops_game_id",
             "faceit_player_id",
@@ -2990,6 +3035,7 @@ owner_id, twitch_username, twitch_user_id,
                 "notify_on_live",
                 "notify_on_end",
                 "notify_on_category_change",
+                "notify_on_collab",
                 "notify_on_drops",
                 "notify_faceit_match_ready",
                 "notify_faceit_match_finished",
@@ -4505,6 +4551,7 @@ owner_id, twitch_username, twitch_user_id,
             cur.execute("DELETE FROM subscriptions WHERE owner_id = %s", (uid,))
             cur.execute("DELETE FROM twitch_sync WHERE owner_id = %s", (uid,))
             cur.execute("DELETE FROM whisper_alerts WHERE owner_id = %s", (uid,))
+            cur.execute("DELETE FROM collab_alerts WHERE owner_id = %s", (uid,))
             cur.execute("DELETE FROM follow_monitor_events WHERE owner_id = %s", (uid,))
             cur.execute(
                 "DELETE FROM follow_monitor_followers WHERE owner_id = %s", (uid,)
@@ -7622,6 +7669,169 @@ owner_id, twitch_username, twitch_user_id,
             )
         return [int(r["owner_id"]) for r in rows]
 
+    def get_collab_alert(self, owner_id: int) -> CollabAlert | None:
+        from token_crypto import try_decrypt_secret
+
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                "SELECT * FROM collab_alerts WHERE owner_id = %s",
+                (owner_id,),
+            )
+            row = cur.fetchone()
+        if not row:
+            return None
+        alert = _row_to_collab_alert(row)
+        plain = try_decrypt_secret(alert.refresh_token)
+        if plain is None:
+            with self._conn() as conn:
+                cur = self._cursor(conn)
+                cur.execute(
+                    "UPDATE collab_alerts SET refresh_token = '' WHERE owner_id = %s",
+                    (owner_id,),
+                )
+            alert.refresh_token = ""
+        else:
+            alert.refresh_token = plain
+        return alert
+
+    def upsert_collab_alert(
+        self,
+        owner_id: int,
+        *,
+        enabled: bool,
+        twitch_user_id: str,
+        twitch_login: str,
+        refresh_token: str,
+        eventsub_id: str = "",
+    ) -> None:
+        from token_crypto import encrypt_secret
+
+        enc = encrypt_secret(refresh_token) if refresh_token else ""
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                INSERT INTO collab_alerts (
+                    owner_id, enabled, twitch_user_id, twitch_login,
+                    refresh_token, eventsub_id, paused_for_reauth
+                ) VALUES (%s, %s, %s, %s, %s, %s, FALSE)
+                ON CONFLICT(owner_id) DO UPDATE SET
+                    enabled = EXCLUDED.enabled,
+                    twitch_user_id = EXCLUDED.twitch_user_id,
+                    twitch_login = EXCLUDED.twitch_login,
+                    refresh_token = EXCLUDED.refresh_token,
+                    eventsub_id = EXCLUDED.eventsub_id,
+                    paused_for_reauth = FALSE
+                """,
+                (
+                    owner_id,
+                    bool(enabled),
+                    twitch_user_id,
+                    twitch_login,
+                    enc,
+                    eventsub_id,
+                ),
+            )
+
+    def disable_collab_alerts_for_twitch_user(self, twitch_user_id: str) -> list[int]:
+        if not twitch_user_id:
+            return []
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT owner_id FROM collab_alerts
+                WHERE twitch_user_id = %s AND enabled = TRUE
+                """,
+                (twitch_user_id,),
+            )
+            rows = cur.fetchall()
+            cur.execute(
+                """
+                UPDATE collab_alerts
+                SET enabled = FALSE, eventsub_id = ''
+                WHERE twitch_user_id = %s
+                """,
+                (twitch_user_id,),
+            )
+        return [int(r["owner_id"]) for r in rows]
+
+    def list_collab_subscriptions_for_host(
+        self, twitch_user_id: str
+    ) -> list[Subscription]:
+        if not twitch_user_id:
+            return []
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT * FROM subscriptions
+                WHERE twitch_user_id = %s
+                  AND enabled = TRUE
+                  AND COALESCE(notify_on_collab, FALSE) = TRUE
+                  AND COALESCE(delivery_paused, FALSE) = FALSE
+                  AND COALESCE(trial_paused, FALSE) = FALSE
+                ORDER BY id
+                """,
+                (twitch_user_id,),
+            )
+            rows = cur.fetchall()
+        return [_row_to_sub(r) for r in rows]
+
+    def claim_collab_guest_seen(self, session_id: str, guest_user_id: str) -> bool:
+        sid = str(session_id or "").strip()
+        gid = str(guest_user_id or "").strip()
+        if not sid or not gid:
+            return True
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                INSERT INTO collab_guest_seen (session_id, guest_user_id, seen_at)
+                VALUES (%s, %s, NOW())
+                ON CONFLICT DO NOTHING
+                RETURNING session_id
+                """,
+                (sid, gid),
+            )
+            return cur.fetchone() is not None
+
+    def take_collab_paused_for_reauth(self, owner_id: int) -> CollabAlert | None:
+        from token_crypto import try_decrypt_secret
+
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT * FROM collab_alerts
+                WHERE owner_id = %s AND COALESCE(paused_for_reauth, FALSE) = TRUE
+                """,
+                (owner_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            cur.execute(
+                """
+                UPDATE collab_alerts SET paused_for_reauth = FALSE WHERE owner_id = %s
+                """,
+                (owner_id,),
+            )
+        alert = _row_to_collab_alert(row)
+        plain = try_decrypt_secret(alert.refresh_token)
+        if plain is None:
+            with self._conn() as conn:
+                cur = self._cursor(conn)
+                cur.execute(
+                    "UPDATE collab_alerts SET refresh_token = '' WHERE owner_id = %s",
+                    (owner_id,),
+                )
+            alert.refresh_token = ""
+        else:
+            alert.refresh_token = plain
+        return alert
+
     def get_follow_monitor(self, owner_id: int) -> FollowMonitor | None:
         from token_crypto import try_decrypt_secret
 
@@ -7879,6 +8089,19 @@ owner_id, twitch_username, twitch_user_id,
             )
             cur.execute(
                 """
+                INSERT INTO collab_alerts (
+                    owner_id, enabled, twitch_user_id, twitch_login,
+                    refresh_token, eventsub_id, paused_for_reauth
+                ) VALUES (%s, FALSE, %s, %s, %s, '', FALSE)
+                ON CONFLICT (owner_id) DO UPDATE SET
+                    twitch_user_id = EXCLUDED.twitch_user_id,
+                    twitch_login = EXCLUDED.twitch_login,
+                    refresh_token = EXCLUDED.refresh_token
+                """,
+                (owner_id, twitch_user_id, twitch_login, enc),
+            )
+            cur.execute(
+                """
                 INSERT INTO chat_auth (
                     owner_id, twitch_user_id, twitch_login, refresh_token
                 ) VALUES (%s, %s, %s, %s)
@@ -7942,6 +8165,14 @@ owner_id, twitch_username, twitch_user_id,
             cur.execute(
                 """
                 UPDATE whisper_alerts
+                SET refresh_token = '', eventsub_id = ''
+                WHERE owner_id = %s
+                """,
+                (owner_id,),
+            )
+            cur.execute(
+                """
+                UPDATE collab_alerts
                 SET refresh_token = '', eventsub_id = ''
                 WHERE owner_id = %s
                 """,
@@ -8052,6 +8283,20 @@ owner_id, twitch_username, twitch_user_id,
                     (owner_id,),
                 )
                 whisper_paused = True
+            cur.execute(
+                "SELECT enabled FROM collab_alerts WHERE owner_id = %s",
+                (owner_id,),
+            )
+            crow = cur.fetchone()
+            if crow and bool(crow["enabled"]):
+                cur.execute(
+                    """
+                    UPDATE collab_alerts
+                    SET enabled = FALSE, eventsub_id = '', paused_for_reauth = TRUE
+                    WHERE owner_id = %s
+                    """,
+                    (owner_id,),
+                )
         return subs, whisper_paused
 
     def list_subscriptions_paused_for_reauth(self, owner_id: int) -> list[Subscription]:

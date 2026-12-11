@@ -81,6 +81,26 @@ async def restore_after_twitch_oauth(
                 type(exc).__name__,
             )
 
+    paused_collab = db.take_collab_paused_for_reauth(owner_id)
+    if paused_collab and paused_collab.refresh_token and paused_collab.twitch_user_id:
+        try:
+            from handlers.collab import enable_collab_eventsub
+
+            enable_collab_eventsub(
+                db,
+                twitch,
+                owner_id,
+                refresh=paused_collab.refresh_token,
+                twitch_user_id=paused_collab.twitch_user_id,
+                twitch_login=paused_collab.twitch_login,
+            )
+        except Exception as exc:
+            logger.warning(
+                "collab restore after reauth failed owner=%s: %s",
+                owner_id,
+                type(exc).__name__,
+            )
+
     sync_optional_jobs(application.job_queue, db)
 
     # Schedule publish/vacation reuse this restore but must not force an early

@@ -287,9 +287,11 @@ _hostkey_login_on_event: HostkeyLoginHandler | None = None
 _HOSTKEY_BODY_MAX = 64_000
 
 EventSubWhisperHandler = Callable[[Any], Awaitable[None]]
+EventSubGuestStarHandler = Callable[[Any], Awaitable[None]]
 EventSubRevokeHandler = Callable[[str], Awaitable[None]]
 _eventsub_loop: asyncio.AbstractEventLoop | None = None
 _eventsub_on_whisper: EventSubWhisperHandler | None = None
+_eventsub_on_guest_star: EventSubGuestStarHandler | None = None
 _eventsub_on_revoke: EventSubRevokeHandler | None = None
 
 
@@ -478,10 +480,13 @@ def register_eventsub_bridge(
     *,
     on_whisper: EventSubWhisperHandler,
     on_revoke: EventSubRevokeHandler,
+    on_guest_star: EventSubGuestStarHandler | None = None,
 ) -> None:
-    global _eventsub_loop, _eventsub_on_whisper, _eventsub_on_revoke
+    global _eventsub_loop, _eventsub_on_whisper, _eventsub_on_guest_star
+    global _eventsub_on_revoke
     _eventsub_loop = loop
     _eventsub_on_whisper = on_whisper
+    _eventsub_on_guest_star = on_guest_star
     _eventsub_on_revoke = on_revoke
 
 
@@ -788,6 +793,24 @@ def _schedule_eventsub_whisper(event: Any) -> None:
     fut.add_done_callback(_done)
 
 
+def _schedule_eventsub_guest_star(event: Any) -> None:
+    if _eventsub_loop is None or _eventsub_on_guest_star is None:
+        logger.error("EventSub Guest Star with no bridge registered")
+        return
+    fut = asyncio.run_coroutine_threadsafe(
+        _eventsub_on_guest_star(event),
+        _eventsub_loop,
+    )
+
+    def _done(f: Any) -> None:
+        try:
+            f.result()
+        except Exception:
+            logger.exception("EventSub Guest Star notify failed")
+
+    fut.add_done_callback(_done)
+
+
 def _schedule_eventsub_revoke(twitch_user_id: str) -> None:
     if not twitch_user_id:
         return
@@ -828,6 +851,8 @@ def _handle_eventsub_post(
     )
     if result.whisper is not None:
         _schedule_eventsub_whisper(result.whisper)
+    if result.guest_star is not None:
+        _schedule_eventsub_guest_star(result.guest_star)
     if result.revoked_user_id:
         _schedule_eventsub_revoke(result.revoked_user_id)
     return result.status, result.body, result.content_type

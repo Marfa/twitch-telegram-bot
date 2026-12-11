@@ -1697,5 +1697,17 @@
   "edit_faceit": "FACEIT",
   "faceit_twitch_clear": "Clear FACEIT",
   "faceit_link_cleared": "FACEIT link cleared.",
-  "faceit_link_saved": "FACEIT nickname saved."
+  "faceit_link_saved": "FACEIT nickname saved.",
+  "advanced_options_collab": "Підтримка колаб ⭐",
+  "advanced_options_hint_collab": "• Підтримка колаб ⭐ — сповіщення, коли гість став live у Guest Star (Stream Together) на вашому каналі, з посиланнями на обидва канали",
+  "collab_oauth_prompt": "Авторизуйте Twitch, щоб бот дізнавався про колаб (Guest Star / Stream Together) на <b>вашому</b> каналі.\n\nКоли гість стане live, надійде сповіщення на кшталт «Стрімлю разом із …» з посиланнями на ваш стрім і стрім гостя.",
+  "collab_oauth_button": "Авторизувати Twitch",
+  "collab_oauth_unavailable": "Авторизація Twitch для колабів зараз недоступна. Перевірте налаштування бота (OAuth / EventSub).",
+  "collab_oauth_failed": "Не вдалося підключити Guest Star. Спробуйте авторизуватися знову.",
+  "collab_oauth_done": "Колаби підключено для каналу <b>{login}</b>. Коли гість стане live у Guest Star, надійде сповіщення.",
+  "collab_login_mismatch": "«Підтримка колаб» працює лише для підписки на <b>ваш</b> Twitch-логін (той самий акаунт, що в авторизації).",
+  "collab_needs_oauth": "Потрібна авторизація Twitch з доступом Guest Star.",
+  "collab_eventsub_revoked": "Twitch вимкнув підписку Guest Star. Увімкніть «Підтримка колаб» знову і за потреби авторизуйтеся ще раз.",
+  "collab_alert_message": "🤝 Стрімлю разом із <b>{guest_name}</b> ({guest_login})\n\n<a href=\"{host_url}\">Стрім {host_login}</a>\n<a href=\"{guest_url}\">Стрім {guest_login}</a>",
+  "sub_list_collab": "Колаб"
 }

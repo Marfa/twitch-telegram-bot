@@ -2335,6 +2335,8 @@ def _edit_options_for_sub(
         and bool((getattr(sub, "schedule_cancel_template", "") or "").strip()),
         show_schedule_cancel=alert_type == "upcoming",
         show_multistream=alert_type == "live",
+        show_collab=alert_type == "live",
+        notify_on_collab=bool(getattr(sub, "notify_on_collab", False)),
         show_top_donations=show_top_donations,
         show_repeats_overlap=show_repeats_overlap,
         block_overlap=bool(getattr(sub, "block_overlap", False)),
@@ -3001,11 +3003,22 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         async def on_eventsub_whisper(event: Any) -> None:
             await notify_whisper_received(application, event)
 
+        async def on_eventsub_guest_star(event: Any) -> None:
+            from handlers.collab import notify_collab_guest_live
+
+            await notify_collab_guest_live(application, event)
+
         async def on_eventsub_revoke(twitch_user_id: str) -> None:
+            from handlers.collab import on_collab_eventsub_revoked
+
             await on_whisper_eventsub_revoked(application, twitch_user_id)
+            await on_collab_eventsub_revoked(application, twitch_user_id)
 
         register_eventsub_bridge(
-            loop, on_whisper=on_eventsub_whisper, on_revoke=on_eventsub_revoke
+            loop,
+            on_whisper=on_eventsub_whisper,
+            on_revoke=on_eventsub_revoke,
+            on_guest_star=on_eventsub_guest_star,
         )
 
         # Ready only after Application init — avoid deploy cutting over before polling.

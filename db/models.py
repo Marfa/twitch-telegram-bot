@@ -549,6 +549,7 @@ class Subscription:
     notify_on_live: bool
     notify_on_end: bool
     notify_on_category_change: bool
+    notify_on_collab: bool = False
     notify_on_drops: bool = False
     drops_game_id: str = ""
     ignore_keywords: str = ""
@@ -926,6 +927,7 @@ def subscription_from_cart_snapshot(
         notify_on_live=bool(p.get("notify_on_live", True)),
         notify_on_end=bool(p.get("notify_on_end")),
         notify_on_category_change=bool(p.get("notify_on_category_change")),
+        notify_on_collab=bool(p.get("notify_on_collab")),
         notify_on_drops=bool(p.get("notify_on_drops")),
         drops_game_id=str(p.get("drops_game_id") or ""),
         ignore_keywords=str(p.get("ignore_keywords") or ""),
@@ -1045,6 +1047,7 @@ def _subscription_cart_snapshot(sub: Subscription) -> dict[str, Any]:
         "notify_on_live": bool(sub.notify_on_live),
         "notify_on_end": bool(sub.notify_on_end),
         "notify_on_category_change": bool(sub.notify_on_category_change),
+        "notify_on_collab": bool(getattr(sub, "notify_on_collab", False)),
         "notify_on_drops": bool(sub.notify_on_drops),
         "drops_game_id": sub.drops_game_id or "",
         "faceit_player_id": str(getattr(sub, "faceit_player_id", "") or ""),
@@ -1143,6 +1146,17 @@ class TwitchSync:
 
 @dataclass
 class WhisperAlert:
+    owner_id: int
+    enabled: bool
+    twitch_user_id: str
+    twitch_login: str
+    refresh_token: str
+    eventsub_id: str
+    paused_for_reauth: bool = False
+
+
+@dataclass
+class CollabAlert:
     owner_id: int
     enabled: bool
     twitch_user_id: str
@@ -1558,6 +1572,20 @@ def _row_to_whisper_alert(row: Any) -> WhisperAlert:
     )
 
 
+def _row_to_collab_alert(row: Any) -> CollabAlert:
+    return CollabAlert(
+        owner_id=int(row["owner_id"]),
+        enabled=bool(row["enabled"]),
+        twitch_user_id=str(row["twitch_user_id"] or ""),
+        twitch_login=str(row["twitch_login"] or ""),
+        refresh_token=str(row["refresh_token"] or ""),
+        eventsub_id=str(row["eventsub_id"] or ""),
+        paused_for_reauth=(
+            bool(row["paused_for_reauth"]) if "paused_for_reauth" in row.keys() else False
+        ),
+    )
+
+
 def _row_to_chat_auth(row: Any) -> ChatAuth:
     return ChatAuth(
         owner_id=int(row["owner_id"]),
@@ -1825,6 +1853,9 @@ def _row_to_sub(row: Any) -> Subscription:
         notify_on_end=bool(row["notify_on_end"]) if "notify_on_end" in keys else False,
         notify_on_category_change=bool(row["notify_on_category_change"])
         if "notify_on_category_change" in keys
+        else False,
+        notify_on_collab=bool(row["notify_on_collab"])
+        if "notify_on_collab" in keys
         else False,
         notify_on_drops=bool(row["notify_on_drops"]) if "notify_on_drops" in keys else False,
         drops_game_id=str(row["drops_game_id"] or "") if "drops_game_id" in keys else "",
