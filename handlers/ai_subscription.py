@@ -209,34 +209,77 @@ async def receive_ai_subscription_text(
 
     intent: SubscriptionIntent = result
     twitch: TwitchClient = context.application.bot_data["twitch"]
+    platform = (intent.platform or "twitch").strip().lower()
 
-    login = twitch.parse_username(intent.twitch_login) or intent.twitch_login
-    try:
-        user = await asyncio.to_thread(twitch.get_user, login)
-    except Exception:
-        logger.exception("ai_sub helix lookup failed for %s", login)
-        user = None
-    if not user:
-        _log_ai_sub_prompt(
-            db,
-            user_id,
-            prompt_text=text,
-            outcome="channel_not_found",
-            source=source,
-            alert_type=intent.alert_type,
-            twitch_login=login,
-            dest=intent.dest,
-        )
-        await update.effective_message.reply_text(
-            t("ai_sub_channel_not_found", lang, login=html_escape(login)),
-            parse_mode=ParseMode.HTML,
-            reply_markup=ai_sub_prompt_keyboard(lang),
-        )
-        return states["AI_SUB_PROMPT"]
+    if platform not in ("", "twitch"):
+        # Non-Twitch platforms: no Helix lookup, synthetic subscription id.
+        import stream_platforms as sp
 
-    helix_login = str(user.get("login") or login).lower()
-    display = str(user.get("display_name") or helix_login)
-    twitch_user_id = str(user.get("id") or "")
+        ext = (
+            sp.parse_external_stream_url(intent.stream_url)
+            if intent.stream_url
+            else None
+        )
+        if ext is None:
+            ext = sp.channel_from_subscription(
+                stream_platform=platform,
+                twitch_username=intent.twitch_login,
+                twitch_user_id="",
+                stream_url=intent.stream_url,
+            )
+        if ext is None:
+            _log_ai_sub_prompt(
+                db,
+                user_id,
+                prompt_text=text,
+                outcome="rejected",
+                source=source,
+                reject_reason="external_not_parsed",
+            )
+            await update.effective_message.reply_text(
+                t("channel_external_not_parsed", lang),
+                reply_markup=ai_sub_prompt_keyboard(lang),
+            )
+            analytics.capture(
+                user_id, "ai_sub_rejected", {"reason": "external_not_parsed"}
+            )
+            return states["AI_SUB_PROMPT"]
+        platform = ext.platform
+        helix_login = str(ext.channel_id or "").strip()
+        display = str(ext.label or helix_login).strip() or helix_login
+        twitch_user_id = sp.external_user_id(platform, helix_login)
+        stream_url = str(ext.url or "").strip()
+        display = f"{display} ({t(f'platform_{platform}', lang)})"
+    else:
+        platform = "twitch"
+        stream_url = ""
+        login = twitch.parse_username(intent.twitch_login) or intent.twitch_login
+        try:
+            user = await asyncio.to_thread(twitch.get_user, login)
+        except Exception:
+            logger.exception("ai_sub helix lookup failed for %s", login)
+            user = None
+        if not user:
+            _log_ai_sub_prompt(
+                db,
+                user_id,
+                prompt_text=text,
+                outcome="channel_not_found",
+                source=source,
+                alert_type=intent.alert_type,
+                twitch_login=login,
+                dest=intent.dest,
+            )
+            await update.effective_message.reply_text(
+                t("ai_sub_channel_not_found", lang, login=html_escape(login)),
+                parse_mode=ParseMode.HTML,
+                reply_markup=ai_sub_prompt_keyboard(lang),
+            )
+            return states["AI_SUB_PROMPT"]
+
+        helix_login = str(user.get("login") or login).lower()
+        display = str(user.get("display_name") or helix_login)
+        twitch_user_id = str(user.get("id") or "")
 
     if intent.alert_type != "live":
         entitled = await prem.has_feature(
@@ -269,7 +312,12 @@ async def receive_ai_subscription_text(
             t("ai_sub_advanced_premium_note", lang)
         )
 
-    template = intent.message_template or t("import_default_template", lang)
+    if intent.message_template:
+        template = intent.message_template
+    elif platform == "twitch":
+        template = t("import_default_template", lang)
+    else:
+        template = t("ai_sub_external_template", lang)
     dest = intent.dest if intent.dest in ("dm", "group", "channel") else "dm"
 
     context.user_data["ai_sub_intent"] = intent_to_dict(
@@ -279,6 +327,8 @@ async def receive_ai_subscription_text(
             dest=dest,
             message_template=template,
             advanced_requested=list(intent.advanced_requested),
+            platform=platform,
+            stream_url=stream_url,
         )
     )
     context.user_data["ai_sub_twitch_user_id"] = twitch_user_id
@@ -450,6 +500,16 @@ def _apply_intent_to_wizard_user_data(
         context.user_data.pop("skip_schedule_check", None)
         context.user_data["notify_on_live"] = False
         context.user_data["notify_on_end"] = False
+
+    platform = (intent.platform or "twitch").strip().lower()
+    if platform not in ("", "twitch"):
+        context.user_data["external_stream"] = True
+        context.user_data["stream_platform"] = platform
+        context.user_data["stream_url"] = intent.stream_url
+    else:
+        context.user_data.pop("external_stream", None)
+        context.user_data["stream_platform"] = "twitch"
+        context.user_data["stream_url"] = ""
 
     context.user_data["twitch_username"] = intent.twitch_login
     context.user_data["twitch_user_id"] = twitch_user_id

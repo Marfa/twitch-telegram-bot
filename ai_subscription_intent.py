@@ -13,6 +13,44 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_ALERT_TYPES = frozenset({"live", "end", "category", "upcoming"})
 ALLOWED_DEST = frozenset({"dm", "group", "channel"})
+# Non-Twitch platforms use the simplified (live-only) alert flow.
+EXTERNAL_PLATFORMS = frozenset({"youtube", "tiktok", "vkplay", "goodgame", "kick"})
+PLATFORMS = frozenset({"twitch"}) | EXTERNAL_PLATFORMS
+
+_PLATFORM_ALIASES = {
+    "twitch": "twitch",
+    "твич": "twitch",
+    "твитч": "twitch",
+    "youtube": "youtube",
+    "yt": "youtube",
+    "ютуб": "youtube",
+    "tiktok": "tiktok",
+    "тикток": "tiktok",
+    "тик ток": "tiktok",
+    "vkplay": "vkplay",
+    "vk play": "vkplay",
+    "vkvideo": "vkplay",
+    "vk video": "vkplay",
+    "vk": "vkplay",
+    "вк": "vkplay",
+    "вк плей": "vkplay",
+    "goodgame": "goodgame",
+    "gg": "goodgame",
+    "гудгейм": "goodgame",
+    "kick": "kick",
+    "кик": "kick",
+}
+
+
+def normalize_platform(raw: Any) -> str | None:
+    """Model platform value → canonical slug. Empty means Twitch. None = unknown."""
+    key = str(raw or "").strip().lower().replace("-", " ").replace("_", " ")
+    key = re.sub(r"\s+", " ", key)
+    if not key:
+        return "twitch"
+    return _PLATFORM_ALIASES.get(key) or _PLATFORM_ALIASES.get(
+        key.replace(" ", "")
+    )
 ADVANCED_HINTS = frozenset(
     {
         "delay",
@@ -35,17 +73,20 @@ ADVANCED_HINTS = frozenset(
     }
 )
 
-_SYSTEM_PROMPT = """You extract Twitch stream-alert subscription intents for a Telegram bot.
+_SYSTEM_PROMPT = """You extract stream-alert subscription intents for a Telegram bot.
 
 Reply with ONE JSON object only. No markdown. No prose. No answers to questions.
 
 Schema when the user wants to create a stream alert subscription:
-{"ok":true,"alert_type":"live"|"end"|"category"|"upcoming","twitch_login":"<login without @>","dest":"dm"|"group"|"channel"|null,"message_template":"<optional telegram template with {username} {game} {name} {url} or null>","advanced_requested":["delay","ignore_keywords",...]}
+{"ok":true,"platform":"twitch"|"youtube"|"tiktok"|"vkplay"|"goodgame"|"kick","alert_type":"live"|"end"|"category"|"upcoming","twitch_login":"<channel login/handle without @>","stream_url":"<stream URL for non-Twitch platforms, or null>","dest":"dm"|"group"|"channel"|null,"message_template":"<optional telegram template with {username} {game} {name} {url} or null>","advanced_requested":["delay","ignore_keywords",...]}
 
 Rules:
 - ok=true ONLY for creating/configuring a stream alert subscription (go-live, end, category change, upcoming schedule).
-- twitch_login: Twitch login or channel name from the text. Strip @ and URLs to login. Required for ok=true.
-- A bare Twitch login, @login, or twitch.tv/<login> URL alone (no other request) is ok=true with alert_type=live, dest=dm, message_template=null.
+- platform: "twitch" by default when the text does not name a platform. Use "youtube", "tiktok", "vkplay", "goodgame" or "kick" when the text names that platform or contains its link. Recognize names in any language (e.g. «ютуб», «тикток», «вк плей», «гудгейм», «кик»).
+- stream_url: the stream/channel URL for a non-Twitch platform (youtube.com, youtu.be, tiktok.com, vkvideo.ru, goodgame.ru, kick.com). null otherwise.
+- Non-Twitch platforms support alert_type "live" only. If the user asks for end/category/upcoming on such a platform: {"ok":false,"reason":"unsupported"}.
+- twitch_login: channel login or handle from the text. Strip @ and URLs to login. Required for ok=true on any platform.
+- A bare Twitch login, @login, or twitch.tv/<login> URL alone (no other request) is ok=true with platform=twitch, alert_type=live, dest=dm, message_template=null.
 - alert_type default "live" if unspecified.
 - dest: dm=private messages, group=Telegram group, channel=Telegram channel. null if unspecified (treated as dm).
 - message_template: only if the user dictated alert text; else null. Keep placeholders like {username}.
@@ -56,7 +97,7 @@ Rules:
   {"ok":false,"reason":"unclear"}
 - If they want unsupported alert kinds (Drops, FACEIT, game watch, releases, giveaways):
   {"ok":false,"reason":"unsupported"}
-Never invent a Twitch login that is not present or clearly implied in the user text.
+Never invent a channel login that is not present or clearly implied in the user text.
 Never output assistant chatter."""
 
 
@@ -67,6 +108,8 @@ class SubscriptionIntent:
     dest: str
     message_template: str | None = None
     advanced_requested: list[str] = field(default_factory=list)
+    platform: str = "twitch"
+    stream_url: str = ""
 
 
 @dataclass(frozen=True)
@@ -110,10 +153,36 @@ def parse_intent_payload(raw: str) -> SubscriptionIntent | IntentReject:
     if alert_type not in ALLOWED_ALERT_TYPES:
         return IntentReject("unsupported")
 
-    login = str(data.get("twitch_login") or "").strip().lstrip("@").lower()
+    platform = normalize_platform(data.get("platform"))
+    if platform is None:
+        return IntentReject("unsupported")
+
+    stream_url = str(
+        data.get("stream_url") or data.get("url") or ""
+    ).strip()[:500]
+    parsed_channel = None
+    if stream_url:
+        from stream_platforms import parse_external_stream_url
+
+        parsed_channel = parse_external_stream_url(stream_url)
+        if parsed_channel is not None:
+            # A real non-Twitch link outranks a misspelled platform value.
+            platform = parsed_channel.platform
+            stream_url = parsed_channel.url or stream_url
+
+    login = str(data.get("twitch_login") or "").strip().lstrip("@")
     login = login.split("/")[-1].split("?")[0].strip()
-    if not login or not re.fullmatch(r"[a-z0-9_]{3,25}", login):
-        return IntentReject("unclear")
+    if platform == "twitch":
+        login = login.lower()
+        if not login or not re.fullmatch(r"[a-z0-9_]{3,25}", login):
+            return IntentReject("unclear")
+    else:
+        if not login and parsed_channel is not None:
+            login = parsed_channel.channel_id
+        if not login or not re.fullmatch(r"[\w.\-]{2,64}", login, re.UNICODE):
+            return IntentReject("unclear")
+        if alert_type != "live":
+            return IntentReject("unsupported")
 
     dest_raw = data.get("dest")
     if dest_raw is None or dest_raw == "":
@@ -148,6 +217,8 @@ def parse_intent_payload(raw: str) -> SubscriptionIntent | IntentReject:
         dest=dest,
         message_template=message_template,
         advanced_requested=advanced,
+        platform=platform,
+        stream_url=stream_url,
     )
 
 
@@ -171,6 +242,24 @@ def try_bare_channel_intent(user_text: str) -> SubscriptionIntent | None:
     text = text.split("?", 1)[0].split("#", 1)[0].rstrip("/")
     if not text:
         return None
+    # Non-Twitch stream link alone (YouTube / TikTok / VK Play / GoodGame / Kick).
+    from stream_platforms import (
+        looks_like_external_stream_url,
+        parse_external_stream_url,
+    )
+
+    if looks_like_external_stream_url(text):
+        ext = parse_external_stream_url(text)
+        if ext is not None:
+            return SubscriptionIntent(
+                alert_type="live",
+                twitch_login=ext.channel_id,
+                dest="dm",
+                message_template=None,
+                advanced_requested=[],
+                platform=ext.platform,
+                stream_url=ext.url,
+            )
     if TWITCH_TEAM_URL_RE.fullmatch(text):
         return None
     login: str | None = None
@@ -228,6 +317,8 @@ def intent_to_dict(intent: SubscriptionIntent) -> dict[str, Any]:
         "dest": intent.dest,
         "message_template": intent.message_template,
         "advanced_requested": list(intent.advanced_requested),
+        "platform": intent.platform,
+        "stream_url": intent.stream_url,
     }
 
 
