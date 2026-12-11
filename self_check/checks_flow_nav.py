@@ -6365,14 +6365,18 @@ async def _scenario_twitch_link_wizard_offer(db) -> None:
 
 async def _scenario_subscriptions_list_pages(db) -> None:
     """§4 list pagination — long list yields pages; flip keeps working."""
-    from handlers.subscriptions import list_subscriptions, on_list_page
+    from handlers.subscriptions import (
+        _PICK_PAGE_SIZE,
+        list_subscriptions,
+        on_list_page,
+    )
 
     # Earlier scenarios may leave mixed alert types; list then stops at type pick
     # without list_pages. Keep this case single-type (live only).
     for sub in list(db.get_subscriptions_by_owner(_FREE_UID)):
         db.delete_subscription(sub.id, _FREE_UID, to_cart=False)
 
-    for i in range(12):
+    for i in range(_PICK_PAGE_SIZE + 4):
         db.add_subscription(
             owner_id=_FREE_UID,
             twitch_username=f"pagechan{i}",
@@ -6398,11 +6402,12 @@ async def _scenario_subscriptions_list_pages(db) -> None:
         await list_subscriptions(update, ctx)
     cap.assert_turn("subscriptions_list_paged")
     pages = ctx.user_data.get("list_pages") or []
-    assert len(pages) >= 1
-    if len(pages) > 1:
-        update, query = _cb_update(_FREE_UID, "list_page:1", cap)
-        await on_list_page(update, ctx)
-        query.edit_message_text.assert_awaited()
+    # More cards than _PICK_PAGE_SIZE → at least two pages even with short lines.
+    assert len(pages) > 1
+    assert len(pages[0][1]) == _PICK_PAGE_SIZE
+    update, query = _cb_update(_FREE_UID, "list_page:1", cap)
+    await on_list_page(update, ctx)
+    query.edit_message_text.assert_awaited()
 
 
 async def _scenario_schedule_deep(db) -> None:

@@ -1399,12 +1399,16 @@ def _build_subs_list_pages(
     title: str,
     blocks: list[tuple[str, Subscription]],
 ) -> list[tuple[str, list[Subscription]]]:
+    # Cap by card count (_PICK_PAGE_SIZE) so large categories keep a usable
+    # keyboard; also split when HTML would exceed _SUBS_LIST_PAGE_LIMIT.
     pages: list[tuple[str, list[Subscription]]] = []
     buf = title
     page_subs: list[Subscription] = []
     for block, sub in blocks:
         candidate = f"{buf}\n{block}" if buf else block
-        if buf and page_subs and len(candidate) > _SUBS_LIST_PAGE_LIMIT:
+        over_chars = len(candidate) > _SUBS_LIST_PAGE_LIMIT
+        over_count = len(page_subs) >= _PICK_PAGE_SIZE
+        if buf and page_subs and (over_chars or over_count):
             pages.append((buf, page_subs))
             buf = f"{title}{block}" if title else block
             page_subs = [sub]

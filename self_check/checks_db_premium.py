@@ -2068,6 +2068,11 @@ def check_db_premium() -> None:
         ]
         pages = _build_subs_list_pages("title\n", long_blocks)
         assert len(pages) > 1
+        short_blocks = [(f"short-{i}", src) for i in range(_PICK_PAGE_SIZE + 3)]
+        short_pages = _build_subs_list_pages("title\n", short_blocks)
+        assert len(short_pages) > 1
+        assert len(short_pages[0][1]) == _PICK_PAGE_SIZE
+        assert len(short_pages[1][1]) == 3
         many = [
             share_db.get_subscription(
                 share_db.add_subscription(
