@@ -33,6 +33,7 @@ from .models import (
     ReferralStats,
     ReferralWithdrawal,
     ScheduledBroadcast,
+    SteamSync,
     Subscription,
     TwitchSync,
     WatchFilter,
@@ -838,6 +839,38 @@ class Database(Protocol):
 
     def set_twitch_sync_needs_reauth(self, owner_id: int, needs: bool) -> None: ...
 
+    def upsert_steam_sync(
+        self,
+        owner_id: int,
+        steam_id: str,
+        period_days: int,
+        next_sync_at: str,
+        *,
+        last_sync_at: str | None = None,
+        sync_giveaways: bool | None = None,
+        sync_releases: bool | None = None,
+    ) -> None: ...
+
+    def get_steam_sync(self, owner_id: int) -> SteamSync | None: ...
+
+    def delete_steam_sync(self, owner_id: int) -> bool: ...
+
+    def set_steam_sync_period(
+        self, owner_id: int, period_days: int, next_sync_at: str
+    ) -> bool: ...
+
+    def touch_steam_sync(
+        self,
+        owner_id: int,
+        *,
+        last_sync_at: str,
+        next_sync_at: str,
+    ) -> None: ...
+
+    def get_due_steam_syncs(self, now_iso: str) -> list[SteamSync]: ...
+
+    def has_any_periodic_steam_sync(self) -> bool: ...
+
     def get_whisper_alert(self, owner_id: int) -> WhisperAlert | None: ...
 
     def get_whisper_alerts_by_twitch_user_id(
@@ -1429,6 +1462,8 @@ class Database(Protocol):
     ) -> dict[str, str | None]: ...
 
     def igdb_steam_app_id_for_game(self, game_id: int) -> str | None: ...
+
+    def igdb_game_id_for_steam_app(self, steam_app_id: str | int) -> int | None: ...
 
     def igdb_search_games_by_name(
         self, query: str, *, limit: int = 5

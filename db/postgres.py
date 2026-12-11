@@ -45,6 +45,7 @@ from .models import (
     ReferralStats,
     ReferralWithdrawal,
     ScheduledBroadcast,
+    SteamSync,
     Subscription,
     TwitchSync,
     WatchFilter,
@@ -65,6 +66,7 @@ from .models import (
     _row_to_follow_monitor_event,
     _row_to_follow_monitor_follower,
     _row_to_referral_withdrawal,
+    _row_to_steam_sync,
     _row_to_sub,
     _row_to_twitch_sync,
     _row_to_whisper_alert,
@@ -1179,6 +1181,19 @@ class PostgresDatabase:
                 """
                 ALTER TABLE twitch_sync
                 ADD COLUMN IF NOT EXISTS needs_reauth BOOLEAN NOT NULL DEFAULT FALSE
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS steam_sync (
+                    owner_id BIGINT PRIMARY KEY,
+                    steam_id TEXT NOT NULL,
+                    period_days INTEGER NOT NULL,
+                    next_sync_at TIMESTAMPTZ NOT NULL,
+                    last_sync_at TIMESTAMPTZ,
+                    sync_giveaways BOOLEAN NOT NULL DEFAULT FALSE,
+                    sync_releases BOOLEAN NOT NULL DEFAULT FALSE
+                )
                 """
             )
             cur.execute(
@@ -4578,6 +4593,7 @@ owner_id, twitch_username, twitch_user_id,
             )
             cur.execute("DELETE FROM subscriptions WHERE owner_id = %s", (uid,))
             cur.execute("DELETE FROM twitch_sync WHERE owner_id = %s", (uid,))
+            cur.execute("DELETE FROM steam_sync WHERE owner_id = %s", (uid,))
             cur.execute("DELETE FROM whisper_alerts WHERE owner_id = %s", (uid,))
             cur.execute("DELETE FROM collab_alerts WHERE owner_id = %s", (uid,))
             cur.execute("DELETE FROM follow_monitor_events WHERE owner_id = %s", (uid,))
@@ -7550,6 +7566,139 @@ owner_id, twitch_username, twitch_user_id,
                 """,
                 (bool(needs), owner_id),
             )
+
+    def upsert_steam_sync(
+        self,
+        owner_id: int,
+        steam_id: str,
+        period_days: int,
+        next_sync_at: str,
+        *,
+        last_sync_at: str | None = None,
+        sync_giveaways: bool | None = None,
+        sync_releases: bool | None = None,
+    ) -> None:
+        existing = self.get_steam_sync(owner_id)
+        giveaways = (
+            bool(sync_giveaways)
+            if sync_giveaways is not None
+            else (existing.sync_giveaways if existing else False)
+        )
+        releases = (
+            bool(sync_releases)
+            if sync_releases is not None
+            else (existing.sync_releases if existing else False)
+        )
+        last = last_sync_at if last_sync_at is not None else (
+            existing.last_sync_at if existing else None
+        )
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                INSERT INTO steam_sync (
+                    owner_id, steam_id, period_days, next_sync_at, last_sync_at,
+                    sync_giveaways, sync_releases
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT(owner_id) DO UPDATE SET
+                    steam_id = EXCLUDED.steam_id,
+                    period_days = EXCLUDED.period_days,
+                    next_sync_at = EXCLUDED.next_sync_at,
+                    last_sync_at = EXCLUDED.last_sync_at,
+                    sync_giveaways = EXCLUDED.sync_giveaways,
+                    sync_releases = EXCLUDED.sync_releases
+                """,
+                (
+                    owner_id,
+                    str(steam_id),
+                    int(period_days),
+                    next_sync_at,
+                    last,
+                    giveaways,
+                    releases,
+                ),
+            )
+
+    def get_steam_sync(self, owner_id: int) -> SteamSync | None:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                "SELECT * FROM steam_sync WHERE owner_id = %s",
+                (owner_id,),
+            )
+            row = cur.fetchone()
+        return _row_to_steam_sync(row) if row else None
+
+    def delete_steam_sync(self, owner_id: int) -> bool:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                "DELETE FROM steam_sync WHERE owner_id = %s",
+                (owner_id,),
+            )
+            return cur.rowcount > 0
+
+    def set_steam_sync_period(
+        self, owner_id: int, period_days: int, next_sync_at: str
+    ) -> bool:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                UPDATE steam_sync
+                SET period_days = %s, next_sync_at = %s
+                WHERE owner_id = %s
+                """,
+                (period_days, next_sync_at, owner_id),
+            )
+            return cur.rowcount > 0
+
+    def touch_steam_sync(
+        self,
+        owner_id: int,
+        *,
+        last_sync_at: str,
+        next_sync_at: str,
+    ) -> None:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                UPDATE steam_sync
+                SET last_sync_at = %s, next_sync_at = %s
+                WHERE owner_id = %s
+                """,
+                (last_sync_at, next_sync_at, owner_id),
+            )
+
+    def get_due_steam_syncs(self, now_iso: str) -> list[SteamSync]:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT * FROM steam_sync
+                WHERE next_sync_at <= %s
+                  AND period_days > 0
+                  AND (sync_giveaways OR sync_releases)
+                ORDER BY next_sync_at
+                """,
+                (now_iso,),
+            )
+            rows = cur.fetchall()
+        return [_row_to_steam_sync(r) for r in rows]
+
+    def has_any_periodic_steam_sync(self) -> bool:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT 1 FROM steam_sync
+                WHERE period_days > 0
+                  AND (sync_giveaways OR sync_releases)
+                LIMIT 1
+                """
+            )
+            return cur.fetchone() is not None
 
     def get_whisper_alert(self, owner_id: int) -> WhisperAlert | None:
         from token_crypto import try_decrypt_secret
@@ -12539,6 +12688,31 @@ owner_id, twitch_username, twitch_user_id,
             return None
         app_id = str(steam["steam_uid"] or "").strip()
         return app_id if app_id.isdigit() else None
+
+    def igdb_game_id_for_steam_app(self, steam_app_id: str | int) -> int | None:
+        """IGDB game id for a Steam App ID."""
+        aid = str(steam_app_id or "").strip()
+        if not aid.isdigit():
+            return None
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT game_id FROM igdb_external_steam
+                WHERE steam_uid = %s
+                ORDER BY game_id ASC
+                LIMIT 1
+                """,
+                (aid,),
+            )
+            row = cur.fetchone()
+        if not row:
+            return None
+        try:
+            gid = int(row["game_id"])
+        except (TypeError, ValueError):
+            return None
+        return gid if gid > 0 else None
 
     @staticmethod
     def _igdb_game_row(r: Any) -> dict[str, Any]:

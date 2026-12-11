@@ -6,6 +6,7 @@ Auth: Authorization: Bearer <GAUGEDB_API_KEY>
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from typing import Any
@@ -328,3 +329,177 @@ def steam_app_id_for_igdb_game(db: Any, igdb_game_id: int) -> str | None:
     except Exception:
         logger.exception("igdb_steam_app_id_for_game failed game_id=%s", igdb_game_id)
     return None
+
+
+def normalize_steam_id64(raw: str) -> str | None:
+    """Return SteamID64 if ``raw`` looks like one."""
+    s = (raw or "").strip()
+    if re.fullmatch(r"[0-9]{17}", s):
+        try:
+            n = int(s)
+        except ValueError:
+            return None
+        # Individual accounts (documented GaugeDB range).
+        if 76561197960265728 <= n <= 76561202255233023:
+            return s
+    return None
+
+
+def parse_steam_profile_input(raw: str) -> tuple[str, str] | None:
+    """Parse user input into (kind, value).
+
+    kind is ``steamid`` (17-digit) or ``vanity`` (custom URL slug).
+    """
+    text = (raw or "").strip()
+    if not text:
+        return None
+    sid = normalize_steam_id64(text)
+    if sid:
+        return ("steamid", sid)
+    m = re.search(
+        r"(?:https?://)?(?:www\.)?steamcommunity\.com/(profiles|id)/([^/?#\s]+)",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if m:
+        kind, value = m.group(1).lower(), m.group(2).strip()
+        if kind == "profiles":
+            sid = normalize_steam_id64(value)
+            return ("steamid", sid) if sid else None
+        slug = value.strip("/")
+        if slug and re.fullmatch(r"[A-Za-z0-9_-]{2,64}", slug):
+            return ("vanity", slug)
+        return None
+    if re.fullmatch(r"[A-Za-z0-9_-]{2,64}", text):
+        return ("vanity", text)
+    return None
+
+
+def resolve_steam_id64(raw: str, *, timeout: float = 15.0) -> str | None:
+    """Resolve SteamID64 from ID, profile URL, or vanity via public Steam XML."""
+    parsed = parse_steam_profile_input(raw)
+    if not parsed:
+        return None
+    kind, value = parsed
+    if kind == "steamid":
+        return value
+    url = f"https://steamcommunity.com/id/{value}/?xml=1"
+    try:
+        resp = _SESSION.get(url, timeout=timeout)
+    except requests.RequestException as exc:
+        logger.warning("Steam vanity resolve failed vanity=%s err=%s", value, exc)
+        return None
+    if resp.status_code >= 400 or not resp.content:
+        return None
+    body = resp.text or ""
+    m = re.search(r"<steamID64>(\d{17})</steamID64>", body)
+    if not m:
+        return None
+    return normalize_steam_id64(m.group(1))
+
+
+def get_player(steam_id: str | int) -> dict[str, Any] | None:
+    """GET /players/{steamId} — profile + status (ready/private/…)."""
+    if not api_configured():
+        return None
+    sid = normalize_steam_id64(str(steam_id or ""))
+    if not sid:
+        return None
+    try:
+        payload = _request(f"/players/{sid}")
+    except GaugeDBError:
+        return None
+    data = payload.get("data") if isinstance(payload, dict) else None
+    return data if isinstance(data, dict) else None
+
+
+def get_player_games_page(
+    steam_id: str | int,
+    *,
+    country: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+    snapshot: str | None = None,
+    sort: str = "appId",
+    filter: str = "all",
+) -> dict[str, Any] | None:
+    """GET /players/{steamId}/games — one page of owned games."""
+    if not api_configured():
+        return None
+    sid = normalize_steam_id64(str(steam_id or ""))
+    if not sid:
+        return None
+    lim = max(1, min(int(limit), 200))
+    off = max(0, int(offset))
+    params: dict[str, Any] = {
+        "country": (country or default_country()).strip().upper() or "US",
+        "limit": lim,
+        "offset": off,
+        "sort": sort or "appId",
+        "filter": filter or "all",
+    }
+    if off > 0:
+        snap = (snapshot or "").strip().lower()
+        if not re.fullmatch(r"[a-f0-9]{64}", snap):
+            return None
+        params["snapshot"] = snap
+    try:
+        payload = _request(f"/players/{sid}/games", params=params, timeout=45.0)
+    except GaugeDBError:
+        return None
+    data = payload.get("data") if isinstance(payload, dict) else None
+    return data if isinstance(data, dict) else None
+
+
+def iter_player_games(
+    steam_id: str | int,
+    *,
+    country: str | None = None,
+    page_size: int = 200,
+    max_games: int = 2000,
+) -> tuple[str, list[dict[str, Any]]]:
+    """Fetch owned games pages. Returns (status, games).
+
+    status mirrors GaugeDB ``data.status`` (ready/private/…).
+    """
+    sid = normalize_steam_id64(str(steam_id or ""))
+    if not sid or not api_configured():
+        return ("unavailable", [])
+    games: list[dict[str, Any]] = []
+    offset = 0
+    snapshot: str | None = None
+    status = "unavailable"
+    cap = max(1, int(max_games))
+    while len(games) < cap:
+        page = get_player_games_page(
+            sid,
+            country=country,
+            limit=min(page_size, cap - len(games)),
+            offset=offset,
+            snapshot=snapshot,
+        )
+        if not isinstance(page, dict):
+            break
+        status = str(page.get("status") or "unavailable").strip().lower() or "unavailable"
+        if status in ("private", "unavailable", "unconfigured", "not_saved", "not_found", "rate_limited"):
+            return (status, [])
+        rows = page.get("games")
+        if not isinstance(rows, list):
+            break
+        for row in rows:
+            if isinstance(row, dict) and row.get("appId") is not None:
+                games.append(row)
+                if len(games) >= cap:
+                    break
+        pag = page.get("pagination") if isinstance(page.get("pagination"), dict) else {}
+        snapshot = str(pag.get("snapshot") or snapshot or "") or None
+        next_off = pag.get("nextOffset")
+        if next_off is None:
+            break
+        try:
+            offset = int(next_off)
+        except (TypeError, ValueError):
+            break
+        if offset < 0:
+            break
+    return (status, games)

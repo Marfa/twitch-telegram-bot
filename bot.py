@@ -539,6 +539,14 @@ from handlers.giveaway_watch import (
     start_edit_giveaway_watch_platforms,
     start_giveaway_watch_wizard,
 )
+from handlers.steam_library import (
+    cancel_steam_import,
+    on_steam_import_mode,
+    receive_steam_id_text,
+    receive_steam_sync_days,
+    start_steam_import_giveaway,
+    start_steam_import_release,
+)
 from handlers.faceit_matches import (
     on_faceit_callback,
     receive_faceit_events_callback,
@@ -938,7 +946,10 @@ logger = logging.getLogger(__name__)
     FACEIT_TWITCH_LINK,
     AI_SUB_PROMPT,
     AI_SUB_CONFIRM,
-) = range(101)
+    STEAM_LIB_ID,
+    STEAM_LIB_MODE,
+    STEAM_LIB_SYNC_DAYS,
+) = range(104)
 
 def _delay_current_label(minutes: int, lang: str) -> str:
     if minutes <= 0:
@@ -4227,6 +4238,14 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 pattern=r"^gv:watch$",
             ),
             CallbackQueryHandler(
+                dm_only_conv_entry(start_steam_import_giveaway),
+                pattern=r"^gv:steam$",
+            ),
+            CallbackQueryHandler(
+                dm_only_conv_entry(start_steam_import_release),
+                pattern=r"^rel:steam$",
+            ),
+            CallbackQueryHandler(
                 dm_only_conv_entry(start_faceit_streamer_wizard),
                 pattern=r"^fc:streamer$",
             ),
@@ -4898,8 +4917,32 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             RELEASE_SEARCH: [
                 _wiz_cancel,
                 CallbackQueryHandler(cancel_release_callback, pattern=r"^rel:cancel$"),
+                CallbackQueryHandler(
+                    start_steam_import_release, pattern=r"^rel:steam$"
+                ),
                 MessageHandler(
                     filters.TEXT & ~filters.COMMAND, receive_release_game_text
+                ),
+            ],
+            STEAM_LIB_ID: [
+                _wiz_cancel,
+                CallbackQueryHandler(cancel_steam_import, pattern=r"^steam:cancel$"),
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND, receive_steam_id_text
+                ),
+            ],
+            STEAM_LIB_MODE: [
+                _wiz_cancel,
+                CallbackQueryHandler(cancel_steam_import, pattern=r"^steam:cancel$"),
+                CallbackQueryHandler(
+                    on_steam_import_mode, pattern=r"^steam:mode:(once|sync)$"
+                ),
+            ],
+            STEAM_LIB_SYNC_DAYS: [
+                _wiz_cancel,
+                CallbackQueryHandler(cancel_steam_import, pattern=r"^steam:cancel$"),
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND, receive_steam_sync_days
                 ),
             ],
             RELEASE_PICK: [

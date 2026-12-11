@@ -1293,6 +1293,85 @@ async def _scenario_wizard_deep(db) -> None:
     cap.assert_turn("wizard_deep_dest_link_preview")
 
 
+async def _scenario_steam_library_import(db) -> None:
+    """§6.3/§6.4 Steam import — ID prompt + mode keyboards expose Cancel."""
+    from bot import STEAM_LIB_ID
+    from handlers.giveaways import GIVEAWAYS_BETA_ID
+    from handlers.steam_library import (
+        _cancel_kb,
+        _mode_kb,
+        cancel_steam_import,
+        start_steam_import_giveaway,
+        start_steam_import_release,
+    )
+    from i18n import t
+    from telegram.ext import ConversationHandler
+
+    assert markup_has_escape_hatch(_cancel_kb("ru"))
+    assert markup_has_escape_hatch(_mode_kb("ru"))
+    mode_cbs = [
+        b.callback_data
+        for row in _mode_kb("ru").inline_keyboard
+        for b in row
+    ]
+    assert "steam:mode:once" in mode_cbs
+    assert "steam:mode:sync" in mode_cbs
+    assert "steam:cancel" in mode_cbs
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    db.set_beta_enrollment(_FREE_UID, GIVEAWAYS_BETA_ID, True)
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, query = _cb_update(_FREE_UID, "gv:steam", cap)
+    update.effective_message = query.message
+    with patch("handlers.steam_library.gaugedb.api_configured", return_value=True), patch(
+        "handlers.steam_library.analytics.capture"
+    ):
+        state = await start_steam_import_giveaway(update, _ctx(application))
+    assert state == STEAM_LIB_ID
+    assert any(
+        getattr(m, "inline_keyboard", None)
+        and any(
+            (b.callback_data or "") == "steam:cancel"
+            for row in m.inline_keyboard
+            for b in row
+        )
+        for m in cap.markups
+    )
+    assert any("SteamID64" in (txt or "") for txt in cap.texts)
+    cap.assert_turn("steam_import_giveaway_prompt")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, query = _cb_update(_FREE_UID, "rel:steam", cap)
+    update.effective_message = query.message
+    with patch("handlers.steam_library.gaugedb.api_configured", return_value=True), patch(
+        "handlers.steam_library.analytics.capture"
+    ):
+        state = await start_steam_import_release(update, _ctx(application))
+    assert state == STEAM_LIB_ID
+    assert any(
+        getattr(m, "inline_keyboard", None)
+        and any(
+            (b.callback_data or "") == "steam:cancel"
+            for row in m.inline_keyboard
+            for b in row
+        )
+        for m in cap.markups
+    )
+    cap.assert_turn("steam_import_release_prompt")
+
+    update, query = _cb_update(_FREE_UID, "steam:cancel")
+    state = await cancel_steam_import(update, _ctx(application))
+    assert state == ConversationHandler.END
+    query.answer.assert_awaited()
+    query.edit_message_text.assert_awaited()
+
+
 async def _scenario_import(db) -> None:
     from handlers.subscriptions import on_import_oauth_manual, start_twitch_import
 
@@ -3420,9 +3499,10 @@ async def _scenario_wizard_game_alert_delivery(db) -> None:
 
 
 async def _scenario_wizard_release_alert(db) -> None:
-    """§6.3 Release alerts — alert_type:release → game name prompt with Cancel."""
+    """§6.3 Release alerts — alert_type:release → game name prompt with Cancel + Steam import."""
     from handlers.release_watch import _wz
     from handlers.wizard import receive_alert_type
+    from i18n import t
 
     application, bot = _app(db)
     cap = _BotCapture()
@@ -3431,6 +3511,7 @@ async def _scenario_wizard_release_alert(db) -> None:
     update.effective_message = query.message
     ctx = _ctx(application)
     db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
     with patch("handlers.release_watch.analytics.capture"):
         state = await receive_alert_type(update, ctx)
     assert state == _wz()["RELEASE_SEARCH"]
@@ -3443,6 +3524,23 @@ async def _scenario_wizard_release_alert(db) -> None:
         )
         for m in cap.markups
     )
+    assert any(
+        getattr(m, "inline_keyboard", None)
+        and any(
+            (b.callback_data or "") == "rel:steam"
+            for row in m.inline_keyboard
+            for b in row
+        )
+        for m in cap.markups
+    )
+    labels = [
+        b.text
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert t("release_btn_steam_import", "ru") in labels
     cap.assert_turn("wizard_release_alert_search")
 
 
@@ -3671,6 +3769,7 @@ async def _scenario_wizard_giveaways_hub(db) -> None:
     update.effective_message = query.message
     ctx = _ctx(application)
     db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
     db.set_beta_enrollment(_FREE_UID, GIVEAWAYS_BETA_ID, True)
     state = await receive_alert_type(update, ctx)
     assert state == ConversationHandler.END
@@ -3693,6 +3792,16 @@ async def _scenario_wizard_giveaways_hub(db) -> None:
     assert t("giveaways_btn_stores", "ru") in labels
     assert t("giveaways_btn_platforms", "ru") in labels
     assert t("giveaways_btn_discount", "ru") in labels
+    assert t("giveaways_btn_steam_import", "ru") in labels
+    assert any(
+        getattr(m, "inline_keyboard", None)
+        and any(
+            (b.callback_data or "") == "gv:steam"
+            for row in m.inline_keyboard
+            for b in row
+        )
+        for m in cap.markups
+    )
     cap.assert_turn("wizard_giveaways_hub")
 
     assert markup_has_escape_hatch(
@@ -8767,6 +8876,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_subscriptions_edit_release(db)
         await _scenario_wizard_giveaways_hub(db)
         await _scenario_wizard_giveaways_discount(db)
+        await _scenario_steam_library_import(db)
         await _scenario_wizard_alert_type_other(db)
         await _scenario_wizard_ai_subscription(db)
         await _scenario_menu_fullwidth_button_rows(db)

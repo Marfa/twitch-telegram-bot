@@ -329,7 +329,19 @@ async def start_release_wizard(
     context.user_data["alert_type"] = "release"
     prompt = t("release_game_prompt", lang)
     markup = InlineKeyboardMarkup(
-        [[InlineKeyboardButton(btn("wizard_cancel", lang), callback_data="rel:cancel")]]
+        [
+            [
+                InlineKeyboardButton(
+                    t("release_btn_steam_import", lang),
+                    callback_data="rel:steam",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    btn("wizard_cancel", lang), callback_data="rel:cancel"
+                )
+            ],
+        ]
     )
     if update.callback_query:
         await update.callback_query.edit_message_text("✓")

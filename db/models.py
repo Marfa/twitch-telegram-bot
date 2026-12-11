@@ -1152,6 +1152,19 @@ class TwitchSync:
 
 
 @dataclass
+class SteamSync:
+    """Periodic Steam library import (GaugeDB) for giveaway/release watches."""
+
+    owner_id: int
+    steam_id: str
+    period_days: int
+    next_sync_at: str
+    last_sync_at: str | None
+    sync_giveaways: bool = False
+    sync_releases: bool = False
+
+
+@dataclass
 class WhisperAlert:
     owner_id: int
     enabled: bool
@@ -1562,6 +1575,25 @@ def _row_to_twitch_sync(row: Any) -> TwitchSync:
         next_sync_at=str(next_at),
         last_sync_at=str(last) if last else None,
         needs_reauth=bool(row["needs_reauth"]) if "needs_reauth" in row.keys() else False,
+    )
+
+
+def _row_to_steam_sync(row: Any) -> SteamSync:
+    last = row["last_sync_at"]
+    if last is not None and not isinstance(last, str):
+        last = last.isoformat()
+    next_at = row["next_sync_at"]
+    if next_at is not None and not isinstance(next_at, str):
+        next_at = next_at.isoformat()
+    keys = row.keys() if hasattr(row, "keys") else ()
+    return SteamSync(
+        owner_id=int(row["owner_id"]),
+        steam_id=str(row["steam_id"] or ""),
+        period_days=int(row["period_days"]),
+        next_sync_at=str(next_at),
+        last_sync_at=str(last) if last else None,
+        sync_giveaways=bool(row["sync_giveaways"]) if "sync_giveaways" in keys else False,
+        sync_releases=bool(row["sync_releases"]) if "sync_releases" in keys else False,
     )
 
 

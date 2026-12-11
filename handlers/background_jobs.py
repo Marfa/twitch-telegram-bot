@@ -70,6 +70,7 @@ def run_job_with_budget(job_id: str, interval_seconds: float, callback):
 
 
 JOB_TWITCH_SYNC = "twitch_follows_sync"
+JOB_STEAM_SYNC = "steam_library_sync"
 JOB_PREMIUM_TWITCH = "premium_twitch_refresh"
 JOB_DROPS = "drops_check"
 JOB_GIVEAWAYS = "giveaways_digest"
@@ -168,6 +169,7 @@ def sync_optional_jobs(job_queue: JobQueue | None, db: Database) -> None:
         process_vacation_auto_exits,
         restore_deferred_schedule_jobs,
     )
+    from handlers.steam_library import sync_steam_libraries
     from handlers.subscriptions import sync_twitch_follows
     from igdb_dumps import ensure_igdb_dump_job
     from premium_handlers import refresh_premium_twitch_job
@@ -180,6 +182,14 @@ def sync_optional_jobs(job_queue: JobQueue | None, db: Database) -> None:
         interval=3600,
         first=90,
         enabled=db.has_any_periodic_twitch_sync(),
+    )
+    ensure_repeating_job(
+        job_queue,
+        name=JOB_STEAM_SYNC,
+        callback=sync_steam_libraries,
+        interval=3600,
+        first=110,
+        enabled=db.has_any_periodic_steam_sync(),
     )
     ensure_repeating_job(
         job_queue,

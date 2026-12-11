@@ -138,6 +138,14 @@ def giveaways_hub_keyboard(
     rows.append(
         [
             InlineKeyboardButton(
+                t("giveaways_btn_steam_import", lang),
+                callback_data="gv:steam",
+            )
+        ]
+    )
+    rows.append(
+        [
+            InlineKeyboardButton(
                 t("giveaways_btn_back", lang),
                 callback_data="gv:close",
             )
