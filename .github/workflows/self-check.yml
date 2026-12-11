@@ -18,6 +18,7 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt -r requirements-dev.txt
       - name: Undefined names (ruff F821)
-        run: ruff check --select F821 --exclude .venv .
+        # Vendored agent skills (e.g. Cloudflare security-audit omp-source @tool) are not bot runtime.
+        run: ruff check --select F821 --exclude .venv --exclude .agents/skills .
       - name: Run self_check
         run: python -m self_check
