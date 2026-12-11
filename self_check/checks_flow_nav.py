@@ -1440,6 +1440,15 @@ async def _scenario_subscriptions_list_steam_sync(db) -> None:
     ]
     assert any(t("steam_sync_list_toggle", "ru") in lab for lab in labels)
     assert any(lab.startswith("✅") for lab in labels)
+    # Steam sync sits immediately above «Delete several».
+    for m in cap.markups:
+        kb = getattr(m, "inline_keyboard", None) or []
+        flat = [b.callback_data or "" for row in kb for b in row]
+        if "list_steam_sync:toggle" in flat and "menu_subs:delete" in flat:
+            assert flat.index("list_steam_sync:toggle") < flat.index("menu_subs:delete")
+            break
+    else:
+        raise AssertionError("steam sync / delete order not found on keyboard")
     cap.assert_turn("subscriptions_list_steam_sync_on")
 
     update, query = _cb_update(_FREE_UID, "list_steam_sync:toggle", cap)

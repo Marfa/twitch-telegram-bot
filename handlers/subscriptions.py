@@ -1455,12 +1455,12 @@ def _subs_list_keyboard(
     list_kind: str | None = None,
 ) -> InlineKeyboardMarkup | None:
     rows: list[list[InlineKeyboardButton]] = []
-    if actions and list_kind == "release":
-        rows.append(_steam_sync_list_row(db, owner_id, lang))
     if actions:
         rows.extend(_subs_toggle_keyboard(db, owner_id, lang, page_subs))
     if total > 1:
         rows.append(_subs_page_nav_row("list_page", page, total))
+    if actions and list_kind == "release":
+        rows.append(_steam_sync_list_row(db, owner_id, lang))
     if actions:
         rows.extend(_subs_action_rows(lang, db, owner_id))
     if not rows:
@@ -6495,7 +6495,16 @@ async def _refresh_current_subs_list(
     page = max(0, min(page, len(new_pages) - 1))
     context.user_data["list_page"] = page
     text, page_subs = new_pages[page]
-    markup = _subs_list_keyboard(db, owner_id, lang, page_subs, page, len(new_pages))
+    list_kind = context.user_data.get("list_filter_kind")
+    markup = _subs_list_keyboard(
+        db,
+        owner_id,
+        lang,
+        page_subs,
+        page,
+        len(new_pages),
+        list_kind=list_kind if isinstance(list_kind, str) else None,
+    )
     try:
         await query.edit_message_text(
             text,
