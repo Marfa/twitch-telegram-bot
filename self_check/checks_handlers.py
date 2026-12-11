@@ -3140,6 +3140,7 @@ def check_handlers() -> None:
     _check_polylane_new_issue_poll()
     _check_posthog_admin_notify_transient_failure()
     _check_admin_alert_html_truncation()
+    _check_admin_alert_posthog_spike_title()
     _check_admin_alert_poll_seen_after_delivery()
 
 
@@ -3371,6 +3372,40 @@ def _check_admin_alert_html_truncation() -> None:
     plain = refusing_bot.send_message.await_args.args[1]
     assert "<code>" not in plain
     assert "code" in plain
+
+
+def _check_admin_alert_posthog_spike_title() -> None:
+    """Spike payloads use posthog_issue_spiking title and include rate/baseline."""
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    from handlers.monitoring import notify_admins_posthog_issue
+
+    bot = AsyncMock()
+    db = MagicMock()
+    db.get_user_locale.return_value = "en"
+    app = SimpleNamespace(bot=bot, bot_data={"db": db})
+    payload = {
+        "kind": "spiking",
+        "name": "BurstError",
+        "description": "",
+        "url": "https://example.test/issue",
+        "fingerprint": "fp-spike-title",
+        "current_bucket_value": "12",
+        "computed_baseline": "2",
+    }
+    with (
+        patch("config.ADMIN_USER_IDS", [1]),
+        patch("handlers.monitoring.should_notify_posthog_issue", return_value=True),
+        patch("handlers.monitoring.mark_posthog_issue_notified"),
+        patch("translate.translate_text", side_effect=lambda s, **_: s),
+    ):
+        ok = asyncio.run(notify_admins_posthog_issue(app, payload))
+    assert ok is True
+    sent = bot.send_message.await_args.args[1]
+    assert "Error spike" in sent
+    assert "12 / baseline 2" in sent
 
 
 def _check_admin_alert_poll_seen_after_delivery() -> None:

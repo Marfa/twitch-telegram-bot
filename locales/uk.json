@@ -831,6 +831,7 @@
   "premium_until_lifetime": "безстроково",
   "posthog_issue_created": "🔴 Новий Issue",
   "posthog_issue_reopened": "🔄 Issue знову відкрито",
+  "posthog_issue_spiking": "⚡ Сплеск помилок (Spike)",
   "posthog_report_created": "📋 Новий Report",
   "posthog_issue_body": "{title}\n\n<b>{name}</b>\n{description}{link}",
   "hostkey_login_title": "🔑 Використання API-ключа Hostkey",

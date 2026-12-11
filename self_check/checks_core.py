@@ -2164,6 +2164,33 @@ def check_core() -> None:
         }
     )
     assert reopened is not None and reopened["kind"] == "reopened"
+    spiking = parse_posthog_issue_payload(
+        {
+            "kind": "$error_tracking_issue_spiking",
+            "name": "TimeoutError",
+            "description": "poll loop",
+            "fingerprint": "fp-spike",
+            "current_bucket_value": "12",
+            "computed_baseline": "2",
+            "url": "https://us.posthog.com/project/1/error_tracking/x",
+        }
+    )
+    assert spiking is not None and spiking["kind"] == "spiking"
+    assert spiking["current_bucket_value"] == "12"
+    assert spiking["computed_baseline"] == "2"
+    assert parse_posthog_issue_payload(
+        {
+            "event": {
+                "event": "$error_tracking_issue_spiking",
+                "properties": {
+                    "name": "Burst",
+                    "fingerprint": "fp2",
+                    "current_bucket_value": "9",
+                    "computed_baseline": "1.5",
+                },
+            }
+        }
+    )["kind"] == "spiking"
     report = parse_posthog_issue_payload(
         {
             "kind": "$scout_report_emitted",

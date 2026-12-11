@@ -501,6 +501,8 @@ def parse_posthog_issue_payload(raw: dict[str, Any]) -> dict[str, str] | None:
     fingerprint = ""
     status = ""
     outcome = ""
+    current_bucket = ""
+    baseline = ""
     # Custom body from our HogFunction inputs.body
     if any(
         k in raw
@@ -513,6 +515,8 @@ def parse_posthog_issue_payload(raw: dict[str, Any]) -> dict[str, str] | None:
         fingerprint = str(raw.get("fingerprint") or raw.get("report_id") or "").strip()
         status = str(raw.get("status") or "").strip()
         outcome = str(raw.get("outcome") or "").strip()
+        current_bucket = str(raw.get("current_bucket_value") or "").strip()
+        baseline = str(raw.get("computed_baseline") or "").strip()
     else:
         event = raw.get("event")
         if isinstance(event, dict):
@@ -525,6 +529,8 @@ def parse_posthog_issue_payload(raw: dict[str, Any]) -> dict[str, str] | None:
             fingerprint = str(props.get("fingerprint") or props.get("report_id") or "").strip()
             status = str(props.get("status") or "").strip()
             outcome = str(props.get("outcome") or "").strip()
+            current_bucket = str(props.get("current_bucket_value") or "").strip()
+            baseline = str(props.get("computed_baseline") or "").strip()
             url = str(
                 raw.get("url")
                 or props.get("url")
@@ -539,6 +545,8 @@ def parse_posthog_issue_payload(raw: dict[str, Any]) -> dict[str, str] | None:
             fingerprint = str(raw.get("fingerprint") or raw.get("report_id") or "").strip()
             status = str(raw.get("status") or "").strip()
             outcome = str(raw.get("outcome") or "").strip()
+            current_bucket = str(raw.get("current_bucket_value") or "").strip()
+            baseline = str(raw.get("computed_baseline") or "").strip()
 
     if kind == "$scout_report_emitted":
         if outcome and outcome != "surfaced":
@@ -557,19 +565,22 @@ def parse_posthog_issue_payload(raw: dict[str, Any]) -> dict[str, str] | None:
     allowed = {
         "$error_tracking_issue_created",
         "$error_tracking_issue_reopened",
+        "$error_tracking_issue_spiking",
         "created",
         "reopened",
+        "spiking",
     }
     if kind and kind not in allowed:
         return None
     if not name and not description and not fingerprint:
         return None
-    kind_key = (
-        "reopened"
-        if kind in ("$error_tracking_issue_reopened", "reopened")
-        else "created"
-    )
-    return {
+    if kind in ("$error_tracking_issue_spiking", "spiking"):
+        kind_key = "spiking"
+    elif kind in ("$error_tracking_issue_reopened", "reopened"):
+        kind_key = "reopened"
+    else:
+        kind_key = "created"
+    out = {
         "kind": kind_key,
         "name": name or fingerprint or "Issue",
         "description": description,
@@ -577,6 +588,12 @@ def parse_posthog_issue_payload(raw: dict[str, Any]) -> dict[str, str] | None:
         "fingerprint": fingerprint,
         "status": status,
     }
+    if kind_key == "spiking":
+        if current_bucket:
+            out["current_bucket_value"] = current_bucket
+        if baseline:
+            out["computed_baseline"] = baseline
+    return out
 
 
 def _schedule_posthog_issue(payload: dict[str, str]) -> None:

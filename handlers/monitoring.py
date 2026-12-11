@@ -1238,7 +1238,7 @@ async def _send_admin_alert(
 async def notify_admins_posthog_issue(
     application: Application, payload: dict[str, str]
 ) -> bool:
-    """Telegram DM to ADMIN_USER_IDS for PostHog Issue created/reopened.
+    """Telegram DM to ADMIN_USER_IDS for PostHog Issue created/reopened/spiking.
 
     Returns True when no retry is needed (delivered, cooldown hit, or no admins).
     """
@@ -1266,6 +1266,12 @@ async def notify_admins_posthog_issue(
         logger.exception("DeepL name translate failed for PostHog issue")
         name_ru = name
     desc_ru = _admin_issue_description(description, label="PostHog issue")
+    if kind == "spiking":
+        bucket = (payload.get("current_bucket_value") or "").strip()
+        baseline = (payload.get("computed_baseline") or "").strip()
+        if bucket or baseline:
+            spike_line = f"{bucket or '—'} / baseline {baseline or '—'}"
+            desc_ru = (desc_ru + "\n" if desc_ru else "") + html.escape(spike_line)
     link_block = f"\n\n{html.escape(url)}" if url else ""
     desc_block = desc_ru + "\n" if desc_ru else ""
     delivered = False
@@ -1275,6 +1281,8 @@ async def notify_admins_posthog_issue(
             title_key = "posthog_report_created"
         elif kind == "reopened":
             title_key = "posthog_issue_reopened"
+        elif kind == "spiking":
+            title_key = "posthog_issue_spiking"
         else:
             title_key = "posthog_issue_created"
         text = t(

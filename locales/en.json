@@ -866,6 +866,7 @@
   "premium_until_lifetime": "lifetime",
   "posthog_issue_created": "🔴 New Issue",
   "posthog_issue_reopened": "🔄 Issue reopened",
+  "posthog_issue_spiking": "⚡ Error spike",
   "posthog_report_created": "📋 New Inbox Report",
   "posthog_issue_body": "{title}\n\n<b>{name}</b>\n{description}{link}",
   "hostkey_login_title": "🔑 Hostkey API key used",

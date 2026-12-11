@@ -831,6 +831,7 @@
   "premium_until_lifetime": "a vita",
   "posthog_issue_created": "🔴 Nuova Issue",
   "posthog_issue_reopened": "🔄 Issue riaperta",
+  "posthog_issue_spiking": "⚡ Picco di errori (Spike)",
   "posthog_report_created": "📋 Nuovo Inbox Report",
   "posthog_issue_body": "{title}\n\n<b>{name}</b>\n{description}{link}",
   "hostkey_login_title": "🔑 Uso della chiave API Hostkey",
