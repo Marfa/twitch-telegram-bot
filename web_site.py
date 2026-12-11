@@ -87,6 +87,9 @@ __SHOT:settings__
 <h2>History, schedule, chat</h2>
 <p>Alert history (7 days free / 60 on Premium), Twitch schedule tools, and a Mini App to watch and write stream chat from Telegram.</p>
 __SHOTS:history,schedule,chat__
+<h2>AI clips</h2>
+<p>Premium / à la carte. Pick your VOD — the bot finds up to 5 moments (chat «clip»/«клип», speech, message spikes, loud audio) and creates native Twitch clips. Optional auto for new VODs and a compilation of top clips for the last day / 7 / 30 days (MP4 link kept 3 days).</p>
+__SHOT:ai-clips__
 <p><a href="/guide?lang=en">Read the full guide →</a></p>
 """,
         "pricing_hero": "Pricing",
@@ -184,6 +187,9 @@ __SHOT:settings__
 <h2>История, расписание, чат</h2>
 <p>История оповещений (7 дней бесплатно / 60 на Premium), инструменты расписания Twitch и Mini App чата стрима из Telegram.</p>
 __SHOTS:history,schedule,chat__
+<h2>AI-клипы</h2>
+<p>Premium / а-ля карт. Выберите свой VOD — бот находит до 5 моментов (чат «clip»/«клип», речь, всплески сообщений, громкое аудио) и создаёт нативные клипы на Twitch. Опционально — авто для новых VOD и компиляция топ-клипов за сутки / 7 / 30 дней (ссылка на MP4 на 3 дня).</p>
+__SHOT:ai-clips__
 <p><a href="/guide?lang=ru">Читать полную инструкцию →</a></p>
 """,
         "pricing_hero": "Тарифы",
@@ -271,6 +277,9 @@ __SHOT:settings__
 <h2>Історія, розклад, чат</h2>
 <p>Історія сповіщень (7 днів безкоштовно / 60 на Premium), інструменти розкладу Twitch і Mini App чату стріму з Telegram.</p>
 __SHOTS:history,schedule,chat__
+<h2>AI-кліпи</h2>
+<p>Premium / à la carte. Оберіть свій VOD — бот знаходить до 5 моментів (чат «clip»/«клип», мова, сплески повідомлень, гучне аудіо) і створює нативні кліпи на Twitch. Опційно — авто для нових VOD і компіляція топ-кліпів за добу / 7 / 30 днів (посилання на MP4 на 3 дні).</p>
+__SHOT:ai-clips__
 <p><a href="/guide?lang=uk">Читати повну інструкцію →</a></p>
 """,
         "pricing_hero": "Тарифи",
@@ -368,6 +377,9 @@ __SHOT:settings__
 <h2>Cronologia, schedule, chat</h2>
 <p>Cronologia avvisi (7 giorni gratis / 60 con Premium), strumenti schedule Twitch e Mini App chat dallo stream in Telegram.</p>
 __SHOTS:history,schedule,chat__
+<h2>Clip AI</h2>
+<p>Premium / à la carte. Scegli il tuo VOD — il bot trova fino a 5 momenti (chat «clip»/«клип», parlato, picchi di messaggi, audio forte) e crea clip native su Twitch. Opzionale: auto per i nuovi VOD e compilazione dei top clip per giorno / 7 / 30 giorni (link MP4 per 3 giorni).</p>
+__SHOT:ai-clips__
 <p><a href="/guide?lang=it">Leggi la guida completa →</a></p>
 """,
         "pricing_hero": "Prezzi",
@@ -705,6 +717,10 @@ _LANDING = {
         "card_schedule_d": "Недельный мастер, слоты на день, отпуск и публикация на Twitch.",
         "card_chat_t": "Чат",
         "card_chat_d": "Mini App: смотреть и писать в чат стрима Twitch прямо из Telegram.",
+        "card_ai_clips_t": "AI-клипы",
+        "card_ai_clips_d": (
+            "После стрима бот находит до 5 моментов в VOD и создаёт клипы на Twitch. Авто и компиляция."
+        ),
         "compare_title": "Сравнение с аналогами",
         "compare_lead": (
             "Live, смена категории, конец, предстоящий, Drops, Discord и webhook — "
@@ -810,6 +826,10 @@ _LANDING = {
         "card_schedule_d": "Weekly wizard, day slots, vacation, and publish to Twitch.",
         "card_chat_t": "Chat",
         "card_chat_d": "Mini App: watch and write Twitch stream chat from Telegram.",
+        "card_ai_clips_t": "AI clips",
+        "card_ai_clips_d": (
+            "After a stream the bot finds up to 5 moments in your VOD and creates Twitch clips. Auto and compilation."
+        ),
         "compare_title": "Compared with alternatives",
         "compare_lead": (
             "Live, category change, end, upcoming, Drops, Discord, and webhook — "
@@ -914,6 +934,10 @@ _LANDING = {
         "card_schedule_d": "Тижневий майстер, слоти на день, відпустка і публікація на Twitch.",
         "card_chat_t": "Чат",
         "card_chat_d": "Mini App: дивитися і писати в чат стріму Twitch прямо з Telegram.",
+        "card_ai_clips_t": "AI-кліпи",
+        "card_ai_clips_d": (
+            "Після стріму бот знаходить до 5 моментів у VOD і створює кліпи на Twitch. Авто і компіляція."
+        ),
         "compare_title": "Порівняння з аналогами",
         "compare_lead": (
             "Live, зміна категорії, кінець, майбутній, Drops, Discord і webhook — "
@@ -1018,6 +1042,10 @@ _LANDING = {
         "card_schedule_d": "Wizard settimanale, slot giornalieri, ferie e pubblicazione su Twitch.",
         "card_chat_t": "Chat",
         "card_chat_d": "Mini App: guarda e scrivi nella chat dello stream Twitch da Telegram.",
+        "card_ai_clips_t": "Clip AI",
+        "card_ai_clips_d": (
+            "Dopo lo stream il bot trova fino a 5 momenti nel VOD e crea clip su Twitch. Auto e compilazione."
+        ),
         "compare_title": "Confronto con le alternative",
         "compare_lead": (
             "Live, cambio categoria, fine, upcoming, Drops, Discord e webhook — "
@@ -1440,6 +1468,7 @@ def _apply_landing_locale(text: str, lang: str) -> str:
         ("card_history_t", "card_history_d"),
         ("card_schedule_t", "card_schedule_d"),
         ("card_chat_t", "card_chat_d"),
+        ("card_ai_clips_t", "card_ai_clips_d"),
     )
     for t_key, d_key in card_map:
         text = text.replace(ru[t_key], c[t_key], 1)
@@ -1481,6 +1510,7 @@ def _apply_landing_locale(text: str, lang: str) -> str:
             ("история оповещений", "card_history_t"),
             ("управление расписанием", "card_schedule_t"),
             ("чат стрима", "card_chat_t"),
+            ("AI-клипы", "card_ai_clips_t"),
         )
         for ru_tail, key in aria_ru:
             text = text.replace(
@@ -1670,6 +1700,20 @@ class BlogPost:
 
 # Published RU posts (newest first). Bodies: webapp/blog/{slug}.ru.html
 BLOG_POSTS_RU: tuple[BlogPost, ...] = (
+    BlogPost(
+        slug="kak-sozdavat-ai-klipy-iz-vod-twitch",
+        title=(
+            "Как автоматически создавать клипы из VOD Twitch, "
+            "не пересматривая весь стрим"
+        ),
+        description=(
+            "После эфира бот находит до 5 моментов в вашем VOD по чату, "
+            "голосу и громким пикам и создаёт нативные клипы на Twitch. "
+            "Авто для новых записей и компиляция топ-клипов."
+        ),
+        date_published="2026-12-11",
+        og_image="/assets/blog/ai-clips-hub.ru.png",
+    ),
     BlogPost(
         slug="kak-otsledivat-follow-unfollow-twitch",
         title=(
@@ -2134,6 +2178,23 @@ _FEATURE_CARDS: list[dict[str, object]] = [
             "ru": "Mini App: смотреть и писать в чат стрима Twitch прямо из Telegram.",
             "uk": "Mini App: дивитися й писати в чат стріму Twitch прямо з Telegram.",
             "it": "Mini App: guarda e scrivi nella chat dello stream Twitch da Telegram.",
+        },
+    },
+    {
+        "id": "ai-clips",
+        "file": "card-ai-clips.ru.png",
+        "guide": "#other",
+        "title": {
+            "en": "AI clips",
+            "ru": "AI-клипы",
+            "uk": "AI-кліпи",
+            "it": "Clip AI",
+        },
+        "blurb": {
+            "en": "After a stream the bot finds up to 5 moments in your VOD and creates Twitch clips. Auto and compilation.",
+            "ru": "После стрима бот находит до 5 моментов в VOD и создаёт клипы на Twitch. Авто и компиляция.",
+            "uk": "Після стріму бот знаходить до 5 моментів у VOD і створює кліпи на Twitch. Авто і компіляція.",
+            "it": "Dopo lo stream il bot trova fino a 5 momenti nel VOD e crea clip su Twitch. Auto e compilazione.",
         },
     },
 ]

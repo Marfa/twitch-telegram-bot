@@ -20,6 +20,7 @@
 | Releases | Game launch watch | TBA / platform dates / slip — Telegram alert via IGDB |
 | Giveaways / deals | Store sales & freebies | Filter by store/platform/%; watch one game for cut |
 | Channel ops | Streamer channel hygiene | Follow/Unfollow monitor for own channel (not alerts you follow) |
+| Clips | Post-stream highlight cut | AI clips from own VOD; auto + compilation |
 
 ## Information-gain rule
 
@@ -40,3 +41,4 @@ Append one row per draft or publish. Status: `idea` · `draft` · `published` ·
 | 2026-12-08 | clipjack-gta6-klipy | Как быстро нарезать вертикальные клипы из записи или стрима GTA VI для YouTube Shorts и X, не сидя часами в таймлайне? | ru | published | HTML webapp/blog/…ru.html; assets/blog/clipjack-gta6-klipy.ru.png; sitemap + hub; CTA = clipjack.gg; абзац AI-клипы |
 | 2026-12-09 | kak-otsledivat-skidki-na-igry | Как получать оповещения о скидках на игры только по нужным платформам и от заданного процента, не проверяя каждый магазин вручную? | ru | published | HTML webapp/blog/…ru.html; assets/blog/giveaways-hub|card.ru.png; sitemap + hub BLOG_POSTS_RU; GA Новая → Раздачи игр |
 | 2026-12-10 | kak-otsledivat-follow-unfollow-twitch | Как узнать, кто отписался от вашего Twitch-канала, и получать оповещения о новых Follow и Unfollow, если Twitch показывает только список подписчиков и не уведомляет об отписках? | ru | published | HTML webapp/blog/…ru.html; assets/blog/follow-monitor-{twitch-gap,hub,digest}.ru.png; sitemap + hub BLOG_POSTS_RU |
+| 2026-12-11 | kak-sozdavat-ai-klipy-iz-vod-twitch | Как после стрима быстро получить клипы ярких моментов из VOD, если вручную искать таймкоды долго, а яркие куски сложно вспомнить? | ru | published | HTML webapp/blog/…ru.html; assets/blog/ai-clips-hub.ru.png; card-ai-clips на /features + главной; sitemap + hub BLOG_POSTS_RU |
