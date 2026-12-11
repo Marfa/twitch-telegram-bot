@@ -3854,7 +3854,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             on_edit_bool_menu,
-            pattern=r"^edit_f:\d+:(delete_old|pin_message|preview|chat_button|strip|live_remind|sched_block_reps|button_style|button_style_back|defaults_locked|apply_defaults)$",
+            pattern=r"^edit_f:\d+:(delete_old|pin_message|preview|chat_button|strip|live_remind|sched_block_reps|button_style|button_style_back|defaults_locked|apply_defaults|collab)$",
         ),
         group=0,
     )
@@ -4174,7 +4174,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 ),
                 CallbackQueryHandler(
                     receive_advanced_options_toggle,
-                    pattern=r"^advopt:toggle:(image|strip|ignore|categories|delay|repeat|repeats|overlap|delete|pin|buttons|chat|live_remind|top_donations|preview|schedule_block_repeats|schedule_cancel|multistream|streamer_topic|apply_defaults)$",
+                    pattern=r"^advopt:toggle:(image|strip|ignore|categories|delay|repeat|repeats|overlap|delete|pin|buttons|chat|live_remind|top_donations|preview|schedule_block_repeats|schedule_cancel|multistream|collab|streamer_topic|silent|apply_defaults)$",
                 ),
                 CallbackQueryHandler(
                     receive_advanced_options_style,
