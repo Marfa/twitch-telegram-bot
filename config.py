@@ -146,7 +146,8 @@ GAUGEDB_API_KEY = os.getenv("GAUGEDB_API_KEY", "").strip()
 GAUGEDB_BASE_URL = (
     os.getenv("GAUGEDB_BASE_URL", "").strip() or "https://gaugedb.com/api/v1"
 ).rstrip("/")
-# Steam store country for regional prices (e.g. RU, US). Empty → RU for ru locale else US.
+# Fallback Steam store country when user lang is unknown (gaugedb.default_country).
+# Prefer leaving empty: ru→RU, uk→UA, it→IT, en→US.
 GAUGEDB_DEFAULT_COUNTRY = os.getenv("GAUGEDB_DEFAULT_COUNTRY", "").strip().upper()
 # Optional: YouTube Data API v3 key — multistream live checks for YouTube channels.
 # Create at https://console.cloud.google.com/ (enable YouTube Data API v3 → API key).

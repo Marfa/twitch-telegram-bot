@@ -54,13 +54,31 @@ def api_configured() -> bool:
     return bool(GAUGEDB_API_KEY)
 
 
+# Bot UI locale → Steam store country for regional prices.
+_LANG_TO_COUNTRY: dict[str, str] = {
+    "ru": "RU",
+    "uk": "UA",
+    "it": "IT",
+    "en": "US",
+}
+
+
 def default_country(*, lang: str | None = None) -> str:
+    """Steam store country from the user's bot language.
+
+    ``GAUGEDB_DEFAULT_COUNTRY`` is only a fallback when ``lang`` is empty/unknown.
+    """
+    code = str(lang or "").strip().lower().replace("_", "-")
+    if code:
+        primary = code.split("-", 1)[0]
+        mapped = _LANG_TO_COUNTRY.get(primary)
+        if mapped:
+            return mapped
+        for prefix, cc in _LANG_TO_COUNTRY.items():
+            if code.startswith(prefix):
+                return cc
     raw = (GAUGEDB_DEFAULT_COUNTRY or "").strip().upper()
-    if raw:
-        return raw
-    if str(lang or "").lower().startswith("ru"):
-        return "RU"
-    return "US"
+    return raw or "US"
 
 
 def _auth_headers() -> dict[str, str]:
