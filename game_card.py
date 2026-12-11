@@ -24,6 +24,8 @@ class GameCardFields:
     dates_key: str = "game_card_release_dates"
     discount: str = ""  # e.g. "15%" / "100%"; empty = omit line
     discount_key: str = "giveaways_discount_label"
+    steam_price: str = ""  # GaugeDB regional Steam price; empty = omit
+    steam_price_key: str = "giveaways_steam_price"
     summary: str = ""
     # Prebuilt HTML value for the store line (linked name). Survives Forward.
     store_html: str = ""
@@ -103,14 +105,26 @@ def build_game_card_html(fields: GameCardFields, lang: str, *, footer: str = "")
         if disc_raw
         else ""
     )
+    steam_raw = (fields.steam_price or "").strip()
+    steam_line = (
+        _bold_label(t(fields.steam_price_key, lang), html.escape(steam_raw))
+        if steam_raw
+        else ""
+    )
     dates_block = f"\n\n{dates_line}"
     if discount_line:
         dates_block += f"\n{discount_line}"
+    if steam_line:
+        dates_block += f"\n{steam_line}"
     use_footer = footer
     footer_block = f"\n\n{use_footer}" if use_footer else ""
     if len(meta) + len(dates_block) + len(footer_block) > _CAP:
         use_footer = ""
         footer_block = ""
+    if len(meta) + len(dates_block) + len(footer_block) > _CAP:
+        dates_block = f"\n\n{dates_line}" if dates_line else ""
+        if discount_line:
+            dates_block += f"\n{discount_line}"
     if len(meta) + len(dates_block) + len(footer_block) > _CAP:
         dates_block = f"\n\n{dates_line}" if dates_line else ""
     if len(meta) + len(dates_block) + len(footer_block) > _CAP:
@@ -126,6 +140,8 @@ def build_game_card_html(fields: GameCardFields, lang: str, *, footer: str = "")
         parts.append(dates_line)
         if discount_line and discount_line in dates_block:
             parts.append(discount_line)
+        if steam_line and steam_line in dates_block:
+            parts.append(steam_line)
     if desc:
         parts.extend(["", desc])
     if use_footer:

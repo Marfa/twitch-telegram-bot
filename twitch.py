@@ -234,6 +234,11 @@ def template_has_game_placeholder(template: str) -> bool:
         "{game}" in text
         or "{game_igdb}" in text
         or "{game_steam}" in text
+        or "{gaugedb}" in text
+        or "{steam_price}" in text
+        or "{steam_discount}" in text
+        or "{steam_players}" in text
+        or "{steam_peak}" in text
     )
 
 
@@ -3241,7 +3246,11 @@ def template_uses_html(template: str) -> bool:
     if _TEMPLATE_HTML_RE.search(text):
         return True
     # These placeholders expand to <a href="…">…</a>.
-    return "{game_igdb}" in text or "{game_steam}" in text
+    return (
+        "{game_igdb}" in text
+        or "{game_steam}" in text
+        or "{gaugedb}" in text
+    )
 
 
 _IGDB_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -3324,6 +3333,17 @@ def render_template(
     )
     need_igdb = "{game_igdb}" in text and "game_igdb" not in provided_extra
     need_steam = "{game_steam}" in text and "game_steam" not in provided_extra
+    gaugedb_keys = (
+        "steam_price",
+        "steam_discount",
+        "steam_players",
+        "steam_peak",
+        "gaugedb",
+        "gaugedb_url",
+    )
+    need_gaugedb = any(
+        f"{{{k}}}" in text and k not in provided_extra for k in gaugedb_keys
+    )
     twitch_game_id = (stream or {}).get("game_id")
     if need_description and twitch is not None:
         values["game_description"] = twitch.resolve_game_description(
@@ -3332,17 +3352,37 @@ def render_template(
         )
     igdb_url: str | None = None
     steam_url: str | None = None
-    if (need_igdb or need_steam) and twitch is not None:
+    steam_app_id: str | None = None
+    if (need_igdb or need_steam or need_gaugedb) and twitch is not None:
         links = twitch.resolve_game_store_links(twitch_game_id)
+        steam_app_id = (str(links.get("steam_app_id") or "").strip() or None)
         if need_igdb:
             igdb_url = igdb_game_page_url(links.get("slug"))
         if need_steam:
-            steam_url = steam_store_app_url(links.get("steam_app_id"))
+            steam_url = steam_store_app_url(steam_app_id)
     # Plain fallbacks before HTML wrap (same visible text as {game}).
     if need_igdb:
         values["game_igdb"] = values.get("game") or "—"
     if need_steam:
         values["game_steam"] = values.get("game") or "—"
+    gaugedb_href: str | None = None
+    if need_gaugedb:
+        import gaugedb as gaugedb_mod
+
+        summary = None
+        if gaugedb_mod.api_configured() and steam_app_id:
+            summary = gaugedb_mod.get_app_summary(
+                steam_app_id,
+                country=gaugedb_mod.default_country(lang=lang),
+            )
+        gdb_vals = gaugedb_mod.placeholder_values_from_summary(
+            summary,
+            lang=lang or "en",
+            game_fallback=values.get("game") or "—",
+        )
+        values.update(gdb_vals)
+        href = str(gdb_vals.get("gaugedb_url") or "").strip()
+        gaugedb_href = href if href.startswith("http") else None
     if escape_html:
         import html as _html
 
@@ -3357,6 +3397,12 @@ def render_template(
         values["game_steam"] = _game_name_anchor(
             values.get("game_steam") or "—",
             steam_url,
+            label_escaped=escape_html,
+        )
+    if need_gaugedb and "{gaugedb}" in text:
+        values["gaugedb"] = _game_name_anchor(
+            values.get("gaugedb") or "—",
+            gaugedb_href,
             label_escaped=escape_html,
         )
     out = template
@@ -3394,6 +3440,12 @@ def _template_values(
         "game_description": "—",
         "game_igdb": "—",
         "game_steam": "—",
+        "steam_price": "—",
+        "steam_discount": "—",
+        "steam_players": "—",
+        "steam_peak": "—",
+        "gaugedb": "—",
+        "gaugedb_url": "—",
         "schedule_description": "—",
         "goodgame_status": "—",
         "vkplay_status": "—",
@@ -3464,6 +3516,12 @@ _TEMPLATE_PLACEHOLDERS = (
     "game_description",
     "game_igdb",
     "game_steam",
+    "steam_price",
+    "steam_discount",
+    "steam_players",
+    "steam_peak",
+    "gaugedb",
+    "gaugedb_url",
     "schedule_description",
     "goodgame_status",
     "vkplay_status",
@@ -3564,6 +3622,18 @@ _PLACEHOLDER_ALIASES: dict[str, str] = {
     "gamesteam": "game_steam",
     "steam_game": "game_steam",
     "game_steam_link": "game_steam",
+    "steamprice": "steam_price",
+    "steam_cost": "steam_price",
+    "steamdiscount": "steam_discount",
+    "steam_sale": "steam_discount",
+    "steamplayers": "steam_players",
+    "steam_concurrent": "steam_players",
+    "steampeak": "steam_peak",
+    "steam_peak_players": "steam_peak",
+    "gaugedblink": "gaugedb",
+    "gauge_db": "gaugedb",
+    "gaugedburl": "gaugedb_url",
+    "gaugedb_link": "gaugedb_url",
     "scheduledescription": "schedule_description",
     "schedule_desc": "schedule_description",
     "schedule_title": "schedule_description",

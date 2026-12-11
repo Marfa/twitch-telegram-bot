@@ -2107,7 +2107,6 @@ def check_core() -> None:
     assert i18n_t("advanced_options_collab", "ru")
     from db import open_database
     import tempfile
-    from pathlib import Path
 
     with tempfile.TemporaryDirectory() as tmp:
         db = open_database(Path(tmp) / "collab_tpl.db")
@@ -4008,6 +4007,7 @@ def check_core() -> None:
         assert "Just Chatting" in linked
         assert template_uses_html("{game_igdb}")
         assert template_uses_html("{game_steam}")
+        assert template_uses_html("{gaugedb}")
         assert find_placeholder_typos("{game_descriotion}") == [
             ("{game_descriotion}", "{game_description}")
         ]
@@ -4018,6 +4018,41 @@ def check_core() -> None:
         assert find_placeholder_typos("{gamesteam}") == [
             ("{gamesteam}", "{game_steam}")
         ]
+        assert find_placeholder_typos("{steamprice}") == [
+            ("{steamprice}", "{steam_price}")
+        ]
+        from unittest.mock import patch
+
+        import gaugedb as gaugedb_mod
+
+        fake_summary = {
+            "name": "Dota 2",
+            "url": "https://gaugedb.com/app/570/dota-2",
+            "players": {"current": 1000, "recordedPeak": 2000},
+            "price": {
+                "status": "priced",
+                "currency": "RUB",
+                "current": 44500,
+                "initial": 44500,
+                "discountPercent": 0,
+                "amountDivisor": 100,
+            },
+        }
+        with patch.object(gaugedb_mod, "api_configured", return_value=True), patch.object(
+            gaugedb_mod, "get_app_summary", return_value=fake_summary
+        ):
+            gdb = render_template(
+                "{steam_price} | {steam_players} | {gaugedb}",
+                "x",
+                game="Dota 2",
+                stream={"game_id": "509658"},
+                twitch=client,
+                escape_html=True,
+                lang="ru",
+            )
+        assert "445" in gdb or "₽" in gdb
+        assert "1000" in gdb.replace(" ", "")
+        assert 'href="https://gaugedb.com/app/570/dota-2"' in gdb
 
         # Merge: update existing, add new, delete missing (no full wipe).
         db.igdb_replace_rows(
@@ -4576,11 +4611,16 @@ def check_core() -> None:
         assert "t.me/themarfa_gaming" in feedback
         assert "pingzen.dev/status/twitchbot" in feedback
         assert "igdb.com" in feedback.lower()
-        from i18n import igdb_attribution
+        from i18n import gaugedb_attribution, igdb_attribution
 
         attr = igdb_attribution(loc)
         assert "igdb.com" in attr.lower()
         assert 'href="https://www.igdb.com"' in attr
+        gdb_attr = gaugedb_attribution(loc)
+        assert "gaugedb.com" in gdb_attr.lower()
+        assert 'href="https://gaugedb.com"' in gdb_attr
+        assert "{steam_price}" in tr("placeholders_page_body", loc)
+        assert "{gaugedb}" in tr("placeholders_page_body", loc)
         if loc == "en":
             assert "powered by" in feedback.lower()
             assert "powered by" in attr.lower()

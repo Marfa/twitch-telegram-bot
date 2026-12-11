@@ -12515,6 +12515,31 @@ owner_id, twitch_username, twitch_user_id,
                     out["steam_app_id"] = app_id
         return out
 
+    def igdb_steam_app_id_for_game(self, game_id: int) -> str | None:
+        """Steam App ID for an IGDB game (shortest uid preferred)."""
+        try:
+            gid = int(game_id)
+        except (TypeError, ValueError):
+            return None
+        if gid <= 0:
+            return None
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT steam_uid FROM igdb_external_steam
+                WHERE game_id = %s
+                ORDER BY LENGTH(steam_uid) ASC, steam_uid ASC
+                LIMIT 1
+                """,
+                (gid,),
+            )
+            steam = cur.fetchone()
+        if not steam:
+            return None
+        app_id = str(steam["steam_uid"] or "").strip()
+        return app_id if app_id.isdigit() else None
+
     @staticmethod
     def _igdb_game_row(r: Any) -> dict[str, Any]:
         return {

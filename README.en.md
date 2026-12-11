@@ -22,10 +22,10 @@
 | Alert types | Stream start · category change · upcoming (Twitch schedule) · stream end · New Drops · game alert · release alerts (IGDB) · game giveaways (GamerPower + ITAD) |
 | Destinations | DM, channel/group/community (with topics), Discord, Max, or a universal HTTPS Webhook (JSON + HMAC) |
 | Channel | Twitch: link, `m.twitch.tv`, or username; **Twitch Team** — `twitch.tv/team/…` (live / category change / end; `{team_name}`, `{team_member}`); for **stream start** also a YouTube Live / TikTok / VK Play Live / GoodGame / Kick link (simplified wizard). A Twitch link in DM outside a wizard → offer to create an alert |
-| Message template | Placeholders; examples `{username}`, `{game}`, `{name}` — [full list](https://twitchbot.games/placeholders?lang=en). **Clean title** — in Extras on create and in the edit menu on edit: strips `@streamers` (only if the channel exists on Twitch) and `!commands` from `{name}` (off by default) |
+| Message template | Placeholders; examples `{username}`, `{game}`, `{name}`, `{steam_price}` / `{steam_players}` (GaugeDB) — [full list](https://twitchbot.games/placeholders?lang=en). **Clean title** — in Extras on create and in the edit menu on edit: strips `@streamers` (only if the channel exists on Twitch) and `!commands` from `{name}` (off by default) |
 | 🎲 Game alert | In **➕ New** (under Drops): search streams or alert; category → filters (tags / viewers / language / 18+) → **realtime or hourly digest**; live → else VOD; own category in **📋 Subs** |
 | 📅 Release alerts | **➕ New** under Game alert; IGDB search (local dump, live API on miss); dates/platforms (if unknown — still create, backfill later); N days before; shared free active cap of 5; pauses after notify for every selected platform; on the card for **ru** — “Buy” → https://gglead.org/go22483 |
-| 🎁 Game giveaways | **➕ New** under Release alerts; stores + platforms (GamerPower + IsThereAnyDeal); optional minimum discount % (ITAD deals from N%+); cards 5 at a time (photo+caption, discount after dates, store / streams, “Show more”); new games as a short summary + “Details”; **Notify about giveaway** — wait for a giveaway/discount of a chosen game (IGDB platforms + discount %), then pause |
+| 🎁 Game giveaways | **➕ New** under Release alerts; stores + platforms (GamerPower + IsThereAnyDeal); optional minimum discount % (ITAD deals from N%+); cards 5 at a time (photo+caption, discount after dates, Steam price via GaugeDB when mapped, store / streams, “Show more”); new games as a short summary + “Details”; **Notify about giveaway** — wait for a giveaway/discount of a chosen game (IGDB platforms + discount %), then pause |
 | 🎲 What to watch? | In **📦 Other**: feeling lucky immediately |
 | Cover | Optional alert cover — stream preview (frame, 30‑min refresh), stream GIF preview ⭐ (~30s autoplay MP4, 30‑min refresh), stream video preview ⭐ (~30s muted MP4, 30‑min refresh), game cover, **AI image** ⭐ (generated from the game description when the alert is sent; Advanced options), or your own photo; caption above or below; link preview then off |
 | Delayed send | N minutes after go-live, category change, or going offline (Helix re-check); ⭐ on Extras |
@@ -365,6 +365,8 @@ Leave `DATABASE_URL` unset — SQLite is used (`DATABASE_PATH`, volume in `compo
 | `BOTHUB_IMAGE_MODEL` | Cover model (default `gemini-3.1-flash-lite-image`) |
 | `BOTHUB_IMAGE_MODEL_FALLBACK` | Fallback on CAPS / NOT_ENOUGH_TOKENS error code (default `gemini-2.5-flash-image`; empty = no fallback) |
 | `ISTHEREANYDEAL_API_KEY` | (opt.) IsThereAnyDeal game giveaways; without it only GamerPower is used |
+| `GAUGEDB_API_KEY` | (opt.) GaugeDB — `{steam_price}` / `{steam_players}` / … and Steam price on giveaway cards; Bearer `gdb_…` |
+| `GAUGEDB_DEFAULT_COUNTRY` | (opt.) Steam store country for prices (e.g. `RU`); empty → RU for ru locale else US |
 | `YOUTUBE_API_KEY` | (opt.) YouTube Data API v3 — Multistream live checks (Google Cloud → API key) |
 | `YOUTUBE_SEARCH_CALLS_PER_DAY` | YouTube search calls a day shared by all polled channels, default 90 (`search.list` costs 100 quota units) |
 | `STREAM_PREVIEW_REFRESH_SECONDS` | Preview/MP4 refresh interval while live (default 1800) |
@@ -446,7 +448,7 @@ Twitch Helix poll ~60 s, Statuspage (Twitch, PostHog, Cursor, Polylane API) ~120
 
 This bot is **not affiliated with**, endorsed by, or sponsored by Twitch Interactive, Inc. Helix data is used only to power bot features (alerts, import, schedule, chat, etc.) and is not sold as a dataset. OAuth prompts include a short privacy notice; details: [`/privacy`](https://twitchbot.games/privacy?lang=en).
 
-Games metadata (lucky pick, ignore genres/publishers, covers, releases) is powered by [IGDB.com](https://www.igdb.com); the bot keeps the needed CSV dumps locally and refreshes them about once a day.
+Games metadata (lucky pick, ignore genres/publishers, covers, releases) is powered by [IGDB.com](https://www.igdb.com); the bot keeps the needed CSV dumps locally and refreshes them about once a day. Steam prices and player counts in templates/giveaways come from [GaugeDB](https://gaugedb.com) (*Source: GaugeDB*); not affiliated with Valve or Steam.
 
 ---
 

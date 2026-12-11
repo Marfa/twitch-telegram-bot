@@ -34,7 +34,7 @@ from giveaway_sources import (
     fetch_deals,
 )
 from handlers.giveaways import catalog_entry_to_offer, ensure_giveaways_catalog
-from i18n import DEFAULT_LOCALE, btn, igdb_attribution, t
+from i18n import DEFAULT_LOCALE, btn, gaugedb_attribution, igdb_attribution, t
 from igdb_dumps import igdb_image_url
 from request_progress import request_progress
 from twitch import TwitchClient
@@ -1216,8 +1216,37 @@ async def _send_giveaway_watch_notify(
             claim=html.escape(claim) if claim else "—",
         )
     body = f"{body}\n\n{t('giveaway_watch_paused_note', lang)}"
+    steam_line = ""
+    try:
+        import gaugedb as gaugedb_mod
+
+        if gaugedb_mod.api_configured():
+            aid = gaugedb_mod.steam_app_id_for_igdb_game(db, int(prefs.igdb_game_id))
+            if aid:
+                prices = gaugedb_mod.get_batch_prices(
+                    [aid],
+                    country=gaugedb_mod.default_country(lang=lang),
+                )
+                price_txt = gaugedb_mod.format_price_data(
+                    prices.get(aid), lang=lang
+                )
+                if price_txt and price_txt != "—":
+                    steam_line = t(
+                        "giveaway_watch_steam_price",
+                        lang,
+                        price=html.escape(price_txt),
+                    )
+    except Exception:
+        logger.exception(
+            "giveaway_watch GaugeDB price failed game_id=%s", prefs.igdb_game_id
+        )
+    if steam_line:
+        body = f"{body}\n{steam_line}"
     cover_mid = db.igdb_cover_image_id_for_game(prefs.igdb_game_id)
-    caption = f"{body}\n\n{igdb_attribution(lang)}"
+    attr_parts = [igdb_attribution(lang)]
+    if steam_line:
+        attr_parts.append(gaugedb_attribution(lang))
+    caption = f"{body}\n\n{' · '.join(attr_parts)}"
     if len(caption) > 1024:
         caption = caption[:1020] + "…"
     from dm_topics import resolve_alert_thread_id

@@ -141,6 +141,13 @@ BOTHUB_IMAGE_MODEL_FALLBACK = (
 )
 # Optional: IsThereAnyDeal API key for game giveaways (https://isthereanydeal.com/apps/register/)
 ISTHEREANYDEAL_API_KEY = os.getenv("ISTHEREANYDEAL_API_KEY", "").strip()
+# Optional: GaugeDB Developer API (Steam prices / players). Docs: https://gaugedb.com/developers/docs
+GAUGEDB_API_KEY = os.getenv("GAUGEDB_API_KEY", "").strip()
+GAUGEDB_BASE_URL = (
+    os.getenv("GAUGEDB_BASE_URL", "").strip() or "https://gaugedb.com/api/v1"
+).rstrip("/")
+# Steam store country for regional prices (e.g. RU, US). Empty → RU for ru locale else US.
+GAUGEDB_DEFAULT_COUNTRY = os.getenv("GAUGEDB_DEFAULT_COUNTRY", "").strip().upper()
 # Optional: YouTube Data API v3 key — multistream live checks for YouTube channels.
 # Create at https://console.cloud.google.com/ (enable YouTube Data API v3 → API key).
 YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY", "").strip()

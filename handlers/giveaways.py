@@ -26,7 +26,7 @@ from giveaway_sources import (
     fetch_active_giveaways,
     fetch_deals,
 )
-from i18n import DEFAULT_LOCALE, igdb_attribution, t
+from i18n import DEFAULT_LOCALE, gaugedb_attribution, igdb_attribution, t
 from igdb_dumps import igdb_image_url
 from game_card import (
     GameCardFields,
@@ -320,6 +320,7 @@ class _Enriched:
     genre: str
     summary: str
     cover_url: str
+    steam_price: str = ""
 
 
 def catalog_entry_to_offer(entry: GiveawayCatalogEntry) -> GiveawayOffer:
@@ -447,7 +448,43 @@ def _enriched_from_catalog(
         genre=genre,
         summary=summary if summary != "—" else "",
         cover_url=entry.cover_url,
+        steam_price="",
     )
+
+
+def _attach_steam_prices(
+    db: Database, items: list[_Enriched], *, lang: str
+) -> bool:
+    """Fill steam_price via GaugeDB batch prices. Returns True if any set."""
+    import gaugedb as gaugedb_mod
+
+    if not gaugedb_mod.api_configured() or not items:
+        return False
+    country = gaugedb_mod.default_country(lang=lang)
+    id_by_item: list[str | None] = []
+    wanted: list[str] = []
+    for item in items:
+        aid = None
+        if item.igdb_id:
+            aid = gaugedb_mod.steam_app_id_for_igdb_game(db, int(item.igdb_id))
+        id_by_item.append(aid)
+        if aid:
+            wanted.append(aid)
+    if not wanted:
+        return False
+    prices = gaugedb_mod.get_batch_prices(wanted, country=country)
+    used = False
+    for item, aid in zip(items, id_by_item):
+        if not aid:
+            continue
+        row = prices.get(aid)
+        if not row:
+            continue
+        line = gaugedb_mod.format_price_data(row, lang=lang)
+        if line and line != "—":
+            item.steam_price = line
+            used = True
+    return used
 
 
 def rebuild_giveaways_catalog_sync(db: Database) -> list[GiveawayCatalogEntry]:
@@ -528,6 +565,7 @@ def _build_card_html(item: _Enriched, lang: str, *, footer: str = "") -> str:
         dates=_format_dates(item.offer, lang),
         dates_key="giveaways_dates",
         discount=_discount_display(item.offer),
+        steam_price=item.steam_price,
         summary=item.summary,
         store_html=_store_value_html(item, lang),
     )
@@ -720,8 +758,12 @@ async def _send_cards_batch(
     used_gp = any(e.source == "gamerpower" for e in entries)
     used_itad = any(e.source in ("itad", "itad_deal") for e in entries)
     attr = attribution_html(used_gp=used_gp, used_itad=used_itad)
-    footer = " · ".join(p for p in (attr, igdb_attribution(lang)) if p)
     items = [_enriched_from_catalog(db, e, lang) for e in chunk]
+    used_gaugedb = await asyncio.to_thread(_attach_steam_prices, db, items, lang=lang)
+    footer_parts = [attr, igdb_attribution(lang)]
+    if used_gaugedb:
+        footer_parts.append(gaugedb_attribution(lang))
+    footer = " · ".join(p for p in footer_parts if p)
     for idx, item in enumerate(items):
         is_last = idx == len(items) - 1
         await _send_one_card(
