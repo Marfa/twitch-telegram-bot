@@ -2100,9 +2100,35 @@ def check_core() -> None:
     assert "guest_two" in collab_txt
     assert "twitch.tv/guest_two" in collab_txt
     assert "Стримлю вместе" not in i18n_t("collab_oauth_prompt", "ru")
-    assert "шаблону" in i18n_t("advanced_options_hint_collab", "ru")
+    assert "отдельный шаблон" in i18n_t("advanced_options_hint_collab", "ru")
     assert "{guest_login}" in i18n_t("placeholders_page_body", "ru")
+    assert i18n_t("collab_template_prompt", "ru", placeholders_link="x")
+    assert i18n_t("edit_collab_prompt", "ru", sub_id=1, current="x", placeholders_link="x")
     assert i18n_t("advanced_options_collab", "ru")
+    from db import open_database
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as tmp:
+        db = open_database(Path(tmp) / "collab_tpl.db")
+        sid = db.add_subscription(
+            owner_id=1,
+            twitch_username="host",
+            twitch_user_id="1337",
+            message_template="live {username}",
+            dest_type="dm",
+            chat_id=1,
+            thread_id=None,
+            notify_on_collab=True,
+            collab_message_template="collab {guest_login}",
+        )
+        sub = db.get_subscription_by_id(sid)
+        assert sub is not None
+        assert sub.collab_message_template == "collab {guest_login}"
+        listed = db.list_collab_subscriptions_for_host("1337")
+        assert len(listed) == 1
+        db.update_subscription(sid, 1, collab_message_template="")
+        assert db.list_collab_subscriptions_for_host("1337") == []
     gbody = json.dumps(gs_payload).encode()
     gid = "msg-gs-1"
     gts = dt.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -4683,6 +4709,12 @@ def check_core() -> None:
     assert live_clears["notify_on_schedule_cancel"] is False
     assert live_clears["schedule_cancel_template"] == ""
     assert live_clears["schedule_reminder_block_repeats"] is False
+    with_collab = dict(with_remind)
+    with_collab["notify_on_collab"] = True
+    with_collab["collab_message_template"] = "with {guest_login}"
+    end_clears = migrate_sub_fields_for_alert_type(with_collab, "end")
+    assert end_clears["notify_on_collab"] is False
+    assert end_clears["collab_message_template"] == ""
 
 
     # message_fx: typing + draft stream with classic fallback

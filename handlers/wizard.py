@@ -165,6 +165,7 @@ def _wz() -> dict[str, int]:
         TEMPLATE_LINK,
         TEMPLATE_TYPO_CONFIRM,
         TOP_DONATIONS_TEMPLATE,
+        COLLAB_TEMPLATE,
         WATCH_FILTERS,
         WATCH_LANGUAGE,
         WATCH_DELIVERY,
@@ -218,6 +219,7 @@ def _wz() -> dict[str, int]:
         "TEMPLATE_LINK": TEMPLATE_LINK,
         "TEMPLATE_TYPO_CONFIRM": TEMPLATE_TYPO_CONFIRM,
         "TOP_DONATIONS_TEMPLATE": TOP_DONATIONS_TEMPLATE,
+        "COLLAB_TEMPLATE": COLLAB_TEMPLATE,
         "WATCH_FILTERS": WATCH_FILTERS,
         "WATCH_LANGUAGE": WATCH_LANGUAGE,
         "WATCH_DELIVERY": WATCH_DELIVERY,
@@ -2326,6 +2328,7 @@ async def _commit_advanced_options_from_checkboxes(
     else:
         context.user_data["notify_on_collab"] = False
         context.user_data["adv_want_collab"] = False
+        context.user_data["collab_message_template"] = ""
     want_chat = bool(context.user_data.get("adv_want_chat"))
     context.user_data["attach_chat_button"] = want_chat
     if context.user_data.get("alert_type") == "upcoming":
@@ -2385,7 +2388,9 @@ async def receive_advanced_options_next(
         await query.edit_message_text("✓")
     except BadRequest:
         pass
-    if context.user_data.get("notify_on_collab"):
+    if context.user_data.get("notify_on_collab") and not str(
+        context.user_data.get("collab_message_template") or ""
+    ).strip():
         from handlers.collab import maybe_prompt_collab_oauth
 
         await maybe_prompt_collab_oauth(
@@ -2395,6 +2400,7 @@ async def receive_advanced_options_next(
             query.from_user.id,
             lang,
         )
+        return await _go_collab_template_prompt(update, context, lang)
     if context.user_data.get("top_donations") and not str(
         context.user_data.get("top_donations_template") or ""
     ).strip():
@@ -2493,6 +2499,70 @@ async def _go_top_donations_template_prompt(
         )
     _set_wizard_back(context, _wz()["TOP_DONATIONS_TEMPLATE"])
     return _wz()["TOP_DONATIONS_TEMPLATE"]
+
+
+async def _go_collab_template_prompt(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
+    chat_id = reply_chat_id(update)
+    text = t(
+        "collab_template_prompt",
+        lang,
+        placeholders_link=placeholders_link_html(lang),
+    )
+    markup = _wizard(lang, back=True)
+    if update.callback_query:
+        await context.bot.send_message(
+            chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup
+        )
+    else:
+        await update.effective_message.reply_text(
+            text, parse_mode=ParseMode.HTML, reply_markup=markup
+        )
+    _set_wizard_back(context, _wz()["COLLAB_TEMPLATE"])
+    return _wz()["COLLAB_TEMPLATE"]
+
+
+async def receive_collab_template(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    lang = _user_lang(context, update.effective_user.id)
+    text = (update.effective_message.text or "").strip()
+    if text in all_btn_texts("wizard_cancel"):
+        return await cancel(update, context)
+    if text in all_btn_texts("wizard_back") or text in all_wizard_nav_buttons():
+        return await wizard_back(update, context)
+    if is_menu_button(text):
+        await update.effective_message.reply_text(t("finish_setup_first", lang))
+        return _wz()["COLLAB_TEMPLATE"]
+    if not text:
+        await update.effective_message.reply_text(
+            t(
+                "collab_template_prompt",
+                lang,
+                placeholders_link=placeholders_link_html(lang),
+            ),
+            parse_mode=ParseMode.HTML,
+            reply_markup=_wizard(lang, back=True),
+        )
+        return _wz()["COLLAB_TEMPLATE"]
+    context.user_data["collab_message_template"] = message_text_for_template(
+        update.effective_message
+    )
+    context.user_data["notify_on_collab"] = True
+    context.user_data["adv_want_collab"] = True
+    if context.user_data.get("top_donations") and not str(
+        context.user_data.get("top_donations_template") or ""
+    ).strip():
+        await _maybe_prompt_donationalerts_oauth(
+            context.bot, context.application.bot_data["db"], update.effective_user.id, lang
+        )
+        return await _go_top_donations_template_prompt(update, context, lang)
+    if context.user_data.get("adv_want_image"):
+        return await _go_image_ask_prompt(update, context, lang)
+    context.user_data.pop("image_file_id", None)
+    context.user_data["image_position"] = ""
+    return await _go_after_image_step(update, context, lang)
 
 
 async def receive_top_donations_template(
@@ -2817,6 +2887,9 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
             "attach_live_remind_button",
             "top_donations",
             "top_donations_template",
+            "notify_on_collab",
+            "collab_message_template",
+            "adv_want_collab",
             "custom_buttons",
             "custom_buttons_list",
             "multistream_channels",
@@ -2888,6 +2961,8 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
             return ConversationHandler.END
         return await _go_advanced_options_prompt(update, context, lang)
     if state == _wz()["TOP_DONATIONS_TEMPLATE"]:
+        return await _go_advanced_options_prompt(update, context, lang)
+    if state == _wz()["COLLAB_TEMPLATE"]:
         return await _go_advanced_options_prompt(update, context, lang)
     if state == _wz()["IMAGE_UPLOAD"]:
         return await _go_image_ask_prompt(update, context, lang)
@@ -3258,6 +3333,7 @@ def subscription_setup_states() -> frozenset[int]:
         EDIT_OVERLAP,
         EDIT_REPEAT,
         EDIT_REPEATS,
+        EDIT_COLLAB,
         EDIT_SCHEDULE_CANCEL,
         EDIT_SCHEDULE_REMINDER,
         EDIT_TEMPLATE,
@@ -3280,6 +3356,7 @@ def subscription_setup_states() -> frozenset[int]:
         TEMPLATE_LINK,
         TEMPLATE_TYPO_CONFIRM,
         TOP_DONATIONS_TEMPLATE,
+        COLLAB_TEMPLATE,
     )
 
     return frozenset(
@@ -3292,6 +3369,7 @@ def subscription_setup_states() -> frozenset[int]:
             CHANNEL,
             CHANNEL_DUP,
             CHAT_BUTTON_ASK,
+            COLLAB_TEMPLATE,
             CUSTOM_BUTTONS,
             DELAY_MINUTES,
             DELAY_SEND,
@@ -3303,6 +3381,7 @@ def subscription_setup_states() -> frozenset[int]:
             DEST_TYPE,
             DRAFT_RESUME,
             EDIT_CATEGORY_FILTER,
+            EDIT_COLLAB,
             EDIT_CUSTOM_BUTTONS,
             EDIT_DELAY,
             EDIT_IGNORE_KEYWORDS,
@@ -5016,6 +5095,9 @@ _LIVE_ADDON_CLEAR_KEYS = (
     "attach_live_remind_button",
     "top_donations",
     "top_donations_template",
+    "notify_on_collab",
+    "collab_message_template",
+    "adv_want_collab",
     "delay_minutes",
     "suppress_repeat_minutes",
     "dest_type",
@@ -6752,7 +6834,15 @@ async def _finish_subscription(
                 image_file_id=data.get("image_file_id") or None,
                 image_position=str(data.get("image_position") or ""),
                 notify_on_live=True,
-                notify_on_collab=bool(data.get("notify_on_collab")),
+                notify_on_collab=(
+                    bool(data.get("notify_on_collab"))
+                    and bool(str(data.get("collab_message_template") or "").strip())
+                ),
+                collab_message_template=(
+                    str(data.get("collab_message_template") or "")
+                    if bool(data.get("notify_on_collab"))
+                    else ""
+                ),
                 discord_webhook=discord_webhook,
                 webhook_url=outbound_webhook_url,
                 webhook_secret=outbound_webhook_secret,
@@ -6919,7 +7009,15 @@ async def _finish_subscription(
                 notify_on_end=notify_on_end,
                 notify_on_category_change=notify_on_category_change,
                 notify_on_collab=(
-                    bool(data.get("notify_on_collab")) if notify_on_live else False
+                    bool(data.get("notify_on_collab"))
+                    and bool(str(data.get("collab_message_template") or "").strip())
+                    if notify_on_live
+                    else False
+                ),
+                collab_message_template=(
+                    str(data.get("collab_message_template") or "")
+                    if notify_on_live and bool(data.get("notify_on_collab"))
+                    else ""
                 ),
                 notify_on_drops=notify_on_drops,
                 drops_game_id=drops_game_id,
@@ -6932,7 +7030,11 @@ async def _finish_subscription(
                 stream_platform=str(data.get("stream_platform") or "twitch"),
                 stream_url=str(data.get("stream_url") or ""),
             )
-            if notify_on_live and bool(data.get("notify_on_collab")):
+            if (
+                notify_on_live
+                and bool(data.get("notify_on_collab"))
+                and bool(str(data.get("collab_message_template") or "").strip())
+            ):
                 from handlers.collab import ensure_collab_for_subscription
 
                 created = db.get_subscription_by_id(sub_id)
@@ -6942,7 +7044,10 @@ async def _finish_subscription(
                     )
                     if err_key == "collab_login_mismatch":
                         db.update_subscription(
-                            sub_id, owner_id, notify_on_collab=False
+                            sub_id,
+                            owner_id,
+                            notify_on_collab=False,
+                            collab_message_template="",
                         )
                         await context.bot.send_message(
                             reply_chat_id(update),

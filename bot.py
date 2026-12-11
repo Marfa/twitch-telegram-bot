@@ -601,6 +601,7 @@ from handlers.wizard import (
     receive_wizard_save_draft,
     receive_overlap_options,
     receive_top_donations_template,
+    receive_collab_template,
     complete_donationalerts_oauth,
     receive_channel,
     receive_channel_dup,
@@ -862,6 +863,7 @@ logger = logging.getLogger(__name__)
     CUSTOM_BUTTONS,
     MULTISTREAM,
     TOP_DONATIONS_TEMPLATE,
+    COLLAB_TEMPLATE,
     CHAT_BUTTON_ASK,
     DEST_TYPE,
     DEST_STREAMER_TOPIC,
@@ -879,6 +881,7 @@ logger = logging.getLogger(__name__)
     EDIT_OVERLAP,
     EDIT_SCHEDULE_REMINDER,
     EDIT_SCHEDULE_CANCEL,
+    EDIT_COLLAB,
     EDIT_CUSTOM_BUTTONS,
     EDIT_MULTISTREAM,
     ADMIN_MSG_TYPE,
@@ -935,7 +938,7 @@ logger = logging.getLogger(__name__)
     FACEIT_TWITCH_LINK,
     AI_SUB_PROMPT,
     AI_SUB_CONFIRM,
-) = range(99)
+) = range(101)
 
 def _delay_current_label(minutes: int, lang: str) -> str:
     if minutes <= 0:
@@ -2126,6 +2129,184 @@ async def receive_edit_schedule_cancel(
     return ConversationHandler.END
 
 
+def _collab_enabled(sub: Subscription) -> bool:
+    return bool(getattr(sub, "notify_on_collab", False)) and bool(
+        (getattr(sub, "collab_message_template", "") or "").strip()
+    )
+
+
+async def start_edit_collab(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    query = update.callback_query
+    lang = _user_lang(context, query.from_user.id)
+    sub_id = int(query.data.split(":")[1])
+    db: Database = context.application.bot_data["db"]
+
+    sub = db.get_subscription(sub_id, query.from_user.id)
+    if not sub or _alert_type_from_sub(sub) != "live":
+        await query.answer()
+        await query.edit_message_text(t("sub_not_found", lang))
+        return ConversationHandler.END
+
+    async def _reshow(current: Subscription) -> None:
+        show_adv = await prem.advanced_mode_on(
+            context.bot, db, query.from_user.id, channel=current.twitch_username
+        )
+        await query.edit_message_text(
+            _edit_menu_text(
+                lang,
+                sub_id=_owner_sub_number(db, query.from_user.id, sub_id),
+                username=current.twitch_username,
+                show_advanced=show_adv,
+            ),
+            reply_markup=_edit_options_for_sub(
+                current, lang, show_advanced=show_adv, db=db
+            ),
+            parse_mode=ParseMode.HTML,
+        )
+
+    if _collab_enabled(sub):
+        await query.answer()
+        db.update_subscription(
+            sub_id,
+            query.from_user.id,
+            notify_on_collab=False,
+            collab_message_template="",
+        )
+        current = db.get_subscription(sub_id, query.from_user.id) or sub
+        await _reshow(current)
+        return ConversationHandler.END
+
+    if not await prem.has_feature(
+        context.bot,
+        db,
+        query.from_user.id,
+        "advanced_mode",
+        channel=sub.twitch_username,
+    ):
+        from premium_handlers import open_premium_intent_screen
+
+        await query.answer(t("advanced_options_premium_only", lang), show_alert=True)
+        await open_premium_intent_screen(
+            context.bot,
+            query.from_user.id,
+            lang,
+            db,
+            update=update,
+            context=context,
+            source="edit_field",
+            feature="advanced_mode",
+        )
+        return ConversationHandler.END
+
+    await query.answer()
+    context.user_data["edit_sub_id"] = sub_id
+    context.user_data["wizard_edit"] = True
+    current_label = t("edit_collab_current_off", lang)
+    sub_num = _owner_sub_number(db, query.from_user.id, sub_id)
+    await query.edit_message_text("✓")
+    await context.bot.send_message(
+        reply_chat_id(update),
+        t(
+            "edit_collab_prompt",
+            lang,
+            sub_id=sub_num,
+            current=current_label,
+            placeholders_link=placeholders_link_html(lang),
+        ),
+        parse_mode=ParseMode.HTML,
+        reply_markup=_wizard(lang, back=False),
+    )
+    return EDIT_COLLAB
+
+
+async def receive_edit_collab(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    lang = _user_lang(context, update.effective_user.id)
+    sub_id = context.user_data.get("edit_sub_id")
+    if sub_id is None:
+        return ConversationHandler.END
+
+    plain = (update.effective_message.text or "").strip()
+    if is_menu_button(plain):
+        await update.effective_message.reply_text(t("finish_setup_first", lang))
+        return EDIT_COLLAB
+
+    db: Database = context.application.bot_data["db"]
+    owner_id = update.effective_user.id
+    if not sub_id:
+        return ConversationHandler.END
+    sub_num = _owner_sub_number(db, owner_id, sub_id)
+    if not plain or plain == "0":
+        ok = db.update_subscription(
+            sub_id,
+            owner_id,
+            notify_on_collab=False,
+            collab_message_template="",
+        )
+        if not ok:
+            await update.effective_message.reply_text(t("sub_not_found", lang))
+        else:
+            await update.effective_message.reply_text(
+                t("edit_updated", lang, sub_id=sub_num),
+                reply_markup=_menu(lang, owner_id),
+            )
+        context.user_data.clear()
+        return ConversationHandler.END
+
+    template = message_text_for_template(update.effective_message)
+    ok = db.update_subscription(
+        sub_id,
+        owner_id,
+        notify_on_collab=True,
+        collab_message_template=template,
+    )
+    if not ok:
+        await update.effective_message.reply_text(t("sub_not_found", lang))
+        context.user_data.clear()
+        return ConversationHandler.END
+
+    sub = db.get_subscription(sub_id, owner_id)
+    if sub is not None:
+        from handlers.collab import (
+            ensure_collab_for_subscription,
+            maybe_prompt_collab_oauth,
+        )
+
+        err_key = ensure_collab_for_subscription(
+            db, context.application.bot_data["twitch"], sub
+        )
+        if err_key == "collab_needs_oauth":
+            await maybe_prompt_collab_oauth(
+                context.bot,
+                db,
+                context.application.bot_data["twitch"],
+                owner_id,
+                lang,
+            )
+        elif err_key == "collab_login_mismatch":
+            db.update_subscription(
+                sub_id,
+                owner_id,
+                notify_on_collab=False,
+                collab_message_template="",
+            )
+            await update.effective_message.reply_text(t("collab_login_mismatch", lang))
+            context.user_data.clear()
+            return ConversationHandler.END
+        elif err_key:
+            await update.effective_message.reply_text(t(err_key, lang))
+
+    await update.effective_message.reply_text(
+        t("edit_updated", lang, sub_id=sub_num),
+        reply_markup=_menu(lang, owner_id),
+    )
+    context.user_data.clear()
+    return ConversationHandler.END
+
+
 async def receive_edit_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     lang = _user_lang(context, update.effective_user.id)
     sub_id = context.user_data.get("edit_sub_id")
@@ -2336,7 +2517,8 @@ def _edit_options_for_sub(
         show_schedule_cancel=alert_type == "upcoming",
         show_multistream=alert_type == "live",
         show_collab=alert_type == "live",
-        notify_on_collab=bool(getattr(sub, "notify_on_collab", False)),
+        notify_on_collab=bool(getattr(sub, "notify_on_collab", False))
+        and bool((getattr(sub, "collab_message_template", "") or "").strip()),
         show_top_donations=show_top_donations,
         show_repeats_overlap=show_repeats_overlap,
         block_overlap=bool(getattr(sub, "block_overlap", False)),
@@ -3854,7 +4036,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             on_edit_bool_menu,
-            pattern=r"^edit_f:\d+:(delete_old|pin_message|preview|chat_button|strip|live_remind|sched_block_reps|button_style|button_style_back|defaults_locked|apply_defaults|collab)$",
+            pattern=r"^edit_f:\d+:(delete_old|pin_message|preview|chat_button|strip|live_remind|sched_block_reps|button_style|button_style_back|defaults_locked|apply_defaults)$",
         ),
         group=0,
     )
@@ -4008,6 +4190,10 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             CallbackQueryHandler(
                 dm_only_conv_entry(start_edit_schedule_cancel),
                 pattern=r"^edit_f:\d+:schedule_cancel$",
+            ),
+            CallbackQueryHandler(
+                dm_only_conv_entry(start_edit_collab),
+                pattern=r"^edit_f:\d+:collab$",
             ),
             CallbackQueryHandler(
                 dm_only_conv_entry(start_edit_repeat_mute),
@@ -4193,6 +4379,13 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 _wiz_back,
                 MessageHandler(
                     filters.TEXT & ~filters.COMMAND, receive_top_donations_template
+                ),
+            ],
+            COLLAB_TEMPLATE: [
+                _wiz_cancel,
+                _wiz_back,
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND, receive_collab_template
                 ),
             ],
             CUSTOM_BUTTONS: [
@@ -4406,6 +4599,12 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 _wiz_cancel,
                 MessageHandler(
                     filters.TEXT & ~filters.COMMAND, receive_edit_schedule_cancel
+                ),
+            ],
+            EDIT_COLLAB: [
+                _wiz_cancel,
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND, receive_edit_collab
                 ),
             ],
             EDIT_CUSTOM_BUTTONS: [

@@ -1139,6 +1139,14 @@ def check_handlers() -> None:
         assert tr("alert_live_remind_button", "ru")
         assert tr("schedule_cancel_template_prompt", "ru", placeholders_link="x")
         assert tr("edit_schedule_cancel_prompt", "ru", sub_id=1, current="x", placeholders_link="x")
+        assert tr("collab_template_prompt", "ru", placeholders_link="x")
+        assert tr(
+            "edit_collab_prompt",
+            "ru",
+            sub_id=1,
+            current="x",
+            placeholders_link="x",
+        )
         assert tr("sub_list_schedule_cancel_yes", "ru")
         assert tr("alert_history_type_schedule_cancel", "ru")
         from handlers.wizard import _sync_adv_preview_conflict

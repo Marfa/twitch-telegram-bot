@@ -455,6 +455,22 @@ class PostgresDatabase:
             cur.execute(
                 """
                 ALTER TABLE subscriptions
+                ADD COLUMN IF NOT EXISTS collab_message_template
+                TEXT NOT NULL DEFAULT ''
+                """
+            )
+            # Separate collab template required; clear any prior flag-only enable.
+            cur.execute(
+                """
+                UPDATE subscriptions
+                SET notify_on_collab = FALSE
+                WHERE notify_on_collab IS TRUE
+                  AND TRIM(COALESCE(collab_message_template, '')) = ''
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE subscriptions
                 ADD COLUMN IF NOT EXISTS notify_on_drops
                 BOOLEAN NOT NULL DEFAULT FALSE
                 """
@@ -2329,6 +2345,7 @@ class PostgresDatabase:
         notify_on_end: bool = False,
         notify_on_category_change: bool = False,
         notify_on_collab: bool = False,
+        collab_message_template: str = "",
         notify_on_drops: bool = False,
         drops_game_id: str = "",
         delete_other_alerts: bool = False,
@@ -2474,11 +2491,18 @@ owner_id, twitch_username, twitch_user_id,
             )
             row = cur.fetchone()
             sub_id = int(row["id"])
-            if notify_on_collab:
-                cur.execute(
-                    "UPDATE subscriptions SET notify_on_collab = TRUE WHERE id = %s",
-                    (sub_id,),
-                )
+            cur.execute(
+                """
+                UPDATE subscriptions
+                SET notify_on_collab = %s, collab_message_template = %s
+                WHERE id = %s
+                """,
+                (
+                    bool(notify_on_collab),
+                    str(collab_message_template or ""),
+                    sub_id,
+                ),
+            )
         self.clear_welcome_demo_due_at(owner_id)
         return sub_id
 
@@ -2895,6 +2919,8 @@ owner_id, twitch_username, twitch_user_id,
                     "notify_on_live",
                     "notify_on_end",
                     "notify_on_category_change",
+                    "notify_on_collab",
+                    "collab_message_template",
                     "notify_on_drops",
                     "drops_game_id",
                     "delete_other_alerts",
@@ -2984,6 +3010,7 @@ owner_id, twitch_username, twitch_user_id,
             "notify_on_end",
             "notify_on_category_change",
             "notify_on_collab",
+            "collab_message_template",
             "notify_on_drops",
             "drops_game_id",
             "faceit_player_id",
@@ -3080,6 +3107,7 @@ owner_id, twitch_username, twitch_user_id,
                 "schedule_cancel_template",
                 "schedule_cancel_notified_days",
                 "top_donations_template",
+                "collab_message_template",
                 "stream_platform",
                 "stream_url",
             ):
@@ -7770,6 +7798,7 @@ owner_id, twitch_username, twitch_user_id,
                 WHERE twitch_user_id = %s
                   AND enabled = TRUE
                   AND COALESCE(notify_on_collab, FALSE) = TRUE
+                  AND TRIM(COALESCE(collab_message_template, '')) <> ''
                   AND COALESCE(delivery_paused, FALSE) = FALSE
                   AND COALESCE(trial_paused, FALSE) = FALSE
                 ORDER BY id

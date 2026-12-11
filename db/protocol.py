@@ -87,6 +87,8 @@ class Database(Protocol):
         notify_on_live: bool = True,
         notify_on_end: bool = False,
         notify_on_category_change: bool = False,
+        notify_on_collab: bool = False,
+        collab_message_template: str = "",
         notify_on_drops: bool = False,
         drops_game_id: str = "",
         delete_other_alerts: bool = False,

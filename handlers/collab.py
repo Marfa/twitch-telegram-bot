@@ -307,6 +307,11 @@ async def notify_collab_guest_live(application: Application, event: Any) -> None
         delivery_sub = prem.subscription_for_delivery(db, sub)
         if not getattr(delivery_sub, "notify_on_collab", False):
             continue
+        collab_tpl = str(
+            getattr(delivery_sub, "collab_message_template", "") or ""
+        ).strip()
+        if not collab_tpl:
+            continue
         lang = db.get_user_locale(sub.owner_id) or DEFAULT_LOCALE
         username = (
             str((stream or {}).get("user_login") or "")
@@ -316,8 +321,15 @@ async def notify_collab_guest_live(application: Application, event: Any) -> None
         )
         game = str((stream or {}).get("game_name") or "")
         title = str((stream or {}).get("title") or "")
+        from dataclasses import replace
+
+        try:
+            render_sub = replace(delivery_sub, message_template=collab_tpl)
+        except TypeError:
+            render_sub = delivery_sub
+            render_sub.message_template = collab_tpl  # type: ignore[attr-defined]
         text = _render_sub_template(
-            delivery_sub,
+            render_sub,
             username,
             game,
             title,

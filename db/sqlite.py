@@ -291,6 +291,16 @@ class SqliteDatabase:
                 "ALTER TABLE subscriptions ADD COLUMN notify_on_collab "
                 "INTEGER NOT NULL DEFAULT 0"
             )
+        if "collab_message_template" not in cols:
+            conn.execute(
+                "ALTER TABLE subscriptions ADD COLUMN collab_message_template "
+                "TEXT NOT NULL DEFAULT ''"
+            )
+            # Separate collab template required; clear any prior flag-only enable.
+            conn.execute(
+                "UPDATE subscriptions SET notify_on_collab = 0 "
+                "WHERE COALESCE(notify_on_collab, 0) = 1"
+            )
         if "delete_other_alerts" not in cols:
             conn.execute(
                 "ALTER TABLE subscriptions ADD COLUMN delete_other_alerts "
@@ -1994,7 +2004,12 @@ class SqliteDatabase:
         # One-shot-ish: drop removed {thumbnail_url} mask from templates and
         # enable the Stream Preview Cover checkbox for affected subscriptions.
         tokens = ("{thumbnail_url}", "{thumb}", "{thumbnail}", "{preview}")
-        template_cols = ("message_template", "schedule_cancel_template", "top_donations_template")
+        template_cols = (
+            "message_template",
+            "schedule_cancel_template",
+            "top_donations_template",
+            "collab_message_template",
+        )
         try:
             rows = conn.execute(
                 "SELECT id, message_template, schedule_cancel_template, "
@@ -2068,6 +2083,7 @@ class SqliteDatabase:
         notify_on_end: bool = False,
         notify_on_category_change: bool = False,
         notify_on_collab: bool = False,
+        collab_message_template: str = "",
         notify_on_drops: bool = False,
         drops_game_id: str = "",
         delete_other_alerts: bool = False,
@@ -2129,13 +2145,13 @@ owner_id, twitch_username, twitch_user_id,
                     image_file_id, image_position, enabled, from_twitch_sync,
                     from_watch_suggest, category_watch_prefs, release_watch_prefs, giveaway_watch_prefs,
                     notify_on_live, notify_on_end, notify_on_category_change,
-                    notify_on_collab, notify_on_drops, drops_game_id,
+                    notify_on_collab, collab_message_template, notify_on_drops, drops_game_id,
                     delete_other_alerts, pin_message,
                     top_donations, top_donations_template, is_demo,
                     notify_on_schedule_cancel, schedule_cancel_template,
                     use_stream_defaults, discord_webhook, webhook_url, webhook_secret,
                     stream_platform, stream_url, disable_notification, manual_template
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     owner_id,
@@ -2188,6 +2204,7 @@ owner_id, twitch_username, twitch_user_id,
                     int(bool(notify_on_end)),
                     int(bool(notify_on_category_change)),
                     int(bool(notify_on_collab)),
+                    str(collab_message_template or ""),
                     int(bool(notify_on_drops)),
                     str(drops_game_id or ""),
                     int(bool(delete_other_alerts)),
@@ -2567,13 +2584,13 @@ owner_id, twitch_username, twitch_user_id,
                         from_twitch_sync, from_watch_suggest,
                         category_watch_prefs, release_watch_prefs, giveaway_watch_prefs,
                         notify_on_live, notify_on_end, notify_on_category_change,
-                        notify_on_collab, notify_on_drops, drops_game_id,
+                        notify_on_collab, collab_message_template, notify_on_drops, drops_game_id,
                         delete_other_alerts, pin_message,
                         top_donations, top_donations_template, is_demo,
                         notify_on_schedule_cancel, schedule_cancel_template,
                         use_stream_defaults, discord_webhook, webhook_url, webhook_secret,
                         disable_notification, manual_template
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         owner_id,
@@ -2620,6 +2637,7 @@ owner_id, twitch_username, twitch_user_id,
                         int(bool(payload.get("notify_on_end"))),
                         int(bool(payload.get("notify_on_category_change"))),
                         int(bool(payload.get("notify_on_collab"))),
+                        str(payload.get("collab_message_template") or ""),
                         int(bool(payload.get("notify_on_drops"))),
                         payload.get("drops_game_id") or "",
                         int(bool(payload.get("delete_other_alerts"))),
@@ -2703,6 +2721,7 @@ owner_id, twitch_username, twitch_user_id,
             "notify_on_end",
             "notify_on_category_change",
             "notify_on_collab",
+            "collab_message_template",
             "notify_on_drops",
             "drops_game_id",
             "faceit_player_id",
@@ -2799,6 +2818,7 @@ owner_id, twitch_username, twitch_user_id,
                 "schedule_cancel_template",
                 "schedule_cancel_notified_days",
                 "top_donations_template",
+                "collab_message_template",
                 "last_schedule_reminder_day",
                 "stream_platform",
                 "stream_url",
@@ -7124,6 +7144,7 @@ owner_id, twitch_username, twitch_user_id,
                 WHERE twitch_user_id = ?
                   AND enabled = 1
                   AND COALESCE(notify_on_collab, 0) = 1
+                  AND TRIM(COALESCE(collab_message_template, '')) != ''
                   AND COALESCE(delivery_paused, 0) = 0
                   AND COALESCE(trial_paused, 0) = 0
                 ORDER BY id
