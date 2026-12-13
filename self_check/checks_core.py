@@ -1189,7 +1189,8 @@ def check_core() -> None:
         == "https://www.twitch.tv/shroud"
     )
     # Monospace links are not clickable in Telegram: code around a link is
-    # dropped, code around plain text stays.
+    # dropped; a whole-template <code> from copying the wizard example is
+    # dropped; inline monospace without a link stays.
     assert strip_code_around_links("<code>{url}</code>") == "{url}"
     assert (
         strip_code_around_links("<code>{username} в эфире: {url}</code>")
@@ -1206,7 +1207,27 @@ def check_core() -> None:
         strip_code_around_links("<code>{game}</code> live <code>{url}</code>")
         == "<code>{game}</code> live {url}"
     )
-    assert strip_code_around_links("<code>{game}</code>") == "<code>{game}</code>"
+    # Whole template = one code block (wizard example copy-paste).
+    assert (
+        strip_code_around_links(
+            "<code>{username} в эфире с игрой {game}. {name}</code>"
+        )
+        == "{username} в эфире с игрой {game}. {name}"
+    )
+    assert (
+        strip_code_around_links(
+            "<code>{username} в эфире с игрой {game}. {name}</code>\n{url}"
+        )
+        == "{username} в эфире с игрой {game}. {name}\n{url}"
+    )
+    assert strip_code_around_links("<code>{game}</code>") == "{game}"
+    # Partial intentional monospace must survive when not wrapping the whole text.
+    assert (
+        strip_code_around_links(
+            "<code>{username} стримит, </code>бегом смотреть <code> {name}</code>"
+        )
+        == "<code>{username} стримит, </code>бегом смотреть <code> {name}</code>"
+    )
     rendered_link = render_template(
         "<code>{username} в эфире: {url}</code>", CHANNEL
     )

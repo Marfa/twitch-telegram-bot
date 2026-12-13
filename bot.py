@@ -2377,6 +2377,10 @@ async def receive_edit_template(update: Update, context: ContextTypes.DEFAULT_TY
         context.user_data.clear()
         return ConversationHandler.END
 
+    # Same as wizard receive_template: drop outer <code> from example copy-paste
+    # before typo offer / save (save also strips for link-bearing blocks).
+    template = strip_code_around_links(template)
+
     context.user_data["pending_template_preview_disabled"] = _is_link_preview_disabled(
         update.effective_message
     )
