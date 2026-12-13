@@ -8,6 +8,7 @@ from typing import Any
 from telegram import (
     BotCommand,
     BotCommandScopeAllPrivateChats,
+    BotCommandScopeChat,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     LinkPreviewOptions,
@@ -1461,8 +1462,22 @@ def _private_bot_commands(lang: str) -> list[BotCommand]:
     ]
 
 
+def _admin_private_bot_commands(lang: str) -> list[BotCommand]:
+    """Private commands for ADMIN_USER_IDS — includes /admin (not in the public list)."""
+    return [
+        *_private_bot_commands(lang),
+        BotCommand("admin", t("cmd_admin_desc", lang)[:256]),
+    ]
+
+
 async def ensure_private_bot_commands(bot: Any) -> None:
-    """Register private-chat commands so MenuButtonCommands is visible on clients."""
+    """Register private-chat commands so MenuButtonCommands is visible on clients.
+
+    ``/admin`` is registered only under ``BotCommandScopeChat`` for each
+    ``ADMIN_USER_IDS`` private chat — other users never see it in the menu.
+    """
+    from config import ADMIN_USER_IDS
+
     scopes = (BotCommandScopeAllPrivateChats(), None)
     for lang in SUPPORTED_LOCALES:
         language_code = None if lang == "en" else lang
@@ -1478,6 +1493,19 @@ async def ensure_private_bot_commands(bot: Any) -> None:
                     "setMyCommands private menu failed lang=%s scope=%s",
                     lang,
                     getattr(scope, "type", "default"),
+                )
+        for admin_id in ADMIN_USER_IDS:
+            try:
+                await bot.set_my_commands(
+                    _admin_private_bot_commands(lang),
+                    scope=BotCommandScopeChat(chat_id=int(admin_id)),
+                    language_code=language_code,
+                )
+            except Exception:
+                logger.exception(
+                    "setMyCommands admin /admin failed lang=%s admin_id=%s",
+                    lang,
+                    admin_id,
                 )
 
 

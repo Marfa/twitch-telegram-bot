@@ -539,6 +539,7 @@
   "cmd_chat_desc": "Мини-апп чата стрима",
   "cmd_help_desc": "Помощь",
   "cmd_settings_desc": "Настройки",
+  "cmd_admin_desc": "Админка",
   "cmd_feedback_desc": "Помощь и отзыв",
   "cmd_when_desc": "Когда стрим? (только вам)",
   "cmd_day_desc": "Расписание на день (только вам)",

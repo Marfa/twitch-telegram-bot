@@ -3433,6 +3433,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         MessageHandler(_btn_filter("admin"), open_admin_menu),
         group=0,
     )
+    app.add_handler(CommandHandler("admin", open_admin_menu), group=0)
     app.add_handler(
         MessageHandler(_btn_filter("demo"), toggle_demo_mode),
         group=0,

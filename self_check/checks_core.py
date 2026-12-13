@@ -4466,6 +4466,7 @@ def check_core() -> None:
         assert tr("cmd_chat_desc", loc)
         assert tr("cmd_help_desc", loc)
         assert tr("cmd_settings_desc", loc)
+        assert tr("cmd_admin_desc", loc)
         assert tr("cmd_feedback_desc", loc)
         assert tr("cmd_when_desc", loc)
         assert tr("cmd_day_desc", loc)
@@ -5203,7 +5204,10 @@ def _check_admin_sub_table() -> None:
         _PRE_LINE_WIDTH,
         _TABLE_FIELDS,
         _render_table,
+        _stream_channel_link,
+        _stream_platform_key,
     )
+    from db.models import Subscription
 
     rows = [
         (name, "x" * 80 if name == "message_template" else "true")
@@ -5214,12 +5218,78 @@ def _check_admin_sub_table() -> None:
         "long field names must be clipped head+tail in the name column"
     )
     assert "last_sche…minder_day" in text
+    assert "stream_link" in _TABLE_FIELDS
+    assert "twitch_link" not in _TABLE_FIELDS
     for line in text.splitlines():
         assert len(line) <= _PRE_LINE_WIDTH, (
             f"pre line too wide for phone Telegram ({len(line)}): {line!r}"
         )
     id_line = next(ln for ln in text.splitlines() if ln.startswith("id "))
     assert id_line == f"{'id':<20}  true"
+
+    def _sub(**overrides: object) -> Subscription:
+        base: dict = {
+            "id": 1,
+            "owner_id": 1,
+            "twitch_username": "x",
+            "twitch_user_id": "1",
+            "message_template": "x",
+            "dest_type": "dm",
+            "chat_id": 1,
+            "thread_id": None,
+            "enabled": True,
+            "delete_previous": False,
+            "notify_delete_fail": False,
+            "disable_link_preview": True,
+            "strip_name_mentions": False,
+            "attach_chat_button": False,
+            "attach_live_remind_button": False,
+            "custom_buttons": "[]",
+            "multistream_channels": "[]",
+            "delay_minutes": 0,
+            "suppress_repeat_minutes": 0,
+            "schedule_reminder_minutes": 0,
+            "schedule_reminder_configured": False,
+            "notify_on_live": True,
+            "notify_on_end": False,
+            "notify_on_category_change": False,
+        }
+        base.update(overrides)
+        return Subscription(**base)  # type: ignore[arg-type]
+
+    # External platforms must not get a twitch.tv link in admin lookup.
+    tiktok = _sub(
+        twitch_username="@lymantiktok",
+        twitch_user_id="ext:tiktok:lymantiktok",
+        stream_platform="tiktok",
+        stream_url="https://www.tiktok.com/@lymantiktok/live",
+    )
+    assert _stream_platform_key(tiktok) == "tiktok"
+    url, label = _stream_channel_link(tiktok)
+    assert url == "https://www.tiktok.com/@lymantiktok/live"
+    assert label == "TikTok"
+    assert "twitch.tv" not in url
+
+    kick = _sub(
+        id=2,
+        twitch_username="xqc",
+        twitch_user_id="ext:kick:xqc",
+        stream_platform="kick",
+        stream_url="",
+    )
+    kick_url, kick_label = _stream_channel_link(kick)
+    assert kick_url == "https://kick.com/xqc"
+    assert kick_label == "Kick"
+
+    twitch = _sub(
+        id=3,
+        twitch_username="marfapr",
+        twitch_user_id="123",
+        stream_platform="twitch",
+    )
+    tw_url, tw_label = _stream_channel_link(twitch)
+    assert tw_url == "https://www.twitch.tv/marfapr"
+    assert tw_label == "Twitch"
 
 
 def _check_streamer_telegram_links() -> None:

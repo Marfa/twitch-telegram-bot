@@ -75,6 +75,7 @@ def _check_premium_and_helpers() -> None:
         "schedule",
         "feedback",
         "settings",
+        "admin",
         "stats",
         "reload_locales",
     ):

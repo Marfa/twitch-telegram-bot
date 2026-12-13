@@ -197,6 +197,7 @@ GROUP_DM_ONLY_COMMANDS = (
     "schedule",
     "feedback",
     "settings",
+    "admin",
     "stats",
     "reload_locales",
 )

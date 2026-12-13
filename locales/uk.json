@@ -522,6 +522,7 @@
   "cmd_chat_desc": "Міні-апп чату стріму",
   "cmd_help_desc": "Допомога",
   "cmd_settings_desc": "Налаштування",
+  "cmd_admin_desc": "Адмінка",
   "cmd_feedback_desc": "Допомога та відгук",
   "cmd_when_desc": "Коли стрім? (тільки вам)",
   "cmd_day_desc": "Розклад на день (тільки вам)",

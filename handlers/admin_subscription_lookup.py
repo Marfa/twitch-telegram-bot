@@ -46,7 +46,7 @@ _LINK_VALUE_LIMIT = 60
 _CHAT_FIELDS = ("chat_title", "chat_username", "chat_link", "invite_link")
 # Computed rows inserted right after the stored field they describe.
 _EXTRA_AFTER = {
-    "twitch_user_id": ("twitch_link",),
+    "twitch_user_id": ("stream_link",),
     "chat_id": _CHAT_FIELDS,
 }
 # Every stored setting (dataclass order) plus the computed rows.
@@ -56,7 +56,16 @@ _TABLE_FIELDS = tuple(
     for name in (field_name, *_EXTRA_AFTER.get(field_name, ()))
 )
 
-_LINK_FIELDS = frozenset({"chat_link", "twitch_link", "invite_link"})
+_LINK_FIELDS = frozenset({"chat_link", "stream_link", "invite_link"})
+_PLATFORM_LINK_LABELS = {
+    "twitch": "Twitch",
+    "twitch_team": "Twitch team",
+    "youtube": "YouTube",
+    "tiktok": "TikTok",
+    "vkplay": "VK Play",
+    "goodgame": "GoodGame",
+    "kick": "Kick",
+}
 _LONG_FIELDS = frozenset(
     {
         "message_template",
@@ -159,11 +168,53 @@ async def _user_label(bot, user_id: int) -> str:
     return " ".join(parts)
 
 
-def _twitch_channel_link(username: object) -> str:
-    login = str(username or "").strip().lstrip("@").lower()
+def _stream_platform_key(sub: Subscription) -> str:
+    """Resolve platform from stream_platform and/or ext:* twitch_user_id."""
+    import stream_platforms as sp
+
+    parsed = sp.parse_external_user_id(
+        str(getattr(sub, "twitch_user_id", "") or "")
+    )
+    if parsed:
+        return parsed[0]
+    plat = str(getattr(sub, "stream_platform", "") or "").strip().lower()
+    if plat:
+        return plat
+    return "twitch"
+
+
+def _stream_channel_link(sub: Subscription) -> tuple[str, str]:
+    """Return (url, platform_label) for the streamer page — not always Twitch."""
+    import stream_platforms as sp
+
+    plat = _stream_platform_key(sub)
+    label = _PLATFORM_LINK_LABELS.get(plat, plat or "Twitch")
+    stored = str(getattr(sub, "stream_url", "") or "").strip()
+    if stored:
+        return stored, label
+
+    if sp.is_external_subscription(
+        stream_platform=plat,
+        twitch_user_id=str(getattr(sub, "twitch_user_id", "") or ""),
+    ):
+        ch = sp.channel_from_subscription(
+            stream_platform=plat,
+            twitch_username=str(getattr(sub, "twitch_username", "") or ""),
+            twitch_user_id=str(getattr(sub, "twitch_user_id", "") or ""),
+            stream_url="",
+        )
+        if ch is not None and str(ch.url or "").strip():
+            return str(ch.url).strip(), label
+        return "—", label
+
+    login = str(getattr(sub, "twitch_username", "") or "").strip().lstrip("@")
     if not login:
-        return "—"
-    return f"https://www.twitch.tv/{login}"
+        return "—", label
+    if plat == "twitch_team":
+        from twitch import TwitchClient
+
+        return TwitchClient.team_page_url(login), label
+    return f"https://www.twitch.tv/{login.lower()}", label
 
 
 def _telegram_chat_link(
@@ -436,8 +487,9 @@ async def _format_sub_block(
     bot, sub: Subscription, number: int
 ) -> str:
     chat_fields = await _chat_fields(bot, sub)
+    stream_url, stream_label = _stream_channel_link(sub)
     values = {
-        "twitch_link": _twitch_channel_link(sub.twitch_username),
+        "stream_link": stream_url,
         "thread_id": sub.thread_id if sub.thread_id is not None else "NULL",
     }
     for item in dataclass_fields(sub):
@@ -461,6 +513,9 @@ async def _format_sub_block(
     username = (sub.twitch_username or "").strip()
     if username:
         title += f" — {_esc(username)}"
+    plat = _stream_platform_key(sub)
+    if plat and plat != "twitch":
+        title += f" · {_esc(_PLATFORM_LINK_LABELS.get(plat, plat))}"
     title += "</b>"
     body = (
         title
@@ -469,9 +524,10 @@ async def _format_sub_block(
         + "</pre>"
     )
     clickable: list[str] = []
-    twitch_url = values["twitch_link"]
-    if twitch_url != "—":
-        clickable.append(f'<a href="{_esc(twitch_url)}">Twitch</a>')
+    if stream_url != "—":
+        clickable.append(
+            f'<a href="{_esc(stream_url)}">{_esc(stream_label)}</a>'
+        )
     invite_url = chat_fields.get("invite_link") or ""
     chat_url = chat_fields.get("chat_link") or ""
     if invite_url and invite_url != "—":

@@ -1075,6 +1075,47 @@ async def _scenario_ignore_igdb(db) -> None:
     cap.assert_turn("settings_ignore_igdb_delete")
 
 
+async def _scenario_admin_command(db) -> None:
+    """§11 — /admin opens the Admin panel for ADMIN_USER_IDS only."""
+    from bot import open_admin_menu
+
+    db.upsert_user(_ADMIN_UID)
+    db.set_user_locale(_ADMIN_UID, "ru")
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_ADMIN_UID, "/admin", cap)
+    ctx = _ctx(application)
+    with patch("bot._is_admin", return_value=True), patch(
+        "bot.demo_mode.is_active", return_value=False
+    ):
+        await open_admin_menu(update, ctx)
+    assert any(t("menu_admin", "ru") in text for text in cap.texts), cap.texts
+    assert any(
+        (b.callback_data or "").startswith("menu_admin:")
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ), cap.markups
+    cap.assert_turn("admin_cmd_menu")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, "/admin", cap)
+    ctx = _ctx(application)
+    with patch("bot._is_admin", return_value=False):
+        await open_admin_menu(update, ctx)
+    assert not cap.texts, cap.texts
+    assert not any(
+        getattr(m, "inline_keyboard", None) for m in cap.markups
+    ), cap.markups
+
+
 async def _scenario_admin_broadcast(db) -> None:
     from bot import open_admin_menu
     from handlers.broadcast import admin_broadcast_start, admin_select_type
@@ -4584,6 +4625,8 @@ async def _scenario_stream_chat_webapp_and_menu_commands(db) -> None:
         assert state == _wz()["ALERT_TYPE"]
         cap.assert_turn("cmd_new_alert_type")
 
+    from handlers.settings import _admin_private_bot_commands
+
     cmds = [c.command for c in _private_bot_commands("ru")]
     assert cmds == [
         "start",
@@ -4595,6 +4638,10 @@ async def _scenario_stream_chat_webapp_and_menu_commands(db) -> None:
         "settings",
         "help",
     ]
+    assert "admin" not in cmds
+    admin_cmds = [c.command for c in _admin_private_bot_commands("ru")]
+    assert admin_cmds[-1] == "admin"
+    assert admin_cmds[:-1] == cmds
     # Descriptions match reply-keyboard labels (without leading emoji).
     by_cmd = {c.command: c.description for c in _private_bot_commands("ru")}
     assert by_cmd["new"] in btn("new", "ru")
@@ -4604,6 +4651,7 @@ async def _scenario_stream_chat_webapp_and_menu_commands(db) -> None:
     assert by_cmd["other"] in btn("other", "ru")
     assert by_cmd["settings"] in btn("settings", "ru")
     assert by_cmd["help"] in btn("feedback", "ru")
+    assert t("cmd_admin_desc", "ru") in btn("admin", "ru")
 
 
 async def _scenario_other_game_info(db) -> None:
@@ -8959,6 +9007,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_subscriptions(db)
         await _scenario_settings_and_partner(db)
         await _scenario_ignore_igdb(db)
+        await _scenario_admin_command(db)
         await _scenario_admin_broadcast(db)
         await _scenario_admin_subscription_lookup(db)
         await _scenario_dm_main_menu(db)

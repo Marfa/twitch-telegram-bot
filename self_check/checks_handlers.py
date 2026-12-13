@@ -2258,9 +2258,16 @@ def check_handlers() -> None:
         assert isinstance(default_kwargs["menu_button"], MenuButtonCommands)
 
         cmd_bot = AsyncMock()
-        asyncio.run(ensure_private_bot_commands(cmd_bot))
+        with patch("config.ADMIN_USER_IDS", [42]):
+            asyncio.run(ensure_private_bot_commands(cmd_bot))
         assert cmd_bot.set_my_commands.await_count >= 1
-        first_cmds = cmd_bot.set_my_commands.await_args_list[0].args[0]
+        public_calls = [
+            c
+            for c in cmd_bot.set_my_commands.await_args_list
+            if "admin" not in [x.command for x in c.args[0]]
+        ]
+        assert public_calls, "public private-chat commands must exclude /admin"
+        first_cmds = public_calls[0].args[0]
         assert [c.command for c in first_cmds] == [
             "start",
             "new",
@@ -2271,6 +2278,16 @@ def check_handlers() -> None:
             "settings",
             "help",
         ]
+        admin_calls = [
+            c
+            for c in cmd_bot.set_my_commands.await_args_list
+            if [x.command for x in c.args[0]][-1:] == ["admin"]
+        ]
+        assert admin_calls, "/admin must be registered for ADMIN_USER_IDS chat scope"
+        assert [c.command for c in admin_calls[0].args[0]][-1] == "admin"
+        admin_scope = admin_calls[0].kwargs.get("scope")
+        assert admin_scope is not None
+        assert int(getattr(admin_scope, "chat_id", 0)) == 42
         with patch(
             "handlers.settings.ensure_private_bot_commands", new_callable=AsyncMock
         ) as ens_cmds, patch(
