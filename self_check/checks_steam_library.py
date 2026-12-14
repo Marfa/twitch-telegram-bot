@@ -7,9 +7,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from db.sqlite import SqliteDatabase
-from gaugedb import normalize_steam_id64, parse_steam_profile_input
+from gaugedb import iter_player_wishlist, normalize_steam_id64, parse_steam_profile_input
 from handlers.giveaways import giveaways_hub_keyboard
-from handlers.steam_library import _steam_future_pc_platforms
+from handlers.steam_library import (
+    _game_already_released,
+    _merge_candidates,
+    _steam_future_pc_platforms,
+)
 from i18n import t
 
 
@@ -29,11 +33,90 @@ def _check_parse_steam_input() -> None:
     assert parse_steam_profile_input("not a steam id!!!") is None
 
 
-def _check_hub_no_steam_on_giveaways() -> None:
+def _check_hub_has_steam_on_giveaways() -> None:
     markup = giveaways_hub_keyboard("ru", digest_enabled=False, show_fresh=False)
     flat = [b.callback_data for row in markup.inline_keyboard for b in row]
-    assert "gv:steam" not in flat
+    assert "gv:steam" in flat
     assert "gv:watch" in flat
+
+
+def _check_wishlist_parse() -> None:
+    from unittest.mock import patch
+
+    ready = {
+        "status": "ready",
+        "games": [
+            {"appId": 620, "name": "Portal 2", "priority": 1},
+            {"appId": None, "name": "broken", "priority": 0},
+        ],
+    }
+    with patch("gaugedb.get_player_wishlist", return_value=ready):
+        status, games = iter_player_wishlist("76561197960287930")
+    assert status == "ready"
+    assert [g["appId"] for g in games] == [620]
+    with patch(
+        "gaugedb.get_player_wishlist",
+        return_value={"status": "private", "games": None},
+    ):
+        assert iter_player_wishlist("76561197960287930") == ("private", [])
+
+
+def _check_discounts_need_released_pc_game() -> None:
+    now = 1_700_000_000  # 2023-11-14
+    console_only = [
+        {
+            "date": now + 86400 * 90,
+            "platform_id": 167,
+            "platform_name": "PlayStation 5",
+        }
+    ]
+    released_pc = [
+        {
+            "date": now - 86400 * 90,
+            "platform_id": 6,
+            "platform_name": "PC (Microsoft Windows)",
+        }
+    ]
+    future_pc = [
+        {
+            "date": now + 86400 * 90,
+            "platform_id": 6,
+            "platform_name": "PC (Microsoft Windows)",
+        }
+    ]
+    game = {"id": 1, "name": "x", "first_release_date": None}
+    assert not _game_already_released(game, console_only, now=now)
+    assert not _game_already_released(game, future_pc, now=now)
+    assert _game_already_released(game, released_pc, now=now)
+    assert _game_already_released(
+        {"id": 2, "first_release_date": now - 10}, [], now=now
+    )
+    assert not _game_already_released(
+        {"id": 3, "first_release_date": now + 10}, [], now=now
+    )
+
+
+def _check_merge_keeps_one_watch_per_game() -> None:
+    pc = _steam_future_pc_platforms(
+        [
+            {
+                "date": 4_000_000_000,
+                "platform_id": 6,
+                "platform_name": "PC (Microsoft Windows)",
+                "human": "soon",
+            }
+        ],
+        now=1_700_000_000,
+    )
+    merged = _merge_candidates(
+        [
+            {"igdb_game_id": 7, "game_name": "A", "platforms": []},
+            {"igdb_game_id": 7, "game_name": "A", "platforms": pc},
+            {"igdb_game_id": 8, "game_name": "B", "platforms": pc},
+        ]
+    )
+    assert [m["igdb_game_id"] for m in merged] == [7, 8]
+    assert len(merged[0]["platforms"]) == 1
 
 
 def _check_steam_sync_roundtrip() -> None:
@@ -131,7 +214,10 @@ def _check_steam_sync_days_copy() -> None:
 
 def run() -> None:
     _check_parse_steam_input()
-    _check_hub_no_steam_on_giveaways()
+    _check_hub_has_steam_on_giveaways()
+    _check_wishlist_parse()
+    _check_discounts_need_released_pc_game()
+    _check_merge_keeps_one_watch_per_game()
     _check_steam_sync_roundtrip()
     _check_future_pc_ignores_console_ports()
     _check_steam_sync_days_copy()

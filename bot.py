@@ -545,6 +545,7 @@ from handlers.steam_library import (
     on_steam_import_mode,
     receive_steam_id_text,
     receive_steam_sync_days,
+    start_steam_import_giveaway,
     start_steam_import_release,
 )
 from handlers.faceit_matches import (
@@ -4267,6 +4268,10 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 pattern=r"^rel:steam$",
             ),
             CallbackQueryHandler(
+                dm_only_conv_entry(start_steam_import_giveaway),
+                pattern=r"^gv:steam$",
+            ),
+            CallbackQueryHandler(
                 dm_only_conv_entry(start_faceit_streamer_wizard),
                 pattern=r"^fc:streamer$",
             ),
@@ -5418,7 +5423,8 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     )
     app.add_handler(
         CallbackQueryHandler(
-            on_giveaways_callback, pattern=r"^gv:(?!watch$|discount(?:$|:))"
+            on_giveaways_callback,
+            pattern=r"^gv:(?!watch$|steam$|discount(?:$|:))",
         )
     )
     app.add_handler(

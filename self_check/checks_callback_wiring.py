@@ -161,6 +161,7 @@ _EXTRA_CALLBACKS: tuple[tuple[str, str], ...] = (
     ("gv_disable", "gv:disable"),
     ("gv_fresh", "gv:fresh"),
     ("gv_watch", "gv:watch"),
+    ("gv_steam", "gv:steam"),
     ("gv_details", "gv:details"),
     ("gv_more", "gv:more:5"),
     ("gv_streams", "gv:streams:42"),

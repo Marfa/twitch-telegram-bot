@@ -469,6 +469,52 @@ def get_player_games_page(
     return data if isinstance(data, dict) else None
 
 
+def get_player_wishlist(steam_id: str | int) -> dict[str, Any] | None:
+    """GET /players/{steamId}/wishlist — public Steam wishlist with priorities."""
+    if not api_configured():
+        return None
+    sid = normalize_steam_id64(str(steam_id or ""))
+    if not sid:
+        return None
+    try:
+        payload = _request(f"/players/{sid}/wishlist", timeout=45.0)
+    except GaugeDBError:
+        return None
+    data = payload.get("data") if isinstance(payload, dict) else None
+    return data if isinstance(data, dict) else None
+
+
+def iter_player_wishlist(
+    steam_id: str | int,
+    *,
+    max_games: int = 5000,
+) -> tuple[str, list[dict[str, Any]]]:
+    """Fetch the public wishlist in Steam priority order. Returns (status, games).
+
+    ``status`` mirrors GaugeDB ``data.status`` (ready/private/…). A private
+    wishlist has ``games`` set to null and is reported as ``private``.
+    """
+    sid = normalize_steam_id64(str(steam_id or ""))
+    if not sid or not api_configured():
+        return ("unavailable", [])
+    data = get_player_wishlist(sid)
+    if not isinstance(data, dict):
+        return ("unavailable", [])
+    status = str(data.get("status") or "unavailable").strip().lower() or "unavailable"
+    if status != "ready":
+        return (status, [])
+    rows = data.get("games")
+    if not isinstance(rows, list):
+        return (status, [])
+    cap = max(1, int(max_games))
+    games = [
+        row
+        for row in rows
+        if isinstance(row, dict) and row.get("appId") is not None
+    ][:cap]
+    return ("ready", games)
+
+
 def iter_player_games(
     steam_id: str | int,
     *,

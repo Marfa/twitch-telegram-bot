@@ -3924,8 +3924,8 @@ async def _scenario_wizard_giveaways_hub(db) -> None:
     assert t("giveaways_btn_stores", "ru") in labels
     assert t("giveaways_btn_platforms", "ru") in labels
     assert t("giveaways_btn_discount", "ru") in labels
-    assert t("giveaways_btn_steam_import", "ru") not in labels
-    assert not any(
+    assert t("giveaways_btn_steam_import", "ru") in labels
+    assert any(
         getattr(m, "inline_keyboard", None)
         and any(
             (b.callback_data or "") == "gv:steam"
