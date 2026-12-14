@@ -2721,6 +2721,26 @@ def check_db_premium() -> None:
         ),
     )
     assert "продление" in renew_line
+    gift_line = _format_premium_purchase_line(
+        "ru",
+        PP(
+            id=3,
+            user_id=99,
+            charge_id="c3",
+            kind="gift_month",
+            stars=100,
+            features="",
+            until_unix=0,
+            source="toggle_sub",
+            source_feature="alert_types",
+            paid_at="2026-01-03",
+            is_renewal=False,
+        ),
+    )
+    assert "подарок: месяц" in gift_line
+    assert "до активации" in gift_line
+    assert "Инвайт-ссылки" not in gift_line
+    assert "бессрочно" not in gift_line
     assert tr(
         "daily_premium_purchases",
         "ru",

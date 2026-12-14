@@ -841,7 +841,9 @@ async def daily_bot_stats_snapshot(context: ContextTypes.DEFAULT_TYPE) -> None:
 def _format_premium_purchase_line(lang: str, row) -> str:
     kind_key = f"premium_kind_{row.kind}"
     kind_label = t(kind_key, lang)
-    if kind_label == kind_key:
+    # Missing keys fall back to dest_invite_link_not_supported in t() — treat
+    # that (or an unchanged key) as "no label" and show the raw kind id.
+    if kind_label == kind_key or "t.me/+" in kind_label:
         kind_label = row.kind
     if row.kind == "feat" and row.features:
         kind_label = f"{kind_label}: {row.features}"
@@ -851,6 +853,9 @@ def _format_premium_purchase_line(lang: str, row) -> str:
         until = datetime.fromtimestamp(row.until_unix, tz=timezone.utc).strftime(
             "%Y-%m-%d %H:%M UTC"
         )
+    elif str(row.kind or "").startswith("gift_"):
+        # Gift purchase rows keep until_unix=0 until redeem; do not say lifetime.
+        until = t("premium_until_on_redeem", lang)
     else:
         until = t("premium_until_lifetime", lang)
     source = row.source or "—"
