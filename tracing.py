@@ -19,6 +19,7 @@ _UPDATE_KINDS = (
     "message",
     "edited_message",
     "channel_post",
+    "edited_channel_post",
     "callback_query",
     "my_chat_member",
     "pre_checkout_query",

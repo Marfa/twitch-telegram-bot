@@ -245,6 +245,7 @@ from handlers.partner import (
     partner_show_stats,
     partner_show_withdrawals,
 )
+from handlers.post_edits import track_post_edit
 
 from handlers.broadcast import (
     _broadcast_job_name,
@@ -3331,6 +3332,16 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         db_local.touch_user_interaction(user.id)
 
     app.add_handler(TypeHandler(Update, track_private_user_interaction), group=-3)
+    # Channel posts come as edited_channel_post, not edited_message.
+    app.add_handler(
+        MessageHandler(
+            filters.UpdateType.EDITED_MESSAGE
+            | filters.UpdateType.EDITED_CHANNEL_POST,
+            track_post_edit,
+            block=False,
+        ),
+        group=-1,
+    )
 
     async def reject_group_bot_setup(
         update: Update, context: ContextTypes.DEFAULT_TYPE

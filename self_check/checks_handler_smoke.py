@@ -1998,6 +1998,24 @@ async def _smoke_delivery_and_helpers(db) -> None:
     ]
     assert any(cb == f"alert_pause:{dm_sub_id}" for cb in pause_cbs)
 
+    # alert_sent must cover channels/groups too; a DM-only capture dropped
+    # every channel alert from the statistics.
+    channel_sub = next(
+        s for s in db.get_subscriptions_by_owner(_FREE_UID) if s.id == sub_id
+    )
+    bot = AsyncMock()
+    bot.send_message = AsyncMock(return_value=SimpleNamespace(message_id=123))
+    bot.send_photo = AsyncMock()
+    bot.get_me = AsyncMock(return_value=SimpleNamespace(username="testbot"))
+    with patch("handlers.delivery.analytics.capture") as capture:
+        ok_ch_again = await _send_notification(bot, db, channel_sub, "channel delivered")
+    assert ok_ch_again is True
+    ch_alert_calls = [c for c in capture.call_args_list if c.args[1] == "alert_sent"]
+    assert len(ch_alert_calls) == 1
+    assert ch_alert_calls[0].args[2]["dest_type"] == "channel"
+    assert ch_alert_calls[0].args[2]["alert_type"] == "live"
+    assert ch_alert_calls[0].args[2]["subscription_id"] == sub_id
+
     application, bot = _app(db)
     ctx = _ctx(application)
     ctx.job = None

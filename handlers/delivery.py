@@ -3157,16 +3157,6 @@ async def _send_notification_inner(
             )
         except Exception:
             logger.exception("Failed to record alert history for sub %s", sub.id)
-        analytics.capture(
-            sub.owner_id,
-            "alert_sent",
-            {
-                "alert_type": alert_type,
-                "dest_type": sub.dest_type,
-                "subscription_id": sub.id,
-                "twitch_username": sub.twitch_username,
-            },
-        )
     else:
         try:
             mid = getattr(msg, "message_id", None) if msg is not None else None
@@ -3186,6 +3176,18 @@ async def _send_notification_inner(
             logger.exception(
                 "Failed to record alert delivery log for sub %s", sub.id
             )
+    # One event per delivered alert, whatever the destination. Capturing only in
+    # the DM branch dropped channel/group alerts from every alert_sent count.
+    analytics.capture(
+        sub.owner_id,
+        "alert_sent",
+        {
+            "alert_type": alert_type,
+            "dest_type": str(sub.dest_type or "").strip().lower() or "group",
+            "subscription_id": sub.id,
+            "twitch_username": sub.twitch_username,
+        },
+    )
     try:
         await _maybe_offer_topics_intro(bot, db, sub.owner_id)
     except Exception:
