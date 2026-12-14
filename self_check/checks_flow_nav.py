@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import tempfile
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -8839,6 +8840,58 @@ async def _scenario_premium_promo_step(db) -> None:
     assert not ctx.user_data.get("premium_pending_pay")
 
 
+async def _scenario_premium_plan_blocked_by_features(db) -> None:
+    """§8 Premium — month tap with à la carte: reason + date, no invoice."""
+    from premium import apply_features_payment
+    from premium_handlers import on_premium_callback
+
+    uid = _FREE_UID + 41
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+    db.add_alert_history(
+        uid,
+        subscription_id=None,
+        twitch_username="ac41",
+        alert_type="live",
+        message_text="à la carte alert",
+    )
+    until_feat = int(time.time()) + 10 * 86400
+    apply_features_payment(
+        db,
+        uid,
+        feature_ids=["advanced_mode"],
+        charge_id="stx_ac41",
+        until_unix=until_feat,
+        stars_paid=20,
+    )
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    bot.create_invoice_link = AsyncMock(return_value="https://t.me/$blocked")
+    update, query = _cb_update(uid, "premium:month", cap)
+    query.get_bot = MagicMock(return_value=bot)
+    ctx = _ctx(application)
+    with patch("config.show_premium_ui", return_value=True):
+        await on_premium_callback(update, ctx)
+    # Plan tap must not create a Stars invoice while à la carte is active.
+    bot.create_invoice_link.assert_not_awaited()
+    blocked_text = query.edit_message_text.await_args.args[0]
+    assert "Полный план сейчас недоступен" in blocked_text
+    assert "Оплата полного плана будет доступна с" in blocked_text
+    assert "Продвинутые опции оповещений" in blocked_text
+    assert "Пока включено автопродление" in blocked_text
+    assert "Инвайт-ссылки" not in blocked_text
+    blocked_markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    assert blocked_markup is not None
+    assert any(
+        cell.callback_data == "premium:feat_back"
+        for row in blocked_markup.inline_keyboard
+        for cell in row
+        if cell.callback_data
+    )
+
+
 async def _scenario_premium_stars_invoice(db) -> None:
     """§8 Premium — Stars invoice for ru includes «Купить Stars картой РФ»."""
     from i18n import PREMIUM_STARS_CARD_URL, premium_invoice_link_keyboard
@@ -8994,6 +9047,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_welcome_demo_offer(db)
         await _scenario_premium_early_soft(db)
         await _scenario_premium_promo_step(db)
+        await _scenario_premium_plan_blocked_by_features(db)
         await _scenario_premium_stars_invoice(db)
         await _scenario_premium_marfapr_wizard(db)
         await _scenario_premium_get_free_label(db)
