@@ -50,15 +50,29 @@ def _check_wishlist_parse() -> None:
             {"appId": None, "name": "broken", "priority": 0},
         ],
     }
-    with patch("gaugedb.get_player_wishlist", return_value=ready):
+    # CI has no GAUGEDB_API_KEY (the tracked .env is encrypted), so the key gate
+    # must be patched too; this check is about wishlist parsing, not auth.
+    with (
+        patch("gaugedb.api_configured", return_value=True),
+        patch("gaugedb.get_player_wishlist", return_value=ready),
+    ):
         status, games = iter_player_wishlist("76561197960287930")
     assert status == "ready"
     assert [g["appId"] for g in games] == [620]
-    with patch(
-        "gaugedb.get_player_wishlist",
-        return_value={"status": "private", "games": None},
+    with (
+        patch("gaugedb.api_configured", return_value=True),
+        patch(
+            "gaugedb.get_player_wishlist",
+            return_value={"status": "private", "games": None},
+        ),
     ):
         assert iter_player_wishlist("76561197960287930") == ("private", [])
+    with (
+        patch("gaugedb.api_configured", return_value=False),
+        patch("gaugedb.get_player_wishlist", return_value=ready) as fetch,
+    ):
+        assert iter_player_wishlist("76561197960287930") == ("unavailable", [])
+        fetch.assert_not_called()
 
 
 def _check_discounts_need_released_pc_game() -> None:
