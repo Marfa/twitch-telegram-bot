@@ -2725,11 +2725,54 @@ def advanced_options_keyboard(
             return False
         return True
 
+    style_needed = bool(want_buttons or want_chat or want_live_remind)
+    style_appended = False
+
+    def _append_button_style_rows() -> None:
+        """Color picker under the checkbox that turned buttons on (not under Silent)."""
+        nonlocal style_appended
+        if style_appended or not style_needed:
+            return
+        current = button_style_choice_id(button_style)
+        style_row: list[InlineKeyboardButton] = []
+        for choice in BUTTON_STYLE_CHOICES:
+            mark = "✅ " if choice == current else "⬜️ "
+            style_label = mark + t(BUTTON_STYLE_LABEL_KEYS[choice], lang)
+            if settings_locked:
+                style_row.append(disabled_inline_button(style_label))
+            else:
+                style_row.append(
+                    InlineKeyboardButton(
+                        style_label,
+                        callback_data=f"advopt:style:{choice}",
+                    )
+                )
+            if len(style_row) == 2:
+                rows.append(style_row)
+                style_row = []
+        if style_row:
+            rows.append(style_row)
+        style_appended = True
+
+    def _maybe_style_after(sid: str) -> None:
+        # Prefer under Custom buttons; else under the last main button toggle on.
+        if want_buttons:
+            if sid == "buttons":
+                _append_button_style_rows()
+            return
+        if want_live_remind:
+            if sid == "live_remind":
+                _append_button_style_rows()
+            return
+        if want_chat and sid == "chat":
+            _append_button_style_rows()
+
     rows: list[list[InlineKeyboardButton]] = []
     for sid in ALERT_SETTING_ORDER:
         if sid not in ADVOPT_MAIN_IDS or not _visible(sid):
             continue
         rows.append(_row(want[sid], ADVOPT_LABEL_KEY[sid], sid))
+        _maybe_style_after(sid)
 
     # Any advanced row that would show → section toggle (collapse by default).
     advanced_ids = [
@@ -2767,27 +2810,10 @@ def advanced_options_keyboard(
                     )
                 else:
                     rows.append(_row(want[sid], ADVOPT_LABEL_KEY[sid], sid))
+                _maybe_style_after(sid)
 
-    if want_buttons or want_chat or want_live_remind:
-        current = button_style_choice_id(button_style)
-        style_row: list[InlineKeyboardButton] = []
-        for choice in BUTTON_STYLE_CHOICES:
-            mark = "✅ " if choice == current else "⬜️ "
-            style_label = mark + t(BUTTON_STYLE_LABEL_KEYS[choice], lang)
-            if settings_locked:
-                style_row.append(disabled_inline_button(style_label))
-            else:
-                style_row.append(
-                    InlineKeyboardButton(
-                        style_label,
-                        callback_data=f"advopt:style:{choice}",
-                    )
-                )
-            if len(style_row) == 2:
-                rows.append(style_row)
-                style_row = []
-        if style_row:
-            rows.append(style_row)
+    # Fallback: Custom buttons on but Advanced collapsed (buttons row hidden).
+    _append_button_style_rows()
     if show_apply_defaults:
         apply_mark = "✅ " if want_apply_defaults else "⬜️ "
         rows.append(

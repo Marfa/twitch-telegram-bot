@@ -332,6 +332,47 @@ def check_button_style_options() -> None:
         if (b.callback_data or "") == "advopt:style:success"
     ]
     assert marked and marked[0].startswith("✅")
+    # Color picker sits under Chat (not under Silent / end of Advanced).
+    chat_on_cbs = [
+        (b.callback_data or "") for row in adv_on.inline_keyboard for b in row
+    ]
+    assert chat_on_cbs.index("advopt:toggle:chat") < chat_on_cbs.index(
+        "advopt:style:default"
+    )
+    assert chat_on_cbs.index("advopt:style:danger") < chat_on_cbs.index(
+        "advopt:section:advanced"
+    )
+
+    # Custom buttons on + Advanced open → colors under Custom buttons, above Silent.
+    adv_buttons = advanced_options_keyboard(
+        "en",
+        want_image=False,
+        want_strip=False,
+        want_ignore=False,
+        want_delay=False,
+        want_repeat=False,
+        want_delete=False,
+        want_pin=False,
+        want_chat=False,
+        want_buttons=True,
+        want_silent=True,
+        button_style="primary",
+        show_buttons=True,
+        show_silent=True,
+        advanced_expanded=True,
+    )
+    btn_cbs = [
+        (b.callback_data or "") for row in adv_buttons.inline_keyboard for b in row
+    ]
+    assert "advopt:toggle:buttons" in btn_cbs
+    assert "advopt:style:default" in btn_cbs
+    assert "advopt:toggle:silent" in btn_cbs
+    assert btn_cbs.index("advopt:toggle:buttons") < btn_cbs.index(
+        "advopt:style:default"
+    )
+    assert btn_cbs.index("advopt:style:danger") < btn_cbs.index(
+        "advopt:toggle:silent"
+    )
 
     edit = edit_options_keyboard(
         1,
