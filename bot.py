@@ -811,6 +811,8 @@ from handlers.subscriptions import (
     on_welcome_demo_offer_no,
     on_welcome_demo_offer_yes,
     offer_due_welcome_demos,
+    offer_due_wizard_draft_reminds,
+    on_wizard_draft_remind_go,
     on_menu_subs_cart,
     on_menu_subs_delete,
     open_cart_menu,
@@ -4132,6 +4134,10 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 pattern=r"^welcome_offer:new$",
             ),
             CallbackQueryHandler(
+                dm_only_conv_entry(on_wizard_draft_remind_go),
+                pattern=r"^wizard_draft_remind:go$",
+            ),
+            CallbackQueryHandler(
                 dm_only_conv_entry(on_welcome_start_new),
                 pattern=r"^welcome_start:new$",
             ),
@@ -5603,6 +5609,17 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         first=120,
         name="offer_due_welcome_demos",
         job_kwargs=_stream_job_kwargs("offer_due_welcome_demos", misfire_grace=900),
+    )
+    app.job_queue.run_repeating(
+        run_job_with_budget(
+            "offer_due_wizard_draft_reminds", 900, offer_due_wizard_draft_reminds
+        ),
+        interval=900,
+        first=150,
+        name="offer_due_wizard_draft_reminds",
+        job_kwargs=_stream_job_kwargs(
+            "offer_due_wizard_draft_reminds", misfire_grace=900
+        ),
     )
     app.job_queue.run_repeating(
         run_job_with_budget(

@@ -786,6 +786,8 @@
   "draft_resume_prompt": "Hai una bozza di avviso incompleta. Completarla o crearne una nuova?",
   "draft_resume_edit": "✏️ Completa bozza",
   "draft_resume_continue": "➡️ Crea nuova",
+  "wizard_draft_remind": "Hai ancora una bozza di avviso incompleta. Puoi completarla: si apre la procedura con la bozza.",
+  "btn_wizard_draft_remind": "✏️ Completa bozza",
   "dest_dm": "📩 In DM",
   "dest_streamer_topic_prompt": "Creare un topic DM separato per questo streamer?\n\nTutti gli avvisi per il canale (ora e in seguito) vanno in un solo topic. Se lo disattivi, tornano per tipo di avviso.\nLimite: {used}/{limit} topic streamer.",
   "dest_streamer_topic_toggle": "Crea topic",

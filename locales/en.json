@@ -821,6 +821,8 @@
   "draft_resume_prompt": "You have an unfinished alert draft. Finish it or create a new one?",
   "draft_resume_edit": "✏️ Finish draft",
   "draft_resume_continue": "➡️ Create new",
+  "wizard_draft_remind": "You still have an unfinished alert draft. You can finish it — the wizard will open with your draft.",
+  "btn_wizard_draft_remind": "✏️ Finish draft",
   "dest_dm": "📩 To DM",
   "dest_streamer_topic_prompt": "Create a separate private-chat topic for this streamer?\n\nAll alerts for this channel (now and later) go to one topic. If you turn it off, alerts go by type again.\nLimit: {used}/{limit} streamer topics.",
   "dest_streamer_topic_toggle": "Create topic",

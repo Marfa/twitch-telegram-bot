@@ -1269,6 +1269,32 @@ class PostgresDatabase:
             )
             cur.execute(
                 """
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS engagement_nudge_day TEXT
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS wizard_draft_remind_due_at BIGINT
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS wizard_draft_reminded
+                BOOLEAN NOT NULL DEFAULT FALSE
+                """
+            )
+            cur.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_users_wizard_draft_remind_due_at
+                ON users(wizard_draft_remind_due_at)
+                WHERE wizard_draft_remind_due_at IS NOT NULL
+                """
+            )
+            cur.execute(
+                """
                 CREATE TABLE IF NOT EXISTS whisper_alerts (
                     owner_id BIGINT PRIMARY KEY,
                     enabled BOOLEAN NOT NULL DEFAULT FALSE,
@@ -4621,6 +4647,104 @@ owner_id, twitch_username, twitch_user_id,
             )
             rows = cur.fetchall()
         return [int(r["user_id"]) for r in rows]
+
+    def try_claim_engagement_nudge_day(
+        self, user_id: int, *, day: str | None = None
+    ) -> bool:
+        """Claim today's engagement-nudge slot. False if already claimed for ``day``."""
+        day_s = (
+            day
+            if day is not None
+            else datetime.now(timezone.utc).date().isoformat()
+        )
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                UPDATE users
+                SET engagement_nudge_day = %s
+                WHERE user_id = %s
+                  AND (
+                      engagement_nudge_day IS NULL
+                      OR engagement_nudge_day <> %s
+                  )
+                """,
+                (day_s, int(user_id), day_s),
+            )
+            return cur.rowcount > 0
+
+    def schedule_wizard_draft_remind_once(
+        self, user_id: int, due_at_unix: int
+    ) -> bool:
+        """Schedule one-shot unfinished-wizard remind. False if already used."""
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                UPDATE users
+                SET wizard_draft_remind_due_at = %s
+                WHERE user_id = %s
+                  AND COALESCE(wizard_draft_reminded, FALSE) = FALSE
+                  AND wizard_draft_remind_due_at IS NULL
+                """,
+                (int(due_at_unix), int(user_id)),
+            )
+            return cur.rowcount > 0
+
+    def get_wizard_draft_remind_due_at(self, user_id: int) -> int | None:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                "SELECT wizard_draft_remind_due_at FROM users WHERE user_id = %s",
+                (int(user_id),),
+            )
+            row = cur.fetchone()
+        if not row or row["wizard_draft_remind_due_at"] is None:
+            return None
+        return int(row["wizard_draft_remind_due_at"])
+
+    def claim_due_wizard_draft_reminds(
+        self, *, now_unix: int | None = None, limit: int = 100
+    ) -> list[int]:
+        """Mark due wizard-draft reminds as done and return user ids (send or skip)."""
+        now = int(
+            now_unix
+            if now_unix is not None
+            else datetime.now(timezone.utc).timestamp()
+        )
+        lim = max(1, min(int(limit), 500))
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT user_id
+                FROM users
+                WHERE wizard_draft_remind_due_at IS NOT NULL
+                  AND wizard_draft_remind_due_at <= %s
+                  AND COALESCE(wizard_draft_reminded, FALSE) = FALSE
+                  AND COALESCE(bot_blocked, FALSE) = FALSE
+                ORDER BY wizard_draft_remind_due_at ASC
+                LIMIT %s
+                """,
+                (now, lim),
+            )
+            rows = cur.fetchall()
+            out: list[int] = []
+            for row in rows:
+                uid = int(row["user_id"])
+                cur.execute(
+                    """
+                    UPDATE users
+                    SET wizard_draft_reminded = TRUE,
+                        wizard_draft_remind_due_at = NULL
+                    WHERE user_id = %s
+                      AND COALESCE(wizard_draft_reminded, FALSE) = FALSE
+                    """,
+                    (uid,),
+                )
+                if cur.rowcount > 0:
+                    out.append(uid)
+            return out
 
     def list_blocked_user_ids(self) -> list[int]:
         with self._conn() as conn:

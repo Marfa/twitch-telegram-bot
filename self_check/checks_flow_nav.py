@@ -2957,6 +2957,66 @@ async def _scenario_wizard_draft_resume(db) -> None:
     cap.assert_turn("wizard_draft_resume_continue")
 
 
+async def _scenario_wizard_draft_remind_dm(db) -> None:
+    """§12 unfinished-wizard remind DM → Доделать → draft resume (§2)."""
+    from handlers.subscriptions import (
+        offer_due_wizard_draft_reminds,
+        on_wizard_draft_remind_go,
+    )
+    from handlers.wizard import _wz
+    from i18n import t as tr
+    from i18n import wizard_draft_remind_keyboard
+
+    kb = wizard_draft_remind_keyboard("ru")
+    assert markup_has_escape_hatch(kb)
+    cbs = {
+        b.callback_data
+        for row in kb.inline_keyboard
+        for b in row
+        if b.callback_data
+    }
+    assert cbs == {"wizard_draft_remind:go", "dm_menu"}
+
+    uid = _FREE_UID + 93
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+    assert db.schedule_wizard_draft_remind_once(uid, 1) is True
+    db.add_subscription(
+        owner_id=uid,
+        twitch_username="remindraft",
+        twitch_user_id="93001",
+        message_template="hi",
+        dest_type="unset",
+        chat_id=0,
+        thread_id=None,
+        enabled=False,
+    )
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    ctx.bot = bot
+    await offer_due_wizard_draft_reminds(ctx)
+    assert bot.send_message.await_count == 1
+    sent_markup = bot.send_message.await_args.kwargs.get("reply_markup")
+    assert markup_has_escape_hatch(sent_markup)
+    cap.note_pulse()
+    cap.assert_turn("wizard_draft_remind_dm")
+
+    update, query = _cb_update(uid, "wizard_draft_remind:go", cap)
+    state = await on_wizard_draft_remind_go(update, ctx)
+    query.edit_message_text.assert_awaited()
+    assert state == _wz()["DRAFT_RESUME"]
+    prompt = tr("draft_resume_prompt", "ru")
+    assert any(
+        prompt in str(c.args[0] if c.args else c.kwargs.get("text") or "")
+        for c in update.effective_message.reply_text.await_args_list
+    )
+    cap.note_pulse()
+    cap.assert_turn("wizard_draft_remind_go")
+
+
 async def _scenario_wizard_menu_keeps_session(db) -> None:
     """Opening List/Settings mid-wizard must not wipe create payload / yield save_failed."""
     from handlers.subscriptions import list_subscriptions
@@ -9259,6 +9319,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_dest_retry_sets_delete_old_state(db)
         await _scenario_wizard_dest_continue(db)
         await _scenario_wizard_draft_resume(db)
+        await _scenario_wizard_draft_remind_dm(db)
         await _scenario_wizard_menu_keeps_session(db)
         await _scenario_wizard_finish(db)
         await _scenario_wizard_dest_matrix_finish(db)

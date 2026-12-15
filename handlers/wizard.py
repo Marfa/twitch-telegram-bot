@@ -5,6 +5,7 @@ import html
 import logging
 import re
 import secrets
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any
 
@@ -118,6 +119,9 @@ from twitch import (
 )
 
 logger = logging.getLogger(__name__)
+
+# One-shot DM after first create-wizard open if a paused draft remains.
+WIZARD_DRAFT_REMIND_AFTER_SEC = 24 * 3600
 
 
 def _wz() -> dict[str, int]:
@@ -3237,6 +3241,15 @@ async def start_new_subscription(update: Update, context: ContextTypes.DEFAULT_T
     lang = _user_lang(context, user_id)
     db: Database = context.application.bot_data["db"]
     from config import MAX_SUBSCRIPTIONS_PER_OWNER
+
+    # One-shot unfinished-draft DM ~24h after the first wizard open.
+    due = int(datetime.now(timezone.utc).timestamp()) + WIZARD_DRAFT_REMIND_AFTER_SEC
+    if db.schedule_wizard_draft_remind_once(user_id, due):
+        analytics.capture(
+            user_id,
+            "wizard_draft_remind_scheduled",
+            {"due_at": due, "after_sec": WIZARD_DRAFT_REMIND_AFTER_SEC},
+        )
 
     if len(_subs_for_owner(db, user_id)) >= MAX_SUBSCRIPTIONS_PER_OWNER:
         await update.effective_message.reply_text(

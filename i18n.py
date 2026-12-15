@@ -2410,6 +2410,21 @@ def draft_resume_keyboard(lang: str, sub_id: int) -> InlineKeyboardMarkup:
     )
 
 
+def wizard_draft_remind_keyboard(lang: str) -> InlineKeyboardMarkup:
+    """Cold DM after unfinished create-wizard; opens New → draft resume."""
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    t("btn_wizard_draft_remind", lang),
+                    callback_data="wizard_draft_remind:go",
+                )
+            ],
+            [dm_main_menu_button(lang)],
+        ]
+    )
+
+
 def dest_streamer_topic_keyboard(
     lang: str,
     *,

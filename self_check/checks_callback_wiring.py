@@ -222,6 +222,7 @@ _EXTRA_CALLBACKS: tuple[tuple[str, str], ...] = (
     ("welcome_offer_yes", "welcome_offer:yes"),
     ("welcome_offer_no", "welcome_offer:no"),
     ("welcome_offer_new", "welcome_offer:new"),
+    ("wizard_draft_remind_go", "wizard_draft_remind:go"),
     ("welcome_start_new", "welcome_start:new"),
     ("welcome_start_help", "welcome_start:help"),
     ("welcome_del", f"welcome_del:{_SAMPLE_SUB}"),

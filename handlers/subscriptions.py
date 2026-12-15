@@ -6193,6 +6193,12 @@ async def offer_due_welcome_demos(context: ContextTypes.DEFAULT_TYPE) -> None:
         if not channel:
             analytics.capture(user_id, "welcome_demo_offer_skipped", {"reason": "no_channel"})
             continue
+        # Same-day exclusivity with trial / pay-abandon / unfinished-wizard nudges.
+        if not db.try_claim_engagement_nudge_day(user_id):
+            analytics.capture(
+                user_id, "welcome_demo_offer_skipped", {"reason": "engagement_nudge_day"}
+            )
+            continue
         try:
             await bot.send_message(
                 user_id,
@@ -6209,6 +6215,55 @@ async def offer_due_welcome_demos(context: ContextTypes.DEFAULT_TYPE) -> None:
         note_outbound(user_id, "welcome_demo_offer")
         analytics.capture(
             user_id, "welcome_demo_offer_sent", {"channel": channel}
+        )
+
+
+async def offer_due_wizard_draft_reminds(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """One-shot DM: unfinished create-wizard draft still present ~24h after first open."""
+    from handlers.wizard import _unfinished_drafts
+    from i18n import wizard_draft_remind_keyboard
+    from outbound_messages import note_outbound
+    from telegram.error import BadRequest, Forbidden
+
+    db: Database = context.application.bot_data["db"]
+    bot = context.bot
+    due_ids = db.claim_due_wizard_draft_reminds()
+    for user_id in due_ids:
+        drafts = _unfinished_drafts(db, user_id)
+        if not drafts:
+            analytics.capture(
+                user_id, "wizard_draft_remind_skipped", {"reason": "no_draft"}
+            )
+            continue
+        if db.is_bot_blocked(user_id):
+            continue
+        if not db.try_claim_engagement_nudge_day(user_id):
+            analytics.capture(
+                user_id,
+                "wizard_draft_remind_skipped",
+                {"reason": "engagement_nudge_day"},
+            )
+            continue
+        lang = db.get_user_locale(user_id) or "ru"
+        draft = max(drafts, key=lambda s: int(s.id))
+        try:
+            await bot.send_message(
+                user_id,
+                t("wizard_draft_remind", lang),
+                reply_markup=wizard_draft_remind_keyboard(lang),
+            )
+        except (BadRequest, Forbidden) as exc:
+            from handlers.delivery import _is_user_blocked_error, apply_user_blocked
+
+            if _is_user_blocked_error(exc):
+                apply_user_blocked(db, user_id, source="wizard_draft_remind")
+            logger.warning("wizard draft remind failed user=%s: %s", user_id, exc)
+            continue
+        note_outbound(user_id, "wizard_draft_remind")
+        analytics.capture(
+            user_id,
+            "wizard_draft_remind_sent",
+            {"sub_id": int(draft.id)},
         )
 
 
@@ -6273,6 +6328,19 @@ async def on_welcome_demo_offer_new(
     db: Database = context.application.bot_data["db"]
     db.clear_welcome_demo_due_at(user_id)
     analytics.capture(user_id, "welcome_demo_offer_new_sub")
+    await query.edit_message_text("✓")
+    from handlers.wizard import start_new_subscription
+
+    return await start_new_subscription(update, context)
+
+
+async def on_wizard_draft_remind_go(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    """Open create wizard from unfinished-draft remind DM (shows draft resume)."""
+    query = update.callback_query
+    await query.answer()
+    analytics.capture(query.from_user.id, "wizard_draft_remind_go")
     await query.edit_message_text("✓")
     from handlers.wizard import start_new_subscription
 
