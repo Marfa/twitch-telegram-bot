@@ -3405,13 +3405,13 @@ def render_template(
             gaugedb_href,
             label_escaped=escape_html,
         )
-    out = template
+    # Drop <code>/<pre> around placeholders (and links) before substitution so
+    # legacy stored templates still publish without a DB rewrite.
+    out = strip_code_around_links(template)
     # Longer keys first so {game_id} is not partially eaten by {game}.
     for key in sorted(values, key=len, reverse=True):
         out = out.replace(f"{{{key}}}", values[key])
-    # Legacy templates wrap the stream link in <code>; monospace text is not
-    # clickable, so publish it as a normal link instead.
-    return strip_code_around_links(out)
+    return out
 
 
 def _template_values(
@@ -3715,16 +3715,30 @@ def _peel_outer_code_template(text: str) -> str:
         out = f"{body}\n{{url}}" if rest == "{url}" else body
 
 
+def _code_body_has_placeholder_or_link(body: str) -> bool:
+    """True when a <code>/<pre> body should be unwrapped for delivery."""
+    if _TEMPLATE_LINK_TOKEN_RE.search(body):
+        return True
+    if "{" not in body:
+        return False
+    for name in _TEMPLATE_PLACEHOLDERS:
+        if f"{{{name}}}" in body:
+            return True
+    return False
+
+
 def strip_code_around_links(text: str) -> str:
     """Sanitize template HTML code wrappers for Telegram delivery.
 
     1. Unwrap a single outer ``<code>``/``<pre>`` around the whole template
        (users copy the wizard example which is shown in monospace). An optional
        trailing ``{url}`` from the link-check step stays.
-    2. Unwrap any remaining ``<code>``/``<pre>`` that contains a link — Telegram
-       renders code as monospace and does not make links clickable.
+    2. Unwrap any remaining ``<code>``/``<pre>`` that contains a known
+       placeholder or a link — users often paste monospace from the
+       placeholders page; Telegram also does not make monospace links clickable.
 
-    Inline monospace without a link (e.g. ``… <code>{game}</code> live …``) is kept.
+    Inline monospace without placeholders/links (e.g. ``… <code>live</code> …``)
+    is kept.
     """
     if not text or "<" not in text:
         return text
@@ -3732,7 +3746,7 @@ def strip_code_around_links(text: str) -> str:
     while True:
         def _unwrap(match: re.Match[str]) -> str:
             body = match.group(2)
-            return body if _TEMPLATE_LINK_TOKEN_RE.search(body) else match.group(0)
+            return body if _code_body_has_placeholder_or_link(body) else match.group(0)
 
         # A loop handles <pre><code>{url}</code></pre>: the inner block goes
         # first, then the outer pre sees a bare link.

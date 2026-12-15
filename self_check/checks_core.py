@@ -1188,9 +1188,9 @@ def check_core() -> None:
         render_template("{url}", "", stream={"user_login": "shroud"})
         == "https://www.twitch.tv/shroud"
     )
-    # Monospace links are not clickable in Telegram: code around a link is
-    # dropped; a whole-template <code> from copying the wizard example is
-    # dropped; inline monospace without a link stays.
+    # Monospace around placeholders/links is dropped (placeholders page paste +
+    # non-clickable monospace links). Whole-template <code> from the wizard
+    # example is peeled. Plain monospace without placeholders/links stays.
     assert strip_code_around_links("<code>{url}</code>") == "{url}"
     assert (
         strip_code_around_links("<code>{username} в эфире: {url}</code>")
@@ -1205,7 +1205,7 @@ def check_core() -> None:
     )
     assert (
         strip_code_around_links("<code>{game}</code> live <code>{url}</code>")
-        == "<code>{game}</code> live {url}"
+        == "{game} live {url}"
     )
     # Whole template = one code block (wizard example copy-paste).
     assert (
@@ -1221,18 +1221,28 @@ def check_core() -> None:
         == "{username} в эфире с игрой {game}. {name}\n{url}"
     )
     assert strip_code_around_links("<code>{game}</code>") == "{game}"
-    # Partial intentional monospace must survive when not wrapping the whole text.
+    # Any code span that still holds a placeholder is unwrapped (incl. spaces).
     assert (
         strip_code_around_links(
             "<code>{username} стримит, </code>бегом смотреть <code> {name}</code>"
         )
-        == "<code>{username} стримит, </code>бегом смотреть <code> {name}</code>"
+        == "{username} стримит, бегом смотреть  {name}"
+    )
+    # Intentional monospace without placeholders/links is kept.
+    assert (
+        strip_code_around_links("статус: <code>live</code> / {game}")
+        == "статус: <code>live</code> / {game}"
     )
     rendered_link = render_template(
         "<code>{username} в эфире: {url}</code>", CHANNEL
     )
     assert "<code>" not in rendered_link
     assert "https://www.twitch.tv/marfapr" in rendered_link
+    # Existing stored templates: strip runs at render time (no DB rewrite).
+    rendered_game = render_template(
+        "{username}: <code>{game}</code> — {name}", CHANNEL, "Just Chatting", "Hi"
+    )
+    assert rendered_game == "marfapr: Just Chatting — Hi"
 
     class _FakeTwitch:
         def get_user(self, login: str):
