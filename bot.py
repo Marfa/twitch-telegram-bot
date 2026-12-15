@@ -2591,6 +2591,7 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     from handlers.wizard import (
         DEST_EDIT_SNAPSHOT,
         PENDING_MENU_AFTER_CANCEL,
+        capture_dest_selection_on_cancel,
         open_pending_menu_after_cancel,
         restore_dest_edit_snapshot,
     )
@@ -2599,6 +2600,8 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     lang = _user_lang(context, user_id)
     pending_menu = context.user_data.pop(PENDING_MENU_AFTER_CANCEL, None)
     dest_snapshot = context.user_data.pop(DEST_EDIT_SNAPSHOT, None)
+    # Before clear: mid channel/group bind → PostHog abandon (user_cancelled).
+    capture_dest_selection_on_cancel(context, user_id)
     context.user_data.clear()
     if dest_snapshot is not None:
         # «Куда слать» was cancelled: keep the previous destination and state.

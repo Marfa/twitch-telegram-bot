@@ -3082,7 +3082,9 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     if state == _wz()["CHAT_BUTTON_ASK"]:
         return await _wizard_back_before_dest(update, context, lang)
     if state == _wz()["DEST_CHAT"]:
+        capture_dest_selection_on_leave(context, update.effective_user.id)
         context.user_data.pop("pending_dest_add", None)
+        context.user_data.pop("pending_dest_wait", None)
         return await _go_dest_prompt(update, context, lang)
     if state == _wz()["DELETE_OLD"]:
         dest_type = context.user_data.get("dest_type")
@@ -5176,10 +5178,214 @@ def _dest_phase_is_early(context: ContextTypes.DEFAULT_TYPE) -> bool:
     return context.user_data.get("dest_phase") == "early"
 
 
+# PostHog: why channel/group dest bind never finished (abandon-only).
+_DEST_BIND_BLOCK_REASON = "dest_bind_block_reason"
+_DEST_BIND_BLOCK_CHAT_ID = "dest_bind_block_chat_id"
+_DEST_SELECTION_ABANDON_SENT = "dest_selection_abandon_sent"
+_DEST_BIND_TTL_SECONDS = 30 * 60
+_DEST_ABANDON_REASONS = frozenset(
+    {"bot_not_added", "no_publish_rights", "user_cancelled", "user_left"}
+)
+
+
+def _dest_bind_ttl_job_name(user_id: int) -> str:
+    return f"dest_bind_ttl_{int(user_id)}"
+
+
+def _dest_bind_in_progress(data: dict) -> bool:
+    if data.get("pending_dest_add") or data.get("pending_dest_wait"):
+        return True
+    return bool(data.get(_DEST_BIND_BLOCK_REASON))
+
+
+def _note_dest_bind_block(
+    context: ContextTypes.DEFAULT_TYPE, reason: str, chat_id: int = 0
+) -> None:
+    if reason not in _DEST_ABANDON_REASONS:
+        return
+    context.user_data[_DEST_BIND_BLOCK_REASON] = reason
+    context.user_data[_DEST_BIND_BLOCK_CHAT_ID] = int(chat_id or 0)
+
+
+def _dest_bind_job_queue(context: ContextTypes.DEFAULT_TYPE):
+    app = getattr(context, "application", None)
+    if app is not None:
+        jq = getattr(app, "job_queue", None)
+        if jq is not None:
+            return jq
+    return getattr(context, "job_queue", None)
+
+
+def _unschedule_dest_bind_ttl(
+    context: ContextTypes.DEFAULT_TYPE, user_id: int
+) -> None:
+    jq = _dest_bind_job_queue(context)
+    if jq is None or not hasattr(jq, "get_jobs_by_name"):
+        return
+    name = _dest_bind_ttl_job_name(user_id)
+    try:
+        jobs = jq.get_jobs_by_name(name)
+    except Exception:
+        logger.exception("dest_bind_ttl unschedule failed user_id=%s", user_id)
+        return
+    if not jobs:
+        return
+    try:
+        for job in jobs:
+            job.schedule_removal()
+    except TypeError:
+        # MagicMock / non-iterable in tests without a real job queue.
+        return
+    except Exception:
+        logger.exception("dest_bind_ttl unschedule failed user_id=%s", user_id)
+
+
+def _clear_dest_bind_tracking(
+    context: ContextTypes.DEFAULT_TYPE, *, user_id: int | None = None
+) -> None:
+    ud = context.user_data if isinstance(context.user_data, dict) else {}
+    uid = int(user_id or 0)
+    if not uid:
+        pending = ud.get("pending_dest_wait") or ud.get("pending_dest_add") or {}
+        uid = int(pending.get("user_id") or 0)
+    if uid:
+        _unschedule_dest_bind_ttl(context, uid)
+    for key in (
+        _DEST_BIND_BLOCK_REASON,
+        _DEST_BIND_BLOCK_CHAT_ID,
+        _DEST_SELECTION_ABANDON_SENT,
+    ):
+        ud.pop(key, None)
+
+
+def _capture_dest_selection_abandoned(
+    context: ContextTypes.DEFAULT_TYPE,
+    user_id: int,
+    reason: str,
+    *,
+    data: dict | None = None,
+) -> None:
+    """Emit dest_chat_selection_abandoned once per bind session (abandon-only)."""
+    ud = data if data is not None else (
+        context.user_data if isinstance(context.user_data, dict) else {}
+    )
+    if not isinstance(ud, dict):
+        return
+    if ud.get(_DEST_SELECTION_ABANDON_SENT):
+        return
+    if not _dest_bind_in_progress(ud):
+        return
+    if reason not in _DEST_ABANDON_REASONS:
+        reason = "user_left"
+    chat_id = int(
+        ud.get(_DEST_BIND_BLOCK_CHAT_ID)
+        or (ud.get("pending_dest_wait") or {}).get("chat_id")
+        or 0
+    )
+    analytics.capture(
+        int(user_id),
+        "dest_chat_selection_abandoned",
+        {
+            "subscription_id": int(ud.get("edit_sub_id") or 0),
+            "chat_id": chat_id,
+            "reason": reason,
+            "dest_type": str(ud.get("dest_type") or ""),
+        },
+    )
+    ud[_DEST_SELECTION_ABANDON_SENT] = True
+    _unschedule_dest_bind_ttl(context, int(user_id))
+
+
+def capture_dest_selection_on_cancel(
+    context: ContextTypes.DEFAULT_TYPE, user_id: int
+) -> None:
+    """Cancel mid channel/group bind → reason=user_cancelled (wins over last note)."""
+    _capture_dest_selection_abandoned(context, user_id, "user_cancelled")
+    _clear_dest_bind_tracking(context, user_id=user_id)
+
+
+def capture_dest_selection_on_leave(
+    context: ContextTypes.DEFAULT_TYPE, user_id: int
+) -> None:
+    """Back / menu / TTL: last block note, else user_left."""
+    ud = context.user_data if isinstance(context.user_data, dict) else {}
+    reason = str(ud.get(_DEST_BIND_BLOCK_REASON) or "user_left")
+    _capture_dest_selection_abandoned(context, user_id, reason)
+    _clear_dest_bind_tracking(context, user_id=user_id)
+
+
+async def _dest_bind_ttl_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """30 min after start of bind: still pending → abandoned."""
+    job = getattr(context, "job", None)
+    payload = getattr(job, "data", None) or {}
+    user_id = int(payload.get("user_id") or 0)
+    if not user_id:
+        return
+    try:
+        ud = context.application.user_data[user_id]
+    except Exception:
+        return
+    if not isinstance(ud, dict):
+        return
+    if int(ud.get("pending_chat_id") or 0) and not ud.get("pending_dest_wait"):
+        # Bound destination already chosen — do not treat as abandon.
+        if not ud.get("pending_dest_add"):
+            _clear_dest_bind_tracking(
+                SimpleNamespace(
+                    application=context.application,
+                    user_data=ud,
+                    job_queue=getattr(context.application, "job_queue", None),
+                ),
+                user_id=user_id,
+            )
+            return
+    if not _dest_bind_in_progress(ud):
+        return
+    thin = SimpleNamespace(
+        application=context.application,
+        user_data=ud,
+        job_queue=getattr(context.application, "job_queue", None),
+    )
+    reason = str(ud.get(_DEST_BIND_BLOCK_REASON) or "user_left")
+    _capture_dest_selection_abandoned(thin, user_id, reason, data=ud)
+    ud.pop("pending_dest_add", None)
+    ud.pop("pending_dest_wait", None)
+    _clear_dest_bind_tracking(thin, user_id=user_id)
+
+
+def _schedule_dest_bind_ttl(
+    context: ContextTypes.DEFAULT_TYPE, user_id: int
+) -> None:
+    jq = _dest_bind_job_queue(context)
+    if jq is None or not hasattr(jq, "run_once"):
+        return
+    uid = int(user_id)
+    name = _dest_bind_ttl_job_name(uid)
+    _unschedule_dest_bind_ttl(context, uid)
+    try:
+        jq.run_once(
+            _dest_bind_ttl_job,
+            when=_DEST_BIND_TTL_SECONDS,
+            data={"user_id": uid},
+            name=name,
+            job_kwargs={
+                "id": name,
+                "replace_existing": True,
+                "misfire_grace_time": max(120, _DEST_BIND_TTL_SECONDS + 60),
+                "coalesce": True,
+            },
+        )
+    except Exception:
+        logger.exception("dest_bind_ttl schedule failed user_id=%s", uid)
+
+
 async def _continue_after_dest_bound(
     update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
 ) -> int:
     """After a destination is bound: early → Twitch channel; final → delete-old/finish."""
+    _clear_dest_bind_tracking(
+        context, user_id=int(getattr(update.effective_user, "id", 0) or 0)
+    )
     context.user_data.pop("pending_dest_wait", None)
     context.user_data.pop("pending_dest_add", None)
     if _dest_phase_is_early(context):
@@ -5213,6 +5419,8 @@ async def _prompt_request_chat(
         "user_id": user_id,
         "for_channel": for_channel,
     }
+    context.user_data.pop(_DEST_SELECTION_ABANDON_SENT, None)
+    _schedule_dest_bind_ttl(context, user_id)
     prompt_key = (
         "dest_request_channel_prompt" if for_channel else "dest_request_group_prompt"
     )
@@ -5273,6 +5481,8 @@ async def open_dest_request_chat(
         "user_id": user_id,
         "for_channel": for_channel,
     }
+    context.user_data.pop(_DEST_SELECTION_ABANDON_SENT, None)
+    _schedule_dest_bind_ttl(context, user_id)
     text = t("dest_request_pick_hint", lang)
     markup = _dest_bind_inline_markup(context, lang, for_channel=for_channel)
     if query:
@@ -5312,6 +5522,8 @@ async def resume_dest_bind_after_start(
         "user_id": user_id,
         "for_channel": for_channel,
     }
+    context.user_data.pop(_DEST_SELECTION_ABANDON_SENT, None)
+    _schedule_dest_bind_ttl(context, user_id)
     await update.effective_message.reply_text(
         t("dest_request_pick_hint", lang),
         reply_markup=_dest_bind_inline_markup(
@@ -5890,6 +6102,8 @@ async def _bind_telegram_dest(
             "thread_id": thread_id,
             "user_id": update.effective_user.id,
         }
+        _note_dest_bind_block(context, "bot_not_added", chat_id)
+        _schedule_dest_bind_ttl(context, update.effective_user.id)
         await message.reply_text(t("dest_waiting_bot", lang))
         return _wz()["DEST_CHAT"]
 
@@ -5923,6 +6137,8 @@ async def _bind_telegram_dest(
             "thread_id": thread_id,
             "user_id": update.effective_user.id,
         }
+        _note_dest_bind_block(context, "bot_not_added", chat_id)
+        _schedule_dest_bind_ttl(context, update.effective_user.id)
         await message.reply_text(t("dest_waiting_bot", lang))
         return _wz()["DEST_CHAT"]
     if not can_manage:
@@ -5941,6 +6157,8 @@ async def _bind_telegram_dest(
             "thread_id": thread_id,
             "user_id": update.effective_user.id,
         }
+        _note_dest_bind_block(context, "no_publish_rights", chat_id)
+        _schedule_dest_bind_ttl(context, update.effective_user.id)
         await message.reply_text(test_fail_user_text(err, lang))
         await message.reply_text(t("dest_waiting_bot", lang))
         return _wz()["DEST_CHAT"]
@@ -5951,6 +6169,7 @@ async def _bind_telegram_dest(
     context.user_data["discord_webhook"] = ""
     context.user_data["webhook_url"] = ""
     context.user_data["webhook_secret"] = ""
+    _clear_dest_bind_tracking(context, user_id=update.effective_user.id)
     context.user_data.pop("pending_dest_wait", None)
     context.user_data.pop("pending_dest_add", None)
     await context.bot.send_message(
@@ -6131,6 +6350,13 @@ async def retry_pending_dest_wait(
             "thread_id": thread_id,
             "user_id": user_id,
         }
+        note_ctx = SimpleNamespace(
+            application=context.application,
+            user_data=ud,
+            job_queue=getattr(context.application, "job_queue", None),
+        )
+        _note_dest_bind_block(note_ctx, "no_publish_rights", chat_id)
+        _schedule_dest_bind_ttl(note_ctx, user_id)
         await context.bot.send_message(
             chat_id=user_id, text=test_fail_user_text(err, lang)
         )
@@ -6145,6 +6371,12 @@ async def retry_pending_dest_wait(
     ud["discord_webhook"] = ""
     ud["webhook_url"] = ""
     ud["webhook_secret"] = ""
+    clear_ctx = SimpleNamespace(
+        application=context.application,
+        user_data=ud,
+        job_queue=getattr(context.application, "job_queue", None),
+    )
+    _clear_dest_bind_tracking(clear_ctx, user_id=user_id)
     ud.pop("pending_dest_wait", None)
     ud.pop("pending_dest_add", None)
     # Keep context.user_data in sync when it already is the actor's mapping.
@@ -6167,6 +6399,7 @@ async def retry_pending_dest_wait(
         )
         context.user_data.pop("pending_dest_wait", None)
         context.user_data.pop("pending_dest_add", None)
+        _clear_dest_bind_tracking(context, user_id=user_id)
     await context.bot.send_message(
         chat_id=user_id, text="✓", reply_markup=_menu(lang, user_id)
     )

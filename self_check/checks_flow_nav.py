@@ -2465,6 +2465,186 @@ async def _scenario_wizard_dest_waiting_bot(db) -> None:
     cap.assert_turn("wizard_dest_waiting_bot_retry")
 
 
+async def _scenario_wizard_dest_selection_abandoned(db) -> None:
+    """PostHog dest_chat_selection_abandoned on cancel / back; not on successful bind."""
+    from bot import cancel
+    from handlers.wizard import (
+        _DEST_BIND_BLOCK_REASON,
+        _bind_telegram_dest,
+        _wz,
+        wizard_back,
+    )
+    from telegram.constants import ChatType
+    from telegram.error import Forbidden
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    chat_id = -100555666700
+    sub_id = 2044
+
+    # 1) Cancel while pending_dest_add → user_cancelled, chat_id=0.
+    application, bot = _app(db)
+    application.job_queue = MagicMock()
+    application.job_queue.get_jobs_by_name = MagicMock(return_value=[])
+    application.job_queue.run_once = MagicMock()
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, "cancel", cap)
+    ctx = _ctx(
+        application,
+        {
+            "dest_type": "group",
+            "edit_sub_id": sub_id,
+            "pending_dest_add": {"user_id": _FREE_UID, "for_channel": False},
+        },
+    )
+    ctx.job_queue = application.job_queue
+    with patch("handlers.wizard.analytics.capture") as capture:
+        from telegram.ext import ConversationHandler
+
+        state = await cancel(update, ctx)
+    assert state == ConversationHandler.END
+    abandon = [
+        c
+        for c in capture.call_args_list
+        if c.args and c.args[1] == "dest_chat_selection_abandoned"
+    ]
+    assert len(abandon) == 1, capture.call_args_list
+    props = abandon[0].args[2]
+    assert props["reason"] == "user_cancelled"
+    assert int(props["chat_id"]) == 0
+    assert int(props["subscription_id"]) == sub_id
+    assert abandon[0].args[0] == _FREE_UID
+
+    # 2) test_send fail then cancel → still user_cancelled (cancel wins).
+    application2, bot2 = _app(db)
+    application2.job_queue = MagicMock()
+    application2.job_queue.get_jobs_by_name = MagicMock(return_value=[])
+    application2.job_queue.run_once = MagicMock()
+    bot2.get_chat = AsyncMock(
+        return_value=SimpleNamespace(id=chat_id, type=ChatType.CHANNEL)
+    )
+    cap2 = _BotCapture()
+    cap2.wrap(bot2)
+    update2 = _msg_update(_FREE_UID, "shared", cap2)
+    ctx2 = _ctx(
+        application2,
+        {
+            "dest_type": "channel",
+            "edit_sub_id": sub_id,
+            "pending_dest_add": {"user_id": _FREE_UID, "for_channel": True},
+            "request_chat_for_channel": True,
+        },
+    )
+    ctx2.job_queue = application2.job_queue
+    with patch(
+        "handlers.wizard._user_can_manage_chat",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard._send_test",
+        new=AsyncMock(return_value=Forbidden("not enough rights")),
+    ), patch("handlers.wizard.analytics.capture") as capture2:
+        await _bind_telegram_dest(
+            update2, ctx2, chat_id=chat_id, thread_id=None, expected="channel"
+        )
+        assert ctx2.user_data.get(_DEST_BIND_BLOCK_REASON) == "no_publish_rights"
+        cancel_update = _msg_update(_FREE_UID, "cancel", cap2)
+        await cancel(cancel_update, ctx2)
+    abandon2 = [
+        c
+        for c in capture2.call_args_list
+        if c.args and c.args[1] == "dest_chat_selection_abandoned"
+    ]
+    assert len(abandon2) == 1, capture2.call_args_list
+    assert abandon2[0].args[2]["reason"] == "user_cancelled"
+
+    # 3) note no_publish_rights + Back from DEST_CHAT → no_publish_rights.
+    application3, bot3 = _app(db)
+    application3.job_queue = MagicMock()
+    application3.job_queue.get_jobs_by_name = MagicMock(return_value=[])
+    application3.job_queue.run_once = MagicMock()
+    cap3 = _BotCapture()
+    cap3.wrap(bot3)
+    ctx3 = _ctx(
+        application3,
+        {
+            "dest_type": "channel",
+            "edit_sub_id": sub_id,
+            "wizard_back_state": _wz()["DEST_CHAT"],
+            "pending_dest_wait": {
+                "chat_id": chat_id,
+                "thread_id": None,
+                "user_id": _FREE_UID,
+            },
+            _DEST_BIND_BLOCK_REASON: "no_publish_rights",
+            "dest_bind_block_chat_id": chat_id,
+        },
+    )
+    ctx3.job_queue = application3.job_queue
+    update3, _q = _cb_update(_FREE_UID, "wizard_nav:back", cap3)
+    with patch("handlers.wizard.analytics.capture") as capture3, patch(
+        "handlers.wizard._prompt_dest_step",
+        new=AsyncMock(return_value=_wz()["DEST_TYPE"]),
+    ):
+        await wizard_back(update3, ctx3)
+    abandon3 = [
+        c
+        for c in capture3.call_args_list
+        if c.args and c.args[1] == "dest_chat_selection_abandoned"
+    ]
+    assert len(abandon3) == 1, capture3.call_args_list
+    props3 = abandon3[0].args[2]
+    assert props3["reason"] == "no_publish_rights"
+    assert int(props3["chat_id"]) == chat_id
+    assert int(props3["subscription_id"]) == sub_id
+
+    # 4) Successful bind → no abandon event.
+    application4, bot4 = _app(db)
+    application4.job_queue = MagicMock()
+    application4.job_queue.get_jobs_by_name = MagicMock(return_value=[])
+    application4.job_queue.run_once = MagicMock()
+    bot4.get_chat = AsyncMock(
+        return_value=SimpleNamespace(id=chat_id, type=ChatType.CHANNEL)
+    )
+    cap4 = _BotCapture()
+    cap4.wrap(bot4)
+    update4 = _msg_update(_FREE_UID, "shared", cap4)
+    ctx4 = _ctx(
+        application4,
+        {
+            "dest_phase": "early",
+            "alert_type": "live",
+            "dest_type": "channel",
+            "edit_sub_id": sub_id,
+            "pending_dest_add": {"user_id": _FREE_UID, "for_channel": True},
+            "request_chat_for_channel": True,
+        },
+    )
+    ctx4.job_queue = application4.job_queue
+    with patch(
+        "handlers.wizard._user_can_manage_chat",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard._send_test",
+        new=AsyncMock(return_value=None),
+    ), patch(
+        "handlers.wizard._continue_after_dest_bound",
+        new=AsyncMock(return_value=_wz()["CHANNEL"]),
+    ), patch("handlers.wizard.analytics.capture") as capture4:
+        state4 = await _bind_telegram_dest(
+            update4, ctx4, chat_id=chat_id, thread_id=None, expected="channel"
+        )
+    assert state4 == _wz()["CHANNEL"]
+    abandon4 = [
+        c
+        for c in capture4.call_args_list
+        if c.args and c.args[1] == "dest_chat_selection_abandoned"
+    ]
+    assert abandon4 == []
+    assert "pending_dest_add" not in ctx4.user_data
+    assert _DEST_BIND_BLOCK_REASON not in ctx4.user_data
+
+
 async def _scenario_wizard_dest_bind_already_member(db) -> None:
     """§2.1b startgroup when bot already in group → /start bind completes pending_dest_add."""
     from handlers.wizard import (
@@ -9072,6 +9252,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_dest_early_only(db)
         await _scenario_wizard_dest_early_skip(db)
         await _scenario_wizard_dest_waiting_bot(db)
+        await _scenario_wizard_dest_selection_abandoned(db)
         await _scenario_wizard_dest_bind_already_member(db)
         await _scenario_wizard_dest_pick_existing(db)
         await _scenario_wizard_dest_private_start_bind_resume(db)
