@@ -422,11 +422,13 @@ def _alert_chat_button_markup(
                 url = url.replace("{url}", ext_url)
             else:
                 url = url.replace("{url}", twitch_profile_url(login))
+        icon = str(btn_def.get("icon_custom_emoji_id") or "").strip() or None
         buttons.append(
             cbtn.styled_inline_button(
                 str(btn_def.get("text") or "")[:64],
                 url=url,
                 style=style,
+                icon_custom_emoji_id=icon,
             )
         )
     if sub.attach_chat_button:

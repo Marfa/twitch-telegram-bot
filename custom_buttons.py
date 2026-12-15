@@ -49,8 +49,9 @@ def styled_inline_button(
     web_app: WebAppInfo | None = None,
     callback_data: str | None = None,
     style: str = "",
+    icon_custom_emoji_id: str | None = None,
 ) -> InlineKeyboardButton:
-    """Build an InlineKeyboardButton with optional Bot API 9.4 style."""
+    """Build an InlineKeyboardButton with optional Bot API 9.4 style / icon."""
     kwargs: dict = {"text": text}
     if url is not None:
         kwargs["url"] = url
@@ -58,6 +59,9 @@ def styled_inline_button(
         kwargs["web_app"] = web_app
     if callback_data is not None:
         kwargs["callback_data"] = callback_data
+    icon = (icon_custom_emoji_id or "").strip()
+    if icon:
+        kwargs["icon_custom_emoji_id"] = icon
     api_style = normalize_button_style(style)
     if api_style:
         # api_kwargs works on PTB 21+; first-class style= arrived later.
@@ -65,8 +69,29 @@ def styled_inline_button(
     return InlineKeyboardButton(**kwargs)
 
 
+def _entity_type_name(entity) -> str:
+    raw = getattr(entity, "type", None)
+    if raw is None:
+        return ""
+    return str(getattr(raw, "value", None) or raw)
+
+
+def _utf16_len(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _remove_utf16_span(text: str, offset: int, length: int) -> str:
+    encoded = text.encode("utf-16-le")
+    start = max(0, offset) * 2
+    end = max(0, offset + length) * 2
+    return (encoded[:start] + encoded[end:]).decode("utf-16-le")
+
+
 def parse_custom_buttons(raw: str | None) -> list[dict[str, str]]:
-    """Parse stored JSON into up to CUSTOM_BUTTONS_MAX {text, url} dicts."""
+    """Parse stored JSON into up to CUSTOM_BUTTONS_MAX button dicts.
+
+    Each item: ``text``, ``url``, optional ``icon_custom_emoji_id``.
+    """
     if not raw or not str(raw).strip():
         return []
     try:
@@ -83,7 +108,11 @@ def parse_custom_buttons(raw: str | None) -> list[dict[str, str]]:
         url = str(item.get("url") or "").strip()
         if not text or not url or not is_valid_button_url(url):
             continue
-        out.append({"text": text[:CUSTOM_BUTTON_TEXT_MAX], "url": url})
+        row: dict[str, str] = {"text": text[:CUSTOM_BUTTON_TEXT_MAX], "url": url}
+        icon = str(item.get("icon_custom_emoji_id") or "").strip()
+        if icon:
+            row["icon_custom_emoji_id"] = icon
+        out.append(row)
         if len(out) >= CUSTOM_BUTTONS_MAX:
             break
     return out
@@ -123,6 +152,56 @@ def parse_button_line(text: str) -> tuple[str, str] | None:
     if not is_valid_button_url(link):
         return None
     return anchor, link
+
+
+def parse_button_from_message(message) -> dict[str, str] | None:
+    """Parse a user message into a button dict (text/url + optional custom emoji icon).
+
+    Premium custom emoji in the anchor become ``icon_custom_emoji_id`` (Bot API 9.4).
+    The first custom-emoji entity left of ``|`` is used; its fallback glyph is dropped
+    from the label when other text remains so the icon is not duplicated.
+    """
+    text = getattr(message, "text", None) or ""
+    pipe = text.find("|")
+    if pipe < 0:
+        return None
+    left = text[:pipe]
+    right = text[pipe + 1 :]
+    anchor = left.strip()
+    link = right.strip()
+    if not anchor or not link or not is_valid_button_url(link):
+        return None
+
+    icon_id = ""
+    ents = getattr(message, "entities", None) or ()
+    pipe_u16 = _utf16_len(text[:pipe])
+    candidates: list[tuple[int, int, str]] = []
+    for ent in ents:
+        if _entity_type_name(ent) != "custom_emoji":
+            continue
+        off = int(getattr(ent, "offset", 0) or 0)
+        length = int(getattr(ent, "length", 0) or 0)
+        cid = str(getattr(ent, "custom_emoji_id", None) or "").strip()
+        if length <= 0 or not cid:
+            continue
+        if off + length <= pipe_u16:
+            candidates.append((off, length, cid))
+    if candidates:
+        candidates.sort(key=lambda row: row[0])
+        off, length, icon_id = candidates[0]
+        without = _remove_utf16_span(text, off, length)
+        new_pipe = without.find("|")
+        if new_pipe >= 0:
+            trimmed = without[:new_pipe].strip()
+            if trimmed:
+                anchor = trimmed
+
+    if len(anchor) > CUSTOM_BUTTON_TEXT_MAX:
+        anchor = anchor[:CUSTOM_BUTTON_TEXT_MAX]
+    row: dict[str, str] = {"text": anchor, "url": link}
+    if icon_id:
+        row["icon_custom_emoji_id"] = icon_id
+    return row
 
 
 def chunk_buttons(items: list, *, per_row: int = 2) -> list[list]:

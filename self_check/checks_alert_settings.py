@@ -142,6 +142,12 @@ def check_button_style_options() -> None:
     assert (btn.api_kwargs or {}).get("style") == "danger"
     plain = styled_inline_button("Go", url="https://example.com")
     assert not plain.api_kwargs
+    with_icon = styled_inline_button(
+        "Go",
+        url="https://example.com",
+        icon_custom_emoji_id="5368324170671202286",
+    )
+    assert with_icon.icon_custom_emoji_id == "5368324170671202286"
 
     adv_off = advanced_options_keyboard(
         "en",

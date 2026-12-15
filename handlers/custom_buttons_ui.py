@@ -234,7 +234,7 @@ async def receive_custom_buttons_text(
         await update.effective_message.reply_text(t("finish_setup_first", lang))
         return state
 
-    parsed = cbtn.parse_button_line(text)
+    parsed = cbtn.parse_button_from_message(update.effective_message)
     if not parsed:
         logger.debug("custom_buttons invalid input user=%s", update.effective_user.id)
         await update.effective_message.reply_text(
@@ -242,22 +242,21 @@ async def receive_custom_buttons_text(
             parse_mode=ParseMode.HTML,
         )
         return state
-    anchor, url = parsed
     buttons = _ud_buttons(context)
     mode = context.user_data.get("cbtn_awaiting")
     if mode == "edit":
         idx = int(context.user_data.get("cbtn_edit_index", -1))
         if 0 <= idx < len(buttons):
-            buttons[idx] = {"text": anchor, "url": url}
+            buttons[idx] = parsed
         else:
-            buttons.append({"text": anchor, "url": url})
+            buttons.append(parsed)
     else:
         if len(buttons) >= cbtn.CUSTOM_BUTTONS_MAX:
             await update.effective_message.reply_text(
                 t("custom_buttons_full", lang, max=cbtn.CUSTOM_BUTTONS_MAX)
             )
             return state
-        buttons.append({"text": anchor, "url": url})
+        buttons.append(parsed)
     _set_ud_buttons(context, buttons)
     context.user_data.pop("cbtn_awaiting", None)
     context.user_data.pop("cbtn_edit_index", None)

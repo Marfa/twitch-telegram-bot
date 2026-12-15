@@ -1155,11 +1155,15 @@ def check_handlers() -> None:
         assert tr("premium_feat_custom_buttons", "ru")
         assert tr("advanced_options_buttons", "ru")
         assert "⭐" in tr("advanced_options_hint_buttons", "ru")
+        from types import SimpleNamespace
+
         from custom_buttons import (
             chunk_buttons,
+            parse_button_from_message,
             parse_button_line,
             dump_custom_buttons,
             parse_custom_buttons,
+            styled_inline_button,
         )
 
         assert parse_button_line("Go | https://example.com") == (
@@ -1177,6 +1181,48 @@ def check_handlers() -> None:
                 [{"text": "К стриму!", "url": "https://www.twitch.tv/{username}"}]
             )
         )
+        # Premium custom emoji in the anchor → icon_custom_emoji_id (Bot API 9.4).
+        emoji_msg = SimpleNamespace(
+            text="😀 Clip | https://example.com",
+            entities=[
+                SimpleNamespace(
+                    type="custom_emoji",
+                    offset=0,
+                    length=2,  # UTF-16 length of 😀
+                    custom_emoji_id="5368324170671202286",
+                )
+            ],
+        )
+        parsed_icon = parse_button_from_message(emoji_msg)
+        assert parsed_icon is not None
+        assert parsed_icon["text"] == "Clip"
+        assert parsed_icon["url"] == "https://example.com"
+        assert parsed_icon["icon_custom_emoji_id"] == "5368324170671202286"
+        dumped_icon = dump_custom_buttons([parsed_icon])
+        assert parse_custom_buttons(dumped_icon)[0]["icon_custom_emoji_id"] == (
+            "5368324170671202286"
+        )
+        icon_btn = styled_inline_button(
+            "Clip",
+            url="https://example.com",
+            icon_custom_emoji_id="5368324170671202286",
+        )
+        assert icon_btn.icon_custom_emoji_id == "5368324170671202286"
+        only_emoji_msg = SimpleNamespace(
+            text="😀 | https://example.com",
+            entities=[
+                SimpleNamespace(
+                    type="custom_emoji",
+                    offset=0,
+                    length=2,
+                    custom_emoji_id="5368324170671202286",
+                )
+            ],
+        )
+        only_emoji = parse_button_from_message(only_emoji_msg)
+        assert only_emoji is not None
+        assert only_emoji["text"] == "😀"
+        assert only_emoji["icon_custom_emoji_id"] == "5368324170671202286"
         assert "{game_description}" in tr("demo_seed_template", "ru")
         assert "{name}" in tr("demo_seed_template", "ru")
         assert tr("demo_seed_stream_btn", "ru") == "К стриму!"
