@@ -1749,6 +1749,7 @@
   "steam_import_giveaway_hint": "Повідомимо, коли гра отримає знижку від {cut}% у Steam.",
   "steam_import_release_stats": "Релізи: створено {imported}, вже було {skipped}.",
   "steam_import_limited": "Досягнуто ліміт підписок ({limit}). Частину ігор не додано.",
+  "steam_import_removed_note": "Видалено (немає в Steam): {list}",
   "steam_import_sync_enabled": "Синхронізацію Steam увімкнено (раз на {days} дн.).",
   "steam_import_sync_days_prompt": "Як часто звіряти Steam з ботом?\nНадішліть число днів (1–365).",
   "steam_import_sync_days_invalid": "Надішліть ціле число від 1 до 365.",

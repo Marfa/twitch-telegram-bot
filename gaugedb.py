@@ -484,6 +484,17 @@ def get_player_wishlist(steam_id: str | int) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+def _wishlist_priority_sort_key(row: dict[str, Any], index: int) -> tuple[int, int, int]:
+    """Priority 1 is highest; priority 0 (unranked) sorts last. Stable via index."""
+    try:
+        priority = int(row.get("priority") or 0)
+    except (TypeError, ValueError):
+        priority = 0
+    if priority <= 0:
+        return (1, 0, index)
+    return (0, priority, index)
+
+
 def iter_player_wishlist(
     steam_id: str | int,
     *,
@@ -493,6 +504,10 @@ def iter_player_wishlist(
 
     ``status`` mirrors GaugeDB ``data.status`` (ready/private/…). A private
     wishlist has ``games`` set to null and is reported as ``private``.
+
+    GaugeDB already returns games in priority order; we re-apply the same rule
+    (priority 1 highest, 0 unranked last) so callers can rely on list order.
+    Only treat removals when status is ``ready`` — private/errors must not prune.
     """
     sid = normalize_steam_id64(str(steam_id or ""))
     if not sid or not api_configured():
@@ -511,8 +526,11 @@ def iter_player_wishlist(
         row
         for row in rows
         if isinstance(row, dict) and row.get("appId") is not None
-    ][:cap]
-    return ("ready", games)
+    ]
+    indexed = list(enumerate(games))
+    indexed.sort(key=lambda pair: _wishlist_priority_sort_key(pair[1], pair[0]))
+    ordered = [row for _, row in indexed][:cap]
+    return ("ready", ordered)
 
 
 def iter_player_games(

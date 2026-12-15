@@ -1738,6 +1738,7 @@
   "steam_import_giveaway_hint": "Ti avviseremo quando un gioco avrà uno sconto dal {cut}% su Steam.",
   "steam_import_release_stats": "Uscite: create {imported}, già presenti {skipped}.",
   "steam_import_limited": "Limite iscrizioni raggiunto ({limit}). Alcuni giochi non sono stati aggiunti.",
+  "steam_import_removed_note": "Rimossi (non più su Steam): {list}",
   "steam_import_sync_enabled": "Sincronizzazione Steam attiva (ogni {days} giorni).",
   "steam_import_sync_days_prompt": "Ogni quanto controllare Steam con il bot?\nInvia un numero di giorni (1–365).",
   "steam_import_sync_days_invalid": "Invia un intero da 1 a 365.",

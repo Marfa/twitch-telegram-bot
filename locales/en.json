@@ -1757,6 +1757,7 @@
   "steam_import_giveaway_hint": "We will tell you when a game gets a discount of {cut}% or more on Steam.",
   "steam_import_release_stats": "Releases: created {imported}, already had {skipped}.",
   "steam_import_limited": "Subscription limit reached ({limit}). Some games were not added.",
+  "steam_import_removed_note": "Removed (no longer on Steam): {list}",
   "steam_import_sync_enabled": "Steam sync enabled (every {days} days).",
   "steam_import_sync_days_prompt": "How often should the bot check Steam?\nSend a number of days (1–365).",
   "steam_import_sync_days_invalid": "Send an integer from 1 to 365.",

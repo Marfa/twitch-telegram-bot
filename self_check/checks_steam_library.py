@@ -59,6 +59,22 @@ def _check_wishlist_parse() -> None:
         status, games = iter_player_wishlist("76561197960287930")
     assert status == "ready"
     assert [g["appId"] for g in games] == [620]
+    # Priority 1 highest; 0 unranked last — even if API returns shuffled.
+    shuffled = {
+        "status": "ready",
+        "games": [
+            {"appId": 10, "name": "Unranked", "priority": 0},
+            {"appId": 30, "name": "Third", "priority": 3},
+            {"appId": 20, "name": "First", "priority": 1},
+            {"appId": 25, "name": "Second", "priority": 2},
+        ],
+    }
+    with (
+        patch("gaugedb.api_configured", return_value=True),
+        patch("gaugedb.get_player_wishlist", return_value=shuffled),
+    ):
+        _, ordered = iter_player_wishlist("76561197960287930")
+    assert [g["appId"] for g in ordered] == [20, 25, 30, 10]
     with (
         patch("gaugedb.api_configured", return_value=True),
         patch(
@@ -73,6 +89,54 @@ def _check_wishlist_parse() -> None:
     ):
         assert iter_player_wishlist("76561197960287930") == ("unavailable", [])
         fetch.assert_not_called()
+
+
+def _check_prune_steam_watches_only_when_ready() -> None:
+    from db.models import (
+        GiveawayWatchPrefs,
+        dump_giveaway_watch_prefs,
+    )
+    from handlers.steam_library import _prune_steam_origin_watches
+
+    with TemporaryDirectory() as tmp:
+        db = SqliteDatabase(Path(tmp) / "t.db")
+        steam = GiveawayWatchPrefs(
+            igdb_game_id=1,
+            game_name="Keep Me",
+            from_steam_sync=True,
+            steam_app_id=100,
+        )
+        gone = GiveawayWatchPrefs(
+            igdb_game_id=2,
+            game_name="Remove Me",
+            from_steam_sync=True,
+            steam_app_id=200,
+        )
+        manual = GiveawayWatchPrefs(
+            igdb_game_id=3,
+            game_name="Manual",
+            from_steam_sync=False,
+            steam_app_id=200,
+        )
+        for prefs in (steam, gone, manual):
+            db.add_subscription(
+                owner_id=1,
+                twitch_username=prefs.game_name.lower().replace(" ", ""),
+                twitch_user_id=f"gvw:1:{prefs.igdb_game_id}",
+                message_template="x",
+                dest_type="dm",
+                chat_id=1,
+                thread_id=None,
+                disable_link_preview=True,
+                enabled=False,
+                giveaway_watch_prefs=dump_giveaway_watch_prefs(prefs),
+            )
+        removed = _prune_steam_origin_watches(
+            db, 1, kind="giveaway", keep_app_ids={100}, to_cart=False
+        )
+        assert removed == ["Remove Me"]
+        left = db.get_subscriptions_by_owner(1)
+        assert {s.twitch_username for s in left} == {"keepme", "manual"}
 
 
 def _check_discounts_need_released_pc_game() -> None:
@@ -230,6 +294,7 @@ def run() -> None:
     _check_parse_steam_input()
     _check_hub_has_steam_on_giveaways()
     _check_wishlist_parse()
+    _check_prune_steam_watches_only_when_ready()
     _check_discounts_need_released_pc_game()
     _check_merge_keeps_one_watch_per_game()
     _check_steam_sync_roundtrip()

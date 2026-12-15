@@ -34,6 +34,8 @@ def _check_release_prefs_roundtrip() -> None:
             ReleasePlatformPref(48, "PS4", 2_100_000_000, ""),
         ],
         notified_keys=["6:2000000000"],
+        from_steam_sync=True,
+        steam_app_id=570,
     )
     raw = dump_release_watch_prefs(prefs)
     back = parse_release_watch_prefs(raw)
@@ -43,6 +45,8 @@ def _check_release_prefs_roundtrip() -> None:
     assert len(back.platforms) == 2
     assert back.notified_keys == ["6:2000000000"]
     assert back.date_unknown is False
+    assert back.from_steam_sync is True
+    assert back.steam_app_id == 570
     assert release_platform_key(6, 2_000_000_000) == "6:2000000000"
     assert alert_type_from_payload({"release_watch_prefs": raw}) == "release"
     assert is_release_watch_sub(SimpleNamespace(release_watch_prefs=raw))
@@ -60,6 +64,8 @@ def _check_release_prefs_roundtrip() -> None:
     assert uback is not None
     assert uback.date_unknown is True
     assert uback.platforms == []
+    assert uback.from_steam_sync is False
+    assert uback.steam_app_id is None
 
 
 def _check_release_pick_disambiguates() -> None:

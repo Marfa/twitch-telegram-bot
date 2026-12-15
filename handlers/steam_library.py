@@ -18,6 +18,7 @@ from telegram.error import BadRequest
 from telegram.ext import ContextTypes, ConversationHandler
 
 import analytics
+import beta as beta_features
 import gaugedb
 import premium as prem
 from bot_helpers import _menu, reply_chat_id
@@ -28,6 +29,10 @@ from db.models import (
     GiveawayWatchPrefs,
     ReleasePlatformPref,
     ReleaseWatchPrefs,
+    is_giveaway_watch_sub,
+    is_release_watch_sub,
+    parse_giveaway_watch_prefs,
+    parse_release_watch_prefs,
 )
 from handlers.giveaway_watch import (
     canonicalize_igdb_platform_name,
@@ -319,6 +324,16 @@ async def classify_wishlist_games(
     return releases, discounts, unmapped
 
 
+def _app_ids_from_rows(rows: list[dict[str, Any]]) -> set[int]:
+    out: set[int] = set()
+    for row in rows:
+        try:
+            out.add(int(row.get("appId")))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
 async def _collect_candidates(
     db: Database,
     twitch: TwitchClient | None,
@@ -340,6 +355,10 @@ async def _collect_candidates(
     releases: list[dict[str, Any]] = []
     discounts: list[dict[str, Any]] = []
     unmapped = 0
+    lib_status = ""
+    wish_status = ""
+    library_app_ids: set[int] = set()
+    wishlist_app_ids: set[int] = set()
 
     if kind == "release":
         lib_status, library_games = await asyncio.to_thread(
@@ -351,6 +370,7 @@ async def _collect_candidates(
         if lib_status in ("ready", "partial"):
             statuses.append(lib_status)
             library_count = len(library_games)
+            library_app_ids = _app_ids_from_rows(library_games)
             lib_releases, lib_unmapped = await classify_library_games(
                 db, twitch, library_games
             )
@@ -367,6 +387,7 @@ async def _collect_candidates(
     if wish_status in ("ready", "partial"):
         statuses.append(wish_status)
         wishlist_count = len(wishlist_games)
+        wishlist_app_ids = _app_ids_from_rows(wishlist_games)
         wl_releases, wl_discounts, wl_unmapped = await classify_wishlist_games(
             db,
             twitch,
@@ -383,12 +404,67 @@ async def _collect_candidates(
     return {
         "status_ok": bool(statuses),
         "status": statuses[0] if statuses else (failed or "unavailable"),
+        "lib_status": lib_status,
+        "wish_status": wish_status,
+        "library_app_ids": library_app_ids,
+        "wishlist_app_ids": wishlist_app_ids,
         "library": library_count,
         "wishlist": wishlist_count,
         "releases": _merge_candidates(releases),
         "discounts": discounts,
         "unmapped": unmapped,
     }
+
+
+def _steam_app_id_for_prefs(
+    db: Database,
+    *,
+    steam_app_id: int | None,
+    igdb_game_id: int,
+) -> int | None:
+    if steam_app_id is not None and int(steam_app_id) > 0:
+        return int(steam_app_id)
+    aid = gaugedb.steam_app_id_for_igdb_game(db, int(igdb_game_id))
+    if not aid:
+        return None
+    try:
+        return int(aid)
+    except (TypeError, ValueError):
+        return None
+
+
+def _prune_steam_origin_watches(
+    db: Database,
+    user_id: int,
+    *,
+    kind: SteamImportKind,
+    keep_app_ids: set[int],
+    to_cart: bool,
+) -> list[str]:
+    """Delete steam-imported watches whose Steam app left the ready keep set."""
+    removed_names: list[str] = []
+    for sub in db.get_subscriptions_by_owner(user_id):
+        if kind == "giveaway":
+            if not is_giveaway_watch_sub(sub):
+                continue
+            prefs = parse_giveaway_watch_prefs(sub.giveaway_watch_prefs)
+        else:
+            if not is_release_watch_sub(sub):
+                continue
+            prefs = parse_release_watch_prefs(sub.release_watch_prefs)
+        if not prefs or not prefs.from_steam_sync:
+            continue
+        app_id = _steam_app_id_for_prefs(
+            db,
+            steam_app_id=prefs.steam_app_id,
+            igdb_game_id=int(prefs.igdb_game_id),
+        )
+        if app_id is None or app_id in keep_app_ids:
+            continue
+        name = str(prefs.game_name or "").strip() or f"#{prefs.igdb_game_id}"
+        if db.delete_subscription(sub.id, user_id, to_cart=to_cart):
+            removed_names.append(name)
+    return removed_names
 
 
 async def import_steam_library_alerts(
@@ -401,8 +477,13 @@ async def import_steam_library_alerts(
     kind: SteamImportKind,
     enabled: bool = False,
     twitch: TwitchClient | None = None,
+    prune_missing: bool = False,
 ) -> dict[str, Any]:
-    """Fetch Steam data and create matching watches. Returns counters."""
+    """Fetch Steam data and create matching watches. Returns counters.
+
+    When ``prune_missing`` is True, steam-origin watches whose appId is absent
+    from a *ready* GaugeDB response are deleted (private/errors never prune).
+    """
     stats: dict[str, Any] = {
         "kind": kind,
         "library": 0,
@@ -413,6 +494,8 @@ async def import_steam_library_alerts(
         "release_skipped": 0,
         "limited": 0,
         "unmapped": 0,
+        "removed": 0,
+        "removed_names": [],
         "status_ok": 0,
         "library_status": "",
     }
@@ -446,11 +529,17 @@ async def import_steam_library_alerts(
             if remaining <= 0:
                 stats["limited"] += 1
                 continue
+            try:
+                steam_app_id = int(item["steam_app_id"])
+            except (TypeError, ValueError, KeyError):
+                steam_app_id = None
             prefs = GiveawayWatchPrefs(
                 igdb_game_id=int(item["igdb_game_id"]),
                 game_name=str(item["game_name"]),
                 platforms=_steam_pc_platform_prefs(db, int(item["igdb_game_id"])),
                 deal_cut_min=_DEFAULT_DEAL_CUT_MIN,
+                from_steam_sync=True,
+                steam_app_id=steam_app_id,
             )
             sub, status = await create_giveaway_watch_subscription(
                 bot, db, user_id, lang, prefs=prefs, allow_duplicate=False
@@ -475,18 +564,37 @@ async def import_steam_library_alerts(
                 )
             stats["giveaway_imported"] += 1
             remaining -= 1
+        if prune_missing and data.get("wish_status") == "ready":
+            # Wishlist-only source: never prune on private/errors.
+            removed = _prune_steam_origin_watches(
+                db,
+                user_id,
+                kind="giveaway",
+                keep_app_ids=set(data.get("wishlist_app_ids") or ()),
+                to_cart=beta_features.is_enabled(
+                    db, user_id, "deleted-subscriptions-cart"
+                ),
+            )
+            stats["removed"] = len(removed)
+            stats["removed_names"] = removed
         return stats
 
     for item in data["releases"]:
         if remaining <= 0:
             stats["limited"] += 1
             continue
+        try:
+            steam_app_id = int(item["steam_app_id"])
+        except (TypeError, ValueError, KeyError):
+            steam_app_id = None
         prefs = ReleaseWatchPrefs(
             igdb_game_id=int(item["igdb_game_id"]),
             game_name=str(item["game_name"]),
             days_before=_DEFAULT_DAYS_BEFORE,
             platforms=list(item.get("platforms") or []),
             date_unknown=False,
+            from_steam_sync=True,
+            steam_app_id=steam_app_id,
         )
         sub, status = await create_release_subscription(
             bot, db, user_id, lang, prefs=prefs, allow_duplicate=False
@@ -506,6 +614,27 @@ async def import_steam_library_alerts(
             )
         stats["release_imported"] += 1
         remaining -= 1
+
+    # Releases use library ∪ wishlist. Prune only when every used source is ready
+    # so a private wishlist or temporary library error cannot wipe watches.
+    if prune_missing:
+        lib_ready = data.get("lib_status") == "ready"
+        wish_ready = data.get("wish_status") == "ready"
+        if lib_ready and wish_ready:
+            keep = set(data.get("library_app_ids") or ()) | set(
+                data.get("wishlist_app_ids") or ()
+            )
+            removed = _prune_steam_origin_watches(
+                db,
+                user_id,
+                kind="release",
+                keep_app_ids=keep,
+                to_cart=beta_features.is_enabled(
+                    db, user_id, "deleted-subscriptions-cart"
+                ),
+            )
+            stats["removed"] = len(removed)
+            stats["removed_names"] = removed
 
     return stats
 
@@ -554,6 +683,15 @@ def _format_import_result(
     if stats.get("limited"):
         lines.append(
             t("steam_import_limited", lang, limit=MAX_SUBSCRIPTIONS_PER_OWNER)
+        )
+    removed_names = list(stats.get("removed_names") or [])
+    if removed_names:
+        lines.append(
+            t(
+                "steam_import_removed_note",
+                lang,
+                list=", ".join(removed_names),
+            )
         )
     lines.append(igdb_attribution(lang))
     lines.append(gaugedb_attribution(lang))
@@ -887,6 +1025,7 @@ async def receive_steam_sync_days(
             kind=kind,
             enabled=True,
             twitch=twitch,
+            prune_missing=True,
         )
     text = _format_import_result(lang, kind, stats)
     await update.effective_message.reply_text(
@@ -940,6 +1079,7 @@ async def _sync_owner_steam_library(
             kind=kind,  # type: ignore[arg-type]
             enabled=True,
             twitch=twitch,
+            prune_missing=True,
         )
         for key, value in stats.items():
             if isinstance(value, int):
