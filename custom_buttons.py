@@ -80,6 +80,13 @@ def _utf16_len(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2
 
 
+def _utf16_slice(text: str, offset: int, length: int) -> str:
+    encoded = text.encode("utf-16-le")
+    start = max(0, offset) * 2
+    end = max(0, offset + length) * 2
+    return encoded[start:end].decode("utf-16-le")
+
+
 def _remove_utf16_span(text: str, offset: int, length: int) -> str:
     encoded = text.encode("utf-16-le")
     start = max(0, offset) * 2
@@ -158,8 +165,10 @@ def parse_button_from_message(message) -> dict[str, str] | None:
     """Parse a user message into a button dict (text/url + optional custom emoji icon).
 
     Premium custom emoji in the anchor become ``icon_custom_emoji_id`` (Bot API 9.4).
-    The first custom-emoji entity left of ``|`` is used; its fallback glyph is dropped
-    from the label when other text remains so the icon is not duplicated.
+    Telegram allows only **one** custom emoji per button (as the leading icon) — button
+    ``text`` cannot carry custom-emoji entities. We take the first custom emoji as the
+    icon and strip **all** custom-emoji spans from the label so leftover fallbacks do
+    not render as blue ``abc`` placeholders.
     """
     text = getattr(message, "text", None) or ""
     pipe = text.find("|")
@@ -188,13 +197,19 @@ def parse_button_from_message(message) -> dict[str, str] | None:
             candidates.append((off, length, cid))
     if candidates:
         candidates.sort(key=lambda row: row[0])
-        off, length, icon_id = candidates[0]
-        without = _remove_utf16_span(text, off, length)
+        first_off, first_len, icon_id = candidates[0]
+        first_glyph = _utf16_slice(text, first_off, first_len).strip()
+        # Remove every custom-emoji span before ``|`` (right-to-left so offsets stay valid).
+        without = text
+        for off, length, _cid in sorted(
+            candidates, key=lambda row: row[0], reverse=True
+        ):
+            without = _remove_utf16_span(without, off, length)
         new_pipe = without.find("|")
         if new_pipe >= 0:
             trimmed = without[:new_pipe].strip()
-            if trimmed:
-                anchor = trimmed
+            # Label was only custom emoji → keep first fallback glyph (non-empty text).
+            anchor = trimmed if trimmed else (first_glyph or "•")
 
     if len(anchor) > CUSTOM_BUTTON_TEXT_MAX:
         anchor = anchor[:CUSTOM_BUTTON_TEXT_MAX]

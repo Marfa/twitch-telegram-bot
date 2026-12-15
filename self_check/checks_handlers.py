@@ -1223,6 +1223,30 @@ def check_handlers() -> None:
         assert only_emoji is not None
         assert only_emoji["text"] == "😀"
         assert only_emoji["icon_custom_emoji_id"] == "5368324170671202286"
+        # Several custom emoji in the label → one icon, no leftover abc placeholders.
+        multi = SimpleNamespace(
+            text="Go 😀😁 | https://example.com",
+            entities=[
+                SimpleNamespace(
+                    type="custom_emoji",
+                    offset=3,
+                    length=2,
+                    custom_emoji_id="111",
+                ),
+                SimpleNamespace(
+                    type="custom_emoji",
+                    offset=5,
+                    length=2,
+                    custom_emoji_id="222",
+                ),
+            ],
+        )
+        multi_parsed = parse_button_from_message(multi)
+        assert multi_parsed is not None
+        assert multi_parsed["text"] == "Go"
+        assert multi_parsed["icon_custom_emoji_id"] == "111"
+        assert "😀" not in multi_parsed["text"]
+        assert "😁" not in multi_parsed["text"]
         assert "{game_description}" in tr("demo_seed_template", "ru")
         assert "{name}" in tr("demo_seed_template", "ru")
         assert tr("demo_seed_stream_btn", "ru") == "К стриму!"
