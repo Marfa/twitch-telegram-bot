@@ -2410,6 +2410,21 @@ def draft_resume_keyboard(lang: str, sub_id: int) -> InlineKeyboardMarkup:
     )
 
 
+def wizard_draft_remind_keyboard(lang: str) -> InlineKeyboardMarkup:
+    """Cold DM after unfinished create-wizard; opens New → draft resume."""
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    t("btn_wizard_draft_remind", lang),
+                    callback_data="wizard_draft_remind:go",
+                )
+            ],
+            [dm_main_menu_button(lang)],
+        ]
+    )
+
+
 def dest_streamer_topic_keyboard(
     lang: str,
     *,
@@ -3949,6 +3964,38 @@ def overlap_options_keyboard(
                 InlineKeyboardButton(
                     t("overlap_options_next", lang),
                     callback_data="overlap_opt:next",
+                )
+            ],
+        ]
+    )
+
+
+def collab_notify_mode_keyboard(
+    lang: str,
+    *,
+    edit_previous: bool = False,
+) -> InlineKeyboardMarkup:
+    """After collab template: send new alert vs edit previous live message."""
+    send_mark = "✅ " if not edit_previous else "⬜️ "
+    edit_mark = "✅ " if edit_previous else "⬜️ "
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    send_mark + t("collab_notify_mode_send_new", lang),
+                    callback_data="collab_notify:toggle:new",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    edit_mark + t("collab_notify_mode_edit_previous", lang),
+                    callback_data="collab_notify:toggle:edit",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    t("collab_notify_mode_next", lang),
+                    callback_data="collab_notify:next",
                 )
             ],
         ]

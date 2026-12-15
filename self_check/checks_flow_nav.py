@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import tempfile
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -1075,6 +1076,47 @@ async def _scenario_ignore_igdb(db) -> None:
     cap.assert_turn("settings_ignore_igdb_delete")
 
 
+async def _scenario_admin_command(db) -> None:
+    """§11 — /admin opens the Admin panel for ADMIN_USER_IDS only."""
+    from bot import open_admin_menu
+
+    db.upsert_user(_ADMIN_UID)
+    db.set_user_locale(_ADMIN_UID, "ru")
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_ADMIN_UID, "/admin", cap)
+    ctx = _ctx(application)
+    with patch("bot._is_admin", return_value=True), patch(
+        "bot.demo_mode.is_active", return_value=False
+    ):
+        await open_admin_menu(update, ctx)
+    assert any(t("menu_admin", "ru") in text for text in cap.texts), cap.texts
+    assert any(
+        (b.callback_data or "").startswith("menu_admin:")
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ), cap.markups
+    cap.assert_turn("admin_cmd_menu")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, "/admin", cap)
+    ctx = _ctx(application)
+    with patch("bot._is_admin", return_value=False):
+        await open_admin_menu(update, ctx)
+    assert not cap.texts, cap.texts
+    assert not any(
+        getattr(m, "inline_keyboard", None) for m in cap.markups
+    ), cap.markups
+
+
 async def _scenario_admin_broadcast(db) -> None:
     from bot import open_admin_menu
     from handlers.broadcast import admin_broadcast_start, admin_select_type
@@ -1294,17 +1336,14 @@ async def _scenario_wizard_deep(db) -> None:
 
 
 async def _scenario_steam_library_import(db) -> None:
-    """§6.3/§6.4 Steam import — ID prompt + mode keyboards expose Cancel."""
+    """§6.4 Steam import (releases) — ID prompt + mode keyboards expose Cancel."""
     from bot import STEAM_LIB_ID
-    from handlers.giveaways import GIVEAWAYS_BETA_ID
     from handlers.steam_library import (
         _cancel_kb,
         _mode_kb,
         cancel_steam_import,
-        start_steam_import_giveaway,
         start_steam_import_release,
     )
-    from i18n import t
     from telegram.ext import ConversationHandler
 
     assert markup_has_escape_hatch(_cancel_kb("ru"))
@@ -1320,29 +1359,6 @@ async def _scenario_steam_library_import(db) -> None:
 
     db.upsert_user(_FREE_UID)
     db.set_user_locale(_FREE_UID, "ru")
-    db.set_beta_enrollment(_FREE_UID, GIVEAWAYS_BETA_ID, True)
-
-    application, bot = _app(db)
-    cap = _BotCapture()
-    cap.wrap(bot)
-    update, query = _cb_update(_FREE_UID, "gv:steam", cap)
-    update.effective_message = query.message
-    with patch("handlers.steam_library.gaugedb.api_configured", return_value=True), patch(
-        "handlers.steam_library.analytics.capture"
-    ):
-        state = await start_steam_import_giveaway(update, _ctx(application))
-    assert state == STEAM_LIB_ID
-    assert any(
-        getattr(m, "inline_keyboard", None)
-        and any(
-            (b.callback_data or "") == "steam:cancel"
-            for row in m.inline_keyboard
-            for b in row
-        )
-        for m in cap.markups
-    )
-    assert any("SteamID64" in (txt or "") for txt in cap.texts)
-    cap.assert_turn("steam_import_giveaway_prompt")
 
     application, bot = _app(db)
     cap = _BotCapture()
@@ -1363,6 +1379,11 @@ async def _scenario_steam_library_import(db) -> None:
         )
         for m in cap.markups
     )
+    assert any("SteamID64" in (txt or "") for txt in cap.texts)
+    assert any(
+        "купленных" in (txt or "") or "purchased" in (txt or "").lower()
+        for txt in cap.texts
+    )
     cap.assert_turn("steam_import_release_prompt")
 
     update, query = _cb_update(_FREE_UID, "steam:cancel")
@@ -1370,6 +1391,118 @@ async def _scenario_steam_library_import(db) -> None:
     assert state == ConversationHandler.END
     query.answer.assert_awaited()
     query.edit_message_text.assert_awaited()
+
+
+async def _scenario_subscriptions_list_steam_sync(db) -> None:
+    """§4 / §6.4 — My subscriptions → Releases shows Steam sync checkbox."""
+    from db.models import (
+        ReleasePlatformPref,
+        ReleaseWatchPrefs,
+        dump_release_watch_prefs,
+    )
+    from handlers.subscriptions import (
+        _deliver_subs_list,
+        on_list_steam_sync_toggle,
+    )
+    from i18n import t
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    for sub in list(db.get_subscriptions_by_owner(_FREE_UID)):
+        db.delete_subscription(sub.id, _FREE_UID, to_cart=False)
+
+    prefs = ReleaseWatchPrefs(
+        igdb_game_id=101,
+        game_name="Sync Game",
+        days_before=1,
+        platforms=[ReleasePlatformPref(6, "PC", 2_000_000_000, "2030")],
+        date_unknown=False,
+    )
+    db.add_subscription(
+        owner_id=_FREE_UID,
+        twitch_username="Sync Game",
+        twitch_user_id=f"rel:{_FREE_UID}:sync",
+        message_template="release",
+        dest_type="dm",
+        chat_id=_FREE_UID,
+        thread_id=None,
+        notify_on_live=False,
+        release_watch_prefs=dump_release_watch_prefs(prefs),
+    )
+    db.upsert_steam_sync(
+        _FREE_UID,
+        "76561197960287930",
+        period_days=7,
+        next_sync_at="2026-01-01T00:00:00+00:00",
+        last_sync_at="2026-01-01T00:00:00+00:00",
+        sync_giveaways=False,
+        sync_releases=True,
+    )
+
+    application, bot = _app(db)
+    bot.get_me = AsyncMock(return_value=SimpleNamespace(username="testbot"))
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    update = _msg_update(_FREE_UID, btn("list", "ru"), cap)
+    release_subs = [
+        s
+        for s in db.get_subscriptions_by_owner(_FREE_UID)
+        if (getattr(s, "release_watch_prefs", "") or "").strip()
+    ]
+    with patch(
+        "handlers.subscriptions.beta_features.is_enabled", return_value=False
+    ), patch(
+        "handlers.subscriptions.prem.has_feature",
+        new=AsyncMock(return_value=True),
+    ):
+        await _deliver_subs_list(
+            bot=bot,
+            db=db,
+            owner_id=_FREE_UID,
+            lang="ru",
+            subs=release_subs,
+            reply_message=update.effective_message,
+            context=ctx,
+        )
+    cbs = {
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    }
+    assert "list_steam_sync:toggle" in cbs
+    labels = [
+        b.text or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert any(t("steam_sync_list_toggle", "ru") in lab for lab in labels)
+    assert any(lab.startswith("✅") for lab in labels)
+    # Steam sync sits immediately above «Delete several».
+    for m in cap.markups:
+        kb = getattr(m, "inline_keyboard", None) or []
+        flat = [b.callback_data or "" for row in kb for b in row]
+        if "list_steam_sync:toggle" in flat and "menu_subs:delete" in flat:
+            assert flat.index("list_steam_sync:toggle") < flat.index("menu_subs:delete")
+            break
+    else:
+        raise AssertionError("steam sync / delete order not found on keyboard")
+    cap.assert_turn("subscriptions_list_steam_sync_on")
+
+    update, query = _cb_update(_FREE_UID, "list_steam_sync:toggle", cap)
+    with patch(
+        "handlers.subscriptions.prem.has_feature",
+        new=AsyncMock(return_value=True),
+    ), patch("handlers.background_jobs.sync_optional_jobs"):
+        await on_list_steam_sync_toggle(update, ctx)
+    row = db.get_steam_sync(_FREE_UID)
+    assert row is not None and row.sync_releases is False
+    query.edit_message_reply_markup.assert_awaited()
+    cap.assert_turn("subscriptions_list_steam_sync_off")
 
 
 async def _scenario_import(db) -> None:
@@ -2332,6 +2465,186 @@ async def _scenario_wizard_dest_waiting_bot(db) -> None:
     cap.assert_turn("wizard_dest_waiting_bot_retry")
 
 
+async def _scenario_wizard_dest_selection_abandoned(db) -> None:
+    """PostHog dest_chat_selection_abandoned on cancel / back; not on successful bind."""
+    from bot import cancel
+    from handlers.wizard import (
+        _DEST_BIND_BLOCK_REASON,
+        _bind_telegram_dest,
+        _wz,
+        wizard_back,
+    )
+    from telegram.constants import ChatType
+    from telegram.error import Forbidden
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    chat_id = -100555666700
+    sub_id = 2044
+
+    # 1) Cancel while pending_dest_add → user_cancelled, chat_id=0.
+    application, bot = _app(db)
+    application.job_queue = MagicMock()
+    application.job_queue.get_jobs_by_name = MagicMock(return_value=[])
+    application.job_queue.run_once = MagicMock()
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, "cancel", cap)
+    ctx = _ctx(
+        application,
+        {
+            "dest_type": "group",
+            "edit_sub_id": sub_id,
+            "pending_dest_add": {"user_id": _FREE_UID, "for_channel": False},
+        },
+    )
+    ctx.job_queue = application.job_queue
+    with patch("handlers.wizard.analytics.capture") as capture:
+        from telegram.ext import ConversationHandler
+
+        state = await cancel(update, ctx)
+    assert state == ConversationHandler.END
+    abandon = [
+        c
+        for c in capture.call_args_list
+        if c.args and c.args[1] == "dest_chat_selection_abandoned"
+    ]
+    assert len(abandon) == 1, capture.call_args_list
+    props = abandon[0].args[2]
+    assert props["reason"] == "user_cancelled"
+    assert int(props["chat_id"]) == 0
+    assert int(props["subscription_id"]) == sub_id
+    assert abandon[0].args[0] == _FREE_UID
+
+    # 2) test_send fail then cancel → still user_cancelled (cancel wins).
+    application2, bot2 = _app(db)
+    application2.job_queue = MagicMock()
+    application2.job_queue.get_jobs_by_name = MagicMock(return_value=[])
+    application2.job_queue.run_once = MagicMock()
+    bot2.get_chat = AsyncMock(
+        return_value=SimpleNamespace(id=chat_id, type=ChatType.CHANNEL)
+    )
+    cap2 = _BotCapture()
+    cap2.wrap(bot2)
+    update2 = _msg_update(_FREE_UID, "shared", cap2)
+    ctx2 = _ctx(
+        application2,
+        {
+            "dest_type": "channel",
+            "edit_sub_id": sub_id,
+            "pending_dest_add": {"user_id": _FREE_UID, "for_channel": True},
+            "request_chat_for_channel": True,
+        },
+    )
+    ctx2.job_queue = application2.job_queue
+    with patch(
+        "handlers.wizard._user_can_manage_chat",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard._send_test",
+        new=AsyncMock(return_value=Forbidden("not enough rights")),
+    ), patch("handlers.wizard.analytics.capture") as capture2:
+        await _bind_telegram_dest(
+            update2, ctx2, chat_id=chat_id, thread_id=None, expected="channel"
+        )
+        assert ctx2.user_data.get(_DEST_BIND_BLOCK_REASON) == "no_publish_rights"
+        cancel_update = _msg_update(_FREE_UID, "cancel", cap2)
+        await cancel(cancel_update, ctx2)
+    abandon2 = [
+        c
+        for c in capture2.call_args_list
+        if c.args and c.args[1] == "dest_chat_selection_abandoned"
+    ]
+    assert len(abandon2) == 1, capture2.call_args_list
+    assert abandon2[0].args[2]["reason"] == "user_cancelled"
+
+    # 3) note no_publish_rights + Back from DEST_CHAT → no_publish_rights.
+    application3, bot3 = _app(db)
+    application3.job_queue = MagicMock()
+    application3.job_queue.get_jobs_by_name = MagicMock(return_value=[])
+    application3.job_queue.run_once = MagicMock()
+    cap3 = _BotCapture()
+    cap3.wrap(bot3)
+    ctx3 = _ctx(
+        application3,
+        {
+            "dest_type": "channel",
+            "edit_sub_id": sub_id,
+            "wizard_back_state": _wz()["DEST_CHAT"],
+            "pending_dest_wait": {
+                "chat_id": chat_id,
+                "thread_id": None,
+                "user_id": _FREE_UID,
+            },
+            _DEST_BIND_BLOCK_REASON: "no_publish_rights",
+            "dest_bind_block_chat_id": chat_id,
+        },
+    )
+    ctx3.job_queue = application3.job_queue
+    update3, _q = _cb_update(_FREE_UID, "wizard_nav:back", cap3)
+    with patch("handlers.wizard.analytics.capture") as capture3, patch(
+        "handlers.wizard._prompt_dest_step",
+        new=AsyncMock(return_value=_wz()["DEST_TYPE"]),
+    ):
+        await wizard_back(update3, ctx3)
+    abandon3 = [
+        c
+        for c in capture3.call_args_list
+        if c.args and c.args[1] == "dest_chat_selection_abandoned"
+    ]
+    assert len(abandon3) == 1, capture3.call_args_list
+    props3 = abandon3[0].args[2]
+    assert props3["reason"] == "no_publish_rights"
+    assert int(props3["chat_id"]) == chat_id
+    assert int(props3["subscription_id"]) == sub_id
+
+    # 4) Successful bind → no abandon event.
+    application4, bot4 = _app(db)
+    application4.job_queue = MagicMock()
+    application4.job_queue.get_jobs_by_name = MagicMock(return_value=[])
+    application4.job_queue.run_once = MagicMock()
+    bot4.get_chat = AsyncMock(
+        return_value=SimpleNamespace(id=chat_id, type=ChatType.CHANNEL)
+    )
+    cap4 = _BotCapture()
+    cap4.wrap(bot4)
+    update4 = _msg_update(_FREE_UID, "shared", cap4)
+    ctx4 = _ctx(
+        application4,
+        {
+            "dest_phase": "early",
+            "alert_type": "live",
+            "dest_type": "channel",
+            "edit_sub_id": sub_id,
+            "pending_dest_add": {"user_id": _FREE_UID, "for_channel": True},
+            "request_chat_for_channel": True,
+        },
+    )
+    ctx4.job_queue = application4.job_queue
+    with patch(
+        "handlers.wizard._user_can_manage_chat",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard._send_test",
+        new=AsyncMock(return_value=None),
+    ), patch(
+        "handlers.wizard._continue_after_dest_bound",
+        new=AsyncMock(return_value=_wz()["CHANNEL"]),
+    ), patch("handlers.wizard.analytics.capture") as capture4:
+        state4 = await _bind_telegram_dest(
+            update4, ctx4, chat_id=chat_id, thread_id=None, expected="channel"
+        )
+    assert state4 == _wz()["CHANNEL"]
+    abandon4 = [
+        c
+        for c in capture4.call_args_list
+        if c.args and c.args[1] == "dest_chat_selection_abandoned"
+    ]
+    assert abandon4 == []
+    assert "pending_dest_add" not in ctx4.user_data
+    assert _DEST_BIND_BLOCK_REASON not in ctx4.user_data
+
+
 async def _scenario_wizard_dest_bind_already_member(db) -> None:
     """§2.1b startgroup when bot already in group → /start bind completes pending_dest_add."""
     from handlers.wizard import (
@@ -2642,6 +2955,66 @@ async def _scenario_wizard_draft_resume(db) -> None:
         state = await receive_draft_resume(update, ctx)
     assert state == _wz()["ALERT_TYPE"]
     cap.assert_turn("wizard_draft_resume_continue")
+
+
+async def _scenario_wizard_draft_remind_dm(db) -> None:
+    """§12 unfinished-wizard remind DM → Доделать → draft resume (§2)."""
+    from handlers.subscriptions import (
+        offer_due_wizard_draft_reminds,
+        on_wizard_draft_remind_go,
+    )
+    from handlers.wizard import _wz
+    from i18n import t as tr
+    from i18n import wizard_draft_remind_keyboard
+
+    kb = wizard_draft_remind_keyboard("ru")
+    assert markup_has_escape_hatch(kb)
+    cbs = {
+        b.callback_data
+        for row in kb.inline_keyboard
+        for b in row
+        if b.callback_data
+    }
+    assert cbs == {"wizard_draft_remind:go", "dm_menu"}
+
+    uid = _FREE_UID + 93
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+    assert db.schedule_wizard_draft_remind_once(uid, 1) is True
+    db.add_subscription(
+        owner_id=uid,
+        twitch_username="remindraft",
+        twitch_user_id="93001",
+        message_template="hi",
+        dest_type="unset",
+        chat_id=0,
+        thread_id=None,
+        enabled=False,
+    )
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    ctx.bot = bot
+    await offer_due_wizard_draft_reminds(ctx)
+    assert bot.send_message.await_count == 1
+    sent_markup = bot.send_message.await_args.kwargs.get("reply_markup")
+    assert markup_has_escape_hatch(sent_markup)
+    cap.note_pulse()
+    cap.assert_turn("wizard_draft_remind_dm")
+
+    update, query = _cb_update(uid, "wizard_draft_remind:go", cap)
+    state = await on_wizard_draft_remind_go(update, ctx)
+    query.edit_message_text.assert_awaited()
+    assert state == _wz()["DRAFT_RESUME"]
+    prompt = tr("draft_resume_prompt", "ru")
+    assert any(
+        prompt in str(c.args[0] if c.args else c.kwargs.get("text") or "")
+        for c in update.effective_message.reply_text.await_args_list
+    )
+    cap.note_pulse()
+    cap.assert_turn("wizard_draft_remind_go")
 
 
 async def _scenario_wizard_menu_keeps_session(db) -> None:
@@ -4309,9 +4682,37 @@ async def _scenario_wizard_ai_subscription(db) -> None:
     update.effective_message = query.message
     state = await receive_ai_subscription_callback(update, ctx)
     assert state == AI_SUB_PROMPT
+    assert ctx.user_data.get("ai_sub_editing_description") is True
+    assert ctx.user_data.get("ai_sub_intent")
     cap.assert_turn("wizard_ai_sub_retry")
 
-    # Back from prompt → alert type picker.
+    # Back from prompt after «Edit description» → restore confirm card.
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("wizard_back", "ru"), cap)
+    ctx = _ctx(application, user_data=ctx.user_data)
+    state = await wizard_back(update, ctx)
+    assert state == AI_SUB_CONFIRM
+    assert ctx.user_data.get("ai_sub_editing_description") is None
+    assert any(
+        (b.callback_data or "") == "ai_sub:confirm"
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    )
+    cap.assert_turn("wizard_ai_sub_retry_back_confirm")
+
+    # Back from confirm abandons draft → prompt; further Back → alert type.
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("wizard_back", "ru"), cap)
+    ctx = _ctx(application, user_data=ctx.user_data)
+    state = await wizard_back(update, ctx)
+    assert state == AI_SUB_PROMPT
+    assert not ctx.user_data.get("ai_sub_intent")
+    cap.assert_turn("wizard_ai_sub_confirm_back_abandon")
+
     cap = _BotCapture()
     cap.wrap(bot)
     update = _msg_update(_FREE_UID, btn("wizard_back", "ru"), cap)
@@ -4465,6 +4866,8 @@ async def _scenario_stream_chat_webapp_and_menu_commands(db) -> None:
         assert state == _wz()["ALERT_TYPE"]
         cap.assert_turn("cmd_new_alert_type")
 
+    from handlers.settings import _admin_private_bot_commands
+
     cmds = [c.command for c in _private_bot_commands("ru")]
     assert cmds == [
         "start",
@@ -4476,6 +4879,10 @@ async def _scenario_stream_chat_webapp_and_menu_commands(db) -> None:
         "settings",
         "help",
     ]
+    assert "admin" not in cmds
+    admin_cmds = [c.command for c in _admin_private_bot_commands("ru")]
+    assert admin_cmds[-1] == "admin"
+    assert admin_cmds[:-1] == cmds
     # Descriptions match reply-keyboard labels (without leading emoji).
     by_cmd = {c.command: c.description for c in _private_bot_commands("ru")}
     assert by_cmd["new"] in btn("new", "ru")
@@ -4485,6 +4892,7 @@ async def _scenario_stream_chat_webapp_and_menu_commands(db) -> None:
     assert by_cmd["other"] in btn("other", "ru")
     assert by_cmd["settings"] in btn("settings", "ru")
     assert by_cmd["help"] in btn("feedback", "ru")
+    assert t("cmd_admin_desc", "ru") in btn("admin", "ru")
 
 
 async def _scenario_other_game_info(db) -> None:
@@ -5137,6 +5545,82 @@ async def _scenario_wizard_repeats_overlap(db) -> None:
     assert ctx.user_data.get("repeat_notify_minutes") == "5,15,30"
     cap.note_pulse()
     cap.assert_turn("wizard_repeats_minutes_saved")
+
+
+async def _scenario_wizard_collab_notify_mode(db) -> None:
+    """§2 Extras — collab template → notify mode screen (exclusive checkboxes)."""
+    from handlers.wizard import (
+        receive_collab_notify_mode,
+        receive_collab_template,
+        _wz,
+    )
+    from i18n import t
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await bot.send_message(_FREE_UID, "·", reply_markup=wizard_menu("ru"))
+    update = _msg_update(_FREE_UID, "collab {guest_login}", cap)
+    ctx = _ctx(application)
+    ctx.user_data.update(
+        {
+            "message_template": "live {username}",
+            "alert_type": "live",
+            "twitch_username": "streamer",
+            "adv_want_collab": True,
+        }
+    )
+    state = await receive_collab_template(update, ctx)
+    assert state == _wz()["COLLAB_NOTIFY_MODE"]
+    assert ctx.user_data.get("notify_on_collab") is True
+    assert ctx.user_data.get("collab_edit_previous") is False
+    notify_texts = [
+        str(c.args[0]) if c.args else str(c.kwargs.get("text") or "")
+        for c in update.effective_message.reply_text.call_args_list
+    ]
+    assert any(
+        t("collab_notify_mode_prompt", loc) in txt
+        for loc in SUPPORTED_LOCALES
+        for txt in notify_texts
+    ), notify_texts
+    opt_cbs = [
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert "collab_notify:toggle:new" in opt_cbs
+    assert "collab_notify:toggle:edit" in opt_cbs
+    assert "collab_notify:next" in opt_cbs
+    # Inline-only screen; Reply Cancel/Back from ConversationHandler covers escape.
+    cap.note_pulse()
+    cap.assert_turn("wizard_collab_notify_mode_screen")
+
+    update, _query = _cb_update(_FREE_UID, "collab_notify:toggle:edit", cap)
+    state = await receive_collab_notify_mode(update, ctx)
+    assert state == _wz()["COLLAB_NOTIFY_MODE"]
+    assert ctx.user_data.get("collab_edit_previous") is True
+    update, _query = _cb_update(_FREE_UID, "collab_notify:toggle:new", cap)
+    state = await receive_collab_notify_mode(update, ctx)
+    assert ctx.user_data.get("collab_edit_previous") is False
+    cap.note_pulse()
+    cap.assert_turn("wizard_collab_notify_mode_exclusive")
+
+    update, _query = _cb_update(_FREE_UID, "collab_notify:toggle:edit", cap)
+    state = await receive_collab_notify_mode(update, ctx)
+    assert ctx.user_data.get("collab_edit_previous") is True
+    update, _query = _cb_update(_FREE_UID, "collab_notify:next", cap)
+    with patch(
+        "handlers.wizard._continue_after_collab_notify_mode",
+        new=AsyncMock(return_value=_wz()["DEST_TYPE"]),
+    ) as cont:
+        state = await receive_collab_notify_mode(update, ctx)
+    assert state == _wz()["DEST_TYPE"]
+    assert ctx.user_data.get("collab_edit_previous") is True
+    cont.assert_awaited()
+    cap.note_pulse()
+    cap.assert_turn("wizard_collab_notify_mode_next")
 
 
 async def _scenario_wizard_top_donations(db) -> None:
@@ -8672,6 +9156,58 @@ async def _scenario_premium_promo_step(db) -> None:
     assert not ctx.user_data.get("premium_pending_pay")
 
 
+async def _scenario_premium_plan_blocked_by_features(db) -> None:
+    """§8 Premium — month tap with à la carte: reason + date, no invoice."""
+    from premium import apply_features_payment
+    from premium_handlers import on_premium_callback
+
+    uid = _FREE_UID + 41
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+    db.add_alert_history(
+        uid,
+        subscription_id=None,
+        twitch_username="ac41",
+        alert_type="live",
+        message_text="à la carte alert",
+    )
+    until_feat = int(time.time()) + 10 * 86400
+    apply_features_payment(
+        db,
+        uid,
+        feature_ids=["advanced_mode"],
+        charge_id="stx_ac41",
+        until_unix=until_feat,
+        stars_paid=20,
+    )
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    bot.create_invoice_link = AsyncMock(return_value="https://t.me/$blocked")
+    update, query = _cb_update(uid, "premium:month", cap)
+    query.get_bot = MagicMock(return_value=bot)
+    ctx = _ctx(application)
+    with patch("config.show_premium_ui", return_value=True):
+        await on_premium_callback(update, ctx)
+    # Plan tap must not create a Stars invoice while à la carte is active.
+    bot.create_invoice_link.assert_not_awaited()
+    blocked_text = query.edit_message_text.await_args.args[0]
+    assert "Полный план сейчас недоступен" in blocked_text
+    assert "Оплата полного плана будет доступна с" in blocked_text
+    assert "Продвинутые опции оповещений" in blocked_text
+    assert "Пока включено автопродление" in blocked_text
+    assert "Инвайт-ссылки" not in blocked_text
+    blocked_markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    assert blocked_markup is not None
+    assert any(
+        cell.callback_data == "premium:feat_back"
+        for row in blocked_markup.inline_keyboard
+        for cell in row
+        if cell.callback_data
+    )
+
+
 async def _scenario_premium_stars_invoice(db) -> None:
     """§8 Premium — Stars invoice for ru includes «Купить Stars картой РФ»."""
     from i18n import PREMIUM_STARS_CARD_URL, premium_invoice_link_keyboard
@@ -8827,6 +9363,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_welcome_demo_offer(db)
         await _scenario_premium_early_soft(db)
         await _scenario_premium_promo_step(db)
+        await _scenario_premium_plan_blocked_by_features(db)
         await _scenario_premium_stars_invoice(db)
         await _scenario_premium_marfapr_wizard(db)
         await _scenario_premium_get_free_label(db)
@@ -8840,6 +9377,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_subscriptions(db)
         await _scenario_settings_and_partner(db)
         await _scenario_ignore_igdb(db)
+        await _scenario_admin_command(db)
         await _scenario_admin_broadcast(db)
         await _scenario_admin_subscription_lookup(db)
         await _scenario_dm_main_menu(db)
@@ -8850,12 +9388,14 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_dest_early_only(db)
         await _scenario_wizard_dest_early_skip(db)
         await _scenario_wizard_dest_waiting_bot(db)
+        await _scenario_wizard_dest_selection_abandoned(db)
         await _scenario_wizard_dest_bind_already_member(db)
         await _scenario_wizard_dest_pick_existing(db)
         await _scenario_wizard_dest_private_start_bind_resume(db)
         await _scenario_wizard_dest_retry_sets_delete_old_state(db)
         await _scenario_wizard_dest_continue(db)
         await _scenario_wizard_draft_resume(db)
+        await _scenario_wizard_draft_remind_dm(db)
         await _scenario_wizard_menu_keeps_session(db)
         await _scenario_wizard_finish(db)
         await _scenario_wizard_dest_matrix_finish(db)
@@ -8877,6 +9417,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_giveaways_hub(db)
         await _scenario_wizard_giveaways_discount(db)
         await _scenario_steam_library_import(db)
+        await _scenario_subscriptions_list_steam_sync(db)
         await _scenario_wizard_alert_type_other(db)
         await _scenario_wizard_ai_subscription(db)
         await _scenario_menu_fullwidth_button_rows(db)
@@ -8887,6 +9428,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_extras_checkboxes(db)
         await _scenario_wizard_save_draft(db)
         await _scenario_wizard_repeats_overlap(db)
+        await _scenario_wizard_collab_notify_mode(db)
         await _scenario_wizard_top_donations(db)
         await _scenario_wizard_button_style(db)
         await _scenario_wizard_image_ask(db)

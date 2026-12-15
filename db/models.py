@@ -338,6 +338,8 @@ class ReleaseWatchPrefs:
     platforms: list[ReleasePlatformPref] = field(default_factory=list)
     notified_keys: list[str] = field(default_factory=list)
     date_unknown: bool = False
+    from_steam_sync: bool = False
+    steam_app_id: int | None = None
 
 
 def release_platform_key(platform_id: int, date: int) -> str:
@@ -345,26 +347,27 @@ def release_platform_key(platform_id: int, date: int) -> str:
 
 
 def dump_release_watch_prefs(prefs: ReleaseWatchPrefs) -> str:
-    return json.dumps(
-        {
-            "igdb_game_id": int(prefs.igdb_game_id),
-            "game_name": prefs.game_name,
-            "days_before": max(0, int(prefs.days_before)),
-            "platforms": [
-                {
-                    "platform_id": int(p.platform_id),
-                    "platform_name": p.platform_name,
-                    "date": int(p.date),
-                    "human": p.human or "",
-                }
-                for p in prefs.platforms
-            ],
-            "notified_keys": list(prefs.notified_keys),
-            "date_unknown": bool(prefs.date_unknown),
-        },
-        ensure_ascii=False,
-        sort_keys=True,
-    )
+    payload: dict[str, Any] = {
+        "igdb_game_id": int(prefs.igdb_game_id),
+        "game_name": prefs.game_name,
+        "days_before": max(0, int(prefs.days_before)),
+        "platforms": [
+            {
+                "platform_id": int(p.platform_id),
+                "platform_name": p.platform_name,
+                "date": int(p.date),
+                "human": p.human or "",
+            }
+            for p in prefs.platforms
+        ],
+        "notified_keys": list(prefs.notified_keys),
+        "date_unknown": bool(prefs.date_unknown),
+    }
+    if prefs.from_steam_sync:
+        payload["from_steam_sync"] = True
+    if prefs.steam_app_id is not None:
+        payload["steam_app_id"] = int(prefs.steam_app_id)
+    return json.dumps(payload, ensure_ascii=False, sort_keys=True)
 
 
 def parse_release_watch_prefs(raw: str | None) -> ReleaseWatchPrefs | None:
@@ -414,6 +417,14 @@ def parse_release_watch_prefs(raw: str | None) -> ReleaseWatchPrefs | None:
         days = max(0, int(data.get("days_before") or 0))
     except (TypeError, ValueError):
         days = 0
+    steam_app_id: int | None = None
+    if data.get("steam_app_id") is not None:
+        try:
+            aid = int(data.get("steam_app_id"))
+        except (TypeError, ValueError):
+            aid = 0
+        if aid > 0:
+            steam_app_id = aid
     return ReleaseWatchPrefs(
         igdb_game_id=gid,
         game_name=name,
@@ -421,6 +432,8 @@ def parse_release_watch_prefs(raw: str | None) -> ReleaseWatchPrefs | None:
         platforms=platforms,
         notified_keys=notified,
         date_unknown=date_unknown or not platforms,
+        from_steam_sync=bool(data.get("from_steam_sync")),
+        steam_app_id=steam_app_id,
     )
 
 
@@ -437,6 +450,8 @@ class GiveawayWatchPrefs:
     platforms: list[GiveawayPlatformPref] = field(default_factory=list)
     notified_keys: list[str] = field(default_factory=list)
     deal_cut_min: int | None = None  # 0..99; None = free giveaways only
+    from_steam_sync: bool = False
+    steam_app_id: int | None = None
 
 
 def dump_giveaway_watch_prefs(prefs: GiveawayWatchPrefs) -> str:
@@ -454,6 +469,10 @@ def dump_giveaway_watch_prefs(prefs: GiveawayWatchPrefs) -> str:
     }
     if prefs.deal_cut_min is not None:
         payload["deal_cut_min"] = int(prefs.deal_cut_min)
+    if prefs.from_steam_sync:
+        payload["from_steam_sync"] = True
+    if prefs.steam_app_id is not None:
+        payload["steam_app_id"] = int(prefs.steam_app_id)
     return json.dumps(payload, ensure_ascii=False, sort_keys=True)
 
 
@@ -500,12 +519,22 @@ def parse_giveaway_watch_prefs(raw: str | None) -> GiveawayWatchPrefs | None:
             cut_i = -1
         if 0 <= cut_i <= 99:
             cut = cut_i
+    steam_app_id: int | None = None
+    if data.get("steam_app_id") is not None:
+        try:
+            aid = int(data.get("steam_app_id"))
+        except (TypeError, ValueError):
+            aid = 0
+        if aid > 0:
+            steam_app_id = aid
     return GiveawayWatchPrefs(
         igdb_game_id=gid,
         game_name=name,
         platforms=platforms,
         notified_keys=notified,
         deal_cut_min=cut,
+        from_steam_sync=bool(data.get("from_steam_sync")),
+        steam_app_id=steam_app_id,
     )
 
 
@@ -551,6 +580,7 @@ class Subscription:
     notify_on_category_change: bool
     notify_on_collab: bool = False
     collab_message_template: str = ""
+    collab_edit_previous: bool = False
     notify_on_drops: bool = False
     drops_game_id: str = ""
     ignore_keywords: str = ""
@@ -870,6 +900,7 @@ def migrate_sub_fields_for_alert_type(
         out["block_repeat_when_last"] = False
         out["notify_on_collab"] = False
         out["collab_message_template"] = ""
+        out["collab_edit_previous"] = False
     return out
 
 
@@ -932,6 +963,7 @@ def subscription_from_cart_snapshot(
         notify_on_category_change=bool(p.get("notify_on_category_change")),
         notify_on_collab=bool(p.get("notify_on_collab")),
         collab_message_template=str(p.get("collab_message_template") or ""),
+        collab_edit_previous=bool(p.get("collab_edit_previous")),
         notify_on_drops=bool(p.get("notify_on_drops")),
         drops_game_id=str(p.get("drops_game_id") or ""),
         ignore_keywords=str(p.get("ignore_keywords") or ""),
@@ -1055,6 +1087,7 @@ def _subscription_cart_snapshot(sub: Subscription) -> dict[str, Any]:
         "collab_message_template": str(
             getattr(sub, "collab_message_template", "") or ""
         ),
+        "collab_edit_previous": bool(getattr(sub, "collab_edit_previous", False)),
         "notify_on_drops": bool(sub.notify_on_drops),
         "drops_game_id": sub.drops_game_id or "",
         "faceit_player_id": str(getattr(sub, "faceit_player_id", "") or ""),
@@ -1899,6 +1932,9 @@ def _row_to_sub(row: Any) -> Subscription:
         collab_message_template=str(row["collab_message_template"] or "")
         if "collab_message_template" in keys
         else "",
+        collab_edit_previous=bool(row["collab_edit_previous"])
+        if "collab_edit_previous" in keys
+        else False,
         notify_on_drops=bool(row["notify_on_drops"]) if "notify_on_drops" in keys else False,
         drops_game_id=str(row["drops_game_id"] or "") if "drops_game_id" in keys else "",
         ignore_keywords=str(row["ignore_keywords"] or ""),

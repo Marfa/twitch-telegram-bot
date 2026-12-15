@@ -122,6 +122,7 @@ def _update_kind(update: Any) -> str:
         "my_chat_member",
         "pre_checkout_query",
         "edited_message",
+        "edited_channel_post",
     ):
         if getattr(update, kind, None) is not None:
             return kind

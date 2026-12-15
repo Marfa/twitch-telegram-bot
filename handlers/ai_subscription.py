@@ -19,6 +19,7 @@ from ai_subscription_intent import (
     extract_subscription_intent,
     intent_from_dict,
     intent_to_dict,
+    try_bare_channel_intent,
 )
 from bot_helpers import _user_lang, _wizard, reply_chat_id
 from db import Database
@@ -26,6 +27,33 @@ from i18n import btn, dest_label, t
 from twitch import TwitchClient
 
 logger = logging.getLogger(__name__)
+
+
+def _log_ai_sub_prompt(
+    db: Database,
+    user_id: int,
+    *,
+    prompt_text: str,
+    outcome: str,
+    source: str,
+    reject_reason: str | None = None,
+    alert_type: str = "",
+    twitch_login: str = "",
+    dest: str = "",
+) -> None:
+    try:
+        db.add_ai_subscription_log(
+            user_id,
+            prompt_text=prompt_text,
+            outcome=outcome,
+            reject_reason=reject_reason,
+            alert_type=alert_type,
+            twitch_login=twitch_login,
+            dest=dest,
+            source=source,
+        )
+    except Exception:
+        logger.exception("ai_subscription_log write failed for user %s", user_id)
 
 _ALERT_TYPE_I18N = {
     "live": "alert_type_live",
@@ -106,6 +134,7 @@ async def start_ai_subscription(
         "ai_sub_twitch_user_id",
         "ai_sub_twitch_display_name",
         "ai_sub_advanced_note",
+        "ai_sub_editing_description",
     ):
         context.user_data.pop(key, None)
 
@@ -142,8 +171,17 @@ async def receive_ai_subscription_text(
         )
         return states["AI_SUB_PROMPT"]
 
+    db: Database = context.application.bot_data["db"]
+    # Prefer bare login/URL without Groq; else structured extract.
+    bare = try_bare_channel_intent(text)
+    if bare is not None:
+        result: SubscriptionIntent | IntentReject = bare
+        source = "bare"
+    else:
+        result = await asyncio.to_thread(extract_subscription_intent, text)
+        source = "groq"
+
     # Never relay model chatter — only structured intent → our canned copy.
-    result = await asyncio.to_thread(extract_subscription_intent, text)
     if isinstance(result, IntentReject):
         key = {
             "not_subscription": "ai_sub_not_subscription",
@@ -152,6 +190,14 @@ async def receive_ai_subscription_text(
             "unavailable": "ai_sub_unavailable",
             "parse_error": "ai_sub_unclear",
         }.get(result.reason, "ai_sub_not_subscription")
+        _log_ai_sub_prompt(
+            db,
+            user_id,
+            prompt_text=text,
+            outcome="rejected",
+            source=source,
+            reject_reason=result.reason,
+        )
         await update.effective_message.reply_text(
             t(key, lang),
             reply_markup=ai_sub_prompt_keyboard(lang),
@@ -162,32 +208,94 @@ async def receive_ai_subscription_text(
         return states["AI_SUB_PROMPT"]
 
     intent: SubscriptionIntent = result
-    db: Database = context.application.bot_data["db"]
     twitch: TwitchClient = context.application.bot_data["twitch"]
+    platform = (intent.platform or "twitch").strip().lower()
 
-    login = twitch.parse_username(intent.twitch_login) or intent.twitch_login
-    try:
-        user = await asyncio.to_thread(twitch.get_user, login)
-    except Exception:
-        logger.exception("ai_sub helix lookup failed for %s", login)
-        user = None
-    if not user:
-        await update.effective_message.reply_text(
-            t("ai_sub_channel_not_found", lang, login=html_escape(login)),
-            parse_mode=ParseMode.HTML,
-            reply_markup=ai_sub_prompt_keyboard(lang),
+    if platform not in ("", "twitch"):
+        # Non-Twitch platforms: no Helix lookup, synthetic subscription id.
+        import stream_platforms as sp
+
+        ext = (
+            sp.parse_external_stream_url(intent.stream_url)
+            if intent.stream_url
+            else None
         )
-        return states["AI_SUB_PROMPT"]
+        if ext is None:
+            ext = sp.channel_from_subscription(
+                stream_platform=platform,
+                twitch_username=intent.twitch_login,
+                twitch_user_id="",
+                stream_url=intent.stream_url,
+            )
+        if ext is None:
+            _log_ai_sub_prompt(
+                db,
+                user_id,
+                prompt_text=text,
+                outcome="rejected",
+                source=source,
+                reject_reason="external_not_parsed",
+            )
+            await update.effective_message.reply_text(
+                t("channel_external_not_parsed", lang),
+                reply_markup=ai_sub_prompt_keyboard(lang),
+            )
+            analytics.capture(
+                user_id, "ai_sub_rejected", {"reason": "external_not_parsed"}
+            )
+            return states["AI_SUB_PROMPT"]
+        platform = ext.platform
+        helix_login = str(ext.channel_id or "").strip()
+        display = str(ext.label or helix_login).strip() or helix_login
+        twitch_user_id = sp.external_user_id(platform, helix_login)
+        stream_url = str(ext.url or "").strip()
+        display = f"{display} ({t(f'platform_{platform}', lang)})"
+    else:
+        platform = "twitch"
+        stream_url = ""
+        login = twitch.parse_username(intent.twitch_login) or intent.twitch_login
+        try:
+            user = await asyncio.to_thread(twitch.get_user, login)
+        except Exception:
+            logger.exception("ai_sub helix lookup failed for %s", login)
+            user = None
+        if not user:
+            _log_ai_sub_prompt(
+                db,
+                user_id,
+                prompt_text=text,
+                outcome="channel_not_found",
+                source=source,
+                alert_type=intent.alert_type,
+                twitch_login=login,
+                dest=intent.dest,
+            )
+            await update.effective_message.reply_text(
+                t("ai_sub_channel_not_found", lang, login=html_escape(login)),
+                parse_mode=ParseMode.HTML,
+                reply_markup=ai_sub_prompt_keyboard(lang),
+            )
+            return states["AI_SUB_PROMPT"]
 
-    helix_login = str(user.get("login") or login).lower()
-    display = str(user.get("display_name") or helix_login)
-    twitch_user_id = str(user.get("id") or "")
+        helix_login = str(user.get("login") or login).lower()
+        display = str(user.get("display_name") or helix_login)
+        twitch_user_id = str(user.get("id") or "")
 
     if intent.alert_type != "live":
         entitled = await prem.has_feature(
             context.bot, db, user_id, "alert_types"
         )
         if not entitled and not prem.is_promo_channel(helix_login, db):
+            _log_ai_sub_prompt(
+                db,
+                user_id,
+                prompt_text=text,
+                outcome="premium_alert_type",
+                source=source,
+                alert_type=intent.alert_type,
+                twitch_login=helix_login,
+                dest=intent.dest,
+            )
             await update.effective_message.reply_text(
                 t("ai_sub_premium_alert_type", lang),
                 reply_markup=ai_sub_prompt_keyboard(lang),
@@ -204,7 +312,12 @@ async def receive_ai_subscription_text(
             t("ai_sub_advanced_premium_note", lang)
         )
 
-    template = intent.message_template or t("import_default_template", lang)
+    if intent.message_template:
+        template = intent.message_template
+    elif platform == "twitch":
+        template = t("import_default_template", lang)
+    else:
+        template = t("ai_sub_external_template", lang)
     dest = intent.dest if intent.dest in ("dm", "group", "channel") else "dm"
 
     context.user_data["ai_sub_intent"] = intent_to_dict(
@@ -214,6 +327,8 @@ async def receive_ai_subscription_text(
             dest=dest,
             message_template=template,
             advanced_requested=list(intent.advanced_requested),
+            platform=platform,
+            stream_url=stream_url,
         )
     )
     context.user_data["ai_sub_twitch_user_id"] = twitch_user_id
@@ -237,7 +352,18 @@ async def receive_ai_subscription_text(
         reply_markup=ai_sub_confirm_keyboard(lang),
         disable_web_page_preview=True,
     )
+    context.user_data.pop("ai_sub_editing_description", None)
     _set_wizard_back(context, states["AI_SUB_CONFIRM"])
+    _log_ai_sub_prompt(
+        db,
+        user_id,
+        prompt_text=text,
+        outcome="confirm_shown",
+        source=source,
+        alert_type=intent.alert_type,
+        twitch_login=helix_login,
+        dest=dest,
+    )
     analytics.capture(
         user_id,
         "ai_sub_confirm_shown",
@@ -275,13 +401,8 @@ async def receive_ai_subscription_callback(
         return await cancel(update, context)
 
     if action == "retry":
-        for key in (
-            "ai_sub_intent",
-            "ai_sub_twitch_user_id",
-            "ai_sub_twitch_display_name",
-            "ai_sub_advanced_note",
-        ):
-            context.user_data.pop(key, None)
+        # Keep draft so Back from the prompt restores this confirm card.
+        context.user_data["ai_sub_editing_description"] = True
         try:
             await query.edit_message_text(
                 t("ai_sub_prompt", lang),
@@ -380,6 +501,16 @@ def _apply_intent_to_wizard_user_data(
         context.user_data["notify_on_live"] = False
         context.user_data["notify_on_end"] = False
 
+    platform = (intent.platform or "twitch").strip().lower()
+    if platform not in ("", "twitch"):
+        context.user_data["external_stream"] = True
+        context.user_data["stream_platform"] = platform
+        context.user_data["stream_url"] = intent.stream_url
+    else:
+        context.user_data.pop("external_stream", None)
+        context.user_data["stream_platform"] = "twitch"
+        context.user_data["stream_url"] = ""
+
     context.user_data["twitch_username"] = intent.twitch_login
     context.user_data["twitch_user_id"] = twitch_user_id
     context.user_data["twitch_display_name"] = display_name
@@ -392,7 +523,7 @@ def _apply_intent_to_wizard_user_data(
 async def go_ai_sub_prompt_from_back(
     update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
 ) -> int:
-    """wizard_back from confirm → free-text prompt."""
+    """wizard_back from confirm → free-text prompt (abandons draft)."""
     from handlers.wizard import _set_wizard_back
 
     states = _ai_states()
@@ -401,6 +532,7 @@ async def go_ai_sub_prompt_from_back(
         "ai_sub_twitch_user_id",
         "ai_sub_twitch_display_name",
         "ai_sub_advanced_note",
+        "ai_sub_editing_description",
     ):
         context.user_data.pop(key, None)
     await update.effective_message.reply_text(
@@ -409,3 +541,40 @@ async def go_ai_sub_prompt_from_back(
     )
     _set_wizard_back(context, states["AI_SUB_PROMPT"])
     return states["AI_SUB_PROMPT"]
+
+
+async def go_ai_sub_confirm_from_back(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
+    """wizard_back from prompt after «Edit description» → restore confirm card."""
+    from handlers.wizard import _set_wizard_back
+
+    states = _ai_states()
+    intent = intent_from_dict(context.user_data.get("ai_sub_intent"))
+    display = str(context.user_data.get("ai_sub_twitch_display_name") or "")
+    helix_login = (intent.twitch_login if intent else "") or ""
+    if intent is None or not helix_login:
+        context.user_data.pop("ai_sub_editing_description", None)
+        return await go_ai_sub_prompt_from_back(update, context, lang)
+
+    type_label = _alert_type_label(intent.alert_type, lang)
+    dest_lbl = dest_label(intent.dest, lang)
+    template = intent.message_template or t("import_default_template", lang)
+    card = t(
+        "ai_sub_confirm_card",
+        lang,
+        alert_type=type_label,
+        channel=html_escape(display or helix_login),
+        login=html_escape(helix_login),
+        dest=dest_lbl,
+        template=html_escape(template),
+    )
+    context.user_data.pop("ai_sub_editing_description", None)
+    await update.effective_message.reply_text(
+        card,
+        parse_mode=ParseMode.HTML,
+        reply_markup=ai_sub_confirm_keyboard(lang),
+        disable_web_page_preview=True,
+    )
+    _set_wizard_back(context, states["AI_SUB_CONFIRM"])
+    return states["AI_SUB_CONFIRM"]

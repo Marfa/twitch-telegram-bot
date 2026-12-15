@@ -1259,6 +1259,9 @@ async def _notify_premium_expiries(
                 continue
             if db.is_bot_blocked(user_id):
                 continue
+            # Same-day exclusivity with demo / pay-abandon / unfinished-wizard nudges.
+            if not db.try_claim_engagement_nudge_day(user_id):
+                continue
             lang = _user_lang(context, user_id) or DEFAULT_LOCALE
             from i18n import premium_trial_winback_keyboard
             from premium_handlers import _period_alert_count
@@ -1323,6 +1326,10 @@ async def _notify_premium_expiries(
             if st.has_full_plan or st.trial_active:
                 continue
             if not prem.user_has_delivered_alert(db, user_id):
+                continue
+            # Same-day exclusivity with demo / trial / unfinished-wizard nudges.
+            # Abandon already claimed above → skip is permanent for this start.
+            if not db.try_claim_engagement_nudge_day(user_id):
                 continue
             lang = _user_lang(context, user_id) or DEFAULT_LOCALE
             _analytics.capture(

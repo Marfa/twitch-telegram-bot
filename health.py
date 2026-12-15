@@ -2121,10 +2121,10 @@ class _HealthHandler(BaseHTTPRequestHandler):
             import web_site
 
             lang = _request_lang(self)
-            # Blog hub + posts are RU-only for now.
+            # Blog hub + posts are RU-only for now (permanent → 301).
             if path == "/blog":
                 if lang != "ru":
-                    self.send_response(302)
+                    self.send_response(301)
                     self.send_header("Location", "/blog?lang=ru")
                     self.send_header("Content-Length", "0")
                     self.end_headers()
@@ -2140,7 +2140,7 @@ class _HealthHandler(BaseHTTPRequestHandler):
                 # Location must use the trusted catalog slug, not the raw path
                 # (response-splitting / header injection).
                 if lang != "ru":
-                    self.send_response(302)
+                    self.send_response(301)
                     self.send_header(
                         "Location", f"/blog/{post.slug}?lang=ru"
                     )

@@ -651,11 +651,11 @@ async def is_free_chat_member(
             timeout=_CHAT_MEMBER_TIMEOUT_SEC,
         )
     except asyncio.TimeoutError:
+        if raise_on_timeout:
+            raise
         logger.warning(
             "getChatMember timed out for %s in %s", user_id, FREE_CHAT_ID
         )
-        if raise_on_timeout:
-            raise
         return False
     except Exception:
         logger.exception("getChatMember failed for %s in %s", user_id, FREE_CHAT_ID)
@@ -893,6 +893,7 @@ def subscription_for_delivery(db: "Database", sub: Any) -> Any:
     if not _ok("advanced_mode"):
         kw["notify_on_collab"] = False
         kw["collab_message_template"] = ""
+        kw["collab_edit_previous"] = False
     if not _ok("schedule_cancel"):
         kw["notify_on_schedule_cancel"] = False
         kw["schedule_cancel_template"] = ""
@@ -1896,7 +1897,12 @@ def _unentitled_candidate_user_ids(db: Database) -> list[int]:
         if not enabled:
             continue
         st = get_status(db, user_id)
-        clocks_expired = (st.stars_until > 0 and st.stars_until <= now) or any(
+        stars_expired = (
+            st.stars_until > 0
+            and st.stars_until <= now
+            and int(st.stars_grace_until or 0) <= now
+        )
+        clocks_expired = stars_expired or any(
             int(u or 0) <= now for u in st.features.values()
         )
         type_blocked = any(

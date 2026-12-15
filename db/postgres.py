@@ -473,6 +473,13 @@ class PostgresDatabase:
             cur.execute(
                 """
                 ALTER TABLE subscriptions
+                ADD COLUMN IF NOT EXISTS collab_edit_previous
+                BOOLEAN NOT NULL DEFAULT FALSE
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE subscriptions
                 ADD COLUMN IF NOT EXISTS notify_on_drops
                 BOOLEAN NOT NULL DEFAULT FALSE
                 """
@@ -1269,6 +1276,32 @@ class PostgresDatabase:
             )
             cur.execute(
                 """
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS engagement_nudge_day TEXT
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS wizard_draft_remind_due_at BIGINT
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE users
+                ADD COLUMN IF NOT EXISTS wizard_draft_reminded
+                BOOLEAN NOT NULL DEFAULT FALSE
+                """
+            )
+            cur.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_users_wizard_draft_remind_due_at
+                ON users(wizard_draft_remind_due_at)
+                WHERE wizard_draft_remind_due_at IS NOT NULL
+                """
+            )
+            cur.execute(
+                """
                 CREATE TABLE IF NOT EXISTS whisper_alerts (
                     owner_id BIGINT PRIMARY KEY,
                     enabled BOOLEAN NOT NULL DEFAULT FALSE,
@@ -1751,6 +1784,34 @@ class PostgresDatabase:
                     stream_id TEXT NOT NULL DEFAULT '',
                     sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 )
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS ai_subscription_log (
+                    id SERIAL PRIMARY KEY,
+                    user_id BIGINT NOT NULL,
+                    prompt_text TEXT NOT NULL DEFAULT '',
+                    outcome TEXT NOT NULL,
+                    reject_reason TEXT,
+                    alert_type TEXT NOT NULL DEFAULT '',
+                    twitch_login TEXT NOT NULL DEFAULT '',
+                    dest TEXT NOT NULL DEFAULT '',
+                    source TEXT NOT NULL DEFAULT 'groq',
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_ai_subscription_log_created
+                ON ai_subscription_log(created_at DESC)
+                """
+            )
+            cur.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_ai_subscription_log_user_created
+                ON ai_subscription_log(user_id, created_at DESC)
                 """
             )
             cur.execute(
@@ -2363,6 +2424,7 @@ class PostgresDatabase:
         notify_on_category_change: bool = False,
         notify_on_collab: bool = False,
         collab_message_template: str = "",
+        collab_edit_previous: bool = False,
         notify_on_drops: bool = False,
         drops_game_id: str = "",
         delete_other_alerts: bool = False,
@@ -2511,12 +2573,15 @@ owner_id, twitch_username, twitch_user_id,
             cur.execute(
                 """
                 UPDATE subscriptions
-                SET notify_on_collab = %s, collab_message_template = %s
+                SET notify_on_collab = %s,
+                    collab_message_template = %s,
+                    collab_edit_previous = %s
                 WHERE id = %s
                 """,
                 (
                     bool(notify_on_collab),
                     str(collab_message_template or ""),
+                    bool(collab_edit_previous) and bool(notify_on_collab),
                     sub_id,
                 ),
             )
@@ -2938,6 +3003,7 @@ owner_id, twitch_username, twitch_user_id,
                     "notify_on_category_change",
                     "notify_on_collab",
                     "collab_message_template",
+                    "collab_edit_previous",
                     "notify_on_drops",
                     "drops_game_id",
                     "delete_other_alerts",
@@ -3028,6 +3094,7 @@ owner_id, twitch_username, twitch_user_id,
             "notify_on_category_change",
             "notify_on_collab",
             "collab_message_template",
+            "collab_edit_previous",
             "notify_on_drops",
             "drops_game_id",
             "faceit_player_id",
@@ -3080,6 +3147,7 @@ owner_id, twitch_username, twitch_user_id,
                 "notify_on_end",
                 "notify_on_category_change",
                 "notify_on_collab",
+                "collab_edit_previous",
                 "notify_on_drops",
                 "notify_faceit_match_ready",
                 "notify_faceit_match_finished",
@@ -4345,6 +4413,45 @@ owner_id, twitch_username, twitch_user_id,
             rows = cur.fetchall()
         return [_row_to_alert_history(r) for r in rows]
 
+    def add_ai_subscription_log(
+        self,
+        user_id: int,
+        *,
+        prompt_text: str,
+        outcome: str,
+        reject_reason: str | None = None,
+        alert_type: str = "",
+        twitch_login: str = "",
+        dest: str = "",
+        source: str = "groq",
+    ) -> None:
+        text = (prompt_text or "").strip()
+        if len(text) > 2000:
+            text = text[:2000]
+        out = (outcome or "").strip().lower() or "rejected"
+        reason = (reject_reason or "").strip().lower() or None
+        src = (source or "").strip().lower() or "groq"
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                INSERT INTO ai_subscription_log (
+                    user_id, prompt_text, outcome, reject_reason,
+                    alert_type, twitch_login, dest, source
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    int(user_id),
+                    text,
+                    out,
+                    reason,
+                    (alert_type or "").strip().lower(),
+                    (twitch_login or "").strip().lower(),
+                    (dest or "").strip().lower(),
+                    src,
+                ),
+            )
+
     def add_alert_delivery_log(
         self,
         owner_id: int,
@@ -4555,6 +4662,104 @@ owner_id, twitch_username, twitch_user_id,
             rows = cur.fetchall()
         return [int(r["user_id"]) for r in rows]
 
+    def try_claim_engagement_nudge_day(
+        self, user_id: int, *, day: str | None = None
+    ) -> bool:
+        """Claim today's engagement-nudge slot. False if already claimed for ``day``."""
+        day_s = (
+            day
+            if day is not None
+            else datetime.now(timezone.utc).date().isoformat()
+        )
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                UPDATE users
+                SET engagement_nudge_day = %s
+                WHERE user_id = %s
+                  AND (
+                      engagement_nudge_day IS NULL
+                      OR engagement_nudge_day <> %s
+                  )
+                """,
+                (day_s, int(user_id), day_s),
+            )
+            return cur.rowcount > 0
+
+    def schedule_wizard_draft_remind_once(
+        self, user_id: int, due_at_unix: int
+    ) -> bool:
+        """Schedule one-shot unfinished-wizard remind. False if already used."""
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                UPDATE users
+                SET wizard_draft_remind_due_at = %s
+                WHERE user_id = %s
+                  AND COALESCE(wizard_draft_reminded, FALSE) = FALSE
+                  AND wizard_draft_remind_due_at IS NULL
+                """,
+                (int(due_at_unix), int(user_id)),
+            )
+            return cur.rowcount > 0
+
+    def get_wizard_draft_remind_due_at(self, user_id: int) -> int | None:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                "SELECT wizard_draft_remind_due_at FROM users WHERE user_id = %s",
+                (int(user_id),),
+            )
+            row = cur.fetchone()
+        if not row or row["wizard_draft_remind_due_at"] is None:
+            return None
+        return int(row["wizard_draft_remind_due_at"])
+
+    def claim_due_wizard_draft_reminds(
+        self, *, now_unix: int | None = None, limit: int = 100
+    ) -> list[int]:
+        """Mark due wizard-draft reminds as done and return user ids (send or skip)."""
+        now = int(
+            now_unix
+            if now_unix is not None
+            else datetime.now(timezone.utc).timestamp()
+        )
+        lim = max(1, min(int(limit), 500))
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT user_id
+                FROM users
+                WHERE wizard_draft_remind_due_at IS NOT NULL
+                  AND wizard_draft_remind_due_at <= %s
+                  AND COALESCE(wizard_draft_reminded, FALSE) = FALSE
+                  AND COALESCE(bot_blocked, FALSE) = FALSE
+                ORDER BY wizard_draft_remind_due_at ASC
+                LIMIT %s
+                """,
+                (now, lim),
+            )
+            rows = cur.fetchall()
+            out: list[int] = []
+            for row in rows:
+                uid = int(row["user_id"])
+                cur.execute(
+                    """
+                    UPDATE users
+                    SET wizard_draft_reminded = TRUE,
+                        wizard_draft_remind_due_at = NULL
+                    WHERE user_id = %s
+                      AND COALESCE(wizard_draft_reminded, FALSE) = FALSE
+                    """,
+                    (uid,),
+                )
+                if cur.rowcount > 0:
+                    out.append(uid)
+            return out
+
     def list_blocked_user_ids(self) -> list[int]:
         with self._conn() as conn:
             cur = self._cursor(conn)
@@ -4590,6 +4795,7 @@ owner_id, twitch_username, twitch_user_id,
                 )
             cur.execute("DELETE FROM alert_history WHERE owner_id = %s", (uid,))
             cur.execute("DELETE FROM alert_delivery_log WHERE owner_id = %s", (uid,))
+            cur.execute("DELETE FROM ai_subscription_log WHERE user_id = %s", (uid,))
             cur.execute(
                 "DELETE FROM deleted_subscriptions_cart WHERE owner_id = %s", (uid,)
             )
@@ -7087,6 +7293,7 @@ owner_id, twitch_username, twitch_user_id,
 
     def purge_stale_log_tables(self) -> dict[str, int]:
         from config import (
+            AI_SUBSCRIPTION_LOG_DAYS,
             ALERT_DELIVERY_LOG_DAYS,
             CHAT_SEND_DAILY_RETENTION_DAYS,
             DROP_SEEN_RETENTION_DAYS,
@@ -7115,6 +7322,15 @@ owner_id, twitch_username, twitch_user_id,
                 (int(ALERT_DELIVERY_LOG_DAYS),),
             )
             removed["alert_delivery_log"] = int(cur.rowcount or 0)
+
+            cur.execute(
+                """
+                DELETE FROM ai_subscription_log
+                WHERE created_at < NOW() - make_interval(days => %s)
+                """,
+                (int(AI_SUBSCRIPTION_LOG_DAYS),),
+            )
+            removed["ai_subscription_log"] = int(cur.rowcount or 0)
 
             cur.execute(
                 """

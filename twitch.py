@@ -3686,18 +3686,49 @@ _TEMPLATE_LINK_TOKEN_RE = re.compile(
 _CODE_BLOCK_RE = re.compile(r"<(code|pre)>(.*?)</\1>", re.IGNORECASE | re.DOTALL)
 
 
-def strip_code_around_links(text: str) -> str:
-    """Unwrap <code>/<pre> blocks that contain a link.
+def _peel_outer_code_template(text: str) -> str:
+    """Unwrap a single outer <code>/<pre> around the whole template.
 
-    Telegram renders code text as monospace and does not make it clickable, so
-    a template like ``<code>{username} в эфире: {url}</code>`` published the
-    stream link as dead text. Any code block holding a link placeholder, a
-    literal URL or an anchor-producing placeholder is unwrapped; blocks with
-    only formatting (e.g. ``<code>{game}</code>``) keep their monospace.
+    Users often copy the wizard example, which Telegram shows in monospace; the
+    paste arrives as HTML ``<code>…</code>``. An optional trailing ``{url}`` from
+    the link-check step is kept. Uses the *first* closing tag so multi-span
+    templates like ``<code>a</code> text <code>b</code>`` are left alone.
+    Nested ``<pre><code>…</code></pre>`` is peeled one layer per pass.
+    """
+    out = text
+    while True:
+        s = out.strip()
+        low = s.lower()
+        if low.startswith("<code>"):
+            open_tag, close_tag = "<code>", "</code>"
+        elif low.startswith("<pre>"):
+            open_tag, close_tag = "<pre>", "</pre>"
+        else:
+            return out
+        close_idx = low.find(close_tag, len(open_tag))
+        if close_idx < 0:
+            return out
+        body = s[len(open_tag) : close_idx]
+        rest = s[close_idx + len(close_tag) :].strip()
+        if rest not in ("", "{url}"):
+            return out
+        out = f"{body}\n{{url}}" if rest == "{url}" else body
+
+
+def strip_code_around_links(text: str) -> str:
+    """Sanitize template HTML code wrappers for Telegram delivery.
+
+    1. Unwrap a single outer ``<code>``/``<pre>`` around the whole template
+       (users copy the wizard example which is shown in monospace). An optional
+       trailing ``{url}`` from the link-check step stays.
+    2. Unwrap any remaining ``<code>``/``<pre>`` that contains a link — Telegram
+       renders code as monospace and does not make links clickable.
+
+    Inline monospace without a link (e.g. ``… <code>{game}</code> live …``) is kept.
     """
     if not text or "<" not in text:
         return text
-    out = text
+    out = _peel_outer_code_template(text)
     while True:
         def _unwrap(match: re.Match[str]) -> str:
             body = match.group(2)

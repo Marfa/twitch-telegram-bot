@@ -1998,6 +1998,24 @@ async def _smoke_delivery_and_helpers(db) -> None:
     ]
     assert any(cb == f"alert_pause:{dm_sub_id}" for cb in pause_cbs)
 
+    # alert_sent must cover channels/groups too; a DM-only capture dropped
+    # every channel alert from the statistics.
+    channel_sub = next(
+        s for s in db.get_subscriptions_by_owner(_FREE_UID) if s.id == sub_id
+    )
+    bot = AsyncMock()
+    bot.send_message = AsyncMock(return_value=SimpleNamespace(message_id=123))
+    bot.send_photo = AsyncMock()
+    bot.get_me = AsyncMock(return_value=SimpleNamespace(username="testbot"))
+    with patch("handlers.delivery.analytics.capture") as capture:
+        ok_ch_again = await _send_notification(bot, db, channel_sub, "channel delivered")
+    assert ok_ch_again is True
+    ch_alert_calls = [c for c in capture.call_args_list if c.args[1] == "alert_sent"]
+    assert len(ch_alert_calls) == 1
+    assert ch_alert_calls[0].args[2]["dest_type"] == "channel"
+    assert ch_alert_calls[0].args[2]["alert_type"] == "live"
+    assert ch_alert_calls[0].args[2]["subscription_id"] == sub_id
+
     application, bot = _app(db)
     ctx = _ctx(application)
     ctx.job = None
@@ -2402,6 +2420,87 @@ async def _smoke_welcome_demo_deferred_offer(db) -> None:
     assert rows[0].delay_minutes == 10
 
 
+async def _smoke_wizard_draft_remind(db) -> None:
+    from handlers.subscriptions import offer_due_wizard_draft_reminds
+    from handlers.wizard import WIZARD_DRAFT_REMIND_AFTER_SEC, start_new_subscription
+
+    uid = _FREE_UID + 91
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+    application, bot = _app(db)
+    ctx = _ctx(application)
+    ctx.bot = bot
+
+    # First wizard open schedules one-shot remind.
+    update = _msg_update(uid, "/new")
+    with patch(
+        "handlers.wizard._go_alert_type_prompt",
+        new=AsyncMock(return_value=1),
+    ):
+        await start_new_subscription(update, ctx)
+    due = db.get_wizard_draft_remind_due_at(uid)
+    assert due is not None
+    assert due > int(__import__("time").time()) + WIZARD_DRAFT_REMIND_AFTER_SEC - 60
+    assert db.schedule_wizard_draft_remind_once(uid, due + 1) is False
+
+    # Due but no unfinished draft → claim done, no DM.
+    with db._conn() as conn:
+        conn.execute(
+            "UPDATE users SET wizard_draft_remind_due_at = 1, "
+            "wizard_draft_reminded = 0 WHERE user_id = ?",
+            (uid,),
+        )
+    bot.send_message.reset_mock()
+    await offer_due_wizard_draft_reminds(ctx)
+    assert bot.send_message.await_count == 0
+    assert db.get_wizard_draft_remind_due_at(uid) is None
+
+    # Unfinished draft + day already claimed → permanently skipped, no DM.
+    uid2 = uid + 1
+    db.upsert_user(uid2)
+    db.set_user_locale(uid2, "ru")
+    assert db.schedule_wizard_draft_remind_once(uid2, 1) is True
+    db.add_subscription(
+        owner_id=uid2,
+        twitch_username="draftchan",
+        twitch_user_id="91001",
+        message_template="Live {streamer}",
+        dest_type="unset",
+        chat_id=0,
+        thread_id=None,
+        enabled=False,
+        notify_on_live=True,
+    )
+    assert db.try_claim_engagement_nudge_day(uid2) is True
+    bot.send_message.reset_mock()
+    await offer_due_wizard_draft_reminds(ctx)
+    assert bot.send_message.await_count == 0
+    assert db.get_wizard_draft_remind_due_at(uid2) is None
+
+    # Draft present, free day → send DM and burn the day slot.
+    uid3 = uid + 2
+    db.upsert_user(uid3)
+    db.set_user_locale(uid3, "ru")
+    assert db.schedule_wizard_draft_remind_once(uid3, 1) is True
+    db.add_subscription(
+        owner_id=uid3,
+        twitch_username="draftchan2",
+        twitch_user_id="91002",
+        message_template="Live {streamer}",
+        dest_type="unset",
+        chat_id=0,
+        thread_id=None,
+        enabled=False,
+        notify_on_live=True,
+    )
+    bot.send_message.reset_mock()
+    await offer_due_wizard_draft_reminds(ctx)
+    assert bot.send_message.await_count == 1
+    sent_text = str(bot.send_message.await_args.args[1])
+    assert "незавершённый" in sent_text.lower()
+    assert db.try_claim_engagement_nudge_day(uid3) is False
+
+
 async def _smoke_pause_sub_start(db) -> None:
     from handlers.subscriptions import handle_pause_sub_start_arg, on_alert_pause
     from i18n import t
@@ -2623,6 +2722,7 @@ async def _run_smoke() -> None:
         await _smoke_pause_sub_start(db)
         await _smoke_welcome_demo_locale(db)
         await _smoke_welcome_demo_deferred_offer(db)
+        await _smoke_wizard_draft_remind(db)
         await _smoke_defedit_handoff_frozen_callback(db)
         await _smoke_defedit_receive_template(db)
 

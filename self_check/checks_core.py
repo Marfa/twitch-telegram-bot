@@ -772,6 +772,7 @@ def check_core() -> None:
         IntentReject,
         SubscriptionIntent,
         parse_intent_payload,
+        try_bare_channel_intent,
     )
 
     ok = parse_intent_payload(
@@ -795,6 +796,16 @@ def check_core() -> None:
         ),
         IntentReject,
     )
+    bare = try_bare_channel_intent("xqcow")
+    assert isinstance(bare, SubscriptionIntent)
+    assert bare.twitch_login == "xqcow" and bare.alert_type == "live"
+    assert try_bare_channel_intent("@Shroud").twitch_login == "shroud"
+    assert (
+        try_bare_channel_intent("https://www.twitch.tv/shroud").twitch_login
+        == "shroud"
+    )
+    assert try_bare_channel_intent("алерт когда xQc в эфире") is None
+    assert try_bare_channel_intent("https://www.twitch.tv/team/livecoders") is None
 
     # Durable AI clips job row survives restart (queued → resumable).
     import tempfile as _tempfile
@@ -1129,7 +1140,7 @@ def check_core() -> None:
     privacy_html = _privacy_page("en")
     assert b"Privacy" in privacy_html or b"privacy" in privacy_html.lower()
     assert "Developer Services Agreement".encode() in privacy_html
-    assert b"KnockAds" in privacy_html
+    assert b"KnockAds" not in privacy_html
     assert b"sw-doc" in privacy_html and b"/site/css/stillwater.css" in privacy_html
     from scripts.classify_deploy_paths import classify_deploy_paths
 
@@ -1178,7 +1189,8 @@ def check_core() -> None:
         == "https://www.twitch.tv/shroud"
     )
     # Monospace links are not clickable in Telegram: code around a link is
-    # dropped, code around plain text stays.
+    # dropped; a whole-template <code> from copying the wizard example is
+    # dropped; inline monospace without a link stays.
     assert strip_code_around_links("<code>{url}</code>") == "{url}"
     assert (
         strip_code_around_links("<code>{username} в эфире: {url}</code>")
@@ -1195,7 +1207,27 @@ def check_core() -> None:
         strip_code_around_links("<code>{game}</code> live <code>{url}</code>")
         == "<code>{game}</code> live {url}"
     )
-    assert strip_code_around_links("<code>{game}</code>") == "<code>{game}</code>"
+    # Whole template = one code block (wizard example copy-paste).
+    assert (
+        strip_code_around_links(
+            "<code>{username} в эфире с игрой {game}. {name}</code>"
+        )
+        == "{username} в эфире с игрой {game}. {name}"
+    )
+    assert (
+        strip_code_around_links(
+            "<code>{username} в эфире с игрой {game}. {name}</code>\n{url}"
+        )
+        == "{username} в эфире с игрой {game}. {name}\n{url}"
+    )
+    assert strip_code_around_links("<code>{game}</code>") == "{game}"
+    # Partial intentional monospace must survive when not wrapping the whole text.
+    assert (
+        strip_code_around_links(
+            "<code>{username} стримит, </code>бегом смотреть <code> {name}</code>"
+        )
+        == "<code>{username} стримит, </code>бегом смотреть <code> {name}</code>"
+    )
     rendered_link = render_template(
         "<code>{username} в эфире: {url}</code>", CHANNEL
     )
@@ -2106,6 +2138,28 @@ def check_core() -> None:
     assert i18n_t("collab_template_prompt", "ru", placeholders_link="x")
     assert i18n_t("edit_collab_prompt", "ru", sub_id=1, current="x", placeholders_link="x")
     assert i18n_t("advanced_options_collab", "ru")
+    assert i18n_t("collab_notify_mode_prompt", "ru")
+    assert i18n_t("collab_notify_mode_send_new", "ru")
+    assert i18n_t("collab_notify_mode_edit_previous", "ru")
+    assert i18n_t("edit_collab_notify_mode_prompt", "ru", sub_id=1)
+    from i18n import collab_notify_mode_keyboard
+
+    kn_default = collab_notify_mode_keyboard("ru", edit_previous=False)
+    kn_cbs = [
+        b.callback_data
+        for row in kn_default.inline_keyboard
+        for b in row
+    ]
+    assert kn_cbs == [
+        "collab_notify:toggle:new",
+        "collab_notify:toggle:edit",
+        "collab_notify:next",
+    ]
+    assert kn_default.inline_keyboard[0][0].text.startswith("✅")
+    assert kn_default.inline_keyboard[1][0].text.startswith("⬜️")
+    kn_edit = collab_notify_mode_keyboard("ru", edit_previous=True)
+    assert kn_edit.inline_keyboard[0][0].text.startswith("⬜️")
+    assert kn_edit.inline_keyboard[1][0].text.startswith("✅")
     from db import open_database
     import tempfile
 
@@ -2121,13 +2175,15 @@ def check_core() -> None:
             thread_id=None,
             notify_on_collab=True,
             collab_message_template="collab {guest_login}",
+            collab_edit_previous=True,
         )
         sub = db.get_subscription_by_id(sid)
         assert sub is not None
         assert sub.collab_message_template == "collab {guest_login}"
+        assert sub.collab_edit_previous is True
         listed = db.list_collab_subscriptions_for_host("1337")
         assert len(listed) == 1
-        db.update_subscription(sid, 1, collab_message_template="")
+        db.update_subscription(sid, 1, collab_message_template="", collab_edit_previous=False)
         assert db.list_collab_subscriptions_for_host("1337") == []
     gbody = json.dumps(gs_payload).encode()
     gid = "msg-gs-1"
@@ -4434,6 +4490,7 @@ def check_core() -> None:
         assert tr("cmd_chat_desc", loc)
         assert tr("cmd_help_desc", loc)
         assert tr("cmd_settings_desc", loc)
+        assert tr("cmd_admin_desc", loc)
         assert tr("cmd_feedback_desc", loc)
         assert tr("cmd_when_desc", loc)
         assert tr("cmd_day_desc", loc)
@@ -4611,14 +4668,12 @@ def check_core() -> None:
         assert "@immarfa" in feedback
         assert "t.me/themarfa_gaming" in feedback
         assert "pingzen.dev/status/twitchbot" in feedback
-        assert "igdb.com" in feedback.lower()
+        assert 'href="https://www.igdb.com"' in feedback
         from i18n import gaugedb_attribution, igdb_attribution
 
         attr = igdb_attribution(loc)
-        assert "igdb.com" in attr.lower()
         assert 'href="https://www.igdb.com"' in attr
         gdb_attr = gaugedb_attribution(loc)
-        assert "gaugedb.com" in gdb_attr.lower()
         assert 'href="https://gaugedb.com"' in gdb_attr
         assert "{steam_price}" in tr("placeholders_page_body", loc)
         assert "{gaugedb}" in tr("placeholders_page_body", loc)
@@ -4633,7 +4688,7 @@ def check_core() -> None:
         assert "Версия бота" not in feedback
         assert "Bot version" not in feedback
         assert "GitHub Issues" not in feedback
-        assert "igdb.com" in tr("ignore_igdb_prompt", loc).lower()
+        assert 'href="https://www.igdb.com"' in tr("ignore_igdb_prompt", loc)
         from unittest.mock import patch
 
         from i18n import guide_keyboard, guide_url
@@ -4753,9 +4808,11 @@ def check_core() -> None:
     with_collab = dict(with_remind)
     with_collab["notify_on_collab"] = True
     with_collab["collab_message_template"] = "with {guest_login}"
+    with_collab["collab_edit_previous"] = True
     end_clears = migrate_sub_fields_for_alert_type(with_collab, "end")
     assert end_clears["notify_on_collab"] is False
     assert end_clears["collab_message_template"] == ""
+    assert end_clears["collab_edit_previous"] is False
 
 
     # message_fx: typing + draft stream with classic fallback
@@ -5173,7 +5230,10 @@ def _check_admin_sub_table() -> None:
         _PRE_LINE_WIDTH,
         _TABLE_FIELDS,
         _render_table,
+        _stream_channel_link,
+        _stream_platform_key,
     )
+    from db.models import Subscription
 
     rows = [
         (name, "x" * 80 if name == "message_template" else "true")
@@ -5184,12 +5244,78 @@ def _check_admin_sub_table() -> None:
         "long field names must be clipped head+tail in the name column"
     )
     assert "last_sche…minder_day" in text
+    assert "stream_link" in _TABLE_FIELDS
+    assert "twitch_link" not in _TABLE_FIELDS
     for line in text.splitlines():
         assert len(line) <= _PRE_LINE_WIDTH, (
             f"pre line too wide for phone Telegram ({len(line)}): {line!r}"
         )
     id_line = next(ln for ln in text.splitlines() if ln.startswith("id "))
     assert id_line == f"{'id':<20}  true"
+
+    def _sub(**overrides: object) -> Subscription:
+        base: dict = {
+            "id": 1,
+            "owner_id": 1,
+            "twitch_username": "x",
+            "twitch_user_id": "1",
+            "message_template": "x",
+            "dest_type": "dm",
+            "chat_id": 1,
+            "thread_id": None,
+            "enabled": True,
+            "delete_previous": False,
+            "notify_delete_fail": False,
+            "disable_link_preview": True,
+            "strip_name_mentions": False,
+            "attach_chat_button": False,
+            "attach_live_remind_button": False,
+            "custom_buttons": "[]",
+            "multistream_channels": "[]",
+            "delay_minutes": 0,
+            "suppress_repeat_minutes": 0,
+            "schedule_reminder_minutes": 0,
+            "schedule_reminder_configured": False,
+            "notify_on_live": True,
+            "notify_on_end": False,
+            "notify_on_category_change": False,
+        }
+        base.update(overrides)
+        return Subscription(**base)  # type: ignore[arg-type]
+
+    # External platforms must not get a twitch.tv link in admin lookup.
+    tiktok = _sub(
+        twitch_username="@lymantiktok",
+        twitch_user_id="ext:tiktok:lymantiktok",
+        stream_platform="tiktok",
+        stream_url="https://www.tiktok.com/@lymantiktok/live",
+    )
+    assert _stream_platform_key(tiktok) == "tiktok"
+    url, label = _stream_channel_link(tiktok)
+    assert url == "https://www.tiktok.com/@lymantiktok/live"
+    assert label == "TikTok"
+    assert "twitch.tv" not in url
+
+    kick = _sub(
+        id=2,
+        twitch_username="xqc",
+        twitch_user_id="ext:kick:xqc",
+        stream_platform="kick",
+        stream_url="",
+    )
+    kick_url, kick_label = _stream_channel_link(kick)
+    assert kick_url == "https://kick.com/xqc"
+    assert kick_label == "Kick"
+
+    twitch = _sub(
+        id=3,
+        twitch_username="marfapr",
+        twitch_user_id="123",
+        stream_platform="twitch",
+    )
+    tw_url, tw_label = _stream_channel_link(twitch)
+    assert tw_url == "https://www.twitch.tv/marfapr"
+    assert tw_label == "Twitch"
 
 
 def _check_streamer_telegram_links() -> None:

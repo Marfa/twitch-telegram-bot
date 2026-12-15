@@ -671,6 +671,8 @@ async def receive_giveaway_watch_platforms(
         if old:
             prefs.notified_keys = list(old.notified_keys)
             prefs.deal_cut_min = old.deal_cut_min
+            prefs.from_steam_sync = bool(old.from_steam_sync)
+            prefs.steam_app_id = old.steam_app_id
         db.update_subscription(
             sub.id,
             user_id,

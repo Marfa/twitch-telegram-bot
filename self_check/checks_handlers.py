@@ -206,6 +206,61 @@ def check_handlers() -> None:
         "editUserStarSubscription" in ptb_edit
         or "editUserStartSubscription" in ptb_edit
     )
+    # Edited posts: a channel edit arrives as edited_channel_post, never as
+    # edited_message, so the bot must handle both update types.
+    import asyncio as _edit_asyncio
+    from types import SimpleNamespace as _EditSN
+    from unittest.mock import patch as _edit_patch
+
+    from handlers.post_edits import edited_post, track_post_edit
+
+    assert "filters.UpdateType.EDITED_CHANNEL_POST" in bot_src
+    channel_edit = _EditSN(
+        update_id=1,
+        edited_message=None,
+        edited_channel_post=_EditSN(
+            message_id=5,
+            from_user=None,
+            sender_chat=_EditSN(id=-100123),
+            edit_date=datetime(2026, 1, 2, 3, 4, tzinfo=timezone.utc),
+        ),
+        effective_chat=_EditSN(id=-100123, type="channel", title="Chan"),
+    )
+    assert edited_post(channel_edit)[1] is True
+    edit_ctx = _EditSN(
+        application=_EditSN(bot_data={"db": _EditSN(user_exists=lambda uid: False)})
+    )
+    with _edit_patch("handlers.post_edits.analytics.capture") as edit_capture:
+        _edit_asyncio.run(track_post_edit(channel_edit, edit_ctx))
+    edit_call = edit_capture.call_args
+    assert edit_call.args[0] is None
+    assert edit_call.args[1] == "post_edited"
+    edit_props = edit_call.args[2]
+    assert edit_props["chat_id"] == -100123 and edit_props["message_id"] == 5
+    assert edit_props["chat_type"] == "channel"
+    assert edit_props["is_channel_post"] is True
+    assert edit_props["edit_date"].startswith("2026-01-02T03:04")
+    group_edit = _EditSN(
+        update_id=2,
+        edited_message=_EditSN(
+            message_id=6,
+            from_user=_EditSN(id=42, username="admin", is_bot=False),
+            sender_chat=None,
+            edit_date=datetime(2026, 1, 2, 3, 5, tzinfo=timezone.utc),
+        ),
+        edited_channel_post=None,
+        effective_chat=_EditSN(id=-100777, type="supergroup", title="Group"),
+    )
+    known_ctx = _EditSN(
+        application=_EditSN(
+            bot_data={"db": _EditSN(user_exists=lambda uid: int(uid) == 42)}
+        )
+    )
+    with _edit_patch("handlers.post_edits.analytics.capture") as edit_capture:
+        _edit_asyncio.run(track_post_edit(group_edit, known_ctx))
+    assert edit_capture.call_args.args[0] == 42
+    assert edit_capture.call_args.args[2]["editor_known_user"] is True
+    assert edit_capture.call_args.args[2]["editor_username"] == "admin"
     ph_src = _Path(__file__).resolve().parents[1].joinpath(
         "premium_handlers.py"
     ).read_text(encoding="utf-8")
@@ -375,9 +430,21 @@ def check_handlers() -> None:
             for b in row
             if b.callback_data
         }
-        assert "premium:month" not in cb_c
+        # Plans stay visible with à la carte; pay is blocked in the handler.
+        assert "premium:month" in cb_c
         assert "premium:features" in cb_c
         assert "premium:owned" in cb_c
+        from premium_handlers import _plan_pay_blocked_by_features_text
+
+        blocked = _plan_pay_blocked_by_features_text(
+            "ru", prem.get_status(db, 249097744)
+        )
+        assert blocked is not None
+        assert "Полный план сейчас недоступен" in blocked
+        assert "доступна с" in blocked
+        assert "Инвайт-ссылки" not in blocked
+        # Canceled → feature line may say «автопродление выкл», but not the renew warn.
+        assert "Пока включено автопродление" not in blocked
         db.clear_premium_feature(249097744, "alert_types")
         assert not prem.get_status(db, 249097744).feature_active("alert_types")
         assert db.get_bot_stats().premium_paid == 0
@@ -482,7 +549,8 @@ def check_handlers() -> None:
             for b in row
             if b.callback_data
         }
-        assert "premium:month" not in cb2
+        # Plans stay visible; the handler blocks pay until features expire.
+        assert "premium:month" in cb2
         assert "premium:features" in cb2
         assert "premium:owned" in cb2
         assert "alert_types" not in {
@@ -673,6 +741,42 @@ def check_handlers() -> None:
         db.upsert_user(55)
         assert _blocks_plan_purchase(db, 55) is False
         assert _blocks_feature_purchase(db, 55) is False
+        # À la carte with autorenew: plans blocked + renew hint in copy.
+        db.upsert_user(56)
+        db.add_alert_history(
+            56,
+            subscription_id=None,
+            twitch_username="y",
+            alert_type="live",
+            message_text="hi",
+        )
+        until_feat = int(
+            (datetime.now(timezone.utc) + timedelta(days=10)).timestamp()
+        )
+        apply_features_payment(
+            db,
+            56,
+            feature_ids=["advanced_mode"],
+            charge_id="stx_alacarte",
+            until_unix=until_feat,
+            stars_paid=20,
+        )
+        assert _blocks_plan_purchase(db, 56) is True
+        kb56 = _premium_markup(db, 56, "ru", free_chat=False, force_free=False)
+        assert kb56 is not None
+        assert any(
+            b.callback_data == "premium:month"
+            for row in kb56.inline_keyboard
+            for b in row
+        )
+        from premium_handlers import (
+            _plan_pay_blocked_by_features_text as _blocked_feat_text,
+        )
+
+        renew_txt = _blocked_feat_text("ru", prem.get_status(db, 56))
+        assert renew_txt is not None
+        assert "автопродление" in renew_txt.lower()
+        assert "Полный план сейчас недоступен" in renew_txt
         dm.deactivate(1)
 
     with tempfile.TemporaryDirectory() as d:
@@ -784,6 +888,32 @@ def check_handlers() -> None:
             if db.get_subscription(sid, cap_owner).enabled
         )
         assert still_on == prem.free_active_limit()
+        # Stars grace still entitled: expired stars_until + active grace is not a pause candidate.
+        grace_owner = 56
+        db.upsert_user(grace_owner)
+        db.add_subscription(
+            grace_owner,
+            "gracechan",
+            "56",
+            "hi",
+            "dm",
+            grace_owner,
+            None,
+            enabled=True,
+            notify_on_live=True,
+        )
+        now_ts = int(time.time())
+        db.set_premium_stars(
+            grace_owner,
+            charge_id="stx_grace",
+            until_unix=now_ts - 10,
+            canceled=True,
+            touch_paid_at=False,
+        )
+        db.set_premium_stars_grace_until(grace_owner, now_ts + 3600)
+        assert grace_owner not in prem._unentitled_candidate_user_ids(db)
+        db.set_premium_stars_grace_until(grace_owner, now_ts - 10)
+        assert grace_owner in prem._unentitled_candidate_user_ids(db)
         # Background expire_unentitled_alerts: thread offload + enabled-owners only.
         import asyncio as _asyncio
         import inspect as _insp
@@ -2258,9 +2388,16 @@ def check_handlers() -> None:
         assert isinstance(default_kwargs["menu_button"], MenuButtonCommands)
 
         cmd_bot = AsyncMock()
-        asyncio.run(ensure_private_bot_commands(cmd_bot))
+        with patch("config.ADMIN_USER_IDS", [42]):
+            asyncio.run(ensure_private_bot_commands(cmd_bot))
         assert cmd_bot.set_my_commands.await_count >= 1
-        first_cmds = cmd_bot.set_my_commands.await_args_list[0].args[0]
+        public_calls = [
+            c
+            for c in cmd_bot.set_my_commands.await_args_list
+            if "admin" not in [x.command for x in c.args[0]]
+        ]
+        assert public_calls, "public private-chat commands must exclude /admin"
+        first_cmds = public_calls[0].args[0]
         assert [c.command for c in first_cmds] == [
             "start",
             "new",
@@ -2271,6 +2408,16 @@ def check_handlers() -> None:
             "settings",
             "help",
         ]
+        admin_calls = [
+            c
+            for c in cmd_bot.set_my_commands.await_args_list
+            if [x.command for x in c.args[0]][-1:] == ["admin"]
+        ]
+        assert admin_calls, "/admin must be registered for ADMIN_USER_IDS chat scope"
+        assert [c.command for c in admin_calls[0].args[0]][-1] == "admin"
+        admin_scope = admin_calls[0].kwargs.get("scope")
+        assert admin_scope is not None
+        assert int(getattr(admin_scope, "chat_id", 0)) == 42
         with patch(
             "handlers.settings.ensure_private_bot_commands", new_callable=AsyncMock
         ) as ens_cmds, patch(

@@ -90,6 +90,7 @@ class Database(Protocol):
         notify_on_category_change: bool = False,
         notify_on_collab: bool = False,
         collab_message_template: str = "",
+        collab_edit_previous: bool = False,
         notify_on_drops: bool = False,
         drops_game_id: str = "",
         delete_other_alerts: bool = False,
@@ -353,6 +354,19 @@ class Database(Protocol):
         stream_id: str = "",
     ) -> None: ...
 
+    def add_ai_subscription_log(
+        self,
+        user_id: int,
+        *,
+        prompt_text: str,
+        outcome: str,
+        reject_reason: str | None = None,
+        alert_type: str = "",
+        twitch_login: str = "",
+        dest: str = "",
+        source: str = "groq",
+    ) -> None: ...
+
     def list_alert_delivery_log(
         self,
         *,
@@ -380,6 +394,20 @@ class Database(Protocol):
     def clear_welcome_demo_due_at(self, user_id: int) -> None: ...
 
     def list_due_welcome_demo_offers(
+        self, *, now_unix: int | None = None, limit: int = 100
+    ) -> list[int]: ...
+
+    def try_claim_engagement_nudge_day(
+        self, user_id: int, *, day: str | None = None
+    ) -> bool: ...
+
+    def schedule_wizard_draft_remind_once(
+        self, user_id: int, due_at_unix: int
+    ) -> bool: ...
+
+    def get_wizard_draft_remind_due_at(self, user_id: int) -> int | None: ...
+
+    def claim_due_wizard_draft_reminds(
         self, *, now_unix: int | None = None, limit: int = 100
     ) -> list[int]: ...
 

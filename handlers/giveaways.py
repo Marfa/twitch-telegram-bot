@@ -109,6 +109,14 @@ def giveaways_hub_keyboard(
             )
         ],
     ]
+    rows.append(
+        [
+            InlineKeyboardButton(
+                t("giveaways_btn_steam_import", lang),
+                callback_data="gv:steam",
+            )
+        ]
+    )
     if digest_enabled:
         rows.append(
             [
@@ -132,14 +140,6 @@ def giveaways_hub_keyboard(
             InlineKeyboardButton(
                 t("giveaways_btn_watch", lang),
                 callback_data="gv:watch",
-            )
-        ]
-    )
-    rows.append(
-        [
-            InlineKeyboardButton(
-                t("giveaways_btn_steam_import", lang),
-                callback_data="gv:steam",
             )
         ]
     )

@@ -180,7 +180,15 @@ def take_premium_attribution(
 
 
 def _fmt_until(unix: int) -> str:
-    return datetime.fromtimestamp(unix, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    # Feature/purchase rows may carry a far-future "no expiry" sentinel; a raw
+    # fromtimestamp() would raise "year is out of range". Clamp to year 9999.
+    try:
+        ts = min(int(unix), 253402300799)
+        return datetime.fromtimestamp(ts, tz=timezone.utc).strftime(
+            "%Y-%m-%d %H:%M UTC"
+        )
+    except (ValueError, OverflowError, OSError):
+        return "—"
 
 
 def _has_premium_without_autorenew(
@@ -422,8 +430,9 @@ def _premium_markup(
     )
     # Full plans / trial only after first delivered alert (or Stars grace renew).
     has_value = prem.user_has_delivered_alert(db, user_id) or st.in_stars_grace
-    # Full plan → no purchases. À la carte → more features only (not month/year/life).
-    show_plans = not full and not st.has_active_features and has_value
+    # Plans stay visible with à la carte; pay is blocked in the handler until
+    # those features expire (see _plan_pay_blocked_by_features_text).
+    show_plans = not full and has_value
     show_features = not full
     show_trial = (
         not st.trial_used
@@ -1142,6 +1151,39 @@ def _blocks_plan_purchase(db: Database, user_id: int) -> bool:
     return st.has_full_plan or st.has_active_features
 
 
+def _plan_pay_blocked_by_features_text(
+    lang: str, st: prem.PremiumStatus
+) -> str | None:
+    """Explain why full-plan pay is blocked while à la carte is active."""
+    now = int(time.time())
+    lines: list[str] = []
+    max_until = 0
+    any_autorenew = False
+    free_limit = prem.free_active_limit()
+    for fid, until in sorted(st.features.items(), key=lambda x: x[0]):
+        u = int(until or 0)
+        if u <= now:
+            continue
+        max_until = max(max_until, u)
+        name = t(prem.feature_label_key(fid), lang, free_limit=free_limit)
+        if st.is_feature_canceled(fid):
+            lines.append(t("premium_feat_line_canceled", lang, name=name, until=_fmt_until(u)))
+        else:
+            any_autorenew = True
+            lines.append(t("premium_feat_line", lang, name=name, until=_fmt_until(u)))
+    if not lines or max_until <= 0:
+        return None
+    text = t(
+        "premium_plans_blocked_features",
+        lang,
+        features="\n".join(lines),
+        until=_fmt_until(max_until),
+    )
+    if any_autorenew:
+        text = f"{text}\n\n{t('premium_plans_blocked_features_renew', lang)}"
+    return text
+
+
 def _blocks_feature_purchase(db: Database, user_id: int) -> bool:
     if _demo_force_free(user_id):
         return False
@@ -1434,6 +1476,31 @@ async def on_premium_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     if action in ("month", "year", "life", "pay", "trial", "trial_confirm"):
         if _blocks_plan_purchase(db, user_id):
+            st_block = prem.get_status(db, user_id)
+            # À la carte (or grace+features): show why + when pay opens. Full
+            # plan / trial keep the short alert.
+            if action in ("month", "year", "life", "pay") and (
+                st_block.has_active_features
+                and (not st_block.has_full_plan or st_block.in_stars_grace)
+            ):
+                detail = _plan_pay_blocked_by_features_text(lang, st_block)
+                if detail:
+                    await query.answer()
+                    await query.edit_message_text(
+                        detail,
+                        parse_mode=ParseMode.HTML,
+                        reply_markup=InlineKeyboardMarkup(
+                            [
+                                [
+                                    InlineKeyboardButton(
+                                        btn("premium_feat_back", lang),
+                                        callback_data="premium:feat_back",
+                                    )
+                                ]
+                            ]
+                        ),
+                    )
+                    return
             await query.answer(t("premium_plans_blocked", lang), show_alert=True)
             return
         if _blocks_plans_until_first_alert(db, user_id):

@@ -5,6 +5,7 @@ import html
 import logging
 import re
 import secrets
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any
 
@@ -119,6 +120,9 @@ from twitch import (
 
 logger = logging.getLogger(__name__)
 
+# One-shot DM after first create-wizard open if a paused draft remains.
+WIZARD_DRAFT_REMIND_AFTER_SEC = 24 * 3600
+
 
 def _wz() -> dict[str, int]:
     from bot import (
@@ -166,6 +170,7 @@ def _wz() -> dict[str, int]:
         TEMPLATE_TYPO_CONFIRM,
         TOP_DONATIONS_TEMPLATE,
         COLLAB_TEMPLATE,
+        COLLAB_NOTIFY_MODE,
         WATCH_FILTERS,
         WATCH_LANGUAGE,
         WATCH_DELIVERY,
@@ -220,6 +225,7 @@ def _wz() -> dict[str, int]:
         "TEMPLATE_TYPO_CONFIRM": TEMPLATE_TYPO_CONFIRM,
         "TOP_DONATIONS_TEMPLATE": TOP_DONATIONS_TEMPLATE,
         "COLLAB_TEMPLATE": COLLAB_TEMPLATE,
+        "COLLAB_NOTIFY_MODE": COLLAB_NOTIFY_MODE,
         "WATCH_FILTERS": WATCH_FILTERS,
         "WATCH_LANGUAGE": WATCH_LANGUAGE,
         "WATCH_DELIVERY": WATCH_DELIVERY,
@@ -2329,6 +2335,7 @@ async def _commit_advanced_options_from_checkboxes(
         context.user_data["notify_on_collab"] = False
         context.user_data["adv_want_collab"] = False
         context.user_data["collab_message_template"] = ""
+        context.user_data["collab_edit_previous"] = False
     want_chat = bool(context.user_data.get("adv_want_chat"))
     context.user_data["attach_chat_button"] = want_chat
     if context.user_data.get("alert_type") == "upcoming":
@@ -2393,13 +2400,18 @@ async def receive_advanced_options_next(
     ).strip():
         from handlers.collab import maybe_prompt_collab_oauth
 
-        await maybe_prompt_collab_oauth(
+        needs_oauth = await maybe_prompt_collab_oauth(
             context.bot,
             context.application.bot_data["db"],
             context.application.bot_data["twitch"],
             query.from_user.id,
             lang,
         )
+        if needs_oauth:
+            # Auth first; template prompt follows in complete_collab_oauth.
+            context.user_data["collab_template_after_oauth"] = True
+            _set_wizard_back(context, _wz()["COLLAB_TEMPLATE"])
+            return _wz()["COLLAB_TEMPLATE"]
         return await _go_collab_template_prompt(update, context, lang)
     if context.user_data.get("top_donations") and not str(
         context.user_data.get("top_donations_template") or ""
@@ -2551,6 +2563,32 @@ async def receive_collab_template(
     )
     context.user_data["notify_on_collab"] = True
     context.user_data["adv_want_collab"] = True
+    context.user_data.setdefault("collab_edit_previous", False)
+    return await _go_collab_notify_mode_prompt(update, context, lang)
+
+
+async def _go_collab_notify_mode_prompt(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
+    from i18n import collab_notify_mode_keyboard
+
+    chat_id = reply_chat_id(update)
+    text = t("collab_notify_mode_prompt", lang)
+    markup = collab_notify_mode_keyboard(
+        lang,
+        edit_previous=bool(context.user_data.get("collab_edit_previous")),
+    )
+    if update.callback_query:
+        await context.bot.send_message(chat_id, text, reply_markup=markup)
+    else:
+        await update.effective_message.reply_text(text, reply_markup=markup)
+    _set_wizard_back(context, _wz()["COLLAB_NOTIFY_MODE"])
+    return _wz()["COLLAB_NOTIFY_MODE"]
+
+
+async def _continue_after_collab_notify_mode(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
     if context.user_data.get("top_donations") and not str(
         context.user_data.get("top_donations_template") or ""
     ).strip():
@@ -2563,6 +2601,35 @@ async def receive_collab_template(
     context.user_data.pop("image_file_id", None)
     context.user_data["image_position"] = ""
     return await _go_after_image_step(update, context, lang)
+
+
+async def receive_collab_notify_mode(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    from i18n import collab_notify_mode_keyboard
+
+    query = update.callback_query
+    await query.answer()
+    lang = _user_lang(context, query.from_user.id)
+    action = (query.data or "").rsplit(":", 1)[-1]
+    if action == "new":
+        context.user_data["collab_edit_previous"] = False
+    elif action == "edit":
+        context.user_data["collab_edit_previous"] = True
+    elif action == "next":
+        if "collab_edit_previous" not in context.user_data:
+            context.user_data["collab_edit_previous"] = False
+        await query.edit_message_text("✓")
+        return await _continue_after_collab_notify_mode(update, context, lang)
+    else:
+        return _wz()["COLLAB_NOTIFY_MODE"]
+    await query.edit_message_reply_markup(
+        reply_markup=collab_notify_mode_keyboard(
+            lang,
+            edit_previous=bool(context.user_data.get("collab_edit_previous")),
+        )
+    )
+    return _wz()["COLLAB_NOTIFY_MODE"]
 
 
 async def receive_top_donations_template(
@@ -2829,11 +2896,18 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
 
         return await go_ai_sub_prompt_from_back(update, context, lang)
     if state == _wz()["AI_SUB_PROMPT"]:
+        if context.user_data.get("ai_sub_editing_description") and context.user_data.get(
+            "ai_sub_intent"
+        ):
+            from handlers.ai_subscription import go_ai_sub_confirm_from_back
+
+            return await go_ai_sub_confirm_from_back(update, context, lang)
         for key in (
             "ai_sub_intent",
             "ai_sub_twitch_user_id",
             "ai_sub_twitch_display_name",
             "ai_sub_advanced_note",
+            "ai_sub_editing_description",
             "ai_sub_flow",
         ):
             context.user_data.pop(key, None)
@@ -2889,6 +2963,7 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
             "top_donations_template",
             "notify_on_collab",
             "collab_message_template",
+            "collab_edit_previous",
             "adv_want_collab",
             "custom_buttons",
             "custom_buttons_list",
@@ -2962,6 +3037,8 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         return await _go_advanced_options_prompt(update, context, lang)
     if state == _wz()["TOP_DONATIONS_TEMPLATE"]:
         return await _go_advanced_options_prompt(update, context, lang)
+    if state == _wz()["COLLAB_NOTIFY_MODE"]:
+        return await _go_collab_template_prompt(update, context, lang)
     if state == _wz()["COLLAB_TEMPLATE"]:
         return await _go_advanced_options_prompt(update, context, lang)
     if state == _wz()["IMAGE_UPLOAD"]:
@@ -3070,7 +3147,9 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     if state == _wz()["CHAT_BUTTON_ASK"]:
         return await _wizard_back_before_dest(update, context, lang)
     if state == _wz()["DEST_CHAT"]:
+        capture_dest_selection_on_leave(context, update.effective_user.id)
         context.user_data.pop("pending_dest_add", None)
+        context.user_data.pop("pending_dest_wait", None)
         return await _go_dest_prompt(update, context, lang)
     if state == _wz()["DELETE_OLD"]:
         dest_type = context.user_data.get("dest_type")
@@ -3224,6 +3303,15 @@ async def start_new_subscription(update: Update, context: ContextTypes.DEFAULT_T
     db: Database = context.application.bot_data["db"]
     from config import MAX_SUBSCRIPTIONS_PER_OWNER
 
+    # One-shot unfinished-draft DM ~24h after the first wizard open.
+    due = int(datetime.now(timezone.utc).timestamp()) + WIZARD_DRAFT_REMIND_AFTER_SEC
+    if db.schedule_wizard_draft_remind_once(user_id, due):
+        analytics.capture(
+            user_id,
+            "wizard_draft_remind_scheduled",
+            {"due_at": due, "after_sec": WIZARD_DRAFT_REMIND_AFTER_SEC},
+        )
+
     if len(_subs_for_owner(db, user_id)) >= MAX_SUBSCRIPTIONS_PER_OWNER:
         await update.effective_message.reply_text(
             t("sub_limit", lang, limit=MAX_SUBSCRIPTIONS_PER_OWNER),
@@ -3334,6 +3422,7 @@ def subscription_setup_states() -> frozenset[int]:
         EDIT_REPEAT,
         EDIT_REPEATS,
         EDIT_COLLAB,
+        EDIT_COLLAB_NOTIFY,
         EDIT_SCHEDULE_CANCEL,
         EDIT_SCHEDULE_REMINDER,
         EDIT_TEMPLATE,
@@ -3357,6 +3446,7 @@ def subscription_setup_states() -> frozenset[int]:
         TEMPLATE_TYPO_CONFIRM,
         TOP_DONATIONS_TEMPLATE,
         COLLAB_TEMPLATE,
+        COLLAB_NOTIFY_MODE,
     )
 
     return frozenset(
@@ -3370,6 +3460,7 @@ def subscription_setup_states() -> frozenset[int]:
             CHANNEL_DUP,
             CHAT_BUTTON_ASK,
             COLLAB_TEMPLATE,
+            COLLAB_NOTIFY_MODE,
             CUSTOM_BUTTONS,
             DELAY_MINUTES,
             DELAY_SEND,
@@ -3382,6 +3473,7 @@ def subscription_setup_states() -> frozenset[int]:
             DRAFT_RESUME,
             EDIT_CATEGORY_FILTER,
             EDIT_COLLAB,
+            EDIT_COLLAB_NOTIFY,
             EDIT_CUSTOM_BUTTONS,
             EDIT_DELAY,
             EDIT_IGNORE_KEYWORDS,
@@ -5097,6 +5189,7 @@ _LIVE_ADDON_CLEAR_KEYS = (
     "top_donations_template",
     "notify_on_collab",
     "collab_message_template",
+    "collab_edit_previous",
     "adv_want_collab",
     "delay_minutes",
     "suppress_repeat_minutes",
@@ -5164,10 +5257,214 @@ def _dest_phase_is_early(context: ContextTypes.DEFAULT_TYPE) -> bool:
     return context.user_data.get("dest_phase") == "early"
 
 
+# PostHog: why channel/group dest bind never finished (abandon-only).
+_DEST_BIND_BLOCK_REASON = "dest_bind_block_reason"
+_DEST_BIND_BLOCK_CHAT_ID = "dest_bind_block_chat_id"
+_DEST_SELECTION_ABANDON_SENT = "dest_selection_abandon_sent"
+_DEST_BIND_TTL_SECONDS = 30 * 60
+_DEST_ABANDON_REASONS = frozenset(
+    {"bot_not_added", "no_publish_rights", "user_cancelled", "user_left"}
+)
+
+
+def _dest_bind_ttl_job_name(user_id: int) -> str:
+    return f"dest_bind_ttl_{int(user_id)}"
+
+
+def _dest_bind_in_progress(data: dict) -> bool:
+    if data.get("pending_dest_add") or data.get("pending_dest_wait"):
+        return True
+    return bool(data.get(_DEST_BIND_BLOCK_REASON))
+
+
+def _note_dest_bind_block(
+    context: ContextTypes.DEFAULT_TYPE, reason: str, chat_id: int = 0
+) -> None:
+    if reason not in _DEST_ABANDON_REASONS:
+        return
+    context.user_data[_DEST_BIND_BLOCK_REASON] = reason
+    context.user_data[_DEST_BIND_BLOCK_CHAT_ID] = int(chat_id or 0)
+
+
+def _dest_bind_job_queue(context: ContextTypes.DEFAULT_TYPE):
+    app = getattr(context, "application", None)
+    if app is not None:
+        jq = getattr(app, "job_queue", None)
+        if jq is not None:
+            return jq
+    return getattr(context, "job_queue", None)
+
+
+def _unschedule_dest_bind_ttl(
+    context: ContextTypes.DEFAULT_TYPE, user_id: int
+) -> None:
+    jq = _dest_bind_job_queue(context)
+    if jq is None or not hasattr(jq, "get_jobs_by_name"):
+        return
+    name = _dest_bind_ttl_job_name(user_id)
+    try:
+        jobs = jq.get_jobs_by_name(name)
+    except Exception:
+        logger.exception("dest_bind_ttl unschedule failed user_id=%s", user_id)
+        return
+    if not jobs:
+        return
+    try:
+        for job in jobs:
+            job.schedule_removal()
+    except TypeError:
+        # MagicMock / non-iterable in tests without a real job queue.
+        return
+    except Exception:
+        logger.exception("dest_bind_ttl unschedule failed user_id=%s", user_id)
+
+
+def _clear_dest_bind_tracking(
+    context: ContextTypes.DEFAULT_TYPE, *, user_id: int | None = None
+) -> None:
+    ud = context.user_data if isinstance(context.user_data, dict) else {}
+    uid = int(user_id or 0)
+    if not uid:
+        pending = ud.get("pending_dest_wait") or ud.get("pending_dest_add") or {}
+        uid = int(pending.get("user_id") or 0)
+    if uid:
+        _unschedule_dest_bind_ttl(context, uid)
+    for key in (
+        _DEST_BIND_BLOCK_REASON,
+        _DEST_BIND_BLOCK_CHAT_ID,
+        _DEST_SELECTION_ABANDON_SENT,
+    ):
+        ud.pop(key, None)
+
+
+def _capture_dest_selection_abandoned(
+    context: ContextTypes.DEFAULT_TYPE,
+    user_id: int,
+    reason: str,
+    *,
+    data: dict | None = None,
+) -> None:
+    """Emit dest_chat_selection_abandoned once per bind session (abandon-only)."""
+    ud = data if data is not None else (
+        context.user_data if isinstance(context.user_data, dict) else {}
+    )
+    if not isinstance(ud, dict):
+        return
+    if ud.get(_DEST_SELECTION_ABANDON_SENT):
+        return
+    if not _dest_bind_in_progress(ud):
+        return
+    if reason not in _DEST_ABANDON_REASONS:
+        reason = "user_left"
+    chat_id = int(
+        ud.get(_DEST_BIND_BLOCK_CHAT_ID)
+        or (ud.get("pending_dest_wait") or {}).get("chat_id")
+        or 0
+    )
+    analytics.capture(
+        int(user_id),
+        "dest_chat_selection_abandoned",
+        {
+            "subscription_id": int(ud.get("edit_sub_id") or 0),
+            "chat_id": chat_id,
+            "reason": reason,
+            "dest_type": str(ud.get("dest_type") or ""),
+        },
+    )
+    ud[_DEST_SELECTION_ABANDON_SENT] = True
+    _unschedule_dest_bind_ttl(context, int(user_id))
+
+
+def capture_dest_selection_on_cancel(
+    context: ContextTypes.DEFAULT_TYPE, user_id: int
+) -> None:
+    """Cancel mid channel/group bind → reason=user_cancelled (wins over last note)."""
+    _capture_dest_selection_abandoned(context, user_id, "user_cancelled")
+    _clear_dest_bind_tracking(context, user_id=user_id)
+
+
+def capture_dest_selection_on_leave(
+    context: ContextTypes.DEFAULT_TYPE, user_id: int
+) -> None:
+    """Back / menu / TTL: last block note, else user_left."""
+    ud = context.user_data if isinstance(context.user_data, dict) else {}
+    reason = str(ud.get(_DEST_BIND_BLOCK_REASON) or "user_left")
+    _capture_dest_selection_abandoned(context, user_id, reason)
+    _clear_dest_bind_tracking(context, user_id=user_id)
+
+
+async def _dest_bind_ttl_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """30 min after start of bind: still pending → abandoned."""
+    job = getattr(context, "job", None)
+    payload = getattr(job, "data", None) or {}
+    user_id = int(payload.get("user_id") or 0)
+    if not user_id:
+        return
+    try:
+        ud = context.application.user_data[user_id]
+    except Exception:
+        return
+    if not isinstance(ud, dict):
+        return
+    if int(ud.get("pending_chat_id") or 0) and not ud.get("pending_dest_wait"):
+        # Bound destination already chosen — do not treat as abandon.
+        if not ud.get("pending_dest_add"):
+            _clear_dest_bind_tracking(
+                SimpleNamespace(
+                    application=context.application,
+                    user_data=ud,
+                    job_queue=getattr(context.application, "job_queue", None),
+                ),
+                user_id=user_id,
+            )
+            return
+    if not _dest_bind_in_progress(ud):
+        return
+    thin = SimpleNamespace(
+        application=context.application,
+        user_data=ud,
+        job_queue=getattr(context.application, "job_queue", None),
+    )
+    reason = str(ud.get(_DEST_BIND_BLOCK_REASON) or "user_left")
+    _capture_dest_selection_abandoned(thin, user_id, reason, data=ud)
+    ud.pop("pending_dest_add", None)
+    ud.pop("pending_dest_wait", None)
+    _clear_dest_bind_tracking(thin, user_id=user_id)
+
+
+def _schedule_dest_bind_ttl(
+    context: ContextTypes.DEFAULT_TYPE, user_id: int
+) -> None:
+    jq = _dest_bind_job_queue(context)
+    if jq is None or not hasattr(jq, "run_once"):
+        return
+    uid = int(user_id)
+    name = _dest_bind_ttl_job_name(uid)
+    _unschedule_dest_bind_ttl(context, uid)
+    try:
+        jq.run_once(
+            _dest_bind_ttl_job,
+            when=_DEST_BIND_TTL_SECONDS,
+            data={"user_id": uid},
+            name=name,
+            job_kwargs={
+                "id": name,
+                "replace_existing": True,
+                "misfire_grace_time": max(120, _DEST_BIND_TTL_SECONDS + 60),
+                "coalesce": True,
+            },
+        )
+    except Exception:
+        logger.exception("dest_bind_ttl schedule failed user_id=%s", uid)
+
+
 async def _continue_after_dest_bound(
     update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
 ) -> int:
     """After a destination is bound: early → Twitch channel; final → delete-old/finish."""
+    _clear_dest_bind_tracking(
+        context, user_id=int(getattr(update.effective_user, "id", 0) or 0)
+    )
     context.user_data.pop("pending_dest_wait", None)
     context.user_data.pop("pending_dest_add", None)
     if _dest_phase_is_early(context):
@@ -5201,6 +5498,8 @@ async def _prompt_request_chat(
         "user_id": user_id,
         "for_channel": for_channel,
     }
+    context.user_data.pop(_DEST_SELECTION_ABANDON_SENT, None)
+    _schedule_dest_bind_ttl(context, user_id)
     prompt_key = (
         "dest_request_channel_prompt" if for_channel else "dest_request_group_prompt"
     )
@@ -5261,6 +5560,8 @@ async def open_dest_request_chat(
         "user_id": user_id,
         "for_channel": for_channel,
     }
+    context.user_data.pop(_DEST_SELECTION_ABANDON_SENT, None)
+    _schedule_dest_bind_ttl(context, user_id)
     text = t("dest_request_pick_hint", lang)
     markup = _dest_bind_inline_markup(context, lang, for_channel=for_channel)
     if query:
@@ -5300,6 +5601,8 @@ async def resume_dest_bind_after_start(
         "user_id": user_id,
         "for_channel": for_channel,
     }
+    context.user_data.pop(_DEST_SELECTION_ABANDON_SENT, None)
+    _schedule_dest_bind_ttl(context, user_id)
     await update.effective_message.reply_text(
         t("dest_request_pick_hint", lang),
         reply_markup=_dest_bind_inline_markup(
@@ -5878,6 +6181,8 @@ async def _bind_telegram_dest(
             "thread_id": thread_id,
             "user_id": update.effective_user.id,
         }
+        _note_dest_bind_block(context, "bot_not_added", chat_id)
+        _schedule_dest_bind_ttl(context, update.effective_user.id)
         await message.reply_text(t("dest_waiting_bot", lang))
         return _wz()["DEST_CHAT"]
 
@@ -5911,6 +6216,8 @@ async def _bind_telegram_dest(
             "thread_id": thread_id,
             "user_id": update.effective_user.id,
         }
+        _note_dest_bind_block(context, "bot_not_added", chat_id)
+        _schedule_dest_bind_ttl(context, update.effective_user.id)
         await message.reply_text(t("dest_waiting_bot", lang))
         return _wz()["DEST_CHAT"]
     if not can_manage:
@@ -5929,6 +6236,8 @@ async def _bind_telegram_dest(
             "thread_id": thread_id,
             "user_id": update.effective_user.id,
         }
+        _note_dest_bind_block(context, "no_publish_rights", chat_id)
+        _schedule_dest_bind_ttl(context, update.effective_user.id)
         await message.reply_text(test_fail_user_text(err, lang))
         await message.reply_text(t("dest_waiting_bot", lang))
         return _wz()["DEST_CHAT"]
@@ -5939,6 +6248,7 @@ async def _bind_telegram_dest(
     context.user_data["discord_webhook"] = ""
     context.user_data["webhook_url"] = ""
     context.user_data["webhook_secret"] = ""
+    _clear_dest_bind_tracking(context, user_id=update.effective_user.id)
     context.user_data.pop("pending_dest_wait", None)
     context.user_data.pop("pending_dest_add", None)
     await context.bot.send_message(
@@ -6119,6 +6429,13 @@ async def retry_pending_dest_wait(
             "thread_id": thread_id,
             "user_id": user_id,
         }
+        note_ctx = SimpleNamespace(
+            application=context.application,
+            user_data=ud,
+            job_queue=getattr(context.application, "job_queue", None),
+        )
+        _note_dest_bind_block(note_ctx, "no_publish_rights", chat_id)
+        _schedule_dest_bind_ttl(note_ctx, user_id)
         await context.bot.send_message(
             chat_id=user_id, text=test_fail_user_text(err, lang)
         )
@@ -6133,6 +6450,12 @@ async def retry_pending_dest_wait(
     ud["discord_webhook"] = ""
     ud["webhook_url"] = ""
     ud["webhook_secret"] = ""
+    clear_ctx = SimpleNamespace(
+        application=context.application,
+        user_data=ud,
+        job_queue=getattr(context.application, "job_queue", None),
+    )
+    _clear_dest_bind_tracking(clear_ctx, user_id=user_id)
     ud.pop("pending_dest_wait", None)
     ud.pop("pending_dest_add", None)
     # Keep context.user_data in sync when it already is the actor's mapping.
@@ -6155,6 +6478,7 @@ async def retry_pending_dest_wait(
         )
         context.user_data.pop("pending_dest_wait", None)
         context.user_data.pop("pending_dest_add", None)
+        _clear_dest_bind_tracking(context, user_id=user_id)
     await context.bot.send_message(
         chat_id=user_id, text="✓", reply_markup=_menu(lang, user_id)
     )
@@ -6843,6 +7167,12 @@ async def _finish_subscription(
                     if bool(data.get("notify_on_collab"))
                     else ""
                 ),
+                collab_edit_previous=(
+                    bool(data.get("collab_edit_previous"))
+                    if bool(data.get("notify_on_collab"))
+                    and bool(str(data.get("collab_message_template") or "").strip())
+                    else False
+                ),
                 discord_webhook=discord_webhook,
                 webhook_url=outbound_webhook_url,
                 webhook_secret=outbound_webhook_secret,
@@ -7019,6 +7349,13 @@ async def _finish_subscription(
                     if notify_on_live and bool(data.get("notify_on_collab"))
                     else ""
                 ),
+                collab_edit_previous=(
+                    bool(data.get("collab_edit_previous"))
+                    if notify_on_live
+                    and bool(data.get("notify_on_collab"))
+                    and bool(str(data.get("collab_message_template") or "").strip())
+                    else False
+                ),
                 notify_on_drops=notify_on_drops,
                 drops_game_id=drops_game_id,
                 delete_other_alerts=delete_other_alerts,
@@ -7048,6 +7385,7 @@ async def _finish_subscription(
                             owner_id,
                             notify_on_collab=False,
                             collab_message_template="",
+                            collab_edit_previous=False,
                         )
                         await context.bot.send_message(
                             reply_chat_id(update),

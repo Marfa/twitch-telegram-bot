@@ -34,6 +34,8 @@ def _check_prefs_roundtrip() -> None:
         ],
         notified_keys=["gamerpower:1"],
         deal_cut_min=25,
+        from_steam_sync=True,
+        steam_app_id=570,
     )
     raw = dump_giveaway_watch_prefs(prefs)
     back = parse_giveaway_watch_prefs(raw)
@@ -43,6 +45,8 @@ def _check_prefs_roundtrip() -> None:
     assert len(back.platforms) == 2
     assert back.notified_keys == ["gamerpower:1"]
     assert back.deal_cut_min == 25
+    assert back.from_steam_sync is True
+    assert back.steam_app_id == 570
     assert alert_type_from_payload({"giveaway_watch_prefs": raw}) == "giveaway_watch"
     assert is_giveaway_watch_sub(SimpleNamespace(giveaway_watch_prefs=raw))
     assert prem.is_live_only_alert(SimpleNamespace(giveaway_watch_prefs=raw))
@@ -51,6 +55,8 @@ def _check_prefs_roundtrip() -> None:
         '{"igdb_game_id":1,"game_name":"X","platforms":[],"notified_keys":[]}'
     )
     assert legacy is not None and legacy.deal_cut_min is None
+    assert legacy.from_steam_sync is False
+    assert legacy.steam_app_id is None
 
 
 def _check_empty_platforms_any() -> None:

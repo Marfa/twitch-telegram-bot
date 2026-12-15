@@ -1430,6 +1430,19 @@ def _build_subs_list_pages(
     return pages or [(title.strip() or "—", [])]
 
 
+def _steam_sync_list_row(db: Database, owner_id: int, lang: str) -> list[InlineKeyboardButton]:
+    """Toggle Steam library sync when viewing release subscriptions."""
+    row = db.get_steam_sync(owner_id)
+    on = bool(row and row.sync_releases and row.period_days > 0)
+    mark = "✅ " if on else "⬜️ "
+    return [
+        InlineKeyboardButton(
+            f"{mark}{t('steam_sync_list_toggle', lang)}",
+            callback_data="list_steam_sync:toggle",
+        )
+    ]
+
+
 def _subs_list_keyboard(
     db: Database,
     owner_id: int,
@@ -1439,12 +1452,15 @@ def _subs_list_keyboard(
     total: int,
     *,
     actions: bool = True,
+    list_kind: str | None = None,
 ) -> InlineKeyboardMarkup | None:
     rows: list[list[InlineKeyboardButton]] = []
     if actions:
         rows.extend(_subs_toggle_keyboard(db, owner_id, lang, page_subs))
     if total > 1:
         rows.append(_subs_page_nav_row("list_page", page, total))
+    if actions and list_kind == "release":
+        rows.append(_steam_sync_list_row(db, owner_id, lang))
     if actions:
         rows.extend(_subs_action_rows(lang, db, owner_id))
     if not rows:
@@ -1471,12 +1487,22 @@ async def _deliver_subs_list(
     title = t("subs_list", lang)
     blocks = list(zip(lines, ordered))
     pages = _build_subs_list_pages(title, blocks)
+    kinds = {_alert_type_from_sub(s) for s in ordered}
+    list_kind = next(iter(kinds)) if len(kinds) == 1 else None
     if context is not None:
         context.user_data["list_pages"] = pages
         context.user_data["list_page"] = 0
+        context.user_data["list_filter_kind"] = list_kind
     text, page_subs = pages[0]
     markup = _subs_list_keyboard(
-        db, owner_id, lang, page_subs, 0, len(pages), actions=True
+        db,
+        owner_id,
+        lang,
+        page_subs,
+        0,
+        len(pages),
+        actions=True,
+        list_kind=list_kind,
     )
     try:
         if query is not None:
@@ -1534,8 +1560,16 @@ async def on_list_page(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     context.user_data["list_page"] = page
     text, page_subs = pages[page]
     db: Database = context.application.bot_data["db"]
+    list_kind = context.user_data.get("list_filter_kind")
     markup = _subs_list_keyboard(
-        db, user_id, lang, page_subs, page, len(pages), actions=True
+        db,
+        user_id,
+        lang,
+        page_subs,
+        page,
+        len(pages),
+        actions=True,
+        list_kind=list_kind if isinstance(list_kind, str) else None,
     )
     try:
         await query.edit_message_text(
@@ -1624,6 +1658,107 @@ async def on_list_type(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         query=query,
         context=context,
     )
+
+
+async def on_list_steam_sync_toggle(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Enable/disable Steam library → release sync from My subscriptions."""
+    query = update.callback_query
+    if query is None or query.from_user is None:
+        return
+    user_id = query.from_user.id
+    lang = _user_lang(context, user_id)
+    db: Database = context.application.bot_data["db"]
+    row = db.get_steam_sync(user_id)
+    currently_on = bool(row and row.sync_releases and row.period_days > 0)
+    if currently_on:
+        await query.answer()
+        db.upsert_steam_sync(
+            owner_id=user_id,
+            steam_id=row.steam_id,
+            period_days=row.period_days,
+            next_sync_at=row.next_sync_at,
+            last_sync_at=row.last_sync_at,
+            sync_giveaways=False,
+            sync_releases=False,
+        )
+        from handlers.background_jobs import sync_optional_jobs
+
+        sync_optional_jobs(context.application.job_queue, db)
+    else:
+        if not await prem.has_feature(context.bot, db, user_id, "twitch_sync"):
+            from premium_handlers import open_premium_intent_screen
+
+            await query.answer(
+                t("premium_gate", lang, action=t("premium_gate_action_cancel", lang))[
+                    :200
+                ],
+                show_alert=True,
+            )
+            await open_premium_intent_screen(
+                context.bot,
+                user_id,
+                lang,
+                db,
+                update=update,
+                context=context,
+                source="steam_sync_list",
+                feature="twitch_sync",
+            )
+            return
+        if not row or not row.steam_id:
+            await query.answer(t("steam_sync_need_import", lang)[:200], show_alert=True)
+            await context.bot.send_message(
+                reply_chat_id(update),
+                t("steam_sync_need_import_hint", lang),
+                reply_markup=InlineKeyboardMarkup(
+                    [
+                        [
+                            InlineKeyboardButton(
+                                t("release_btn_steam_import", lang),
+                                callback_data="rel:steam",
+                            )
+                        ]
+                    ]
+                ),
+            )
+            return
+        await query.answer()
+        db.upsert_steam_sync(
+            owner_id=user_id,
+            steam_id=row.steam_id,
+            period_days=row.period_days or 7,
+            next_sync_at=row.next_sync_at,
+            last_sync_at=row.last_sync_at,
+            sync_giveaways=False,
+            sync_releases=True,
+        )
+        from handlers.background_jobs import sync_optional_jobs
+
+        sync_optional_jobs(context.application.job_queue, db)
+    # Refresh current release list page markup.
+    pages = context.user_data.get("list_pages")
+    page = int(context.user_data.get("list_page") or 0)
+    if not isinstance(pages, list) or not pages:
+        return
+    page = max(0, min(page, len(pages) - 1))
+    text, page_subs = pages[page]
+    markup = _subs_list_keyboard(
+        db,
+        user_id,
+        lang,
+        page_subs,
+        page,
+        len(pages),
+        actions=True,
+        list_kind="release",
+    )
+    try:
+        await query.edit_message_reply_markup(reply_markup=markup)
+    except BadRequest as exc:
+        if "not modified" not in str(exc).lower():
+            raise
 
 
 _EDIT_ALERT_TYPE_ORDER = (
@@ -6058,6 +6193,12 @@ async def offer_due_welcome_demos(context: ContextTypes.DEFAULT_TYPE) -> None:
         if not channel:
             analytics.capture(user_id, "welcome_demo_offer_skipped", {"reason": "no_channel"})
             continue
+        # Same-day exclusivity with trial / pay-abandon / unfinished-wizard nudges.
+        if not db.try_claim_engagement_nudge_day(user_id):
+            analytics.capture(
+                user_id, "welcome_demo_offer_skipped", {"reason": "engagement_nudge_day"}
+            )
+            continue
         try:
             await bot.send_message(
                 user_id,
@@ -6074,6 +6215,55 @@ async def offer_due_welcome_demos(context: ContextTypes.DEFAULT_TYPE) -> None:
         note_outbound(user_id, "welcome_demo_offer")
         analytics.capture(
             user_id, "welcome_demo_offer_sent", {"channel": channel}
+        )
+
+
+async def offer_due_wizard_draft_reminds(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """One-shot DM: unfinished create-wizard draft still present ~24h after first open."""
+    from handlers.wizard import _unfinished_drafts
+    from i18n import wizard_draft_remind_keyboard
+    from outbound_messages import note_outbound
+    from telegram.error import BadRequest, Forbidden
+
+    db: Database = context.application.bot_data["db"]
+    bot = context.bot
+    due_ids = db.claim_due_wizard_draft_reminds()
+    for user_id in due_ids:
+        drafts = _unfinished_drafts(db, user_id)
+        if not drafts:
+            analytics.capture(
+                user_id, "wizard_draft_remind_skipped", {"reason": "no_draft"}
+            )
+            continue
+        if db.is_bot_blocked(user_id):
+            continue
+        if not db.try_claim_engagement_nudge_day(user_id):
+            analytics.capture(
+                user_id,
+                "wizard_draft_remind_skipped",
+                {"reason": "engagement_nudge_day"},
+            )
+            continue
+        lang = db.get_user_locale(user_id) or "ru"
+        draft = max(drafts, key=lambda s: int(s.id))
+        try:
+            await bot.send_message(
+                user_id,
+                t("wizard_draft_remind", lang),
+                reply_markup=wizard_draft_remind_keyboard(lang),
+            )
+        except (BadRequest, Forbidden) as exc:
+            from handlers.delivery import _is_user_blocked_error, apply_user_blocked
+
+            if _is_user_blocked_error(exc):
+                apply_user_blocked(db, user_id, source="wizard_draft_remind")
+            logger.warning("wizard draft remind failed user=%s: %s", user_id, exc)
+            continue
+        note_outbound(user_id, "wizard_draft_remind")
+        analytics.capture(
+            user_id,
+            "wizard_draft_remind_sent",
+            {"sub_id": int(draft.id)},
         )
 
 
@@ -6138,6 +6328,19 @@ async def on_welcome_demo_offer_new(
     db: Database = context.application.bot_data["db"]
     db.clear_welcome_demo_due_at(user_id)
     analytics.capture(user_id, "welcome_demo_offer_new_sub")
+    await query.edit_message_text("✓")
+    from handlers.wizard import start_new_subscription
+
+    return await start_new_subscription(update, context)
+
+
+async def on_wizard_draft_remind_go(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    """Open create wizard from unfinished-draft remind DM (shows draft resume)."""
+    query = update.callback_query
+    await query.answer()
+    analytics.capture(query.from_user.id, "wizard_draft_remind_go")
     await query.edit_message_text("✓")
     from handlers.wizard import start_new_subscription
 
@@ -6360,7 +6563,16 @@ async def _refresh_current_subs_list(
     page = max(0, min(page, len(new_pages) - 1))
     context.user_data["list_page"] = page
     text, page_subs = new_pages[page]
-    markup = _subs_list_keyboard(db, owner_id, lang, page_subs, page, len(new_pages))
+    list_kind = context.user_data.get("list_filter_kind")
+    markup = _subs_list_keyboard(
+        db,
+        owner_id,
+        lang,
+        page_subs,
+        page,
+        len(new_pages),
+        list_kind=list_kind if isinstance(list_kind, str) else None,
+    )
     try:
         await query.edit_message_text(
             text,
@@ -6542,6 +6754,7 @@ _TYPE_MIGRATION_KEYS = (
     "schedule_cancel_template",
     "notify_on_collab",
     "collab_message_template",
+    "collab_edit_previous",
 )
 
 
@@ -6642,6 +6855,9 @@ def _add_subscription_from_snapshot(
         notify_on_collab=bool(snapshot.get("notify_on_collab"))
         and bool(str(snapshot.get("collab_message_template") or "").strip()),
         collab_message_template=str(snapshot.get("collab_message_template") or ""),
+        collab_edit_previous=bool(snapshot.get("collab_edit_previous"))
+        and bool(snapshot.get("notify_on_collab"))
+        and bool(str(snapshot.get("collab_message_template") or "").strip()),
         notify_on_drops=bool(snapshot.get("notify_on_drops")),
         drops_game_id=str(snapshot.get("drops_game_id") or ""),
         delete_other_alerts=False,

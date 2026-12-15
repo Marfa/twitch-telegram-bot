@@ -1,6 +1,6 @@
 # Blog strategy (Twitch X Telegram)
 
-**Canonical hub:** https://twitchbot.games/blog?lang=ru (**RU-only** in nav/footer/sitemap; other langs 302 → `?lang=ru`)  
+**Canonical hub:** https://twitchbot.games/blog?lang=ru (**RU-only** in nav/footer/sitemap; other langs 301 → `?lang=ru`)  
 **CTA:** https://t.me/twitchbot_game?start=site  
 **Voice / ICP:** see [product-marketing.md](product-marketing.md)  
 **Skill:** `.agents/skills/blog-article/`
