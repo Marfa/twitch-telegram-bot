@@ -6754,6 +6754,7 @@ _TYPE_MIGRATION_KEYS = (
     "schedule_cancel_template",
     "notify_on_collab",
     "collab_message_template",
+    "collab_edit_previous",
 )
 
 
@@ -6854,6 +6855,9 @@ def _add_subscription_from_snapshot(
         notify_on_collab=bool(snapshot.get("notify_on_collab"))
         and bool(str(snapshot.get("collab_message_template") or "").strip()),
         collab_message_template=str(snapshot.get("collab_message_template") or ""),
+        collab_edit_previous=bool(snapshot.get("collab_edit_previous"))
+        and bool(snapshot.get("notify_on_collab"))
+        and bool(str(snapshot.get("collab_message_template") or "").strip()),
         notify_on_drops=bool(snapshot.get("notify_on_drops")),
         drops_game_id=str(snapshot.get("drops_game_id") or ""),
         delete_other_alerts=False,

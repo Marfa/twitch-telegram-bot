@@ -580,6 +580,7 @@ class Subscription:
     notify_on_category_change: bool
     notify_on_collab: bool = False
     collab_message_template: str = ""
+    collab_edit_previous: bool = False
     notify_on_drops: bool = False
     drops_game_id: str = ""
     ignore_keywords: str = ""
@@ -899,6 +900,7 @@ def migrate_sub_fields_for_alert_type(
         out["block_repeat_when_last"] = False
         out["notify_on_collab"] = False
         out["collab_message_template"] = ""
+        out["collab_edit_previous"] = False
     return out
 
 
@@ -961,6 +963,7 @@ def subscription_from_cart_snapshot(
         notify_on_category_change=bool(p.get("notify_on_category_change")),
         notify_on_collab=bool(p.get("notify_on_collab")),
         collab_message_template=str(p.get("collab_message_template") or ""),
+        collab_edit_previous=bool(p.get("collab_edit_previous")),
         notify_on_drops=bool(p.get("notify_on_drops")),
         drops_game_id=str(p.get("drops_game_id") or ""),
         ignore_keywords=str(p.get("ignore_keywords") or ""),
@@ -1084,6 +1087,7 @@ def _subscription_cart_snapshot(sub: Subscription) -> dict[str, Any]:
         "collab_message_template": str(
             getattr(sub, "collab_message_template", "") or ""
         ),
+        "collab_edit_previous": bool(getattr(sub, "collab_edit_previous", False)),
         "notify_on_drops": bool(sub.notify_on_drops),
         "drops_game_id": sub.drops_game_id or "",
         "faceit_player_id": str(getattr(sub, "faceit_player_id", "") or ""),
@@ -1928,6 +1932,9 @@ def _row_to_sub(row: Any) -> Subscription:
         collab_message_template=str(row["collab_message_template"] or "")
         if "collab_message_template" in keys
         else "",
+        collab_edit_previous=bool(row["collab_edit_previous"])
+        if "collab_edit_previous" in keys
+        else False,
         notify_on_drops=bool(row["notify_on_drops"]) if "notify_on_drops" in keys else False,
         drops_game_id=str(row["drops_game_id"] or "") if "drops_game_id" in keys else "",
         ignore_keywords=str(row["ignore_keywords"] or ""),

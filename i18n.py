@@ -3970,6 +3970,38 @@ def overlap_options_keyboard(
     )
 
 
+def collab_notify_mode_keyboard(
+    lang: str,
+    *,
+    edit_previous: bool = False,
+) -> InlineKeyboardMarkup:
+    """After collab template: send new alert vs edit previous live message."""
+    send_mark = "✅ " if not edit_previous else "⬜️ "
+    edit_mark = "✅ " if edit_previous else "⬜️ "
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    send_mark + t("collab_notify_mode_send_new", lang),
+                    callback_data="collab_notify:toggle:new",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    edit_mark + t("collab_notify_mode_edit_previous", lang),
+                    callback_data="collab_notify:toggle:edit",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    t("collab_notify_mode_next", lang),
+                    callback_data="collab_notify:next",
+                )
+            ],
+        ]
+    )
+
+
 def image_ask_keyboard(
     lang: str,
     *,

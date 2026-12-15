@@ -307,6 +307,102 @@ def ensure_collab_for_subscription(
     return ""
 
 
+async def _try_edit_collab_previous(
+    bot: Any,
+    db: Database,
+    sub: Subscription,
+    text: str,
+    *,
+    lang: str,
+    bot_username: str = "",
+) -> bool:
+    """Edit live alert message in place. True if edited (or unchanged)."""
+    dest = str(getattr(sub, "dest_type", "") or "")
+    if dest not in ("dm", "chat", "channel", "group"):
+        return False
+    mid = getattr(sub, "last_message_id", None)
+    chat_id = getattr(sub, "chat_id", None)
+    if mid is None or chat_id in (None, 0):
+        return False
+    from handlers.delivery import _alert_chat_button_markup
+    from twitch import template_uses_html
+
+    markup = _alert_chat_button_markup(
+        sub, lang, db=db, bot_username=bot_username
+    )
+    parse_mode = (
+        ParseMode.HTML
+        if template_uses_html(
+            str(getattr(sub, "collab_message_template", "") or "")
+        )
+        else None
+    )
+    kwargs = {
+        "chat_id": int(chat_id),
+        "message_id": int(mid),
+        "reply_markup": markup,
+    }
+    if parse_mode:
+        kwargs["parse_mode"] = parse_mode
+    try:
+        await bot.edit_message_text(text, **kwargs)
+        return True
+    except BadRequest as exc:
+        err = str(exc).lower()
+        if "message is not modified" in err:
+            return True
+        if any(
+            token in err
+            for token in (
+                "there is no text",
+                "message can't be edited",
+                "message to edit has no text",
+                "no text in the message",
+            )
+        ):
+            try:
+                await bot.edit_message_caption(
+                    caption=text, **kwargs
+                )
+                return True
+            except BadRequest as cap_exc:
+                cap_err = str(cap_exc).lower()
+                if "message is not modified" in cap_err:
+                    return True
+                logger.warning(
+                    "collab edit caption failed sub=%s mid=%s: %s",
+                    sub.id,
+                    mid,
+                    cap_exc,
+                )
+                return False
+        if any(
+            token in err
+            for token in (
+                "message to edit not found",
+                "message not found",
+                "message identifier is not specified",
+                "message can't be edited",
+            )
+        ):
+            logger.warning(
+                "collab edit previous missing sub=%s mid=%s: %s",
+                sub.id,
+                mid,
+                exc,
+            )
+            return False
+        logger.warning(
+            "collab edit previous failed sub=%s mid=%s: %s",
+            sub.id,
+            mid,
+            exc,
+        )
+        return False
+    except Forbidden:
+        raise
+
+
 async def notify_collab_guest_live(application: Application, event: Any) -> None:
     import asyncio
 
@@ -354,6 +450,13 @@ async def notify_collab_guest_live(application: Application, event: Any) -> None
     except Exception:
         logger.exception("Twitch poll failed for collab host %s", host_id)
 
+    bot_username = ""
+    try:
+        me = application.bot_data.get("bot_username") or ""
+        bot_username = str(me or "")
+    except Exception:
+        bot_username = ""
+
     for sub in subs:
         if db.is_bot_blocked(sub.owner_id):
             continue
@@ -396,18 +499,34 @@ async def notify_collab_guest_live(application: Application, event: Any) -> None
             lang=lang,
         )
         try:
-            await _send_notification(
-                application.bot,
-                db,
-                delivery_sub,
-                text,
-                alert_type="collab",
-                stream=stream,
-                stream_id=session_id
-                or str((stream or {}).get("id") or ""),
-                twitch=twitch,
-                bot_data=application.bot_data,
-            )
+            edited = False
+            if getattr(delivery_sub, "collab_edit_previous", False):
+                edited = await _try_edit_collab_previous(
+                    application.bot,
+                    db,
+                    delivery_sub,
+                    text,
+                    lang=lang,
+                    bot_username=bot_username,
+                )
+                if not edited:
+                    logger.warning(
+                        "collab edit previous fallback to send sub=%s",
+                        delivery_sub.id,
+                    )
+            if not edited:
+                await _send_notification(
+                    application.bot,
+                    db,
+                    delivery_sub,
+                    text,
+                    alert_type="collab",
+                    stream=stream,
+                    stream_id=session_id
+                    or str((stream or {}).get("id") or ""),
+                    twitch=twitch,
+                    bot_data=application.bot_data,
+                )
         except Forbidden:
             from handlers.delivery import apply_user_blocked
 

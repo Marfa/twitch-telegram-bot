@@ -90,6 +90,7 @@ class Database(Protocol):
         notify_on_category_change: bool = False,
         notify_on_collab: bool = False,
         collab_message_template: str = "",
+        collab_edit_previous: bool = False,
         notify_on_drops: bool = False,
         drops_game_id: str = "",
         delete_other_alerts: bool = False,

@@ -5547,6 +5547,82 @@ async def _scenario_wizard_repeats_overlap(db) -> None:
     cap.assert_turn("wizard_repeats_minutes_saved")
 
 
+async def _scenario_wizard_collab_notify_mode(db) -> None:
+    """§2 Extras — collab template → notify mode screen (exclusive checkboxes)."""
+    from handlers.wizard import (
+        receive_collab_notify_mode,
+        receive_collab_template,
+        _wz,
+    )
+    from i18n import t
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await bot.send_message(_FREE_UID, "·", reply_markup=wizard_menu("ru"))
+    update = _msg_update(_FREE_UID, "collab {guest_login}", cap)
+    ctx = _ctx(application)
+    ctx.user_data.update(
+        {
+            "message_template": "live {username}",
+            "alert_type": "live",
+            "twitch_username": "streamer",
+            "adv_want_collab": True,
+        }
+    )
+    state = await receive_collab_template(update, ctx)
+    assert state == _wz()["COLLAB_NOTIFY_MODE"]
+    assert ctx.user_data.get("notify_on_collab") is True
+    assert ctx.user_data.get("collab_edit_previous") is False
+    notify_texts = [
+        str(c.args[0]) if c.args else str(c.kwargs.get("text") or "")
+        for c in update.effective_message.reply_text.call_args_list
+    ]
+    assert any(
+        t("collab_notify_mode_prompt", loc) in txt
+        for loc in SUPPORTED_LOCALES
+        for txt in notify_texts
+    ), notify_texts
+    opt_cbs = [
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert "collab_notify:toggle:new" in opt_cbs
+    assert "collab_notify:toggle:edit" in opt_cbs
+    assert "collab_notify:next" in opt_cbs
+    # Inline-only screen; Reply Cancel/Back from ConversationHandler covers escape.
+    cap.note_pulse()
+    cap.assert_turn("wizard_collab_notify_mode_screen")
+
+    update, _query = _cb_update(_FREE_UID, "collab_notify:toggle:edit", cap)
+    state = await receive_collab_notify_mode(update, ctx)
+    assert state == _wz()["COLLAB_NOTIFY_MODE"]
+    assert ctx.user_data.get("collab_edit_previous") is True
+    update, _query = _cb_update(_FREE_UID, "collab_notify:toggle:new", cap)
+    state = await receive_collab_notify_mode(update, ctx)
+    assert ctx.user_data.get("collab_edit_previous") is False
+    cap.note_pulse()
+    cap.assert_turn("wizard_collab_notify_mode_exclusive")
+
+    update, _query = _cb_update(_FREE_UID, "collab_notify:toggle:edit", cap)
+    state = await receive_collab_notify_mode(update, ctx)
+    assert ctx.user_data.get("collab_edit_previous") is True
+    update, _query = _cb_update(_FREE_UID, "collab_notify:next", cap)
+    with patch(
+        "handlers.wizard._continue_after_collab_notify_mode",
+        new=AsyncMock(return_value=_wz()["DEST_TYPE"]),
+    ) as cont:
+        state = await receive_collab_notify_mode(update, ctx)
+    assert state == _wz()["DEST_TYPE"]
+    assert ctx.user_data.get("collab_edit_previous") is True
+    cont.assert_awaited()
+    cap.note_pulse()
+    cap.assert_turn("wizard_collab_notify_mode_next")
+
+
 async def _scenario_wizard_top_donations(db) -> None:
     """§2 Extras — top donations (end alert): toggle, OAuth prompt, template step."""
     from handlers.wizard import (
@@ -9352,6 +9428,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_extras_checkboxes(db)
         await _scenario_wizard_save_draft(db)
         await _scenario_wizard_repeats_overlap(db)
+        await _scenario_wizard_collab_notify_mode(db)
         await _scenario_wizard_top_donations(db)
         await _scenario_wizard_button_style(db)
         await _scenario_wizard_image_ask(db)

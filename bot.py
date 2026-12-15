@@ -612,6 +612,7 @@ from handlers.wizard import (
     receive_overlap_options,
     receive_top_donations_template,
     receive_collab_template,
+    receive_collab_notify_mode,
     complete_donationalerts_oauth,
     receive_channel,
     receive_channel_dup,
@@ -877,6 +878,7 @@ logger = logging.getLogger(__name__)
     MULTISTREAM,
     TOP_DONATIONS_TEMPLATE,
     COLLAB_TEMPLATE,
+    COLLAB_NOTIFY_MODE,
     CHAT_BUTTON_ASK,
     DEST_TYPE,
     DEST_STREAMER_TOPIC,
@@ -895,6 +897,7 @@ logger = logging.getLogger(__name__)
     EDIT_SCHEDULE_REMINDER,
     EDIT_SCHEDULE_CANCEL,
     EDIT_COLLAB,
+    EDIT_COLLAB_NOTIFY,
     EDIT_CUSTOM_BUTTONS,
     EDIT_MULTISTREAM,
     ADMIN_MSG_TYPE,
@@ -954,7 +957,7 @@ logger = logging.getLogger(__name__)
     STEAM_LIB_ID,
     STEAM_LIB_MODE,
     STEAM_LIB_SYNC_DAYS,
-) = range(104)
+) = range(106)
 
 def _delay_current_label(minutes: int, lang: str) -> str:
     if minutes <= 0:
@@ -2189,6 +2192,7 @@ async def start_edit_collab(
             query.from_user.id,
             notify_on_collab=False,
             collab_message_template="",
+            collab_edit_previous=False,
         )
         current = db.get_subscription(sub_id, query.from_user.id) or sub
         await _reshow(current)
@@ -2274,6 +2278,7 @@ async def receive_edit_collab(
             owner_id,
             notify_on_collab=False,
             collab_message_template="",
+            collab_edit_previous=False,
         )
         if not ok:
             await update.effective_message.reply_text(t("sub_not_found", lang))
@@ -2291,49 +2296,102 @@ async def receive_edit_collab(
         owner_id,
         notify_on_collab=True,
         collab_message_template=template,
+        collab_edit_previous=False,
     )
     if not ok:
         await update.effective_message.reply_text(t("sub_not_found", lang))
         context.user_data.clear()
         return ConversationHandler.END
 
-    sub = db.get_subscription(sub_id, owner_id)
-    if sub is not None:
-        from handlers.collab import (
-            ensure_collab_for_subscription,
-            maybe_prompt_collab_oauth,
-        )
+    from i18n import collab_notify_mode_keyboard
 
-        err_key = ensure_collab_for_subscription(
-            db, context.application.bot_data["twitch"], sub
-        )
-        if err_key == "collab_needs_oauth":
-            await maybe_prompt_collab_oauth(
-                context.bot,
-                db,
-                context.application.bot_data["twitch"],
-                owner_id,
-                lang,
-            )
-        elif err_key == "collab_login_mismatch":
-            db.update_subscription(
-                sub_id,
-                owner_id,
-                notify_on_collab=False,
-                collab_message_template="",
-            )
-            await update.effective_message.reply_text(t("collab_login_mismatch", lang))
+    context.user_data["collab_edit_previous"] = False
+    await update.effective_message.reply_text(
+        t("edit_collab_notify_mode_prompt", lang, sub_id=sub_num),
+        reply_markup=collab_notify_mode_keyboard(lang, edit_previous=False),
+    )
+    return EDIT_COLLAB_NOTIFY
+
+
+async def receive_edit_collab_notify(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    from i18n import collab_notify_mode_keyboard
+
+    query = update.callback_query
+    await query.answer()
+    lang = _user_lang(context, query.from_user.id)
+    sub_id = context.user_data.get("edit_sub_id")
+    if sub_id is None:
+        return ConversationHandler.END
+    action = (query.data or "").rsplit(":", 1)[-1]
+    if action == "new":
+        context.user_data["collab_edit_previous"] = False
+    elif action == "edit":
+        context.user_data["collab_edit_previous"] = True
+    elif action == "next":
+        edit_previous = bool(context.user_data.get("collab_edit_previous"))
+        db: Database = context.application.bot_data["db"]
+        owner_id = query.from_user.id
+        sub_num = _owner_sub_number(db, owner_id, int(sub_id))
+        if not db.update_subscription(
+            int(sub_id),
+            owner_id,
+            collab_edit_previous=edit_previous,
+        ):
+            await query.edit_message_text(t("sub_not_found", lang))
             context.user_data.clear()
             return ConversationHandler.END
-        elif err_key:
-            await update.effective_message.reply_text(t(err_key, lang))
+        sub = db.get_subscription(int(sub_id), owner_id)
+        if sub is not None:
+            from handlers.collab import (
+                ensure_collab_for_subscription,
+                maybe_prompt_collab_oauth,
+            )
 
-    await update.effective_message.reply_text(
-        t("edit_updated", lang, sub_id=sub_num),
-        reply_markup=_menu(lang, owner_id),
+            err_key = ensure_collab_for_subscription(
+                db, context.application.bot_data["twitch"], sub
+            )
+            if err_key == "collab_needs_oauth":
+                await maybe_prompt_collab_oauth(
+                    context.bot,
+                    db,
+                    context.application.bot_data["twitch"],
+                    owner_id,
+                    lang,
+                )
+            elif err_key == "collab_login_mismatch":
+                db.update_subscription(
+                    int(sub_id),
+                    owner_id,
+                    notify_on_collab=False,
+                    collab_message_template="",
+                    collab_edit_previous=False,
+                )
+                await query.edit_message_text(t("collab_login_mismatch", lang))
+                context.user_data.clear()
+                return ConversationHandler.END
+            elif err_key:
+                await context.bot.send_message(
+                    reply_chat_id(update), t(err_key, lang)
+                )
+        await query.edit_message_text("✓")
+        await context.bot.send_message(
+            reply_chat_id(update),
+            t("edit_updated", lang, sub_id=sub_num),
+            reply_markup=_menu(lang, owner_id),
+        )
+        context.user_data.clear()
+        return ConversationHandler.END
+    else:
+        return EDIT_COLLAB_NOTIFY
+    await query.edit_message_reply_markup(
+        reply_markup=collab_notify_mode_keyboard(
+            lang,
+            edit_previous=bool(context.user_data.get("collab_edit_previous")),
+        )
     )
-    context.user_data.clear()
-    return ConversationHandler.END
+    return EDIT_COLLAB_NOTIFY
 
 
 async def receive_edit_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -4453,6 +4511,14 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                     filters.TEXT & ~filters.COMMAND, receive_collab_template
                 ),
             ],
+            COLLAB_NOTIFY_MODE: [
+                _wiz_cancel,
+                _wiz_back,
+                CallbackQueryHandler(
+                    receive_collab_notify_mode,
+                    pattern=r"^collab_notify:(toggle:new|toggle:edit|next)$",
+                ),
+            ],
             CUSTOM_BUTTONS: [
                 CallbackQueryHandler(
                     receive_wizard_custom_buttons_callback,
@@ -4670,6 +4736,13 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 _wiz_cancel,
                 MessageHandler(
                     filters.TEXT & ~filters.COMMAND, receive_edit_collab
+                ),
+            ],
+            EDIT_COLLAB_NOTIFY: [
+                _wiz_cancel,
+                CallbackQueryHandler(
+                    receive_edit_collab_notify,
+                    pattern=r"^collab_notify:(toggle:new|toggle:edit|next)$",
                 ),
             ],
             EDIT_CUSTOM_BUTTONS: [

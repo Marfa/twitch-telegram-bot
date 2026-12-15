@@ -2138,6 +2138,28 @@ def check_core() -> None:
     assert i18n_t("collab_template_prompt", "ru", placeholders_link="x")
     assert i18n_t("edit_collab_prompt", "ru", sub_id=1, current="x", placeholders_link="x")
     assert i18n_t("advanced_options_collab", "ru")
+    assert i18n_t("collab_notify_mode_prompt", "ru")
+    assert i18n_t("collab_notify_mode_send_new", "ru")
+    assert i18n_t("collab_notify_mode_edit_previous", "ru")
+    assert i18n_t("edit_collab_notify_mode_prompt", "ru", sub_id=1)
+    from i18n import collab_notify_mode_keyboard
+
+    kn_default = collab_notify_mode_keyboard("ru", edit_previous=False)
+    kn_cbs = [
+        b.callback_data
+        for row in kn_default.inline_keyboard
+        for b in row
+    ]
+    assert kn_cbs == [
+        "collab_notify:toggle:new",
+        "collab_notify:toggle:edit",
+        "collab_notify:next",
+    ]
+    assert kn_default.inline_keyboard[0][0].text.startswith("✅")
+    assert kn_default.inline_keyboard[1][0].text.startswith("⬜️")
+    kn_edit = collab_notify_mode_keyboard("ru", edit_previous=True)
+    assert kn_edit.inline_keyboard[0][0].text.startswith("⬜️")
+    assert kn_edit.inline_keyboard[1][0].text.startswith("✅")
     from db import open_database
     import tempfile
 
@@ -2153,13 +2175,15 @@ def check_core() -> None:
             thread_id=None,
             notify_on_collab=True,
             collab_message_template="collab {guest_login}",
+            collab_edit_previous=True,
         )
         sub = db.get_subscription_by_id(sid)
         assert sub is not None
         assert sub.collab_message_template == "collab {guest_login}"
+        assert sub.collab_edit_previous is True
         listed = db.list_collab_subscriptions_for_host("1337")
         assert len(listed) == 1
-        db.update_subscription(sid, 1, collab_message_template="")
+        db.update_subscription(sid, 1, collab_message_template="", collab_edit_previous=False)
         assert db.list_collab_subscriptions_for_host("1337") == []
     gbody = json.dumps(gs_payload).encode()
     gid = "msg-gs-1"
@@ -4784,9 +4808,11 @@ def check_core() -> None:
     with_collab = dict(with_remind)
     with_collab["notify_on_collab"] = True
     with_collab["collab_message_template"] = "with {guest_login}"
+    with_collab["collab_edit_previous"] = True
     end_clears = migrate_sub_fields_for_alert_type(with_collab, "end")
     assert end_clears["notify_on_collab"] is False
     assert end_clears["collab_message_template"] == ""
+    assert end_clears["collab_edit_previous"] is False
 
 
     # message_fx: typing + draft stream with classic fallback
