@@ -1430,10 +1430,15 @@ def _build_subs_list_pages(
     return pages or [(title.strip() or "—", [])]
 
 
-def _steam_sync_list_row(db: Database, owner_id: int, lang: str) -> list[InlineKeyboardButton]:
-    """Toggle Steam library sync when viewing release subscriptions."""
+def _steam_sync_list_row(
+    db: Database, owner_id: int, lang: str, *, list_kind: str
+) -> list[InlineKeyboardButton]:
+    """Toggle Steam library sync when viewing release / discount subscriptions."""
     row = db.get_steam_sync(owner_id)
-    on = bool(row and row.sync_releases and row.period_days > 0)
+    if list_kind == "giveaway_watch":
+        on = bool(row and row.sync_giveaways and row.period_days > 0)
+    else:
+        on = bool(row and row.sync_releases and row.period_days > 0)
     mark = "✅ " if on else "⬜️ "
     return [
         InlineKeyboardButton(
@@ -1459,8 +1464,8 @@ def _subs_list_keyboard(
         rows.extend(_subs_toggle_keyboard(db, owner_id, lang, page_subs))
     if total > 1:
         rows.append(_subs_page_nav_row("list_page", page, total))
-    if actions and list_kind == "release":
-        rows.append(_steam_sync_list_row(db, owner_id, lang))
+    if actions and list_kind in ("release", "giveaway_watch"):
+        rows.append(_steam_sync_list_row(db, owner_id, lang, list_kind=list_kind))
     if actions:
         rows.extend(_subs_action_rows(lang, db, owner_id))
     if not rows:
@@ -1662,16 +1667,21 @@ async def on_list_type(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 async def on_list_steam_sync_toggle(
     update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> None:
-    """Enable/disable Steam library → release sync from My subscriptions."""
+) -> int:
+    """Enable/disable Steam library sync from My subscriptions (releases / discounts)."""
     query = update.callback_query
     if query is None or query.from_user is None:
-        return
+        return ConversationHandler.END
     user_id = query.from_user.id
     lang = _user_lang(context, user_id)
     db: Database = context.application.bot_data["db"]
+    list_kind = context.user_data.get("list_filter_kind")
+    steam_kind = "giveaway" if list_kind == "giveaway_watch" else "release"
     row = db.get_steam_sync(user_id)
-    currently_on = bool(row and row.sync_releases and row.period_days > 0)
+    if steam_kind == "giveaway":
+        currently_on = bool(row and row.sync_giveaways and row.period_days > 0)
+    else:
+        currently_on = bool(row and row.sync_releases and row.period_days > 0)
     if currently_on:
         await query.answer()
         db.upsert_steam_sync(
@@ -1680,8 +1690,8 @@ async def on_list_steam_sync_toggle(
             period_days=row.period_days,
             next_sync_at=row.next_sync_at,
             last_sync_at=row.last_sync_at,
-            sync_giveaways=False,
-            sync_releases=False,
+            sync_giveaways=False if steam_kind == "giveaway" else None,
+            sync_releases=False if steam_kind == "release" else None,
         )
         from handlers.background_jobs import sync_optional_jobs
 
@@ -1706,42 +1716,17 @@ async def on_list_steam_sync_toggle(
                 source="steam_sync_list",
                 feature="twitch_sync",
             )
-            return
-        if not row or not row.steam_id:
-            await query.answer(t("steam_sync_need_import", lang)[:200], show_alert=True)
-            await context.bot.send_message(
-                reply_chat_id(update),
-                t("steam_sync_need_import_hint", lang),
-                reply_markup=InlineKeyboardMarkup(
-                    [
-                        [
-                            InlineKeyboardButton(
-                                t("release_btn_steam_import", lang),
-                                callback_data="rel:steam",
-                            )
-                        ]
-                    ]
-                ),
-            )
-            return
-        await query.answer()
-        db.upsert_steam_sync(
-            owner_id=user_id,
-            steam_id=row.steam_id,
-            period_days=row.period_days or 7,
-            next_sync_at=row.next_sync_at,
-            last_sync_at=row.last_sync_at,
-            sync_giveaways=False,
-            sync_releases=True,
-        )
-        from handlers.background_jobs import sync_optional_jobs
+            return ConversationHandler.END
+        from handlers.steam_library import begin_steam_sync_from_list
 
-        sync_optional_jobs(context.application.job_queue, db)
-    # Refresh current release list page markup.
+        return await begin_steam_sync_from_list(
+            update, context, kind=steam_kind  # type: ignore[arg-type]
+        )
+    # Refresh current list page markup after disable.
     pages = context.user_data.get("list_pages")
     page = int(context.user_data.get("list_page") or 0)
     if not isinstance(pages, list) or not pages:
-        return
+        return ConversationHandler.END
     page = max(0, min(page, len(pages) - 1))
     text, page_subs = pages[page]
     markup = _subs_list_keyboard(
@@ -1752,13 +1737,14 @@ async def on_list_steam_sync_toggle(
         page,
         len(pages),
         actions=True,
-        list_kind="release",
+        list_kind=list_kind if isinstance(list_kind, str) else "release",
     )
     try:
         await query.edit_message_reply_markup(reply_markup=markup)
     except BadRequest as exc:
         if "not modified" not in str(exc).lower():
             raise
+    return ConversationHandler.END
 
 
 _EDIT_ALERT_TYPE_ORDER = (

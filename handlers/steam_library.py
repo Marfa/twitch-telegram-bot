@@ -49,7 +49,7 @@ logger = logging.getLogger(__name__)
 SteamImportKind = Literal["giveaway", "release"]
 
 _SYNC_PERIOD_MIN = 1
-_SYNC_PERIOD_MAX = 30
+_SYNC_PERIOD_MAX = 365
 _DEFAULT_DAYS_BEFORE = 1
 _DEFAULT_DEAL_CUT_MIN = 1  # any Steam discount ≥1% (+ free offers still match)
 _MAX_LIBRARY_GAMES = 2000
@@ -787,6 +787,62 @@ async def start_steam_import_release(
     return await start_steam_import(update, context, kind="release")
 
 
+async def begin_steam_sync_from_list(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    *,
+    kind: SteamImportKind,
+) -> int:
+    """Enable periodic Steam sync from My subscriptions checkbox.
+
+    Asks for SteamID when missing, then sync period, then runs the first import.
+    """
+    query = update.callback_query
+    user = update.effective_user
+    if not user:
+        return ConversationHandler.END
+    db: Database = context.application.bot_data["db"]
+    lang = _user_lang(db, user.id)
+    chat_id = reply_chat_id(update)
+    if not gaugedb.api_configured():
+        text = t("steam_import_unavailable", lang)
+        if query:
+            await query.answer()
+            await context.bot.send_message(chat_id, text)
+        return ConversationHandler.END
+
+    context.user_data["steam_import_kind"] = kind
+    context.user_data["steam_sync_from_list"] = True
+    context.user_data["steam_sync_pending"] = True
+    context.user_data.pop("steam_preview", None)
+
+    saved = db.get_steam_sync(user.id)
+    if query:
+        await query.answer()
+
+    if saved and saved.steam_id:
+        context.user_data["steam_id"] = saved.steam_id
+        hint = t("steam_import_saved_id", lang, steam_id=saved.steam_id)
+        await context.bot.send_message(
+            chat_id,
+            f"{hint}\n\n{t('steam_import_sync_days_prompt', lang)}",
+            reply_markup=_cancel_kb(lang),
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
+        )
+        return _wz()["STEAM_LIB_SYNC_DAYS"]
+
+    prompt = t(_import_prompt_key(kind), lang)
+    await context.bot.send_message(
+        chat_id,
+        prompt,
+        reply_markup=_cancel_kb(lang),
+        parse_mode=ParseMode.HTML,
+        disable_web_page_preview=True,
+    )
+    return _wz()["STEAM_LIB_ID"]
+
+
 async def cancel_steam_import(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> int:
@@ -817,6 +873,7 @@ async def receive_steam_id_text(
         return ConversationHandler.END
     lang = _user_lang(db, user.id)
     kind: SteamImportKind = context.user_data.get("steam_import_kind") or "release"
+    from_list = bool(context.user_data.get("steam_sync_from_list"))
     raw = (update.effective_message.text or "").strip()
     async with request_progress(context.bot, reply_chat_id(update), lang):
         steam_id = await asyncio.to_thread(gaugedb.resolve_steam_id64, raw)
@@ -834,8 +891,23 @@ async def receive_steam_id_text(
                 reply_markup=_cancel_kb(lang),
             )
             return _wz()["STEAM_LIB_ID"]
-        twitch: TwitchClient = context.application.bot_data["twitch"]
-        data = await _collect_candidates(db, twitch, steam_id, lang, kind=kind)
+        data = None
+        if not from_list:
+            twitch: TwitchClient = context.application.bot_data["twitch"]
+            data = await _collect_candidates(db, twitch, steam_id, lang, kind=kind)
+    context.user_data["steam_id"] = steam_id
+    context.user_data["steam_import_kind"] = kind
+
+    # Checkbox enable path: skip once/sync picker, go straight to period.
+    if from_list:
+        context.user_data["steam_sync_pending"] = True
+        await update.effective_message.reply_text(
+            t("steam_import_sync_days_prompt", lang),
+            reply_markup=_cancel_kb(lang),
+        )
+        return _wz()["STEAM_LIB_SYNC_DAYS"]
+
+    assert data is not None
     if not data["status_ok"]:
         data_status = str(data.get("status") or "unavailable")
         key = {
@@ -850,8 +922,6 @@ async def receive_steam_id_text(
     matches = (
         len(data["discounts"]) if kind == "giveaway" else len(data["releases"])
     )
-    context.user_data["steam_id"] = steam_id
-    context.user_data["steam_import_kind"] = kind
     context.user_data["steam_preview"] = {
         "library": data["library"],
         "wishlist": data["wishlist"],

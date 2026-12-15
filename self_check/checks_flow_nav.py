@@ -1498,11 +1498,29 @@ async def _scenario_subscriptions_list_steam_sync(db) -> None:
         "handlers.subscriptions.prem.has_feature",
         new=AsyncMock(return_value=True),
     ), patch("handlers.background_jobs.sync_optional_jobs"):
-        await on_list_steam_sync_toggle(update, ctx)
+        state = await on_list_steam_sync_toggle(update, ctx)
+    from telegram.ext import ConversationHandler
+
+    assert state == ConversationHandler.END
     row = db.get_steam_sync(_FREE_UID)
     assert row is not None and row.sync_releases is False
     query.edit_message_reply_markup.assert_awaited()
     cap.assert_turn("subscriptions_list_steam_sync_off")
+
+    # Re-enable asks for sync period (saved SteamID) and does not flip the flag yet.
+    from bot import STEAM_LIB_SYNC_DAYS
+
+    update, query = _cb_update(_FREE_UID, "list_steam_sync:toggle", cap)
+    with patch(
+        "handlers.subscriptions.prem.has_feature",
+        new=AsyncMock(return_value=True),
+    ), patch("handlers.steam_library.gaugedb.api_configured", return_value=True):
+        state = await on_list_steam_sync_toggle(update, ctx)
+    assert state == STEAM_LIB_SYNC_DAYS
+    row = db.get_steam_sync(_FREE_UID)
+    assert row is not None and row.sync_releases is False
+    assert any(t("steam_import_sync_days_prompt", "ru") in (m or "") for m in cap.texts)
+    cap.assert_turn("subscriptions_list_steam_sync_enable_ask_days")
 
 
 async def _scenario_import(db) -> None:

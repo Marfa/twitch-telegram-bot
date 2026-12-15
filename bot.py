@@ -4024,12 +4024,6 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     )
     app.add_handler(CallbackQueryHandler(schedule_save_token_callback, pattern=r"^sched_save_token:"), group=0)
     app.add_handler(CallbackQueryHandler(on_list_type, pattern=r"^list_type:\w+$"), group=0)
-    app.add_handler(
-        CallbackQueryHandler(
-            on_list_steam_sync_toggle, pattern=r"^list_steam_sync:toggle$"
-        ),
-        group=0,
-    )
     app.add_handler(CallbackQueryHandler(on_list_page, pattern=r"^list_page:\d+$"), group=0)
     app.add_handler(CallbackQueryHandler(on_list_page_noop, pattern=r"^list_page:noop$"), group=0)
     app.add_handler(CallbackQueryHandler(on_edit_type, pattern=r"^edit_type:\w+$"), group=0)
@@ -4348,6 +4342,10 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             CallbackQueryHandler(
                 dm_only_conv_entry(start_steam_import_giveaway),
                 pattern=r"^gv:steam$",
+            ),
+            CallbackQueryHandler(
+                dm_only_conv_entry(on_list_steam_sync_toggle),
+                pattern=r"^list_steam_sync:toggle$",
             ),
             CallbackQueryHandler(
                 dm_only_conv_entry(start_faceit_streamer_wizard),
