@@ -888,6 +888,32 @@ def check_handlers() -> None:
             if db.get_subscription(sid, cap_owner).enabled
         )
         assert still_on == prem.free_active_limit()
+        # Stars grace still entitled: expired stars_until + active grace is not a pause candidate.
+        grace_owner = 56
+        db.upsert_user(grace_owner)
+        db.add_subscription(
+            grace_owner,
+            "gracechan",
+            "56",
+            "hi",
+            "dm",
+            grace_owner,
+            None,
+            enabled=True,
+            notify_on_live=True,
+        )
+        now_ts = int(time.time())
+        db.set_premium_stars(
+            grace_owner,
+            charge_id="stx_grace",
+            until_unix=now_ts - 10,
+            canceled=True,
+            touch_paid_at=False,
+        )
+        db.set_premium_stars_grace_until(grace_owner, now_ts + 3600)
+        assert grace_owner not in prem._unentitled_candidate_user_ids(db)
+        db.set_premium_stars_grace_until(grace_owner, now_ts - 10)
+        assert grace_owner in prem._unentitled_candidate_user_ids(db)
         # Background expire_unentitled_alerts: thread offload + enabled-owners only.
         import asyncio as _asyncio
         import inspect as _insp
