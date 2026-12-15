@@ -119,13 +119,12 @@ def check_knockads_skips_premium_and_already_sent() -> None:
 def check_knockads_privacy_copy() -> None:
     from i18n import t as i18n_t
 
+    # Ads may exist in code but are not promised on the privacy page until live.
     en = i18n_t("privacy_page_body", "en")
     ru = i18n_t("privacy_page_body", "ru")
-    assert "KnockAds" in en and "KnockAds" in ru
-    assert "free users" in en.lower() or "Free users" in en
-    assert "Premium" in en
-    assert "бесплатн" in ru.lower()
-    assert "токен бота" in ru.lower()
+    assert "KnockAds" not in en and "KnockAds" not in ru
+    assert "Developer Services Agreement" in en or "Twitch" in en
+    assert "Twitch" in ru
 
 
 def check_knockads_maybe_send_marks_db() -> None:
