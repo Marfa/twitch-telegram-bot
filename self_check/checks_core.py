@@ -198,6 +198,26 @@ def _check_rgg_land() -> None:
     assert detail["turn"] == "19"
     assert detail["cell"] == "13, 56"
     assert detail["points"] == "-4"
+    assert detail["in_progress"] == "1"
+    assert detail.get("completed_only") != "1"
+    assert "Pedro" in detail["game"]
+    sample_completed = """
+    <h6>Ход <!-- -->20</h6>
+    <p>Клетка:</p><p class="y">1, 1</p>
+    <p>Игры:</p>
+    <svg aria-label="Пройдено"></svg>Old Game</div><div>Steam</div>
+    <h6>Ход <!-- -->19</h6>
+    """
+    done = rgg.parse_player_page(sample_completed)
+    assert done["in_progress"] != "1"
+    assert done["completed_only"] == "1"
+    assert done["game"] == "—"
+    from twitch import helix_is_rgg_non_game_category
+
+    assert helix_is_rgg_non_game_category("509658", "Just Chatting")
+    assert helix_is_rgg_non_game_category("27284", "Retro")
+    assert helix_is_rgg_non_game_category("", "retro")
+    assert not helix_is_rgg_non_game_category("516575", "VALORANT")
     assert rgg.template_has_rgg_placeholder("{username} {rgg_game}")
     assert not rgg.template_has_rgg_placeholder("{username} {game}")
     assert rgg.stream_title_mentions_rgg("вечером RGG Land")
@@ -205,6 +225,11 @@ def _check_rgg_land() -> None:
     assert rgg.stream_title_mentions_rgg("!РГГ ход 19")
     assert not rgg.stream_title_mentions_rgg("просто Just Chatting")
     assert not rgg.stream_title_mentions_rgg("")
+    assert rgg.normalize_rgg_game_title("My Friend Pedro (Steam)") == "My Friend Pedro"
+    assert rgg.normalize_rgg_game_title("Game (EGS) (Steam)") == "Game"
+    assert rgg.normalize_rgg_game_title("—") == ""
+    assert rgg.normalize_rgg_game_title("") == ""
+    assert rgg.normalize_rgg_game_title("Plain Title") == "Plain Title"
     stripped = rgg.strip_rgg_placeholders(
         "{username} live\n{rgg_game}\n{url}\n"
     )
@@ -223,6 +248,70 @@ def _check_rgg_land() -> None:
         assert key in _TEMPLATE_PLACEHOLDERS
     assert "stream_title_mentions_rgg" in _src
     assert "strip_rgg_placeholders" in _src
+    assert "category-change" in _src or "category change" in _src.lower()
+
+    from handlers.rgg_live_update import rgg_game_change_events
+
+    last: dict[str, str] = {}
+    # Prime: first observation must not alert.
+    assert (
+        rgg_game_change_events(
+            last,
+            {"1": "Game A"},
+            primed=False,
+            helix_changed=set(),
+            live_uids={"1"},
+            rgg_title_uids={"1"},
+        )
+        == []
+    )
+    assert last["1"] == "Game A"
+    last["1"] = "Game A"
+    assert rgg_game_change_events(
+        last,
+        {"1": "Game B"},
+        primed=True,
+        helix_changed=set(),
+        live_uids={"1"},
+        rgg_title_uids={"1"},
+    ) == ["1"]
+    assert last["1"] == "Game B"
+    # Helix already fired → sync state, no RGG alert.
+    assert (
+        rgg_game_change_events(
+            last,
+            {"1": "Game C"},
+            primed=True,
+            helix_changed={"1"},
+            live_uids={"1"},
+            rgg_title_uids={"1"},
+        )
+        == []
+    )
+    assert last["1"] == "Game C"
+    # Empty / dash does not advance or alert.
+    assert (
+        rgg_game_change_events(
+            last,
+            {"1": "—"},
+            primed=True,
+            helix_changed=set(),
+            live_uids={"1"},
+            rgg_title_uids={"1"},
+        )
+        == []
+    )
+    assert last["1"] == "Game C"
+    # Offline / title without RGG drops state.
+    rgg_game_change_events(
+        last,
+        {},
+        primed=True,
+        helix_changed=set(),
+        live_uids=set(),
+        rgg_title_uids=set(),
+    )
+    assert "1" not in last
 
 
 def _check_vod_proxy() -> None:
@@ -1921,6 +2010,95 @@ def check_core() -> None:
         == "https://cdn.example/516575.jpg"
     )
     assert resolve_sub_image_photo(cover_sub, {}, _CoverTwitch()) is None
+
+    class _RggCoverTwitch(_CoverTwitch):
+        def resolve_igdb_cover_by_game_name(self, game_name: str = "", **_kw):
+            if "Pedro" in str(game_name or ""):
+                return "https://cdn.example/rgg-pedro.jpg"
+            return None
+
+    import rgg_land as _rgg_cover
+
+    _orig_snap = _rgg_cover.get_player_snapshot
+    try:
+        _rgg_cover.get_player_snapshot = (  # type: ignore[assignment]
+            lambda login, need_turn_cell=True: _rgg_cover.RggPlayerSnapshot(
+                login=login,
+                game="My Friend Pedro (Steam)",
+                in_progress=True,
+            )
+        )
+        assert (
+            resolve_sub_image_photo(
+                cover_sub,
+                {
+                    "title": "RGG Land ход 19",
+                    "user_login": "unclebjorn",
+                    "game_id": "509658",
+                    "game_name": "Just Chatting",
+                },
+                _RggCoverTwitch(),
+            )
+            == "https://cdn.example/rgg-pedro.jpg"
+        )
+        # Helix real game → Helix cover even with RGG title + in-progress.
+        assert (
+            resolve_sub_image_photo(
+                cover_sub,
+                {
+                    "title": "RGG Land ход 19",
+                    "user_login": "unclebjorn",
+                    "game_id": "516575",
+                    "game_name": "VALORANT",
+                },
+                _RggCoverTwitch(),
+            )
+            == "https://cdn.example/516575.jpg"
+        )
+        # Completed-only (no «В процессе») → Helix Just Chatting cover.
+        _rgg_cover.get_player_snapshot = (  # type: ignore[assignment]
+            lambda login, need_turn_cell=True: _rgg_cover.RggPlayerSnapshot(
+                login=login,
+                game="Old Game (Steam)",
+                in_progress=False,
+            )
+        )
+        assert (
+            resolve_sub_image_photo(
+                cover_sub,
+                {
+                    "title": "RGG Land",
+                    "user_login": "unclebjorn",
+                    "game_id": "509658",
+                    "game_name": "Just Chatting",
+                },
+                _RggCoverTwitch(),
+            )
+            == "https://cdn.example/509658.jpg"
+        )
+        # No RGG marker in title → Helix path.
+        _rgg_cover.get_player_snapshot = (  # type: ignore[assignment]
+            lambda login, need_turn_cell=True: _rgg_cover.RggPlayerSnapshot(
+                login=login,
+                game="My Friend Pedro (Steam)",
+                in_progress=True,
+            )
+        )
+        assert (
+            resolve_sub_image_photo(
+                cover_sub,
+                {
+                    "title": "Just Chatting chill",
+                    "user_login": "unclebjorn",
+                    "game_id": "509658",
+                    "game_name": "Just Chatting",
+                },
+                _RggCoverTwitch(),
+            )
+            == "https://cdn.example/509658.jpg"
+        )
+    finally:
+        _rgg_cover.get_player_snapshot = _orig_snap  # type: ignore[assignment]
     ai_sub = type("S", (), {"image_file_id": AI_GAME_COVER_IMAGE_ID})()
     assert (
         resolve_sub_image_photo(

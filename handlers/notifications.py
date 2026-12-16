@@ -1633,6 +1633,14 @@ async def check_streams(context: ContextTypes.DEFAULT_TYPE) -> None:
                 )
                 if uid not in stream_restarts
             ]
+            # RGG category-via-game skips these uids until the next RGG poll tick.
+            if category_changed:
+                from handlers.rgg_live_update import HELIX_CATEGORY_CHANGED_UIDS
+
+                helix_skip = context.application.bot_data.setdefault(
+                    HELIX_CATEGORY_CHANGED_UIDS, set()
+                )
+                helix_skip.update(str(u) for u in category_changed)
             offline_stream_ids = {
                 uid: last_stream_ids.get(uid, "") for uid in went_offline
             }

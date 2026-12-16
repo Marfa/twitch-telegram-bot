@@ -10,11 +10,16 @@ Permission (SoR — keep here if wording changes):
   From: @mar_light (Nuke, RGG)
   Quote: «тяни, если хочешь»
   Scope agreed: rare fetch for live-alert {rgg_*} placeholders (+ edit while live);
-  no per-turn / drop / interaction push alerts; cache; attribution; not affiliated.
+  category-change alerts when the in-progress RGG game changes (title has
+  RGG/РГГ; Helix Just Chatting/Retro or empty; skip if Helix already fired a
+  category change); game-cover may use IGDB art from «В процессе» in that same
+  Helix case (completed-only → Helix cover); no stream category marks / VOD
+  chapters from RGG; no per-turn / drop / interaction push alerts; cache;
+  attribution; not affiliated.
 
 Activation: fill {rgg_*} only when the Twitch stream title contains RGG or РГГ
 (case-insensitive). Otherwise strip {rgg_*} from the template (as if unused) and
-skip scrape / live-edit.
+skip scrape / live-edit. Category-change-via-RGG uses the same title gate.
 """
 from __future__ import annotations
 
@@ -35,6 +40,18 @@ USER_AGENT = "twitchbot.games-rgg-placeholders/1.0 (+https://twitchbot.games)"
 
 # Title markers that unlock {rgg_*} (Latin or Cyrillic).
 _RGG_TITLE_RE = re.compile(r"(?:rgg|ргг)", re.IGNORECASE)
+# Leaderboard cells often look like «My Friend Pedro (Steam)».
+_RGG_PLATFORM_SUFFIX_RE = re.compile(
+    r"\s*\((?:"
+    r"steam|epic(?:\s*games(?:\s*store)?)?|egs|gog|"
+    r"xbox(?:\s*(?:one|series)?(?:\s*[sx])?)?|playstation|ps[45]?|"
+    r"nintendo(?:\s*switch)?|switch|"
+    r"vk\s*play|vkplay|microsoft\s*store|itch\.?io|"
+    r"origin|uplay|ubisoft(?:\s*connect)?|ea\s*app|battle\.?net|"
+    r"amazon|mobile|android|ios|pc|console"
+    r")\)\s*$",
+    re.IGNORECASE,
+)
 
 RGG_PLACEHOLDERS: tuple[str, ...] = (
     "rgg_event",
@@ -76,6 +93,8 @@ class RggPlayerSnapshot:
     points: str = _EMPTY
     rank: str = _EMPTY
     url: str = _EMPTY
+    # True only when player page has aria-label «В процессе» with a game name.
+    in_progress: bool = False
 
     def as_placeholders(self) -> dict[str, str]:
         return {
@@ -98,6 +117,19 @@ def template_has_rgg_placeholder(template: str) -> bool:
 def stream_title_mentions_rgg(title: str | None) -> bool:
     """True if Twitch stream title contains RGG or РГГ (any case)."""
     return bool(_RGG_TITLE_RE.search(str(title or "")))
+
+
+def normalize_rgg_game_title(name: str | None) -> str:
+    """Strip empty/dash and trailing store tags for IGDB name lookup."""
+    text = str(name or "").strip()
+    if not text or text == _EMPTY:
+        return ""
+    while True:
+        nxt = _RGG_PLATFORM_SUFFIX_RE.sub("", text).strip()
+        if nxt == text:
+            break
+        text = nxt
+    return text.strip(" -–—\t")
 
 
 def strip_rgg_placeholders(template: str) -> str:
@@ -228,8 +260,20 @@ def parse_leaderboard(html: str) -> tuple[str, dict[str, dict[str, str]]]:
 
 
 def parse_player_page(html: str) -> dict[str, str]:
-    """Latest turn / cell / in-progress game from /games/{login}."""
-    out = {"turn": _EMPTY, "cell": _EMPTY, "game": _EMPTY, "points": _EMPTY}
+    """Latest turn / cell / in-progress game from /games/{login}.
+
+    ``game`` is filled only from aria-label «В процессе».
+    ``in_progress`` is ``"1"`` when that game is present; ``completed_only`` is
+    ``"1"`` when «Пройдено» exists and there is no in-progress game.
+    """
+    out = {
+        "turn": _EMPTY,
+        "cell": _EMPTY,
+        "game": _EMPTY,
+        "points": _EMPTY,
+        "in_progress": "",
+        "completed_only": "",
+    }
     m = re.search(
         r"<h6[^>]*>\s*Ход\s*(?:<!--\s*-->\s*)?(\d+)\s*</h6>",
         html,
@@ -249,6 +293,7 @@ def parse_player_page(html: str) -> dict[str, str]:
     )
     if pm:
         out["points"] = _strip_tags(pm.group(1)) or _EMPTY
+    has_completed = bool(re.search(r'aria-label="Пройдено"', block))
     im = re.search(r'aria-label="В процессе"([\s\S]{0,600})', block)
     if im:
         # Text nodes after the SVG until the next button/path
@@ -269,6 +314,9 @@ def parse_player_page(html: str) -> dict[str, str]:
             if len(cleaned) > 1 and len(cleaned[1]) <= 12:
                 name = f"{name} ({cleaned[1]})"
             out["game"] = name
+            out["in_progress"] = "1"
+    if has_completed and out["in_progress"] != "1":
+        out["completed_only"] = "1"
     return out
 
 
@@ -320,6 +368,7 @@ def get_player_snapshot(
     turn = cell = _EMPTY
     game = row.get("game") or _EMPTY
     points = row.get("points") or _EMPTY
+    in_progress = False
     if need_turn_cell:
         ph = _fetch_html(f"{GAMES_PATH}/{quote(key, safe='_')}")
         if ph:
@@ -328,8 +377,12 @@ def get_player_snapshot(
             cell = detail.get("cell") or _EMPTY
             if detail.get("points") and detail["points"] != _EMPTY:
                 points = detail["points"]
-            if (not game or game == _EMPTY) and detail.get("game"):
+            # «В процессе» owns the current game; completed-only → not in progress.
+            if detail.get("in_progress") == "1" and detail.get("game"):
                 game = detail["game"]
+                in_progress = True
+            elif detail.get("completed_only") == "1":
+                in_progress = False
     return RggPlayerSnapshot(
         login=raw,
         event=event,
@@ -340,6 +393,7 @@ def get_player_snapshot(
         points=points,
         rank=row.get("rank") or _EMPTY,
         url=url,
+        in_progress=in_progress,
     )
 
 

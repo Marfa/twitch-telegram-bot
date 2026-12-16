@@ -115,6 +115,22 @@ _FALLBACK_GAMES = (
 
 # Twitch Helix category id for Just Chatting (non-game; IGDB summary is unsuitable).
 JUST_CHATTING_GAME_ID = "509658"
+# Non-game Helix categories where RGG Land current game may own the cover.
+RETRO_GAME_ID = "27284"
+_RGG_COVER_HELIX_NON_GAME_IDS = frozenset({JUST_CHATTING_GAME_ID, RETRO_GAME_ID})
+_RGG_COVER_HELIX_NON_GAME_NAMES = frozenset({"just chatting", "retro"})
+
+
+def helix_is_rgg_non_game_category(
+    game_id: str | int | None = "",
+    game_name: str | None = "",
+) -> bool:
+    """True for Helix Just Chatting / Retro (RGG cover may take priority)."""
+    gid = str(game_id or "").strip()
+    if gid and gid in _RGG_COVER_HELIX_NON_GAME_IDS:
+        return True
+    name = str(game_name or "").strip().casefold()
+    return bool(name) and name in _RGG_COVER_HELIX_NON_GAME_NAMES
 
 GAME_COVER_IMAGE_ID = "__game_cover__"
 # BotHub Nano Banana 2 cover from game description — generated at alert send time.
@@ -282,6 +298,53 @@ def box_art_cdn_url(
     return f"https://static-cdn.jtvnw.net/ttv-boxart/{mid}-{width}x{height}.jpg"
 
 
+def _try_rgg_game_cover_url(
+    stream: dict[str, Any] | None,
+    twitch: "TwitchClient",
+) -> str | None:
+    """IGDB cover from RGG «В процессе» when Helix is Just Chatting / Retro.
+
+    Skips when Helix is a real game category, or RGG has only «Пройдено»
+    (no in-progress game) — Helix box art wins then.
+    """
+    resolve = getattr(twitch, "resolve_igdb_cover_by_game_name", None)
+    if not callable(resolve):
+        return None
+    try:
+        import rgg_land as rgg
+    except Exception:
+        return None
+    payload = stream or {}
+    title = str(payload.get("title") or "")
+    if not rgg.stream_title_mentions_rgg(title):
+        return None
+    game_id, game_name = _stream_game_fields(payload)
+    # Empty Helix category: allow RGG; real games keep Helix cover.
+    if (game_id or game_name) and not helix_is_rgg_non_game_category(
+        game_id, game_name
+    ):
+        return None
+    login = str(
+        payload.get("user_login") or payload.get("user_name") or ""
+    ).strip()
+    if not login:
+        return None
+    try:
+        # Player page needed for «В процессе» vs «Пройдено».
+        snap = rgg.get_player_snapshot(login, need_turn_cell=True)
+        if not bool(getattr(snap, "in_progress", False)):
+            return None
+        game = str(getattr(snap, "game", "") or "").strip()
+    except Exception:
+        logger.warning(
+            "RGG game cover snapshot failed login=%s",
+            login[:32],
+            exc_info=True,
+        )
+        return None
+    return resolve(game)
+
+
 def resolve_sub_image_photo(
     sub,
     stream: dict[str, Any] | None,
@@ -298,6 +361,10 @@ def resolve_sub_image_photo(
     if is_game_cover_image(fid):
         if twitch is None:
             return None
+        # RGG Land current game → IGDB dump cover; else Helix category box art.
+        rgg_url = _try_rgg_game_cover_url(stream, twitch)
+        if rgg_url:
+            return rgg_url
         game_id, game_name = _stream_game_fields(stream or {})
         return twitch.resolve_box_art_url(game_id=game_id, game_name=game_name)
     if is_ai_game_cover_image(fid):
@@ -2230,6 +2297,47 @@ class TwitchClient:
         )
         resp.raise_for_status()
         return resp.json().get("data") or []
+
+    def resolve_igdb_cover_by_game_name(self, game_name: str) -> str | None:
+        """Local IGDB dump cover by game title (RGG Land / free-text). Soft-fail."""
+        from igdb_dumps import igdb_image_url
+        import rgg_land as rgg
+
+        name = rgg.normalize_rgg_game_title(game_name)
+        if not name:
+            return None
+        db = self._igdb_db
+        if db is None:
+            return None
+        try:
+            hits = db.igdb_search_games_by_name(name, limit=5)
+        except Exception:
+            logger.exception("IGDB name cover search failed for %s", name[:64])
+            return None
+        if not hits:
+            return None
+        want = name.casefold()
+        exact = [
+            h
+            for h in hits
+            if str(h.get("name") or "").strip().casefold() == want
+        ]
+        pick = exact[0] if exact else hits[0]
+        try:
+            gid = int(pick.get("id") or 0)
+        except (TypeError, ValueError):
+            return None
+        if gid <= 0:
+            return None
+        try:
+            image_id = db.igdb_cover_image_id_for_game(gid)
+        except Exception:
+            logger.exception("IGDB cover by game_id failed id=%s", gid)
+            return None
+        if not image_id:
+            return None
+        url = igdb_image_url(image_id)
+        return url or None
 
     def resolve_box_art_url(
         self,
