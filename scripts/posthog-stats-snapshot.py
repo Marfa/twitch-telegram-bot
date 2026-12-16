@@ -60,6 +60,10 @@ def _send_backfill(stats: SimpleNamespace, when: datetime) -> None:
             "locale_uk": stats.locale_uk,
             "locale_it": stats.locale_it,
             "locale_unset": stats.locale_unset,
+            "max_users": int(getattr(stats, "max_users", 0) or 0),
+            "max_destinations_enabled": int(
+                getattr(stats, "max_destinations_enabled", 0) or 0
+            ),
             "backfill": True,
         },
         timestamp=when,
@@ -182,12 +186,21 @@ def main() -> None:
         print(f"backfilled_days {_backfill_postgres(db)}")
 
     stats = db.get_bot_stats()
+    try:
+        import max_bot
+
+        stats.max_channel_subscribers = max_bot.fetch_official_channel_subscribers()
+    except Exception:
+        stats.max_channel_subscribers = None
     _send_live(stats)
     print(
         "snapshot_sent",
         f"users={stats.users}",
         f"subs={stats.subscriptions_total}",
         f"blocked={stats.blocked_users}",
+        f"max_users={stats.max_users}",
+        f"max_dest={stats.max_destinations_enabled}",
+        f"max_channel={stats.max_channel_subscribers}",
     )
     shutdown_analytics()
 

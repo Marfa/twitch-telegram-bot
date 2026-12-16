@@ -835,7 +835,17 @@ async def _send_growth_report_to_admins(
 
 async def daily_bot_stats_snapshot(context: ContextTypes.DEFAULT_TYPE) -> None:
     db: Database = context.application.bot_data["db"]
-    analytics.capture_bot_stats(db.get_bot_stats())
+    stats = db.get_bot_stats()
+    try:
+        import max_bot
+
+        stats.max_channel_subscribers = await asyncio.to_thread(
+            max_bot.fetch_official_channel_subscribers
+        )
+    except Exception:
+        logger.exception("Max channel subscribers for daily_bot_stats failed")
+        stats.max_channel_subscribers = None
+    analytics.capture_bot_stats(stats)
 
 
 def _format_premium_purchase_line(lang: str, row) -> str:
@@ -1238,6 +1248,53 @@ async def _send_admin_alert(
             "Plain-text resend of %s to admin %s failed: %s", label, admin_id, exc
         )
         return False
+
+
+async def notify_admins_max_comment(
+    application: Application, payload: dict[str, str]
+) -> bool:
+    """Telegram DM to ADMIN_USER_IDS when someone comments on the official Max channel."""
+    from config import ADMIN_USER_IDS
+
+    if not ADMIN_USER_IDS:
+        return True
+    db: Database = application.bot_data["db"]
+    text_raw = (payload.get("text") or "").strip()
+    if not text_raw:
+        return True
+    username = (payload.get("username") or "").strip()
+    name = (payload.get("name") or "").strip()
+    user_id = (payload.get("user_id") or "").strip()
+    if username:
+        author = f"@{html.escape(username)}"
+    elif name:
+        author = html.escape(name)
+    elif user_id:
+        author = f"<code>{html.escape(user_id)}</code>"
+    else:
+        author = "—"
+    channel = html.escape((payload.get("channel_url") or "https://max.ru/channel_twitchbot").strip())
+    post_id = (payload.get("post_id") or "").strip()
+    post_block = (
+        f"\n\nPost: <code>{html.escape(post_id)}</code>" if post_id else ""
+    )
+    delivered = False
+    for admin_id in ADMIN_USER_IDS:
+        lang = db.get_user_locale(admin_id) or DEFAULT_LOCALE
+        text = t(
+            "max_comment_body",
+            lang,
+            title=t("max_comment_title", lang),
+            channel=channel,
+            author=author,
+            text=html.escape(text_raw),
+            post=post_block,
+        )
+        if await _send_admin_alert(
+            application.bot, admin_id, text, label="Max comment"
+        ):
+            delivered = True
+    return delivered
 
 
 async def notify_admins_posthog_issue(

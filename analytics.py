@@ -339,29 +339,37 @@ def capture_exception(
 
 def capture_bot_stats(stats: Any, *, timestamp: Any | None = None) -> None:
     """Snapshot admin BotStats fields as daily_bot_stats (distinct_id=bot_system)."""
+    props: dict[str, Any] = {
+        "users": int(stats.users),
+        "notify_users": int(stats.notify_users),
+        "unique_owners": int(stats.unique_owners),
+        "subscriptions_total": int(stats.subscriptions_total),
+        "subscriptions_enabled": int(stats.subscriptions_enabled),
+        "subscriptions_disabled": int(stats.subscriptions_disabled),
+        "unique_twitch_channels": int(stats.unique_twitch_channels),
+        "premium_paid": int(stats.premium_paid),
+        "blocked_users": int(stats.blocked_users),
+        "sys_updates": int(stats.sys_updates),
+        "sys_availability": int(stats.sys_availability),
+        "sys_other": int(stats.sys_other),
+        "sys_promo": int(getattr(stats, "sys_promo", 0) or 0),
+        "locale_en": int(stats.locale_en),
+        "locale_ru": int(stats.locale_ru),
+        "locale_uk": int(stats.locale_uk),
+        "locale_it": int(stats.locale_it),
+        "locale_unset": int(stats.locale_unset),
+        "max_users": int(getattr(stats, "max_users", 0) or 0),
+        "max_destinations_enabled": int(
+            getattr(stats, "max_destinations_enabled", 0) or 0
+        ),
+    }
+    channel_subs = getattr(stats, "max_channel_subscribers", None)
+    if channel_subs is not None:
+        props["max_channel_subscribers"] = int(channel_subs)
     capture(
         None,
         "daily_bot_stats",
-        {
-            "users": int(stats.users),
-            "notify_users": int(stats.notify_users),
-            "unique_owners": int(stats.unique_owners),
-            "subscriptions_total": int(stats.subscriptions_total),
-            "subscriptions_enabled": int(stats.subscriptions_enabled),
-            "subscriptions_disabled": int(stats.subscriptions_disabled),
-            "unique_twitch_channels": int(stats.unique_twitch_channels),
-            "premium_paid": int(stats.premium_paid),
-            "blocked_users": int(stats.blocked_users),
-            "sys_updates": int(stats.sys_updates),
-            "sys_availability": int(stats.sys_availability),
-            "sys_other": int(stats.sys_other),
-            "sys_promo": int(getattr(stats, "sys_promo", 0) or 0),
-            "locale_en": int(stats.locale_en),
-            "locale_ru": int(stats.locale_ru),
-            "locale_uk": int(stats.locale_uk),
-            "locale_it": int(stats.locale_it),
-            "locale_unset": int(stats.locale_unset),
-        },
+        props,
         timestamp=timestamp,
     )
 
@@ -598,6 +606,9 @@ def _self_check() -> None:
         locale_uk = 0
         locale_it = 0
         locale_unset = 0
+        max_users = 0
+        max_destinations_enabled = 0
+        max_channel_subscribers = None
 
     capture_bot_stats(_Stats())
 

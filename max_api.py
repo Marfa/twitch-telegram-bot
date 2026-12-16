@@ -1029,6 +1029,44 @@ def unsubscribe(
     return data
 
 
+def get_chat(
+    chat_ref: int | str,
+    *,
+    token: str | None = None,
+    session: requests.Session | None = None,
+) -> dict[str, Any]:
+    """GET /chats/{chatId|chatLink} — chat/channel by id or public slug.
+
+    Numeric id → ``/chats/{id}``. Public channel link/slug (``channel_twitchbot``,
+    ``@channel_twitchbot``, or ``https://max.ru/channel_twitchbot``) →
+    ``/chats/{slug}`` (channels only).
+    """
+    path_id = _chat_path_segment(chat_ref)
+    resp = _request(
+        "GET",
+        f"{API_BASE}/chats/{path_id}",
+        headers=_headers(token),
+        session=session,
+    )
+    data = _parse_body(resp)
+    _raise_if_failed(resp, data)
+    return data
+
+
+def _chat_path_segment(chat_ref: int | str) -> str:
+    if isinstance(chat_ref, int):
+        return str(int(chat_ref))
+    raw = str(chat_ref or "").strip()
+    if not raw:
+        raise MaxApiError("chat_ref required", code="proto.payload")
+    if re.fullmatch(r"-?\d+", raw):
+        return str(int(raw))
+    # https://max.ru/channel_twitchbot → channel_twitchbot
+    if "://" in raw or raw.startswith("max.ru/"):
+        raw = raw.rstrip("/").rsplit("/", 1)[-1]
+    return raw.lstrip("@")
+
+
 def get_chat_membership(
     chat_id: int,
     *,

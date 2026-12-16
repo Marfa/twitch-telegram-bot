@@ -231,6 +231,17 @@ MAX_UPDATES_SECRET = os.getenv("MAX_UPDATES_SECRET", "").strip()
 MAX_BOT_USERNAME = (
     os.getenv("MAX_BOT_USERNAME", "").strip().lstrip("@") or "id760403963548_bot"
 )
+# Official Max channel for admin posts + welcome link (public slug, no @).
+MAX_CHANNEL_LINK = (
+    os.getenv("MAX_CHANNEL_LINK", "").strip().lstrip("@") or "channel_twitchbot"
+)
+# Optional numeric chat_id override (from bot_added / GET /chats/{link}).
+# Empty = resolve via MAX_CHANNEL_LINK at send time.
+_MAX_CHANNEL_CHAT_ID_RAW = os.getenv("MAX_CHANNEL_CHAT_ID", "").strip()
+try:
+    MAX_CHANNEL_CHAT_ID = int(_MAX_CHANNEL_CHAT_ID_RAW) if _MAX_CHANNEL_CHAT_ID_RAW else 0
+except ValueError:
+    MAX_CHANNEL_CHAT_ID = 0
 # Telegram bot username for Max onboarding deep links (no @).
 TELEGRAM_BOT_USERNAME = (
     os.getenv("TELEGRAM_BOT_USERNAME", "").strip().lstrip("@") or "twitchbot_game"

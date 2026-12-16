@@ -230,6 +230,7 @@ from handlers.monitoring import (
     monthly_lucky_premium,
     monthly_new_users_report,
     notify_admins_hostkey_login,
+    notify_admins_max_comment,
     notify_admins_posthog_issue,
     poll_polylane_new_issues,
     poll_posthog_inbox_reports,
@@ -3219,6 +3220,15 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         register_chat_webapp(db=db, twitch=twitch)
         register_health_probes(db_ping=db.ping, db=db, twitch=twitch)
         register_max_bot(db)
+        try:
+            from max_bot import register_comment_notify_bridge
+
+            async def on_max_comment(payload: dict[str, str]) -> None:
+                await notify_admins_max_comment(application, payload)
+
+            register_comment_notify_bridge(loop, on_max_comment)
+        except Exception:
+            logger.exception("Max comment notify bridge failed")
         try:
             from max_bot import bootstrap_max_subscription
 

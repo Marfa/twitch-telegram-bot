@@ -6997,6 +6997,15 @@ owner_id, twitch_username, twitch_user_id,
                   )
                 """
             ).fetchone()["c"]
+            max_users = conn.execute(
+                "SELECT COUNT(*) AS c FROM max_users"
+            ).fetchone()["c"]
+            max_destinations_enabled = conn.execute(
+                """
+                SELECT COUNT(*) AS c FROM max_destinations
+                WHERE COALESCE(enabled, 0) = 1
+                """
+            ).fetchone()["c"]
         return BotStats(
             users=int(users),
             notify_users=int(notify),
@@ -7016,6 +7025,8 @@ owner_id, twitch_username, twitch_user_id,
             locale_uk=int(locale_uk),
             locale_it=int(locale_it),
             locale_unset=int(locale_unset),
+            max_users=int(max_users),
+            max_destinations_enabled=int(max_destinations_enabled),
         )
 
     def upsert_twitch_sync(

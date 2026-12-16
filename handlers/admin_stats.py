@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timezone
 
@@ -27,6 +28,8 @@ def _format_stats(stats: BotStats, lang: str, *, trials: list[tuple[int, int]] |
         )
         for user_id, until in trials
     )
+    channel_subs = stats.max_channel_subscribers
+    channel_label = "—" if channel_subs is None else str(int(channel_subs))
     return t(
         "bot_stats",
         lang,
@@ -50,6 +53,9 @@ def _format_stats(stats: BotStats, lang: str, *, trials: list[tuple[int, int]] |
         locale_uk=stats.locale_uk,
         locale_it=stats.locale_it,
         locale_unset=stats.locale_unset,
+        max_users=stats.max_users,
+        max_destinations_enabled=stats.max_destinations_enabled,
+        max_channel_subscribers=channel_label,
     )
 
 
@@ -60,6 +66,15 @@ async def admin_show_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     lang = _user_lang(context, user_id)
     db: Database = context.application.bot_data["db"]
     stats = db.get_bot_stats()
+    try:
+        import max_bot
+
+        stats.max_channel_subscribers = await asyncio.to_thread(
+            max_bot.fetch_official_channel_subscribers
+        )
+    except Exception:
+        logger.exception("Max channel subscribers for admin stats failed")
+        stats.max_channel_subscribers = None
     trials = db.list_active_trial_users()
     await context.bot.send_message(
         reply_chat_id(update),

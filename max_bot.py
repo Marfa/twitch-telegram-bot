@@ -50,6 +50,7 @@ _UPDATE_TYPES = [
     "bot_added",
     "bot_removed",
     "bot_admin_permissions_changed",
+    "comment_created",
 ]
 
 # Onboarding callback payloads (inline_keyboard type=callback).
@@ -63,11 +64,21 @@ _CB_GROUP = "ob:group"
 _db: Database | None = None
 _throttle_lock = threading.Lock()
 _last_send_at: dict[str, float] = {}
+_channel_chat_id_cache: int | None = None
+_comment_loop: Any = None
+_comment_on_event: Any = None
 
 
 def configure(db: Database) -> None:
     global _db
     _db = db
+
+
+def register_comment_notify_bridge(loop: Any, on_event: Any) -> None:
+    """Bridge Max ``comment_created`` → async Telegram admin notify (PTB loop)."""
+    global _comment_loop, _comment_on_event
+    _comment_loop = loop
+    _comment_on_event = on_event
 
 
 def _require_db() -> Database:
@@ -374,6 +385,9 @@ def _process_update(data: dict[str, Any]) -> None:
     if update_type == "message_created":
         _on_message_created(data)
         return
+    if update_type == "comment_created":
+        _on_comment_created(data)
+        return
 
 
 def _on_bot_added(data: dict[str, Any]) -> None:
@@ -384,6 +398,8 @@ def _on_bot_added(data: dict[str, Any]) -> None:
     if chat_id == 0:
         return
     is_channel = bool(data.get("is_channel"))
+    if is_channel:
+        _maybe_cache_official_channel(chat_id)
     try:
         membership = max_api.get_chat_membership(chat_id)
     except max_api.MaxApiError as exc:
@@ -831,14 +847,26 @@ _DEV_TG_URL = "https://t.me/immarfa"
 _CHAT_TG_URL = "https://t.me/themarfa_gaming"
 
 
-def _welcome_community_line() -> str:
-    """RU middle line from Telegram ``start_welcome`` (chat + Twitch)."""
-    from i18n import t
+def _max_channel_url() -> str:
+    from config import MAX_CHANNEL_LINK
 
-    parts = t("start_welcome", "ru").split("\n\n")
-    if len(parts) >= 2:
-        return parts[1].strip()
-    return "Чат @themarfa_gaming | Twitch https://www.twitch.tv/marfapr | Поддержка @immarfa"
+    slug = (MAX_CHANNEL_LINK or "channel_twitchbot").strip().lstrip("@") or "channel_twitchbot"
+    return f"https://max.ru/{slug}"
+
+
+def _max_channel_button_label() -> str:
+    from config import MAX_CHANNEL_LINK
+
+    slug = (MAX_CHANNEL_LINK or "channel_twitchbot").strip().lstrip("@") or "channel_twitchbot"
+    return f"Канал в MAX · {slug}"[:64]
+
+
+def _welcome_community_line() -> str:
+    """RU middle line for Max welcome (official Max channel + Twitch + support)."""
+    return (
+        f"Канал в MAX {_max_channel_url()} | "
+        "Twitch https://www.twitch.tv/marfapr | Поддержка @immarfa"
+    )
 
 
 def _menu_start(_lang: str = "ru") -> tuple[str, list[dict[str, Any]]]:
@@ -851,7 +879,7 @@ def _menu_start(_lang: str = "ru") -> tuple[str, list[dict[str, Any]]]:
         "Выберите, что вам подходит:"
     )
     rows = [
-        [_btn_link("@themarfa_gaming", _CHAT_TG_URL)],
+        [_btn_link(_max_channel_button_label(), _max_channel_url())],
         [_btn_cb("Есть настроенное оповещение", _CB_HAVE)],
         [_btn_cb("Создать оповещение", _CB_NEW)],
     ]
@@ -1077,6 +1105,181 @@ def _err_no_write(lang: str) -> str:
 def _normalize_lang(_locale: str = "") -> str:
     """Max UI is Russian-only (users in Russia)."""
     return "ru"
+
+
+def _official_channel_slug() -> str:
+    from config import MAX_CHANNEL_LINK
+
+    return (MAX_CHANNEL_LINK or "channel_twitchbot").strip().lstrip("@") or "channel_twitchbot"
+
+
+def _maybe_cache_official_channel(chat_id: int) -> None:
+    """If ``chat_id`` is the configured Max channel, remember it for posts/comments."""
+    global _channel_chat_id_cache
+    if chat_id == 0:
+        return
+    from config import MAX_CHANNEL_CHAT_ID
+
+    if MAX_CHANNEL_CHAT_ID and int(MAX_CHANNEL_CHAT_ID) == int(chat_id):
+        _channel_chat_id_cache = int(chat_id)
+        return
+    try:
+        info = max_api.get_chat(chat_id)
+    except max_api.MaxApiError:
+        return
+    link = str(info.get("link") or "").strip().rstrip("/")
+    slug = link.rsplit("/", 1)[-1].lstrip("@").lower() if link else ""
+    if slug == _official_channel_slug().lower():
+        _channel_chat_id_cache = int(chat_id)
+        logger.info("Max official channel chat_id cached from bot_added")
+
+
+def resolve_official_channel_chat_id() -> int:
+    """chat_id of the official Max channel (env override → cache → GET by link)."""
+    global _channel_chat_id_cache
+    from config import MAX_CHANNEL_CHAT_ID
+
+    if MAX_CHANNEL_CHAT_ID:
+        return int(MAX_CHANNEL_CHAT_ID)
+    if _channel_chat_id_cache:
+        return int(_channel_chat_id_cache)
+    slug = _official_channel_slug()
+    info = max_api.get_chat(slug)
+    try:
+        cid = int(info.get("chat_id") or 0)
+    except (TypeError, ValueError):
+        cid = 0
+    if cid == 0:
+        raise max_api.MaxApiError(
+            "official Max channel chat_id missing",
+            code="channel_not_found",
+        )
+    _channel_chat_id_cache = cid
+    return cid
+
+
+def is_official_channel_chat_id(chat_id: int) -> bool:
+    global _channel_chat_id_cache
+    if chat_id == 0:
+        return False
+    from config import MAX_CHANNEL_CHAT_ID
+
+    if MAX_CHANNEL_CHAT_ID and int(chat_id) == int(MAX_CHANNEL_CHAT_ID):
+        return True
+    if _channel_chat_id_cache and int(chat_id) == int(_channel_chat_id_cache):
+        return True
+    try:
+        return int(chat_id) == int(resolve_official_channel_chat_id())
+    except max_api.MaxApiError:
+        try:
+            info = max_api.get_chat(int(chat_id))
+        except max_api.MaxApiError:
+            return False
+        link = str(info.get("link") or "").strip().rstrip("/")
+        slug = link.rsplit("/", 1)[-1].lstrip("@").lower() if link else ""
+        if slug == _official_channel_slug().lower():
+            _channel_chat_id_cache = int(chat_id)
+            return True
+        return False
+
+
+def send_to_official_channel(text: str) -> dict[str, Any]:
+    """POST a plain-text post to the official Max channel. Raises MaxApiError."""
+    ensure_max_ready_for_send()
+    plain = (text or "").strip()
+    if not plain:
+        raise max_api.MaxApiError("empty channel post", code="proto.payload")
+    chat_id = resolve_official_channel_chat_id()
+    return _throttled_send(chat_id=chat_id, text=plain[:4000])
+
+
+def fetch_official_channel_subscribers() -> int | None:
+    """Official Max channel ``participants_count``, or None if Max API unavailable."""
+    try:
+        ensure_max_ready_for_send()
+        chat_id = resolve_official_channel_chat_id()
+        info = max_api.get_chat(chat_id)
+        return int(info.get("participants_count") or 0)
+    except max_api.MaxApiError as exc:
+        logger.warning(
+            "Max channel subscribers unavailable status=%s code=%s",
+            exc.status_code,
+            exc.code,
+        )
+        return None
+    except Exception:
+        logger.exception("Max channel subscribers fetch failed")
+        return None
+
+
+def _on_comment_created(data: dict[str, Any]) -> None:
+    """Notify Telegram admins about new comments on the official Max channel."""
+    message = data.get("message") if isinstance(data.get("message"), dict) else {}
+    sender = message.get("sender") if isinstance(message.get("sender"), dict) else {}
+    body = message.get("body") if isinstance(message.get("body"), dict) else {}
+    recipient = (
+        message.get("recipient") if isinstance(message.get("recipient"), dict) else {}
+    )
+    try:
+        chat_id = int(recipient.get("chat_id") or 0)
+    except (TypeError, ValueError):
+        chat_id = 0
+    if chat_id == 0 or not is_official_channel_chat_id(chat_id):
+        return
+    if sender.get("is_bot"):
+        return
+    text = str(body.get("text") or "").strip()
+    if not text:
+        return
+    try:
+        user_id = int(sender.get("user_id") or 0)
+    except (TypeError, ValueError):
+        user_id = 0
+    username = str(sender.get("username") or "").strip()
+    name = " ".join(
+        p
+        for p in (
+            str(sender.get("first_name") or "").strip(),
+            str(sender.get("last_name") or "").strip(),
+        )
+        if p
+    ).strip()
+    post_id = str(recipient.get("post_id") or "").strip()
+    mid = ""
+    msg_body = body
+    if isinstance(msg_body, dict):
+        mid = str(msg_body.get("mid") or "").strip()
+    payload = {
+        "chat_id": str(chat_id),
+        "user_id": str(user_id) if user_id else "",
+        "username": username,
+        "name": name,
+        "text": text[:2000],
+        "post_id": post_id,
+        "comment_mid": mid,
+        "channel_url": _max_channel_url(),
+    }
+    _schedule_comment_notify(payload)
+
+
+def _schedule_comment_notify(payload: dict[str, str]) -> None:
+    import asyncio
+
+    if _comment_loop is None or _comment_on_event is None:
+        logger.warning("Max comment notify with no bridge registered")
+        return
+    fut = asyncio.run_coroutine_threadsafe(
+        _comment_on_event(payload),
+        _comment_loop,
+    )
+
+    def _done(f: Any) -> None:
+        try:
+            f.result()
+        except Exception:
+            logger.exception("Max comment admin notify failed")
+
+    fut.add_done_callback(_done)
 
 
 def peer_ids_for_destination(dest: Any) -> tuple[int | None, int | None]:

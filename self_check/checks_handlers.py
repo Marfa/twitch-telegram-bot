@@ -1862,6 +1862,8 @@ def check_handlers() -> None:
         )[1].split("async def ", 1)[0]
         assert tr("broadcast_type_other", "ru") == "📢 Прочие"
         assert tr("broadcast_type_other", "en") == "📢 Other"
+        assert tr("broadcast_type_max", "ru") == "📱 Отправка в Max"
+        assert tr("broadcast_type_max", "en") == "📱 Send to Max"
         assert tr("schedule_pick_month", "ru")
         assert tr("schedule_pick_day", "en", month="Sep")
         from i18n import schedule_keyboard, schedule_month_keyboard

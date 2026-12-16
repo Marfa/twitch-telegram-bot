@@ -7639,6 +7639,15 @@ owner_id, twitch_username, twitch_user_id,
                 """
             )
             premium_paid = int(cur.fetchone()["c"])
+            cur.execute("SELECT COUNT(*) AS c FROM max_users")
+            max_users = int(cur.fetchone()["c"])
+            cur.execute(
+                """
+                SELECT COUNT(*) AS c FROM max_destinations
+                WHERE COALESCE(enabled, FALSE) = TRUE
+                """
+            )
+            max_destinations_enabled = int(cur.fetchone()["c"])
         return BotStats(
             users=users,
             notify_users=notify,
@@ -7658,6 +7667,8 @@ owner_id, twitch_username, twitch_user_id,
             locale_uk=locale_uk,
             locale_it=locale_it,
             locale_unset=locale_unset,
+            max_users=max_users,
+            max_destinations_enabled=max_destinations_enabled,
         )
 
     def upsert_twitch_sync(

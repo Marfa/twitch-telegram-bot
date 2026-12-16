@@ -618,6 +618,7 @@ def _check_bootstrap_subscribe() -> None:
                                 )
                                 types = sub.call_args.kwargs.get("update_types") or []
                                 assert "message_callback" in types
+                                assert "comment_created" in types
 
 
 def _check_help_and_commands_payload() -> None:
@@ -660,7 +661,9 @@ def _check_help_and_commands_payload() -> None:
     assert "themarfa_gaming" in help_en
     from i18n import t as tr
 
-    mid = tr("start_welcome", "ru").split("\n\n")[1].strip()
+    mid = max_bot._welcome_community_line()
+    assert "max.ru/channel_twitchbot" in mid
+    assert "t.me/themarfa_gaming" not in mid
     for loc in ("ru", "en", "uk", "it"):
         assert max_bot._normalize_lang(loc) == "ru"
         start_text, start_atts = max_bot._menu_start(loc)
@@ -674,9 +677,11 @@ def _check_help_and_commands_payload() -> None:
             if isinstance(b, dict) and b.get("type") == "link"
         ]
         assert any(
-            "@themarfa_gaming" in str(b.get("text") or "")
-            and "t.me/themarfa_gaming" in str(b.get("url") or "")
+            "max.ru/channel_twitchbot" in str(b.get("url") or "")
             for b in start_links
+        ), loc
+        assert not any(
+            "t.me/themarfa_gaming" in str(b.get("url") or "") for b in start_links
         ), loc
 
 
@@ -711,10 +716,12 @@ def _check_onboard_menu_and_callbacks() -> None:
     import max_bot
 
     assert "message_callback" in max_bot._UPDATE_TYPES
+    assert "comment_created" in max_bot._UPDATE_TYPES
 
     text, atts = max_bot._menu_start("ru")
     assert "Выберите" in text
     assert "Код связи" not in text
+    assert "max.ru/channel_twitchbot" in text
     payloads = {
         b.get("payload")
         for att in atts
@@ -867,4 +874,12 @@ def _check_chat_destination_and_permissions(db) -> None:
             {"is_admin": False, "permissions": []}, is_channel=True
         )
         is False
+    )
+    assert max_api._chat_path_segment(12345) == "12345"
+    assert max_api._chat_path_segment("-100") == "-100"
+    assert max_api._chat_path_segment("channel_twitchbot") == "channel_twitchbot"
+    assert max_api._chat_path_segment("@channel_twitchbot") == "channel_twitchbot"
+    assert (
+        max_api._chat_path_segment("https://max.ru/channel_twitchbot")
+        == "channel_twitchbot"
     )

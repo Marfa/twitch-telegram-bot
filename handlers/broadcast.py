@@ -82,6 +82,8 @@ def _broadcast_type_label(msg_type: str, lang: str) -> str:
         return t("broadcast_type_other", lang)
     if msg_type == "promo":
         return t("broadcast_type_promo", lang)
+    if msg_type == "max":
+        return t("broadcast_type_max", lang)
     return msg_type
 
 
@@ -480,6 +482,8 @@ def _broadcast_recipient_ids(
     msg_type: str,
     recipient_ids: list[int] | None,
 ) -> list[int]:
+    if msg_type == "max":
+        return []
     if recipient_ids is not None:
         return list(recipient_ids)
     if msg_type == "bot_update":
@@ -511,6 +515,14 @@ def _broadcast_offset_groups(
 
 
 def _broadcast_waves(db: Database, item) -> list[tuple[int, datetime]]:
+    # Official Max channel: one post at the scheduled UTC instant (no TZ waves).
+    if getattr(item, "msg_type", "") == "max":
+        due = datetime.fromisoformat(
+            str(item.scheduled_at).replace("Z", "+00:00")
+        )
+        if due.tzinfo is None:
+            due = due.replace(tzinfo=timezone.utc)
+        return [(0, due)]
     user_ids = _broadcast_recipient_ids(
         db, item.msg_type, _parse_broadcast_recipient_ids(item.recipient_ids or "") or None
     )
@@ -629,13 +641,17 @@ async def _maybe_finish_broadcast(
     target_offsets = {offset for offset, _ in waves}
     if not target_offsets.issubset(db.get_broadcast_sent_offsets(item.id)):
         return
-    recipients = _broadcast_recipient_ids(
-        db,
-        item.msg_type,
-        _parse_broadcast_recipient_ids(item.recipient_ids or "") or None,
-    )
-    total = len([uid for uid in recipients if not db.is_bot_blocked(uid)])
-    sent = db.get_broadcast_sent_count(item.id)
+    if item.msg_type == "max":
+        sent = db.get_broadcast_sent_count(item.id)
+        total = 1
+    else:
+        recipients = _broadcast_recipient_ids(
+            db,
+            item.msg_type,
+            _parse_broadcast_recipient_ids(item.recipient_ids or "") or None,
+        )
+        total = len([uid for uid in recipients if not db.is_bot_blocked(uid)])
+        sent = db.get_broadcast_sent_count(item.id)
     await _report_broadcast_done(
         context,
         item.created_by,
@@ -747,6 +763,47 @@ def _kick_broadcast_full(
     return True
 
 
+async def _send_max_channel_broadcast(
+    context: ContextTypes.DEFAULT_TYPE,
+    text: str,
+    *,
+    broadcast_id: int,
+) -> tuple[int, int, int]:
+    """Post one message to the official Max channel. Returns (sent, failed, total)."""
+    import max_api
+    import max_bot
+    from translate import telegram_html_to_plain
+
+    db: Database = context.application.bot_data["db"]
+    item = db.get_scheduled_broadcast(broadcast_id)
+    if item is not None and getattr(item, "sent_at", None):
+        return 1, 0, 1
+    if db.get_broadcast_sent_count(broadcast_id) > 0:
+        return 1, 0, 1
+    plain = telegram_html_to_plain(text or "").strip() or (text or "").strip()
+    try:
+        await asyncio.to_thread(max_bot.send_to_official_channel, plain)
+    except max_api.MaxApiError as exc:
+        logger.warning(
+            "Max channel broadcast %s failed status=%s code=%s",
+            broadcast_id,
+            exc.status_code,
+            exc.code,
+        )
+        metrics.record_broadcast_delivery(
+            msg_type="max", outcome="failed", count=1
+        )
+        return 0, 1, 1
+    except Exception:
+        logger.exception("Max channel broadcast %s failed", broadcast_id)
+        metrics.record_broadcast_delivery(
+            msg_type="max", outcome="failed", count=1
+        )
+        return 0, 1, 1
+    metrics.record_broadcast_delivery(msg_type="max", outcome="sent", count=1)
+    return 1, 0, 1
+
+
 async def _send_admin_broadcast(
     context: ContextTypes.DEFAULT_TYPE,
     msg_type: str,
@@ -757,6 +814,10 @@ async def _send_admin_broadcast(
     recipient_ids: list[int] | None = None,
     utc_offset_filter: int | None = None,
 ) -> tuple[int, int, int]:
+    if msg_type == "max":
+        return await _send_max_channel_broadcast(
+            context, text, broadcast_id=broadcast_id
+        )
     db: Database = context.application.bot_data["db"]
     user_ids = _broadcast_recipient_ids(db, msg_type, recipient_ids)
     user_ids = [uid for uid in user_ids if not db.is_bot_blocked(uid)]

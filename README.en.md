@@ -394,7 +394,7 @@ Optional. Use the **Project API key** (`phc_…`) from Project settings → Proj
 | `logger.warning` / `logger.error` / `exception` | Logs (`service.name=twitch-telegram-bot`, no INFO) |
 | Admin stats snapshot | `daily_bot_stats` event daily at 03:00 UTC |
 
-`daily_bot_stats` properties: `users`, `notify_users`, `unique_owners`, `subscriptions_*`, `unique_twitch_channels`, `premium_paid`, `blocked_users`, `sys_*`, `locale_*`.
+`daily_bot_stats` properties: `users`, `notify_users`, `unique_owners`, `subscriptions_*`, `unique_twitch_channels`, `premium_paid`, `blocked_users`, `sys_*`, `locale_*`, `max_users`, `max_destinations_enabled`, `max_channel_subscribers` (Max channel subscribers when the API is available).
 
 Premium (already in PostHog, Trends / Funnels):
 

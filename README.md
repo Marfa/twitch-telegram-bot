@@ -394,7 +394,7 @@ python main.py
 | `logger.warning` / `logger.error` / `exception` | Logs (`service.name=twitch-telegram-bot`, без INFO) |
 | Снимок админ-статистики | событие `daily_bot_stats` каждый день в 03:00 UTC |
 
-Properties у `daily_bot_stats`: `users`, `notify_users`, `unique_owners`, `subscriptions_*`, `unique_twitch_channels`, `premium_paid`, `blocked_users`, `sys_*`, `locale_*`.
+Properties у `daily_bot_stats`: `users`, `notify_users`, `unique_owners`, `subscriptions_*`, `unique_twitch_channels`, `premium_paid`, `blocked_users`, `sys_*`, `locale_*`, `max_users`, `max_destinations_enabled`, `max_channel_subscribers` (подписчики канала Max, если API доступен).
 
 Premium (уже в PostHog, Trends / Funnels):
 

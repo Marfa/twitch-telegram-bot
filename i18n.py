@@ -3529,6 +3529,12 @@ def admin_type_keyboard(lang: str) -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton(
+                    t("broadcast_type_max", lang),
+                    callback_data="admin_type:max",
+                )
+            ],
+            [
+                InlineKeyboardButton(
                     btn("wizard_cancel", lang), callback_data="admin_type:cancel"
                 )
             ],

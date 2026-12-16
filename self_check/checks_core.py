@@ -891,6 +891,9 @@ def check_core() -> None:
         locale_uk = 0
         locale_it = 0
         locale_unset = 0
+        max_users = 3
+        max_destinations_enabled = 2
+        max_channel_subscribers = 10
 
     analytics_mod.capture_bot_stats(_Stats())
 

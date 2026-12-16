@@ -1142,6 +1142,9 @@ async def _scenario_admin_broadcast(db) -> None:
     ctx = _ctx(application)
     with patch("handlers.broadcast._can_use_admin_tools", return_value=True):
         await admin_broadcast_start(update, ctx)
+    # Type picker includes Max channel post (no audience step).
+    type_texts = "\n".join(cap.texts)
+    assert t("broadcast_type_max", "ru") in type_texts
     cap.assert_turn("admin_broadcast_type")
 
     application, bot = _app(db)
@@ -1161,6 +1164,19 @@ async def _scenario_admin_broadcast(db) -> None:
     with patch("handlers.broadcast._is_admin", return_value=True):
         await admin_select_type(update, ctx)
     cap.assert_turn("admin_broadcast_audience")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, _query = _cb_update(_ADMIN_UID, "admin_type:max", cap)
+    ctx = _ctx(application)
+    with patch("handlers.broadcast._is_admin", return_value=True):
+        state = await admin_select_type(update, ctx)
+    from bot import ADMIN_MSG_TEXT
+
+    assert state == ADMIN_MSG_TEXT
+    cap.assert_turn("admin_broadcast_max_text")
+    assert ctx.user_data.get("admin_msg_type") == "max"
 
 
 async def _scenario_admin_subscription_lookup(db) -> None:
