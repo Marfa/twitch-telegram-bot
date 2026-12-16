@@ -422,10 +422,12 @@ def _alert_chat_button_markup(
                 url = url.replace("{url}", ext_url)
             else:
                 url = url.replace("{url}", twitch_profile_url(login))
-        icon = str(btn_def.get("icon_custom_emoji_id") or "").strip() or None
+        label, icon = cbtn.resolve_button_label_and_icon(
+            btn_def, dest_type=getattr(sub, "dest_type", None)
+        )
         buttons.append(
             cbtn.styled_inline_button(
-                str(btn_def.get("text") or "")[:64],
+                label,
                 url=url,
                 style=style,
                 icon_custom_emoji_id=icon,
@@ -1595,9 +1597,11 @@ def _discord_link_buttons(
                 url = url.replace("{url}", ext_url)
             else:
                 url = url.replace("{url}", twitch_profile_url(login))
-        label = str(btn_def.get("text") or "")[:80]
+        label, _icon = cbtn.resolve_button_label_and_icon(
+            btn_def, dest_type=getattr(sub, "dest_type", None) or "discord"
+        )
         if label and url:
-            out.append((label, url))
+            out.append((label[:80], url))
     if sub.attach_chat_button:
         from chat_webapp import alert_chat_button_url
 

@@ -94,10 +94,43 @@ def _remove_utf16_span(text: str, offset: int, length: int) -> str:
     return (encoded[:start] + encoded[end:]).decode("utf-16-le")
 
 
+# Telegram dests where Bot API can render ``icon_custom_emoji_id``.
+# Channels need a Fragment username on the bot; Discord / Max / webhooks do not.
+_BUTTON_ICON_DEST_TYPES = frozenset({"dm", "group", "channel"})
+
+
+def button_icon_supported(dest_type: str | None) -> bool:
+    return (dest_type or "").strip().lower() in _BUTTON_ICON_DEST_TYPES
+
+
+def resolve_button_label_and_icon(
+    btn: dict[str, str],
+    *,
+    dest_type: str | None = None,
+) -> tuple[str, str | None]:
+    """Return ``(label, icon_custom_emoji_id)`` for alert delivery.
+
+    Premium custom emoji → always left via ``icon_custom_emoji_id`` in DM / group /
+    channel. Non-Telegram dests (Discord, …) get the unicode ``icon_fallback`` on
+    the left instead. Regular unicode emoji stay in ``text`` where the user typed them.
+    """
+    text = str(btn.get("text") or "").strip()
+    icon = str(btn.get("icon_custom_emoji_id") or "").strip() or None
+    fallback = str(btn.get("icon_fallback") or "").strip()
+    if button_icon_supported(dest_type) and icon:
+        return text[:CUSTOM_BUTTON_TEXT_MAX], icon
+    if icon and fallback:
+        # Discord / … — mirror "icon on the left" with the fallback glyph.
+        if not text.startswith(fallback):
+            text = f"{fallback} {text}".strip() if text else fallback
+    return text[:CUSTOM_BUTTON_TEXT_MAX], None
+
+
 def parse_custom_buttons(raw: str | None) -> list[dict[str, str]]:
     """Parse stored JSON into up to CUSTOM_BUTTONS_MAX button dicts.
 
-    Each item: ``text``, ``url``, optional ``icon_custom_emoji_id``.
+    Each item: ``text``, ``url``, optional ``icon_custom_emoji_id`` /
+    ``icon_fallback``.
     """
     if not raw or not str(raw).strip():
         return []
@@ -119,6 +152,9 @@ def parse_custom_buttons(raw: str | None) -> list[dict[str, str]]:
         icon = str(item.get("icon_custom_emoji_id") or "").strip()
         if icon:
             row["icon_custom_emoji_id"] = icon
+        fallback = str(item.get("icon_fallback") or "").strip()
+        if fallback:
+            row["icon_fallback"] = fallback
         out.append(row)
         if len(out) >= CUSTOM_BUTTONS_MAX:
             break
@@ -164,11 +200,10 @@ def parse_button_line(text: str) -> tuple[str, str] | None:
 def parse_button_from_message(message) -> dict[str, str] | None:
     """Parse a user message into a button dict (text/url + optional custom emoji icon).
 
-    Premium custom emoji in the anchor become ``icon_custom_emoji_id`` (Bot API 9.4).
-    Telegram allows only **one** custom emoji per button (as the leading icon) — button
-    ``text`` cannot carry custom-emoji entities. We take the first custom emoji as the
-    icon and strip **all** custom-emoji spans from the label so leftover fallbacks do
-    not render as blue ``abc`` placeholders.
+    Premium custom emoji anywhere in the anchor → ``icon_custom_emoji_id`` (always
+    drawn on the left by Telegram) + ``icon_fallback`` for channel delivery.
+    Only one custom emoji is kept (rightmost if several). All custom-emoji spans
+    are stripped from the label; **regular** unicode emoji stay where typed.
     """
     text = getattr(message, "text", None) or ""
     pipe = text.find("|")
@@ -182,6 +217,7 @@ def parse_button_from_message(message) -> dict[str, str] | None:
         return None
 
     icon_id = ""
+    icon_fallback = ""
     ents = getattr(message, "entities", None) or ()
     pipe_u16 = _utf16_len(text[:pipe])
     candidates: list[tuple[int, int, str]] = []
@@ -197,9 +233,9 @@ def parse_button_from_message(message) -> dict[str, str] | None:
             candidates.append((off, length, cid))
     if candidates:
         candidates.sort(key=lambda row: row[0])
-        first_off, first_len, icon_id = candidates[0]
-        first_glyph = _utf16_slice(text, first_off, first_len).strip()
-        # Remove every custom-emoji span before ``|`` (right-to-left so offsets stay valid).
+        pick_off, pick_len, icon_id = candidates[-1]
+        icon_fallback = _utf16_slice(text, pick_off, pick_len).strip()
+        # Strip every custom-emoji span before ``|`` (regular emoji in text stay).
         without = text
         for off, length, _cid in sorted(
             candidates, key=lambda row: row[0], reverse=True
@@ -208,14 +244,16 @@ def parse_button_from_message(message) -> dict[str, str] | None:
         new_pipe = without.find("|")
         if new_pipe >= 0:
             trimmed = without[:new_pipe].strip()
-            # Label was only custom emoji → keep first fallback glyph (non-empty text).
-            anchor = trimmed if trimmed else (first_glyph or "•")
+            # Label was only custom emoji → keep fallback glyph (non-empty text).
+            anchor = trimmed if trimmed else (icon_fallback or "•")
 
     if len(anchor) > CUSTOM_BUTTON_TEXT_MAX:
         anchor = anchor[:CUSTOM_BUTTON_TEXT_MAX]
     row: dict[str, str] = {"text": anchor, "url": link}
     if icon_id:
         row["icon_custom_emoji_id"] = icon_id
+    if icon_fallback:
+        row["icon_fallback"] = icon_fallback
     return row
 
 

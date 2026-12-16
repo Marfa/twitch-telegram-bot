@@ -1182,12 +1182,14 @@ def check_handlers() -> None:
             )
         )
         # Premium custom emoji in the anchor → icon_custom_emoji_id (Bot API 9.4).
+        from custom_buttons import resolve_button_label_and_icon
+
         emoji_msg = SimpleNamespace(
-            text="😀 Clip | https://example.com",
+            text="Clip 😀 | https://example.com",
             entities=[
                 SimpleNamespace(
                     type="custom_emoji",
-                    offset=0,
+                    offset=5,
                     length=2,  # UTF-16 length of 😀
                     custom_emoji_id="5368324170671202286",
                 )
@@ -1198,16 +1200,41 @@ def check_handlers() -> None:
         assert parsed_icon["text"] == "Clip"
         assert parsed_icon["url"] == "https://example.com"
         assert parsed_icon["icon_custom_emoji_id"] == "5368324170671202286"
+        assert parsed_icon["icon_fallback"] == "😀"
         dumped_icon = dump_custom_buttons([parsed_icon])
         assert parse_custom_buttons(dumped_icon)[0]["icon_custom_emoji_id"] == (
             "5368324170671202286"
         )
+        assert parse_custom_buttons(dumped_icon)[0]["icon_fallback"] == "😀"
         icon_btn = styled_inline_button(
             "Clip",
             url="https://example.com",
             icon_custom_emoji_id="5368324170671202286",
         )
         assert icon_btn.icon_custom_emoji_id == "5368324170671202286"
+        # DM/group/channel: Premium icon on the left (Fragment covers channels).
+        dm_label, dm_icon = resolve_button_label_and_icon(
+            parsed_icon, dest_type="dm"
+        )
+        assert dm_label == "Clip"
+        assert dm_icon == "5368324170671202286"
+        ch_label, ch_icon = resolve_button_label_and_icon(
+            parsed_icon, dest_type="channel"
+        )
+        assert ch_label == "Clip"
+        assert ch_icon == "5368324170671202286"
+        disc_label, disc_icon = resolve_button_label_and_icon(
+            parsed_icon, dest_type="discord"
+        )
+        assert disc_label == "😀 Clip"
+        assert disc_icon is None
+        # Regular unicode emoji stay where the user typed them (not custom_emoji entities).
+        regular = parse_button_from_message(
+            SimpleNamespace(text="Hi 🔥 there | https://example.com", entities=[])
+        )
+        assert regular is not None
+        assert regular["text"] == "Hi 🔥 there"
+        assert "icon_custom_emoji_id" not in regular
         only_emoji_msg = SimpleNamespace(
             text="😀 | https://example.com",
             entities=[
@@ -1223,7 +1250,8 @@ def check_handlers() -> None:
         assert only_emoji is not None
         assert only_emoji["text"] == "😀"
         assert only_emoji["icon_custom_emoji_id"] == "5368324170671202286"
-        # Several custom emoji in the label → one icon, no leftover abc placeholders.
+        assert only_emoji["icon_fallback"] == "😀"
+        # Several custom emoji → rightmost icon, no leftover abc placeholders.
         multi = SimpleNamespace(
             text="Go 😀😁 | https://example.com",
             entities=[
@@ -1244,7 +1272,8 @@ def check_handlers() -> None:
         multi_parsed = parse_button_from_message(multi)
         assert multi_parsed is not None
         assert multi_parsed["text"] == "Go"
-        assert multi_parsed["icon_custom_emoji_id"] == "111"
+        assert multi_parsed["icon_custom_emoji_id"] == "222"
+        assert multi_parsed["icon_fallback"] == "😁"
         assert "😀" not in multi_parsed["text"]
         assert "😁" not in multi_parsed["text"]
         assert "{game_description}" in tr("demo_seed_template", "ru")
