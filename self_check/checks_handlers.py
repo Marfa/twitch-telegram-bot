@@ -1212,7 +1212,7 @@ def check_handlers() -> None:
             icon_custom_emoji_id="5368324170671202286",
         )
         assert icon_btn.icon_custom_emoji_id == "5368324170671202286"
-        # DM/group/channel: Premium icon on the left (Fragment covers channels).
+        # DM/group: Premium icon. Channel/Discord: unicode fallback on the left.
         dm_label, dm_icon = resolve_button_label_and_icon(
             parsed_icon, dest_type="dm"
         )
@@ -1221,8 +1221,8 @@ def check_handlers() -> None:
         ch_label, ch_icon = resolve_button_label_and_icon(
             parsed_icon, dest_type="channel"
         )
-        assert ch_label == "Clip"
-        assert ch_icon == "5368324170671202286"
+        assert ch_label == "😀 Clip"
+        assert ch_icon is None
         disc_label, disc_icon = resolve_button_label_and_icon(
             parsed_icon, dest_type="discord"
         )

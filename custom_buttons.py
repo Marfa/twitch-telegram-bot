@@ -94,9 +94,10 @@ def _remove_utf16_span(text: str, offset: int, length: int) -> str:
     return (encoded[:start] + encoded[end:]).decode("utf-16-le")
 
 
-# Telegram dests where Bot API can render ``icon_custom_emoji_id``.
-# Channels need a Fragment username on the bot; Discord / Max / webhooks do not.
-_BUTTON_ICON_DEST_TYPES = frozenset({"dm", "group", "channel"})
+# Bot API keeps ``icon_custom_emoji_id`` for DM/group when the bot owner has
+# Premium. Channels silently drop it for this bot (verified live) even with
+# multiple ``active_usernames`` — treat channel like Discord: unicode fallback.
+_BUTTON_ICON_DEST_TYPES = frozenset({"dm", "group"})
 
 
 def button_icon_supported(dest_type: str | None) -> bool:
@@ -110,9 +111,11 @@ def resolve_button_label_and_icon(
 ) -> tuple[str, str | None]:
     """Return ``(label, icon_custom_emoji_id)`` for alert delivery.
 
-    Premium custom emoji → always left via ``icon_custom_emoji_id`` in DM / group /
-    channel. Non-Telegram dests (Discord, …) get the unicode ``icon_fallback`` on
-    the left instead. Regular unicode emoji stay in ``text`` where the user typed them.
+    Premium custom emoji → left via ``icon_custom_emoji_id`` in DM / groups.
+    Channels (and Discord / …) get unicode ``icon_fallback`` on the left instead —
+    Telegram strips button icons / custom-emoji entities from channel posts unless
+    the bot truly has Fragment custom-emoji rights (extra usernames alone is not
+    enough in practice). Regular unicode emoji stay in ``text`` where typed.
     """
     text = str(btn.get("text") or "").strip()
     icon = str(btn.get("icon_custom_emoji_id") or "").strip() or None
@@ -120,7 +123,7 @@ def resolve_button_label_and_icon(
     if button_icon_supported(dest_type) and icon:
         return text[:CUSTOM_BUTTON_TEXT_MAX], icon
     if icon and fallback:
-        # Discord / … — mirror "icon on the left" with the fallback glyph.
+        # Channel / Discord / … — mirror "icon on the left" with the fallback glyph.
         if not text.startswith(fallback):
             text = f"{fallback} {text}".strip() if text else fallback
     return text[:CUSTOM_BUTTON_TEXT_MAX], None
