@@ -82,6 +82,7 @@ from i18n import (
     delay_keyboard,
     edit_bool_keyboard,
     edit_options_keyboard,
+    edit_updated_keyboard,
     ignore_keywords_keyboard,
     ignored_words_keyboard,
     is_menu_button,
@@ -1478,7 +1479,7 @@ async def _save_edit_image(
         await context.bot.send_message(
             owner_id,
             t("edit_updated", lang, sub_id=sub_num),
-            reply_markup=_menu(lang, owner_id),
+            reply_markup=edit_updated_keyboard(sub_id, lang),
         )
     context.user_data.clear()
     return ConversationHandler.END
@@ -1565,7 +1566,7 @@ async def delete_edit_image(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     await context.bot.send_message(
         owner_id,
         t("edit_updated", lang, sub_id=sub_num),
-        reply_markup=_menu(lang, owner_id),
+        reply_markup=edit_updated_keyboard(int(sub_id), lang),
     )
     context.user_data.clear()
     return ConversationHandler.END
@@ -1622,7 +1623,7 @@ async def _save_edit_template(
         await context.bot.send_message(
             owner_id,
             t("edit_updated", lang, sub_id=sub_num),
-            reply_markup=_menu(lang, owner_id),
+            reply_markup=edit_updated_keyboard(sub_id, lang),
         )
     # Conversation ends before group=2 offer_twitch_link_wizard; skip that same update.
     if update.update_id is not None:
@@ -1784,7 +1785,7 @@ async def receive_edit_delay(update: Update, context: ContextTypes.DEFAULT_TYPE)
     else:
         await update.effective_message.reply_text(
             t("edit_updated", lang, sub_id=sub_num),
-            reply_markup=_menu(lang, owner_id),
+            reply_markup=edit_updated_keyboard(sub_id, lang),
         )
     context.user_data.clear()
     return ConversationHandler.END
@@ -1882,7 +1883,7 @@ async def start_edit_schedule_reminder(
                 lang,
                 sub_id=_owner_sub_number(db, query.from_user.id, sub_id),
             ),
-            reply_markup=_menu(lang, query.from_user.id),
+            reply_markup=edit_updated_keyboard(sub_id, lang),
         )
         return ConversationHandler.END
 
@@ -1956,7 +1957,7 @@ async def receive_edit_schedule_reminder(
             sync_optional_jobs(context.application.job_queue, db)
         await update.effective_message.reply_text(
             t("edit_updated", lang, sub_id=sub_num),
-            reply_markup=_menu(lang, owner_id),
+            reply_markup=edit_updated_keyboard(sub_id, lang),
         )
     context.user_data.clear()
     return ConversationHandler.END
@@ -2143,7 +2144,7 @@ async def receive_edit_schedule_cancel(
     else:
         await update.effective_message.reply_text(
             t("edit_updated", lang, sub_id=sub_num),
-            reply_markup=_menu(lang, owner_id),
+            reply_markup=edit_updated_keyboard(sub_id, lang),
         )
     context.user_data.clear()
     return ConversationHandler.END
@@ -2286,7 +2287,7 @@ async def receive_edit_collab(
         else:
             await update.effective_message.reply_text(
                 t("edit_updated", lang, sub_id=sub_num),
-                reply_markup=_menu(lang, owner_id),
+                reply_markup=edit_updated_keyboard(sub_id, lang),
             )
         context.user_data.clear()
         return ConversationHandler.END
@@ -2380,7 +2381,7 @@ async def receive_edit_collab_notify(
         await context.bot.send_message(
             reply_chat_id(update),
             t("edit_updated", lang, sub_id=sub_num),
-            reply_markup=_menu(lang, owner_id),
+            reply_markup=edit_updated_keyboard(sub_id, lang),
         )
         context.user_data.clear()
         return ConversationHandler.END
@@ -2435,7 +2436,7 @@ async def receive_edit_template(update: Update, context: ContextTypes.DEFAULT_TY
         else:
             await update.effective_message.reply_text(
                 t("edit_updated", lang, sub_id=sub_num),
-                reply_markup=_menu(lang, owner_id),
+                reply_markup=edit_updated_keyboard(sub_id, lang),
             )
         context.user_data.clear()
         return ConversationHandler.END
@@ -2505,7 +2506,7 @@ async def receive_edit_repeat(update: Update, context: ContextTypes.DEFAULT_TYPE
     else:
         await update.effective_message.reply_text(
             t("edit_updated", lang, sub_id=sub_num),
-            reply_markup=_menu(lang, owner_id),
+            reply_markup=edit_updated_keyboard(sub_id, lang),
         )
     context.user_data.clear()
     return ConversationHandler.END

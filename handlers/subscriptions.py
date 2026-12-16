@@ -80,6 +80,7 @@ from i18n import (
     dest_keyboard,
     dest_label,
     edit_game_options_keyboard,
+    edit_updated_keyboard,
     ignore_keywords_keyboard,
     import_mode_keyboard,
     is_menu_button,
@@ -3532,7 +3533,7 @@ async def receive_edit_game_cooldown(
             return ConversationHandler.END
     await update.effective_message.reply_text(
         t("edit_updated", lang, sub_id=sub_num),
-        reply_markup=_menu(lang, owner_id),
+        reply_markup=edit_updated_keyboard(int(sub_id), lang),
     )
     return ConversationHandler.END
 
@@ -4592,7 +4593,7 @@ async def receive_edit_ignore_keywords(
     else:
         await update.effective_message.reply_text(
             t("edit_updated", lang, sub_id=sub_num),
-            reply_markup=_menu(lang, owner_id),
+            reply_markup=edit_updated_keyboard(sub_id, lang),
         )
     context.user_data.clear()
     return ConversationHandler.END
@@ -4636,7 +4637,7 @@ async def receive_edit_ignore_keywords_skip(
         await context.bot.send_message(
             owner_id,
             t("edit_updated", lang, sub_id=sub_num),
-            reply_markup=_menu(lang, owner_id),
+            reply_markup=edit_updated_keyboard(sub_id, lang),
         )
     context.user_data.clear()
     return ConversationHandler.END
@@ -4796,7 +4797,7 @@ async def receive_edit_repeats(update: Update, context: ContextTypes.DEFAULT_TYP
     else:
         await update.effective_message.reply_text(
             t("edit_updated", lang, sub_id=sub_num),
-            reply_markup=_menu(lang, owner_id),
+            reply_markup=edit_updated_keyboard(sub_id, lang),
         )
     context.user_data.clear()
     return ConversationHandler.END
@@ -4942,7 +4943,7 @@ async def receive_edit_overlap(update: Update, context: ContextTypes.DEFAULT_TYP
             await context.bot.send_message(
                 reply_chat_id(update),
                 t("edit_updated", lang, sub_id=sub_num),
-                reply_markup=_menu(lang, owner_id),
+                reply_markup=edit_updated_keyboard(sub_id, lang),
             )
         context.user_data.clear()
         return ConversationHandler.END
@@ -5315,7 +5316,10 @@ async def on_edit_set(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
     if db.update_subscription(sub_id, query.from_user.id, **kwargs):
         sub_num = _owner_sub_number(db, query.from_user.id, sub_id)
-        await query.edit_message_text(t("edit_updated", lang, sub_id=sub_num))
+        await query.edit_message_text(
+            t("edit_updated", lang, sub_id=sub_num),
+            reply_markup=edit_updated_keyboard(sub_id, lang),
+        )
     else:
         await query.edit_message_text(t("sub_not_found", lang))
 

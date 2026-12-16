@@ -52,6 +52,7 @@ from i18n import (
     schedule_calendar_days_keyboard,
     schedule_keyboard,
     schedule_month_keyboard,
+    edit_updated_keyboard,
     setup_done_keyboard,
     welcome_start_keyboard,
     stream_schedule_confirm_keyboard,
@@ -513,6 +514,11 @@ def _keyboard_samples() -> list[tuple[str, InlineKeyboardMarkup]]:
             "setup_done",
             setup_done_keyboard,
             {"sub_id": _SAMPLE_SUB, "lang": loc},
+        ),
+        (
+            "edit_updated",
+            edit_updated_keyboard,
+            {"sub_id": _SAMPLE_SUB, "lang": loc, "show_test": True},
         ),
         ("welcome_start", welcome_start_keyboard, {"lang": loc}),
         (

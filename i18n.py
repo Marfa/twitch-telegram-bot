@@ -1582,6 +1582,31 @@ def setup_done_keyboard(sub_id: int, lang: str) -> InlineKeyboardMarkup:
     )
 
 
+def edit_updated_keyboard(
+    sub_id: int, lang: str, *, show_test: bool = False
+) -> InlineKeyboardMarkup:
+    """Inline actions on «Subscription updated» (continue edit + optional test)."""
+    rows: list[list[InlineKeyboardButton]] = [
+        [
+            InlineKeyboardButton(
+                btn("edit_continue", lang),
+                callback_data=f"edit:{int(sub_id)}",
+            )
+        ]
+    ]
+    if show_test:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    btn("setup_test_alert", lang),
+                    callback_data=f"setup_test:{int(sub_id)}",
+                )
+            ]
+        )
+    rows.append([dm_main_menu_button(lang)])
+    return InlineKeyboardMarkup(rows)
+
+
 def broadcast_feedback_keyboard(
     broadcast_id: int, up_count: int, down_count: int, lang: str
 ) -> InlineKeyboardMarkup:

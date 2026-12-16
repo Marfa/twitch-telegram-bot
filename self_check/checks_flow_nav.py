@@ -3626,8 +3626,7 @@ async def _scenario_wizard_final_dest_manual_template(db) -> None:
     cap.assert_turn("wizard_final_dest_manual_template_finish")
 
 
-def _markup_has_setup_test(markups, sub_id: int) -> bool:
-    needle = f"setup_test:{int(sub_id)}"
+def _markup_has_callback(markups, needle: str) -> bool:
     return any(
         (b.callback_data or "") == needle
         for m in markups
@@ -3635,6 +3634,14 @@ def _markup_has_setup_test(markups, sub_id: int) -> bool:
         for row in m.inline_keyboard
         for b in row
     )
+
+
+def _markup_has_setup_test(markups, sub_id: int) -> bool:
+    return _markup_has_callback(markups, f"setup_test:{int(sub_id)}")
+
+
+def _markup_has_edit_continue(markups, sub_id: int) -> bool:
+    return _markup_has_callback(markups, f"edit:{int(sub_id)}")
 
 
 async def _scenario_setup_test_alert(db) -> None:
@@ -3728,6 +3735,7 @@ async def _scenario_setup_test_alert(db) -> None:
     assert state == ConversationHandler.END
     assert any("обновлена" in m for m in sent), sent
     assert _markup_has_setup_test(cap.markups, live_id), cap.markups
+    assert _markup_has_edit_continue(cap.markups, live_id), cap.markups
     cap.assert_turn("setup_test_edit_live")
 
     # --- game alert: gate + no button on finish ---

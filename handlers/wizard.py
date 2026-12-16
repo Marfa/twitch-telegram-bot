@@ -78,6 +78,7 @@ from i18n import (
     schedule_live_add_keyboard,
     schedule_reminder_keyboard,
     setup_alert_settings_note,
+    edit_updated_keyboard,
     setup_done_keyboard,
     t,
     template_link_check_keyboard,
@@ -4973,7 +4974,7 @@ async def receive_ignore_keywords_global_toggle(
             await context.bot.send_message(
                 reply_chat_id(update),
                 t("edit_updated", lang, sub_id=sub_num),
-                reply_markup=_menu(lang, owner_id),
+                reply_markup=edit_updated_keyboard(sub_id, lang),
             )
         context.user_data.clear()
         return ConversationHandler.END
@@ -7790,7 +7791,11 @@ async def _finish_subscription(
 
     # Test button only for stream alerts (live / end / category / upcoming).
     show_setup_test = bool(sub_id) and is_stream_setup_test_kind(alert_type or "live")
-    if show_setup_test:
+    if wizard_edit and sub_id:
+        setup_kwargs["reply_markup"] = edit_updated_keyboard(
+            int(sub_id), lang, show_test=show_setup_test
+        )
+    elif show_setup_test:
         setup_kwargs["reply_markup"] = setup_done_keyboard(int(sub_id), lang)
     else:
         setup_kwargs["reply_markup"] = menu_kb
