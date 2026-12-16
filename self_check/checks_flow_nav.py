@@ -1142,9 +1142,15 @@ async def _scenario_admin_broadcast(db) -> None:
     ctx = _ctx(application)
     with patch("handlers.broadcast._can_use_admin_tools", return_value=True):
         await admin_broadcast_start(update, ctx)
-    # Type picker includes Max channel post (no audience step).
-    type_texts = "\n".join(cap.texts)
-    assert t("broadcast_type_max", "ru") in type_texts
+    # Type picker includes Max channel post (no audience step) — on the keyboard.
+    type_btn_texts: list[str] = []
+    for markup in cap.markups:
+        for row in getattr(markup, "inline_keyboard", None) or []:
+            for button in row:
+                label = getattr(button, "text", None)
+                if label:
+                    type_btn_texts.append(str(label))
+    assert t("broadcast_type_max", "ru") in type_btn_texts
     cap.assert_turn("admin_broadcast_type")
 
     application, bot = _app(db)
