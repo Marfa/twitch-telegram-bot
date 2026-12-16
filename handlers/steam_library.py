@@ -795,7 +795,8 @@ async def begin_steam_sync_from_list(
 ) -> int:
     """Enable periodic Steam sync from My subscriptions checkbox.
 
-    Asks for SteamID when missing, then sync period, then runs the first import.
+    Same texts as regular Steam import: SteamID first, then sync period, then
+    the first import (skips the once/sync mode picker).
     """
     query = update.callback_query
     user = update.effective_user
@@ -815,24 +816,15 @@ async def begin_steam_sync_from_list(
     context.user_data["steam_sync_from_list"] = True
     context.user_data["steam_sync_pending"] = True
     context.user_data.pop("steam_preview", None)
+    context.user_data.pop("steam_id", None)
 
     saved = db.get_steam_sync(user.id)
+    hint = ""
+    if saved and saved.steam_id:
+        hint = "\n" + t("steam_import_saved_id", lang, steam_id=saved.steam_id)
+    prompt = t(_import_prompt_key(kind), lang) + hint
     if query:
         await query.answer()
-
-    if saved and saved.steam_id:
-        context.user_data["steam_id"] = saved.steam_id
-        hint = t("steam_import_saved_id", lang, steam_id=saved.steam_id)
-        await context.bot.send_message(
-            chat_id,
-            f"{hint}\n\n{t('steam_import_sync_days_prompt', lang)}",
-            reply_markup=_cancel_kb(lang),
-            parse_mode=ParseMode.HTML,
-            disable_web_page_preview=True,
-        )
-        return _wz()["STEAM_LIB_SYNC_DAYS"]
-
-    prompt = t(_import_prompt_key(kind), lang)
     await context.bot.send_message(
         chat_id,
         prompt,

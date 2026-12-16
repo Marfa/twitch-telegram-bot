@@ -1507,8 +1507,8 @@ async def _scenario_subscriptions_list_steam_sync(db) -> None:
     query.edit_message_reply_markup.assert_awaited()
     cap.assert_turn("subscriptions_list_steam_sync_off")
 
-    # Re-enable asks for sync period (saved SteamID) and does not flip the flag yet.
-    from bot import STEAM_LIB_SYNC_DAYS
+    # Re-enable asks for SteamID first (same prompt as import), then days later.
+    from bot import STEAM_LIB_ID
 
     update, query = _cb_update(_FREE_UID, "list_steam_sync:toggle", cap)
     with patch(
@@ -1516,11 +1516,15 @@ async def _scenario_subscriptions_list_steam_sync(db) -> None:
         new=AsyncMock(return_value=True),
     ), patch("handlers.steam_library.gaugedb.api_configured", return_value=True):
         state = await on_list_steam_sync_toggle(update, ctx)
-    assert state == STEAM_LIB_SYNC_DAYS
+    assert state == STEAM_LIB_ID
     row = db.get_steam_sync(_FREE_UID)
     assert row is not None and row.sync_releases is False
-    assert any(t("steam_import_sync_days_prompt", "ru") in (m or "") for m in cap.texts)
-    cap.assert_turn("subscriptions_list_steam_sync_enable_ask_days")
+    assert any(t("steam_import_prompt", "ru") in (m or "") for m in cap.texts)
+    assert any("76561197960287930" in (m or "") for m in cap.texts)
+    assert not any(
+        t("steam_import_sync_days_prompt", "ru") in (m or "") for m in cap.texts
+    )
+    cap.assert_turn("subscriptions_list_steam_sync_enable_ask_id")
 
 
 async def _scenario_import(db) -> None:
