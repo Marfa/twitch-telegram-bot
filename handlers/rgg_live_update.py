@@ -54,6 +54,9 @@ def rgg_active_subscriptions(
             template = sub.message_template or ""
             if not rgg.template_has_rgg_placeholder(template):
                 continue
+            title = str(stream.get("title") or "")
+            if not rgg.stream_title_mentions_rgg(title):
+                continue
             sub = prem.subscription_for_delivery(db, sub)
             out.append((sub, stream))
     return out

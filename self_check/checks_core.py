@@ -200,6 +200,20 @@ def _check_rgg_land() -> None:
     assert detail["points"] == "-4"
     assert rgg.template_has_rgg_placeholder("{username} {rgg_game}")
     assert not rgg.template_has_rgg_placeholder("{username} {game}")
+    assert rgg.stream_title_mentions_rgg("вечером RGG Land")
+    assert rgg.stream_title_mentions_rgg("стрим ргг зима")
+    assert rgg.stream_title_mentions_rgg("!РГГ ход 19")
+    assert not rgg.stream_title_mentions_rgg("просто Just Chatting")
+    assert not rgg.stream_title_mentions_rgg("")
+    stripped = rgg.strip_rgg_placeholders(
+        "{username} live\n{rgg_game}\n{url}\n"
+    )
+    assert "{rgg_game}" not in stripped
+    assert "{username} live" in stripped and "{url}" in stripped
+    assert rgg.strip_rgg_placeholders("{rgg_event}\n{username}") == "{username}"
+    assert "{rgg_" not in rgg.strip_rgg_placeholders(
+        "{username} · {rgg_game} · {rgg_turn}"
+    )
     empty = rgg.empty_placeholders(login="Foo")
     assert empty["rgg_event"] == "—"
     assert empty["rgg_url"].endswith("/games/foo")
@@ -207,6 +221,8 @@ def _check_rgg_land() -> None:
 
     for key in rgg.RGG_PLACEHOLDERS:
         assert key in _TEMPLATE_PLACEHOLDERS
+    assert "stream_title_mentions_rgg" in _src
+    assert "strip_rgg_placeholders" in _src
 
 
 def _check_vod_proxy() -> None:

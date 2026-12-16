@@ -11,6 +11,10 @@ Permission (SoR — keep here if wording changes):
   Quote: «тяни, если хочешь»
   Scope agreed: rare fetch for live-alert {rgg_*} placeholders (+ edit while live);
   no per-turn / drop / interaction push alerts; cache; attribution; not affiliated.
+
+Activation: fill {rgg_*} only when the Twitch stream title contains RGG or РГГ
+(case-insensitive). Otherwise strip {rgg_*} from the template (as if unused) and
+skip scrape / live-edit.
 """
 from __future__ import annotations
 
@@ -28,6 +32,9 @@ logger = logging.getLogger(__name__)
 BASE_URL = "https://rgg.land"
 GAMES_PATH = "/games"
 USER_AGENT = "twitchbot.games-rgg-placeholders/1.0 (+https://twitchbot.games)"
+
+# Title markers that unlock {rgg_*} (Latin or Cyrillic).
+_RGG_TITLE_RE = re.compile(r"(?:rgg|ргг)", re.IGNORECASE)
 
 RGG_PLACEHOLDERS: tuple[str, ...] = (
     "rgg_event",
@@ -86,6 +93,38 @@ class RggPlayerSnapshot:
 def template_has_rgg_placeholder(template: str) -> bool:
     text = template or ""
     return any(f"{{{key}}}" in text for key in RGG_PLACEHOLDERS)
+
+
+def stream_title_mentions_rgg(title: str | None) -> bool:
+    """True if Twitch stream title contains RGG or РГГ (any case)."""
+    return bool(_RGG_TITLE_RE.search(str(title or "")))
+
+
+def strip_rgg_placeholders(template: str) -> str:
+    """Remove {rgg_*} tokens so the alert reads as if they were never in the template."""
+    out = template or ""
+    for key in sorted(RGG_PLACEHOLDERS, key=len, reverse=True):
+        out = out.replace(f"{{{key}}}", "")
+    # Drop lines that only had RGG placeholders (now blank / whitespace).
+    lines = out.splitlines(keepends=True)
+    kept: list[str] = []
+    for line in lines:
+        if line.strip():
+            kept.append(line)
+        elif kept and kept[-1].endswith("\n"):
+            # skip extra blank lines created by stripping
+            continue
+        elif not kept:
+            continue
+        else:
+            kept.append(line)
+    out = "".join(kept)
+    # Tighten leftover " ·  · " / double spaces on a single line.
+    out = re.sub(r"[ \t]{2,}", " ", out)
+    out = re.sub(r"(?:[ \t]*·[ \t]*){2,}", " · ", out)
+    out = re.sub(r"^[ \t]*·[ \t]*", "", out, flags=re.M)
+    out = re.sub(r"[ \t]*·[ \t]*$", "", out, flags=re.M)
+    return out.strip() + ("\n" if (template or "").endswith("\n") else "")
 
 
 def player_card_url(login: str) -> str:

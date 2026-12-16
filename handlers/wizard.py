@@ -421,14 +421,20 @@ def _render_sub_template(
     import rgg_land as rgg
 
     if rgg.template_has_rgg_placeholder(template):
-        try:
-            for key, val in rgg.placeholder_values(
-                username, template=template
-            ).items():
-                merged.setdefault(key, val)
-        except Exception:
-            for key, val in rgg.empty_placeholders(login=username).items():
-                merged.setdefault(key, val)
+        stream_title = name or str((stream or {}).get("title") or "")
+        # Only scrape/fill when the live title marks the stream as RGG.
+        if rgg.stream_title_mentions_rgg(stream_title):
+            try:
+                for key, val in rgg.placeholder_values(
+                    username, template=template
+                ).items():
+                    merged.setdefault(key, val)
+            except Exception:
+                for key, val in rgg.empty_placeholders(login=username).items():
+                    merged.setdefault(key, val)
+        else:
+            # No RGG/РГГ in title — send as if {rgg_*} were not in the template.
+            template = rgg.strip_rgg_placeholders(template)
     return render_template(
         template,
         username,
