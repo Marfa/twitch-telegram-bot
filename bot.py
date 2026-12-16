@@ -5503,6 +5503,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     from handlers.background_jobs import (
         JOB_CHECK_STREAMS,
         JOB_STREAM_PREVIEWS,
+        JOB_RGG_LIVE_UPDATES,
         install_scheduler_visibility,
         run_job_with_budget,
         sync_optional_jobs,
@@ -5513,6 +5514,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         on_drops_get_alerts,
     )
     from handlers.stream_preview import check_stream_previews
+    from handlers.rgg_live_update import check_rgg_live_updates
 
     app.add_handler(
         CallbackQueryHandler(on_drops_digest_toggle, pattern=r"^drops_digest:toggle$")
@@ -5583,6 +5585,17 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         first=25,
         name=JOB_STREAM_PREVIEWS,
         job_kwargs=_stream_job_kwargs(JOB_STREAM_PREVIEWS, misfire_grace=180),
+    )
+    # RGG Land {rgg_*} live-edit: rare poll while stream online (HTML scrape, cached).
+    _rgg_poll = max(int(CHECK_INTERVAL), 180)
+    app.job_queue.run_repeating(
+        run_job_with_budget(
+            JOB_RGG_LIVE_UPDATES, _rgg_poll, check_rgg_live_updates
+        ),
+        interval=_rgg_poll,
+        first=40,
+        name=JOB_RGG_LIVE_UPDATES,
+        job_kwargs=_stream_job_kwargs(JOB_RGG_LIVE_UPDATES, misfire_grace=_rgg_poll),
     )
     # IGDB release unix dates are midnight UTC; tick at that boundary.
     # Startup run_once catches overdue alerts after deploy/restart.

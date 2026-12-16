@@ -159,6 +159,56 @@ def _check_metrics() -> None:
         ) = saved
 
 
+def _check_rgg_land() -> None:
+    """RGG Land HTML scrape for {rgg_*} placeholders (permission 2026-12-16)."""
+    import rgg_land as rgg
+    from pathlib import Path as _RggPath
+
+    _src = (
+        _RggPath(__file__).resolve().parents[1] / "rgg_land.py"
+    ).read_text(encoding="utf-8")
+    # Gray area: public HTML only; upgrade path = official feed if RGG ships one.
+    assert "rgg.land" in rgg.BASE_URL
+    assert "Upgrade path" in _src
+    assert "mar_light" in _src or "Permission" in _src
+    assert "per-turn" in _src or "interaction" in _src
+
+    sample_games = """
+    <title>Таблица лидеров | RGG Land Зима 2026</title>
+    <tbody>
+    <tr class="MuiTableRow-root mui-1owvmzx"><td class="MuiTableCell-root MuiTableCell-body MuiTableCell-sizeSmall mui-gutycq"><div class="MuiTypography-root MuiTypography-body1 mui-156atab">1</div></td><td class="MuiTableCell-root MuiTableCell-body MuiTableCell-sizeSmall mui-1vekiqx"><a href="https://twitch.tv/unclebjorn">UncleBjorn</a></td><td class="MuiTableCell-root MuiTableCell-body MuiTableCell-sizeSmall mui-hiu67f">168</td><td class="MuiTableCell-root MuiTableCell-body MuiTableCell-sizeSmall mui-hiu67f"><span>-4</span></td><td class="MuiTableCell-root MuiTableCell-body MuiTableCell-sizeSmall mui-oj30zh"><span>My Friend Pedro (Steam)</span></td></tr>
+    </tbody>
+    """
+    event, rows = rgg.parse_leaderboard(sample_games)
+    assert event == "RGG Land Зима 2026"
+    assert rows["unclebjorn"]["rank"] == "1"
+    assert rows["unclebjorn"]["distance"] == "168"
+    assert rows["unclebjorn"]["points"] == "-4"
+    assert "Pedro" in rows["unclebjorn"]["game"]
+
+    sample_player = """
+    <h6>Ход <!-- -->19</h6>
+    <p>Баланс очков на следующий ход<!-- -->:</p><p class="x">-4</p>
+    <p>Клетка:</p><p class="y">13, 56</p>
+    <p>Игры:</p>
+    <svg aria-label="В процессе"></svg>My Friend Pedro</div><div>Steam</div>
+    <h6>Ход <!-- -->18</h6>
+    """
+    detail = rgg.parse_player_page(sample_player)
+    assert detail["turn"] == "19"
+    assert detail["cell"] == "13, 56"
+    assert detail["points"] == "-4"
+    assert rgg.template_has_rgg_placeholder("{username} {rgg_game}")
+    assert not rgg.template_has_rgg_placeholder("{username} {game}")
+    empty = rgg.empty_placeholders(login="Foo")
+    assert empty["rgg_event"] == "—"
+    assert empty["rgg_url"].endswith("/games/foo")
+    from twitch import _TEMPLATE_PLACEHOLDERS
+
+    for key in rgg.RGG_PLACEHOLDERS:
+        assert key in _TEMPLATE_PLACEHOLDERS
+
+
 def _check_vod_proxy() -> None:
     import vod_proxy
 
@@ -466,6 +516,7 @@ def check_core() -> None:
     analytics_mod.capture_exception(RuntimeError("self_check"), user_id=1)
     _check_metrics()
     _check_vod_proxy()
+    _check_rgg_land()
 
     from ai_clips import (
         CHAT_LAG_SEC,
@@ -1583,6 +1634,7 @@ def check_core() -> None:
     from handlers.background_jobs import (
         JOB_CHECK_STREAMS,
         JOB_STREAM_PREVIEWS,
+        JOB_RGG_LIVE_UPDATES,
         install_scheduler_visibility,
     )
     from handlers import notifications as _notif
@@ -1766,8 +1818,10 @@ def check_core() -> None:
     }
     assert JOB_CHECK_STREAMS == "check_streams"
     assert JOB_STREAM_PREVIEWS == "check_stream_previews"
+    assert JOB_RGG_LIVE_UPDATES == "check_rgg_live_updates"
     import bot as _bot_mod
 
+    assert "check_rgg_live_updates" in _inspect.getsource(_bot_mod.build_application)
     assert "STREAM_PREVIEW_REFRESH_SECONDS" in _inspect.getsource(_bot_mod)
     _bot_build = _inspect.getsource(_bot_mod.build_application)
     assert '_stream_job_kwargs("process_scheduled_broadcasts"' in _bot_build
@@ -4395,6 +4449,11 @@ def check_core() -> None:
         assert "{guest_login}" in tr("placeholders_page_body", loc)
         assert "{guest_name}" in tr("placeholders_page_body", loc)
         assert "{guest_url}" in tr("placeholders_page_body", loc)
+        assert "{rgg_event}" in tr("placeholders_page_body", loc)
+        assert "{rgg_game}" in tr("placeholders_page_body", loc)
+        assert "{rgg_turn}" in tr("placeholders_page_body", loc)
+        assert "{rgg_url}" in tr("placeholders_page_body", loc)
+        assert "rgg.land" in tr("rgg_attribution", loc, url="https://rgg.land")
         assert "Twitch Teams" in tr("alert_type_prompt", loc) or "Twitch Team" in tr(
             "alert_type_prompt", loc
         )
@@ -4682,12 +4741,14 @@ def check_core() -> None:
         assert "t.me/themarfa_gaming" in feedback
         assert "pingzen.dev/status/twitchbot" in feedback
         assert 'href="https://www.igdb.com"' in feedback
-        from i18n import gaugedb_attribution, igdb_attribution
+        from i18n import gaugedb_attribution, igdb_attribution, rgg_attribution
 
         attr = igdb_attribution(loc)
         assert 'href="https://www.igdb.com"' in attr
         gdb_attr = gaugedb_attribution(loc)
         assert 'href="https://gaugedb.com"' in gdb_attr
+        rgg_attr = rgg_attribution(loc)
+        assert 'href="https://rgg.land"' in rgg_attr
         assert "{steam_price}" in tr("placeholders_page_body", loc)
         assert "{gaugedb}" in tr("placeholders_page_body", loc)
         if loc == "en":

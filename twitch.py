@@ -3460,6 +3460,14 @@ def _template_values(
         "guest_login": "—",
         "guest_name": "—",
         "guest_url": "—",
+        "rgg_event": "—",
+        "rgg_game": "—",
+        "rgg_turn": "—",
+        "rgg_cell": "—",
+        "rgg_distance": "—",
+        "rgg_points": "—",
+        "rgg_rank": "—",
+        "rgg_url": "—",
     }
     if stream:
         started = stream.get("started_at")
@@ -3542,6 +3550,14 @@ _TEMPLATE_PLACEHOLDERS = (
     "faceit_url",
     "match_id",
     "match_status",
+    "rgg_event",
+    "rgg_game",
+    "rgg_turn",
+    "rgg_cell",
+    "rgg_distance",
+    "rgg_points",
+    "rgg_rank",
+    "rgg_url",
 )
 _STREAM_SNAPSHOT_KEYS = (
     "user_id",

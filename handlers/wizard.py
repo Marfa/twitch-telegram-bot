@@ -418,6 +418,17 @@ def _render_sub_template(
             "faceit_url",
             faceit_api.player_url(nick) if nick and nick != "—" else "—",
         )
+    import rgg_land as rgg
+
+    if rgg.template_has_rgg_placeholder(template):
+        try:
+            for key, val in rgg.placeholder_values(
+                username, template=template
+            ).items():
+                merged.setdefault(key, val)
+        except Exception:
+            for key, val in rgg.empty_placeholders(login=username).items():
+                merged.setdefault(key, val)
     return render_template(
         template,
         username,

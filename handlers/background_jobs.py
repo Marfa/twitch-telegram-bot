@@ -81,6 +81,7 @@ JOB_FOLLOW_MONITOR = "follow_monitor_sync"
 JOB_CHANNEL_STATS = "channel_stats_poll"
 JOB_CHECK_STREAMS = "check_streams"
 JOB_STREAM_PREVIEWS = "check_stream_previews"
+JOB_RGG_LIVE_UPDATES = "check_rgg_live_updates"
 
 
 def install_scheduler_visibility(job_queue: JobQueue | None) -> None:

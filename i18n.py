@@ -141,6 +141,15 @@ def gaugedb_attribution(lang: str, *, url: str | None = None) -> str:
     return t("gaugedb_attribution", lang, url=html.escape(href, quote=True))
 
 
+_RGG_LAND_URL = "https://rgg.land"
+
+
+def rgg_attribution(lang: str, *, url: str | None = None) -> str:
+    """Credit for RGG Land public data used in {rgg_*} placeholders."""
+    href = (url or _RGG_LAND_URL).strip() or _RGG_LAND_URL
+    return t("rgg_attribution", lang, url=html.escape(href, quote=True))
+
+
 # Where the viewer turns platform live notifications off (setup_done note).
 _SETUP_ALERT_SETTINGS_URLS = {
     "kick": "https://kick.com/settings",
