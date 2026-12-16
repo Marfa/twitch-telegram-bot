@@ -684,6 +684,9 @@ def _link_chat_destination(
     dest = _ensure_chat_destination(
         db, max_user_id=max_user_id, chat_id=chat_id, kind=kind
     )
+    if is_channel:
+        # Capture official channel numeric id whenever admins /link there.
+        _maybe_cache_official_channel(int(chat_id))
     code = _issue_link_code(db, max_user_id=max_user_id, dest_id=dest.id)
     msg = _dm_code_text(lang=lang, code=code, kind=kind)
     _throttled_send(chat_id=chat_id, text=msg)
@@ -1113,6 +1116,23 @@ def _official_channel_slug() -> str:
     return (MAX_CHANNEL_LINK or "channel_twitchbot").strip().lstrip("@") or "channel_twitchbot"
 
 
+def remember_official_channel_chat_id(chat_id: int, *, link: str = "") -> None:
+    """Persist numeric official Max channel id (env-less SoR after first discovery)."""
+    global _channel_chat_id_cache
+    cid = int(chat_id or 0)
+    if cid == 0:
+        return
+    _channel_chat_id_cache = cid
+    db = _db
+    if db is None:
+        return
+    try:
+        slug = (link or "").strip() or _official_channel_slug()
+        db.set_max_official_channel_chat_id(cid, link=slug)
+    except Exception:
+        logger.exception("persist Max official channel chat_id failed")
+
+
 def _maybe_cache_official_channel(chat_id: int) -> None:
     """If ``chat_id`` is the configured Max channel, remember it for posts/comments."""
     global _channel_chat_id_cache
@@ -1121,41 +1141,48 @@ def _maybe_cache_official_channel(chat_id: int) -> None:
     from config import MAX_CHANNEL_CHAT_ID
 
     if MAX_CHANNEL_CHAT_ID and int(MAX_CHANNEL_CHAT_ID) == int(chat_id):
-        _channel_chat_id_cache = int(chat_id)
+        remember_official_channel_chat_id(int(chat_id))
         return
     try:
-        info = max_api.get_chat(chat_id)
+        info = max_api.get_chat(int(chat_id))
     except max_api.MaxApiError:
         return
     link = str(info.get("link") or "").strip().rstrip("/")
     slug = link.rsplit("/", 1)[-1].lstrip("@").lower() if link else ""
     if slug == _official_channel_slug().lower():
-        _channel_chat_id_cache = int(chat_id)
-        logger.info("Max official channel chat_id cached from bot_added")
+        remember_official_channel_chat_id(int(chat_id), link=slug)
+        logger.info("Max official channel chat_id cached chat_id=%s", chat_id)
 
 
 def resolve_official_channel_chat_id() -> int:
-    """chat_id of the official Max channel (env override → cache → GET by link)."""
+    """chat_id of the official Max channel (env → memory → DB).
+
+    Max ``GET /chats/{link}`` is broken (404); never resolve by public slug.
+    """
     global _channel_chat_id_cache
     from config import MAX_CHANNEL_CHAT_ID
 
     if MAX_CHANNEL_CHAT_ID:
-        return int(MAX_CHANNEL_CHAT_ID)
+        cid = int(MAX_CHANNEL_CHAT_ID)
+        _channel_chat_id_cache = cid
+        return cid
     if _channel_chat_id_cache:
         return int(_channel_chat_id_cache)
-    slug = _official_channel_slug()
-    info = max_api.get_chat(slug)
-    try:
-        cid = int(info.get("chat_id") or 0)
-    except (TypeError, ValueError):
-        cid = 0
-    if cid == 0:
-        raise max_api.MaxApiError(
-            "official Max channel chat_id missing",
-            code="channel_not_found",
-        )
-    _channel_chat_id_cache = cid
-    return cid
+    db = _db
+    if db is not None:
+        try:
+            stored = db.get_max_official_channel_chat_id()
+        except Exception:
+            stored = None
+            logger.exception("load Max official channel chat_id failed")
+        if stored:
+            _channel_chat_id_cache = int(stored)
+            return int(stored)
+    raise max_api.MaxApiError(
+        "official Max channel chat_id unknown — set MAX_CHANNEL_CHAT_ID "
+        "or send /link in the channel once",
+        code="channel_not_found",
+    )
 
 
 def is_official_channel_chat_id(chat_id: int) -> bool:
@@ -1168,19 +1195,25 @@ def is_official_channel_chat_id(chat_id: int) -> bool:
         return True
     if _channel_chat_id_cache and int(chat_id) == int(_channel_chat_id_cache):
         return True
-    try:
-        return int(chat_id) == int(resolve_official_channel_chat_id())
-    except max_api.MaxApiError:
+    db = _db
+    if db is not None:
         try:
-            info = max_api.get_chat(int(chat_id))
-        except max_api.MaxApiError:
-            return False
-        link = str(info.get("link") or "").strip().rstrip("/")
-        slug = link.rsplit("/", 1)[-1].lstrip("@").lower() if link else ""
-        if slug == _official_channel_slug().lower():
-            _channel_chat_id_cache = int(chat_id)
+            stored = db.get_max_official_channel_chat_id()
+        except Exception:
+            stored = None
+        if stored and int(chat_id) == int(stored):
+            _channel_chat_id_cache = int(stored)
             return True
+    try:
+        info = max_api.get_chat(int(chat_id))
+    except max_api.MaxApiError:
         return False
+    link = str(info.get("link") or "").strip().rstrip("/")
+    slug = link.rsplit("/", 1)[-1].lstrip("@").lower() if link else ""
+    if slug == _official_channel_slug().lower():
+        remember_official_channel_chat_id(int(chat_id), link=slug)
+        return True
+    return False
 
 
 def send_to_official_channel(text: str) -> dict[str, Any]:

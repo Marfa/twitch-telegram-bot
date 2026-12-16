@@ -1267,6 +1267,16 @@ class SqliteDatabase:
         )
         conn.execute(
             """
+            CREATE TABLE IF NOT EXISTS max_official_channel (
+                singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                chat_id INTEGER NOT NULL,
+                link TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS chat_auth (
                 owner_id INTEGER PRIMARY KEY,
                 twitch_user_id TEXT NOT NULL DEFAULT '',
@@ -8394,6 +8404,37 @@ owner_id, twitch_username, twitch_user_id,
                 (int(chat_id),),
             ).fetchone()
         return _row_to_max_destination(row) if row else None
+
+    def get_max_official_channel_chat_id(self) -> int | None:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT chat_id FROM max_official_channel WHERE singleton = 1"
+            ).fetchone()
+        if not row:
+            return None
+        try:
+            cid = int(row["chat_id"] or 0)
+        except (TypeError, ValueError):
+            return None
+        return cid if cid else None
+
+    def set_max_official_channel_chat_id(
+        self, chat_id: int, *, link: str = ""
+    ) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO max_official_channel (singleton, chat_id, link, updated_at)
+                VALUES (1, ?, ?, ?)
+                ON CONFLICT(singleton) DO UPDATE SET
+                    chat_id = excluded.chat_id,
+                    link = excluded.link,
+                    updated_at = excluded.updated_at
+                """,
+                (int(chat_id), (link or "").strip(), now),
+            )
+            conn.commit()
 
     def list_max_destinations(
         self, max_user_id: int, *, enabled_only: bool = False

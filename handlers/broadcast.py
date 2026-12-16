@@ -620,7 +620,7 @@ async def _run_broadcast_offset_wave(
         return
     source_lang = db.get_user_locale(item.created_by) or DEFAULT_LOCALE
     recipients = _parse_broadcast_recipient_ids(item.recipient_ids or "")
-    sent, _failed, _total = await _send_admin_broadcast(
+    sent, failed, _total = await _send_admin_broadcast(
         context,
         item.msg_type,
         item.text,
@@ -629,6 +629,15 @@ async def _run_broadcast_offset_wave(
         recipient_ids=recipients or None,
         utc_offset_filter=utc_offset,
     )
+    # Max channel: one wave — do not burn the offset / mark sent on API failure.
+    if item.msg_type == "max" and sent <= 0:
+        logger.warning(
+            "Max broadcast %s wave failed (sent=%s failed=%s) — not recording offset",
+            item.id,
+            sent,
+            failed,
+        )
+        return
     db.record_broadcast_offset_sent(item.id, utc_offset, sent)
     await _maybe_finish_broadcast(context, item)
 
@@ -644,6 +653,12 @@ async def _maybe_finish_broadcast(
     if item.msg_type == "max":
         sent = db.get_broadcast_sent_count(item.id)
         total = 1
+        if sent <= 0:
+            logger.warning(
+                "Max broadcast %s finish skipped — no successful delivery",
+                item.id,
+            )
+            return
     else:
         recipients = _broadcast_recipient_ids(
             db,
@@ -716,7 +731,7 @@ async def _broadcast_full_task(
             return
         source_lang = db.get_user_locale(item.created_by) or DEFAULT_LOCALE
         recipients = _parse_broadcast_recipient_ids(item.recipient_ids or "")
-        sent, _failed, total = await _send_admin_broadcast(
+        sent, failed, total = await _send_admin_broadcast(
             context,
             item.msg_type,
             item.text,
@@ -724,7 +739,17 @@ async def _broadcast_full_task(
             source_lang=source_lang,
             recipient_ids=recipients or None,
         )
-        db.mark_scheduled_broadcast_sent(broadcast_id)
+        # Max channel blast is one post — do not mark sent when the API call failed
+        # (otherwise admin UI shows done and resend is blocked until manual reset).
+        if item.msg_type == "max" and sent <= 0:
+            logger.warning(
+                "Max broadcast %s not marked sent (sent=%s failed=%s)",
+                broadcast_id,
+                sent,
+                failed,
+            )
+        else:
+            db.mark_scheduled_broadcast_sent(broadcast_id)
         await _report_broadcast_done(
             context,
             item.created_by,

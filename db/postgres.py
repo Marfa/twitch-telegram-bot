@@ -1555,6 +1555,16 @@ class PostgresDatabase:
             )
             cur.execute(
                 """
+                CREATE TABLE IF NOT EXISTS max_official_channel (
+                    singleton SMALLINT PRIMARY KEY CHECK (singleton = 1),
+                    chat_id BIGINT NOT NULL,
+                    link TEXT NOT NULL DEFAULT '',
+                    updated_at TIMESTAMPTZ NOT NULL
+                )
+                """
+            )
+            cur.execute(
+                """
                 CREATE TABLE IF NOT EXISTS chat_auth (
                     owner_id BIGINT PRIMARY KEY,
                     twitch_user_id TEXT NOT NULL DEFAULT '',
@@ -9150,6 +9160,40 @@ owner_id, twitch_username, twitch_user_id,
             )
             row = cur.fetchone()
         return _row_to_max_destination(row) if row else None
+
+    def get_max_official_channel_chat_id(self) -> int | None:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                "SELECT chat_id FROM max_official_channel WHERE singleton = 1"
+            )
+            row = cur.fetchone()
+        if not row:
+            return None
+        try:
+            cid = int(row["chat_id"] or 0)
+        except (TypeError, ValueError):
+            return None
+        return cid if cid else None
+
+    def set_max_official_channel_chat_id(
+        self, chat_id: int, *, link: str = ""
+    ) -> None:
+        now = datetime.now(timezone.utc)
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                INSERT INTO max_official_channel (singleton, chat_id, link, updated_at)
+                VALUES (1, %s, %s, %s)
+                ON CONFLICT (singleton) DO UPDATE SET
+                    chat_id = EXCLUDED.chat_id,
+                    link = EXCLUDED.link,
+                    updated_at = EXCLUDED.updated_at
+                """,
+                (int(chat_id), (link or "").strip(), now),
+            )
+            conn.commit()
 
     def list_max_destinations(
         self, max_user_id: int, *, enabled_only: bool = False
