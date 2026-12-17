@@ -187,6 +187,7 @@ from bot_helpers import (
 from handlers.admin_stats import admin_reload_locales, admin_show_stats, _format_stats
 from handlers.admin_subscription_lookup import (
     admin_cancel_subscription_lookup,
+    admin_more_subscription_lookup,
     admin_pick_subscription_lookup,
     admin_start_subscription_lookup,
     handle_admin_subscription_lookup,
@@ -5440,6 +5441,12 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             admin_pick_subscription_lookup, pattern=r"^admin_sub:pick:\d+$"
+        ),
+        group=0,
+    )
+    app.add_handler(
+        CallbackQueryHandler(
+            admin_more_subscription_lookup, pattern=r"^admin_sub:more:\d+:\d+$"
         ),
         group=0,
     )

@@ -1186,11 +1186,12 @@ async def _scenario_admin_broadcast(db) -> None:
 
 
 async def _scenario_admin_subscription_lookup(db) -> None:
-    """Admin «Подписка»: prompt Cancel + no link preview; miss keeps retry armed."""
+    """Admin «Подписка»: prompt Cancel; first 5 + «Загрузить ещё»; miss keeps retry armed."""
     from telegram.ext import ApplicationHandlerStop
 
     from handlers.admin_subscription_lookup import (
         admin_cancel_subscription_lookup,
+        admin_more_subscription_lookup,
         admin_start_subscription_lookup,
         handle_admin_subscription_lookup,
     )
@@ -1254,9 +1255,20 @@ async def _scenario_admin_subscription_lookup(db) -> None:
     ), miss_calls
     cap.assert_turn("admin_sub_not_found")
 
-    # Follow-up numeric ID must still search without restarting the wizard.
+    # Follow-up numeric ID: first five + «Загрузить ещё», then the sixth.
     target_uid = 424242424
     db.upsert_user(target_uid)
+    for i in range(6):
+        db.add_subscription(
+            owner_id=target_uid,
+            twitch_username=f"streamer{i}",
+            twitch_user_id=str(1000 + i),
+            message_template=f"live {i}",
+            dest_type="dm",
+            chat_id=target_uid,
+            thread_id=None,
+        )
+    sends_before = len(bot.send_message.await_args_list)
     update = _msg_update(_ADMIN_UID, str(target_uid), cap)
     update.effective_message.forward_origin = None
     with patch(
@@ -1268,12 +1280,57 @@ async def _scenario_admin_subscription_lookup(db) -> None:
         except ApplicationHandlerStop:
             pass
     assert "admin_sub_lookup" not in ctx.user_data
-    hit_texts = [
+    page1_calls = bot.send_message.await_args_list[sends_before:]
+    page1_texts = [
         str(c.args[1] if len(c.args) > 1 else c.kwargs.get("text") or "")
-        for c in bot.send_message.await_args_list
+        for c in page1_calls
     ]
-    assert any("Подписок:" in text for text in hit_texts), hit_texts
-    # Result dump has no escape hatch (lookup finished); skip assert_turn.
+    joined1 = "\n".join(page1_texts)
+    assert any("Подписок: 6" in text for text in page1_texts), page1_texts
+    assert "Подписка #1" in joined1 and "Подписка #5" in joined1, page1_texts
+    assert "Подписка #6" not in joined1, page1_texts
+    more_cbs = [
+        b.callback_data
+        for c in page1_calls
+        for row in (
+            getattr(c.kwargs.get("reply_markup"), "inline_keyboard", None) or []
+        )
+        for b in row
+        if getattr(b, "callback_data", None)
+    ]
+    assert f"admin_sub:more:{target_uid}:5" in more_cbs, more_cbs
+    assert any(
+        getattr(b, "text", None) == btn("admin_sub_more", "ru")
+        for c in page1_calls
+        for row in (
+            getattr(c.kwargs.get("reply_markup"), "inline_keyboard", None) or []
+        )
+        for b in row
+    ), page1_calls
+    # Result dump «Загрузить ещё» is not an escape hatch; skip assert_turn.
+    cap.markups.clear()
+    cap.texts.clear()
+
+    sends_before = len(bot.send_message.await_args_list)
+    update, query = _cb_update(
+        _ADMIN_UID, f"admin_sub:more:{target_uid}:5", cap
+    )
+    with patch(
+        "handlers.admin_subscription_lookup._can_use_admin_tools", return_value=True
+    ):
+        await admin_more_subscription_lookup(update, ctx)
+    query.edit_message_reply_markup.assert_awaited()
+    page2_calls = bot.send_message.await_args_list[sends_before:]
+    page2_texts = [
+        str(c.args[1] if len(c.args) > 1 else c.kwargs.get("text") or "")
+        for c in page2_calls
+    ]
+    joined2 = "\n".join(page2_texts)
+    assert "Подписка #6" in joined2, page2_texts
+    assert not any(
+        getattr(c.kwargs.get("reply_markup"), "inline_keyboard", None)
+        for c in page2_calls
+    ), page2_calls
     cap.markups.clear()
     cap.texts.clear()
 

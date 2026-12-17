@@ -133,6 +133,7 @@ _EXTRA_CALLBACKS: tuple[tuple[str, str], ...] = (
     ("ai_sub_retry", "ai_sub:retry"),
     ("ai_sub_cancel", "ai_sub:cancel"),
     ("admin_sub_pick", "admin_sub:pick:123456"),
+    ("admin_sub_more", "admin_sub:more:123456:5"),
     ("admin_sub_cancel", "admin_sub:cancel"),
     ("edit_pick", f"edit:{_SAMPLE_SUB}"),
     ("edit_type", "edit_type:live"),

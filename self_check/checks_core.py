@@ -5495,12 +5495,22 @@ def _check_admin_sub_table() -> None:
     """Admin lookup <pre> table stays two columns on phone width."""
     from handlers.admin_subscription_lookup import (
         _FIELD_LIMITS,
+        _PAGE_SIZE,
         _PRE_LINE_WIDTH,
         _TABLE_FIELDS,
+        _more_markup,
         _render_table,
         _stream_channel_link,
         _stream_platform_key,
     )
+    from i18n import btn
+
+    assert _PAGE_SIZE == 5
+    more_kb = _more_markup(42, 5, "ru")
+    more_row = more_kb.inline_keyboard[0][0]
+    assert more_row.text == btn("admin_sub_more", "ru")
+    assert more_row.callback_data == "admin_sub:more:42:5"
+    assert btn("admin_sub_more", "ru") == "Загрузить ещё"
     from db.models import Subscription
 
     rows = [

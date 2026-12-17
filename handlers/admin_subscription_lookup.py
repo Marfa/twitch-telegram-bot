@@ -36,6 +36,7 @@ logger = logging.getLogger(__name__)
 
 _LOOKUP_FLAG = "admin_sub_lookup"
 _CHUNK_LIMIT = 3800
+_PAGE_SIZE = 5
 # Phone Telegram <pre> ~48 monospace cells; keep name+value on one visual line.
 _PRE_LINE_WIDTH = 48
 _NAME_WIDTH_CAP = 20
@@ -539,11 +540,31 @@ async def _format_sub_block(
     return body
 
 
-async def _send_chunks(bot, chat_id: int, header: str, blocks: list[str]) -> None:
+def _more_markup(target_id: int, next_offset: int, lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    btn("admin_sub_more", lang),
+                    callback_data=f"admin_sub:more:{int(target_id)}:{int(next_offset)}",
+                )
+            ]
+        ]
+    )
+
+
+async def _send_chunks(
+    bot,
+    chat_id: int,
+    header: str,
+    blocks: list[str],
+    *,
+    reply_markup: InlineKeyboardMarkup | None = None,
+) -> None:
     chunk = header
     for block in blocks:
-        candidate = f"{chunk}\n\n{block}"
-        if len(candidate) > _CHUNK_LIMIT and chunk != header:
+        candidate = f"{chunk}\n\n{block}" if chunk else block
+        if len(candidate) > _CHUNK_LIMIT and chunk:
             await bot.send_message(
                 chat_id,
                 chunk,
@@ -553,30 +574,58 @@ async def _send_chunks(bot, chat_id: int, header: str, blocks: list[str]) -> Non
             chunk = block
         else:
             chunk = candidate
+    if not chunk:
+        return
     await bot.send_message(
         chat_id,
         chunk,
         parse_mode=ParseMode.HTML,
         disable_web_page_preview=True,
+        reply_markup=reply_markup,
     )
 
 
 async def _send_lookup_result(
-    bot, chat_id: int, db: Database, target_id: int, lang: str
+    bot,
+    chat_id: int,
+    db: Database,
+    target_id: int,
+    lang: str,
+    *,
+    offset: int = 0,
 ) -> None:
     subs = sorted(db.get_subscriptions_by_owner(target_id), key=lambda s: s.id)
-    header = (
-        f"👤 Пользователь: {await _user_label(bot, target_id)}\n"
-        f"⭐ Premium: {_premium_line(db, target_id)}\n"
-        f"📋 Подписок: {len(subs)}"
-    )
+    total = len(subs)
+    start = max(0, int(offset))
+    page = subs[start : start + _PAGE_SIZE]
+    next_offset = start + len(page)
+    has_more = next_offset < total
+    markup = _more_markup(target_id, next_offset, lang) if has_more else None
+
+    if start == 0:
+        header = (
+            f"👤 Пользователь: {await _user_label(bot, target_id)}\n"
+            f"⭐ Premium: {_premium_line(db, target_id)}\n"
+            f"📋 Подписок: {total}"
+        )
+        if not page:
+            await _send_chunks(bot, chat_id, header, ["Подписок нет."])
+            return
+        blocks = [
+            await _format_sub_block(bot, sub, number)
+            for number, sub in enumerate(page, start + 1)
+        ]
+        await _send_chunks(bot, chat_id, header, blocks, reply_markup=markup)
+        return
+
+    if not page:
+        return
     blocks = [
         await _format_sub_block(bot, sub, number)
-        for number, sub in enumerate(subs, 1)
+        for number, sub in enumerate(page, start + 1)
     ]
-    if not blocks:
-        blocks = ["Подписок нет."]
-    await _send_chunks(bot, chat_id, header, blocks)
+    # Continuation pages: no premium header, just the next subscription blocks.
+    await _send_chunks(bot, chat_id, "", blocks, reply_markup=markup)
 
 
 def _looks_like_user_id(text: str) -> int | None:
@@ -835,4 +884,41 @@ async def admin_pick_subscription_lookup(
         logger.debug("admin lookup pick clear markup failed", exc_info=True)
     await _send_lookup_result(
         context.bot, reply_chat_id(update), db, target_id, lang
+    )
+
+
+async def admin_more_subscription_lookup(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """«Загрузить ещё»: next page of five subscriptions for the same user."""
+    query = update.callback_query
+    if query is None or query.data is None:
+        return
+    user_id = query.from_user.id
+    if not _can_use_admin_tools(user_id):
+        await query.answer()
+        return
+    await query.answer()
+    lang = _user_lang(context, user_id)
+    parts = query.data.split(":")
+    # admin_sub:more:{target_id}:{offset}
+    try:
+        target_id = int(parts[2])
+        offset = int(parts[3])
+    except (IndexError, ValueError):
+        return
+    if target_id <= 0 or offset < 0:
+        return
+    db: Database = context.application.bot_data["db"]
+    try:
+        await query.edit_message_reply_markup(reply_markup=None)
+    except Exception:
+        logger.debug("admin lookup more clear markup failed", exc_info=True)
+    await _send_lookup_result(
+        context.bot,
+        reply_chat_id(update),
+        db,
+        target_id,
+        lang,
+        offset=offset,
     )
