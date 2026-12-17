@@ -34,6 +34,8 @@ from i18n import (
     premium_label_keyboard,
     premium_owned_keyboard,
     premium_promo_keyboard,
+    premium_refund_confirm_keyboard,
+    premium_refund_list_keyboard,
     premium_trial_offer_keyboard,
     premium_trial_winback_keyboard,
     t,
@@ -367,9 +369,11 @@ def _premium_markup(
             show_features=True,
             show_owned=False,
             show_gift=show_gift,
+            show_refund=False,
             user_id=user_id,
         )
     st = prem.get_status(db, user_id)
+    show_refund = prem.user_has_refundable_premium(db, user_id)
     owned_channels = db.list_premium_channels_for_owner(user_id)
     has_owned_channels = bool(owned_channels)
     # Custom 1⭐ (etc.) testers still need pay buttons even with free-chat Premium.
@@ -386,9 +390,10 @@ def _premium_markup(
                 show_features=False,
                 show_owned=has_owned_channels,
                 show_gift=show_gift,
+                show_refund=show_refund,
                 user_id=user_id,
             )
-        if show_gift or has_owned_channels:
+        if show_gift or has_owned_channels or show_refund:
             return premium_actions_keyboard(
                 lang,
                 show_trial=False,
@@ -396,6 +401,7 @@ def _premium_markup(
                 show_features=False,
                 show_owned=has_owned_channels,
                 show_gift=show_gift,
+                show_refund=show_refund,
                 user_id=user_id,
             )
         return None
@@ -406,7 +412,7 @@ def _premium_markup(
         and not st.has_active_features
         and not prem.has_custom_stars_price(user_id)
     ):
-        if show_gift or has_owned_channels:
+        if show_gift or has_owned_channels or show_refund:
             return premium_actions_keyboard(
                 lang,
                 show_trial=False,
@@ -414,6 +420,7 @@ def _premium_markup(
                 show_features=False,
                 show_owned=has_owned_channels,
                 show_gift=show_gift,
+                show_refund=show_refund,
                 user_id=user_id,
             )
         return None
@@ -449,6 +456,7 @@ def _premium_markup(
         show_features=show_features,
         show_owned=show_owned,
         show_gift=show_gift,
+        show_refund=show_refund,
         user_id=user_id,
     )
 
@@ -470,6 +478,60 @@ def _feat_checkout(
         anchor_until=prem.feature_billing_anchor_until(st),
     )
     return charge, period, prorate_until, monthly
+
+
+def _purchase_refund_name(purchase, lang: str) -> str:
+    kind = str(getattr(purchase, "kind", "") or "")
+    features = str(getattr(purchase, "features", "") or "").strip()
+    if kind == "feat":
+        from config import PREMIUM_FREE_ACTIVE_LIMIT
+
+        names = []
+        for fid in [p.strip() for p in features.split(",") if p.strip()]:
+            names.append(
+                t(
+                    prem.feature_label_key(fid),
+                    lang,
+                    free_limit=PREMIUM_FREE_ACTIVE_LIMIT,
+                )
+            )
+        name = ", ".join(names) if names else features or t("premium_refund_name_plan", lang)
+        return t("premium_refund_name_feat", lang, name=name)
+    if kind == "channel":
+        return t(
+            "premium_refund_name_channel",
+            lang,
+            channel=features or "—",
+        )
+    return t(prem.purchase_refund_label_key(kind), lang)
+
+
+def _refund_list_items(db: Database, user_id: int, lang: str) -> list[tuple[int, str]]:
+    items: list[tuple[int, str]] = []
+    for row in prem.list_user_refundable_purchases(db, user_id):
+        name = _purchase_refund_name(row, lang)
+        label = t(
+            "premium_refund_item",
+            lang,
+            name=name,
+            stars=int(getattr(row, "stars", 0) or 0),
+        )
+        items.append((int(row.id), label))
+    return items
+
+
+async def _show_refund_list(query, db: Database, user_id: int, lang: str) -> None:
+    items = _refund_list_items(db, user_id, lang)
+    if not items:
+        await query.edit_message_text(
+            t("premium_refund_empty", lang),
+            reply_markup=premium_refund_list_keyboard(lang, []),
+        )
+        return
+    await query.edit_message_text(
+        t("premium_refund_intro", lang),
+        reply_markup=premium_refund_list_keyboard(lang, items),
+    )
 
 
 async def _show_owned_subscriptions(
@@ -1299,6 +1361,100 @@ async def on_premium_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     if data == "premium:owned":
         await query.answer()
         await _show_owned_subscriptions(query, db, user_id, lang)
+        return
+
+    if data == "premium:refund":
+        await query.answer()
+        await _show_refund_list(query, db, user_id, lang)
+        return
+
+    if data.startswith("premium:refund_pick:"):
+        try:
+            purchase_id = int(data.split(":", 2)[2])
+        except (IndexError, ValueError):
+            await query.answer()
+            return
+        purchase = db.get_premium_purchase_by_id(purchase_id)
+        if (
+            purchase is None
+            or int(purchase.user_id) != int(user_id)
+            or not prem.purchase_within_user_refund_window(purchase)
+        ):
+            await query.answer(t("premium_refund_none", lang), show_alert=True)
+            return
+        await query.answer()
+        name = _purchase_refund_name(purchase, lang)
+        await query.edit_message_text(
+            t("premium_refund_confirm", lang, name=name),
+            reply_markup=premium_refund_confirm_keyboard(lang, purchase_id),
+        )
+        return
+
+    if data.startswith("premium:refund_no:"):
+        await query.answer()
+        await query.edit_message_text(t("premium_refund_aborted", lang))
+        return
+
+    if data.startswith("premium:refund_yes:"):
+        try:
+            purchase_id = int(data.split(":", 2)[2])
+        except (IndexError, ValueError):
+            await query.answer()
+            return
+        purchase = db.get_premium_purchase_by_id(purchase_id)
+        if (
+            purchase is None
+            or int(purchase.user_id) != int(user_id)
+            or not prem.purchase_within_user_refund_window(purchase)
+        ):
+            await query.answer(t("premium_refund_none", lang), show_alert=True)
+            return
+        charge_id = str(purchase.charge_id or "").strip()
+        if not charge_id:
+            await query.answer(t("premium_refund_none", lang), show_alert=True)
+            return
+        await query.answer()
+        # Mark before API so refunded_payment skips leftover-days surcharge.
+        db.set_premium_purchase_user_refund(charge_id, user_refund=True)
+        try:
+            await context.bot.refund_star_payment(
+                user_id=int(user_id),
+                telegram_payment_charge_id=charge_id,
+            )
+        except Exception:
+            db.set_premium_purchase_user_refund(charge_id, user_refund=False)
+            logger.exception(
+                "refund_star_payment failed user=%s charge=%s",
+                user_id,
+                charge_id[:24],
+            )
+            await query.edit_message_text(t("premium_refund_failed", lang))
+            return
+        try:
+            await context.bot.edit_user_star_subscription(
+                user_id=int(user_id),
+                telegram_payment_charge_id=charge_id,
+                is_canceled=True,
+            )
+        except Exception:
+            logger.info(
+                "edit_user_star_subscription after user refund skipped user=%s",
+                user_id,
+                exc_info=True,
+            )
+        revoked = prem.revoke_premium_for_charge(db, int(user_id), charge_id)
+        analytics.capture(
+            int(user_id),
+            "premium_user_refund",
+            {
+                "charge_id": charge_id,
+                "purchase_id": purchase_id,
+                "kind": purchase.kind,
+                "stars": int(purchase.stars or 0),
+                "revoked": revoked,
+            },
+        )
+        await query.edit_message_text(t("premium_refund_done", lang))
         return
 
     if data.startswith("premium:cancel_feat:"):
@@ -2515,6 +2671,7 @@ async def refunded_premium_payment(
             exc_info=True,
         )
     revoked = prem.revoke_premium_for_charge(db, int(owner_id), charge_id)
+    # User-initiated refunds mark premium_purchases.user_refund — skip surcharge.
     surcharge = prem.record_refund_surcharge_for_charge(
         db,
         int(owner_id),

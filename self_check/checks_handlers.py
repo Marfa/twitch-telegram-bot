@@ -306,21 +306,39 @@ def check_handlers() -> None:
     )[1].split("async def ", 1)[0]
     assert "refund_star_payment" not in cancel_helper
     assert "edit_user_star_subscription(" in cancel_helper
-    assert "refund_star_payment" not in ph_src
+    # User refund uses refund_star_payment; cancel / auto-renew paths must not.
+    assert 'data.startswith("premium:refund_yes:")' in ph_src
+    refund_yes_block = ph_src.split(
+        'if data.startswith("premium:refund_yes:"):', 1
+    )[1].split("if data.startswith(", 1)[0]
+    assert "refund_star_payment" in refund_yes_block
+    assert "set_premium_purchase_user_refund" in refund_yes_block
     assert "async def refunded_premium_payment" in ph_src
     assert "revoke_premium_for_charge" in ph_src
+    assert "premium_refund_intro" in ph_src
+    assert "USER_REFUND_WINDOW_SEC" in ph_src or "user_has_refundable_premium" in ph_src
     prem_src = _Path(__file__).resolve().parents[1].joinpath("premium.py").read_text(
         encoding="utf-8"
     )
     assert "refund_star_payment" not in prem_src
     assert "admin_refund_charge" not in prem_src
     assert "refundStarPayment" not in prem_src
+    assert "USER_REFUND_WINDOW_SEC" in prem_src
+    assert "user_refund" in prem_src
     bot_src_full = _Path(__file__).resolve().parents[1].joinpath("bot.py").read_text(
         encoding="utf-8"
     )
     assert "admin_refund" not in bot_src_full
+    assert "refund_pick:" in bot_src_full
     assert "filters.StatusUpdate.REFUNDED_PAYMENT" in bot_src_full
     assert "refunded_premium_payment_router" in bot_src_full
+    assert tr("btn_premium_refund", "ru")
+    assert tr("btn_premium_refund", "en")
+    assert "трёх дней" in tr("premium_refund_intro", "ru") or "трех дней" in tr(
+        "premium_refund_intro", "ru"
+    )
+    assert "15%" in tr("premium_refund_intro", "ru")
+    assert "{name}" in tr("premium_refund_confirm", "ru")
     assert "filters.StatusUpdate.PINNED_MESSAGE" in bot_src_full
     assert "delete_bot_pin_service_message" in bot_src_full
     assert "premium_cancel_done" in ph_src

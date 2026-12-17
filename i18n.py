@@ -1010,11 +1010,20 @@ def premium_actions_keyboard(
     show_features: bool = True,
     show_owned: bool = False,
     show_gift: bool = False,
+    show_refund: bool = False,
     user_id: int | None = None,
 ) -> InlineKeyboardMarkup:
     from premium import stars_feature_price, stars_lifetime_price, stars_price, stars_year_price
 
     rows: list[list[InlineKeyboardButton]] = []
+    if show_refund:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    btn("premium_refund", lang), callback_data="premium:refund"
+                )
+            ]
+        )
     # RU-only: buy Telegram Stars via RF card (external). Before trial.
     card = premium_buy_stars_card_button(lang)
     if card is not None:
@@ -1219,6 +1228,55 @@ def premium_features_keyboard(
         ]
     )
     return InlineKeyboardMarkup(rows)
+
+
+def premium_refund_list_keyboard(
+    lang: str, items: list[tuple[int, str]]
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    for purchase_id, label in items:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    label,
+                    callback_data=f"premium:refund_pick:{int(purchase_id)}",
+                )
+            ]
+        )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                btn("premium_feat_back", lang), callback_data="premium:feat_back"
+            )
+        ]
+    )
+    return InlineKeyboardMarkup(rows)
+
+
+def premium_refund_confirm_keyboard(
+    lang: str, purchase_id: int
+) -> InlineKeyboardMarkup:
+    pid = int(purchase_id)
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    btn("premium_refund_yes", lang),
+                    callback_data=f"premium:refund_yes:{pid}",
+                ),
+                InlineKeyboardButton(
+                    btn("premium_refund_no", lang),
+                    callback_data=f"premium:refund_no:{pid}",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    btn("premium_feat_back", lang),
+                    callback_data="premium:refund",
+                )
+            ],
+        ]
+    )
 
 
 def premium_owned_keyboard(

@@ -259,6 +259,20 @@ class Database(Protocol):
 
     def get_premium_purchase_by_charge(self, charge_id: str) -> Any | None: ...
 
+    def get_premium_purchase_by_id(self, purchase_id: int) -> Any | None: ...
+
+    def list_premium_purchases_for_user(
+        self,
+        user_id: int,
+        *,
+        paid_after_unix: int | None = None,
+        exclude_user_refund: bool = True,
+    ) -> list[Any]: ...
+
+    def set_premium_purchase_user_refund(
+        self, charge_id: str, *, user_refund: bool = True
+    ) -> bool: ...
+
     def get_premium_refund_surcharge(self, user_id: int) -> dict[str, int]: ...
 
     def set_premium_refund_surcharge(

@@ -2312,6 +2312,52 @@ def check_db_premium() -> None:
         assert refund_surcharge_for_features(rdb, uid, ["extra_alerts"]) >= 1
         bot2.edit_user_star_subscription.assert_awaited()
 
+        # User-initiated refund: mark user_refund → no leftover-days surcharge.
+        from premium import (
+            list_user_refundable_purchases,
+            purchase_within_user_refund_window,
+            user_has_refundable_premium,
+        )
+
+        feat_charge4 = "stx" + ("E" * 40)
+        paid4 = int(datetime.now(timezone.utc).timestamp()) - 1 * 86400
+        until4 = paid4 + 30 * 86400
+        apply_features_payment(
+            rdb,
+            uid,
+            feature_ids=["ai_clips"],
+            charge_id=feat_charge4,
+            until_unix=until4,
+            stars_paid=20,
+        )
+        rdb.record_premium_purchase(
+            user_id=uid,
+            charge_id=feat_charge4,
+            kind="feat",
+            stars=20,
+            features="ai_clips",
+            until_unix=until4,
+        )
+        with rdb._conn() as conn:
+            conn.execute(
+                "UPDATE premium_purchases SET paid_at = datetime(?, 'unixepoch') WHERE charge_id = ?",
+                (paid4, feat_charge4),
+            )
+        assert user_has_refundable_premium(rdb, uid)
+        rows4 = list_user_refundable_purchases(rdb, uid)
+        assert any(r.charge_id == feat_charge4 for r in rows4)
+        purchase4 = rdb.get_premium_purchase_by_charge(feat_charge4)
+        assert purchase_within_user_refund_window(purchase4)
+        rdb.set_premium_purchase_user_refund(feat_charge4, user_refund=True)
+        assert record_refund_surcharge_for_charge(
+            rdb, uid, feat_charge4, refund_unix=paid4 + 1 * 86400
+        ) == 0
+        assert refund_surcharge_for_features(rdb, uid, ["ai_clips"]) == 0
+        assert not any(
+            r.charge_id == feat_charge4
+            for r in list_user_refundable_purchases(rdb, uid)
+        )
+
     with tempfile.TemporaryDirectory() as purge_tmp:
         pdb = SqliteDatabase(Path(purge_tmp) / "purge_blocked.db")
         gone = 77001

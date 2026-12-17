@@ -39,6 +39,8 @@ _INLINE_ESCAPE_CALLBACK_RE = re.compile(
     r"^welcome_offer:no$|"
     r"^premium:gift_skip_(?:msg|img)$|"
     r"^premium:feat_back$|"
+    r"^premium:refund$|"
+    r"^premium:refund_no:\d+$|"
     r"^premium:promo_cancel$|"
     r"^premium:promo_skip$|"
     r"^premium:cancel_reason:.+:(?:skip|other_skip|back_ask)$|"

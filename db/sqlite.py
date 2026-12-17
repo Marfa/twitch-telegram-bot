@@ -757,6 +757,11 @@ class SqliteDatabase:
                 "ALTER TABLE premium_purchases ADD COLUMN is_renewal "
                 "INTEGER NOT NULL DEFAULT 0"
             )
+        if "user_refund" not in pp_cols:
+            conn.execute(
+                "ALTER TABLE premium_purchases ADD COLUMN user_refund "
+                "INTEGER NOT NULL DEFAULT 0"
+            )
         conn.execute(
             """
             CREATE INDEX IF NOT EXISTS idx_referral_credits_referrer
@@ -3508,22 +3513,8 @@ owner_id, twitch_username, twitch_user_id,
             )
             return int(cur.rowcount) > 0
 
-    def get_premium_purchase_by_charge(self, charge_id: str) -> PremiumPurchase | None:
-        cid = str(charge_id or "").strip()
-        if not cid:
-            return None
-        with self._conn() as conn:
-            r = conn.execute(
-                """
-                SELECT id, user_id, charge_id, kind, stars, features, until_unix,
-                       source, source_feature, paid_at, is_renewal
-                FROM premium_purchases
-                WHERE charge_id = ?
-                """,
-                (cid,),
-            ).fetchone()
-        if not r:
-            return None
+    def _premium_purchase_from_row(self, r) -> PremiumPurchase:
+        keys = r.keys()
         return PremiumPurchase(
             id=int(r["id"]),
             user_id=int(r["user_id"]),
@@ -3535,8 +3526,93 @@ owner_id, twitch_username, twitch_user_id,
             source=str(r["source"] or ""),
             source_feature=str(r["source_feature"] or ""),
             paid_at=str(r["paid_at"] or ""),
-            is_renewal=bool(r["is_renewal"]) if "is_renewal" in r.keys() else False,
+            is_renewal=bool(r["is_renewal"]) if "is_renewal" in keys else False,
+            user_refund=bool(r["user_refund"]) if "user_refund" in keys else False,
         )
+
+    def get_premium_purchase_by_charge(self, charge_id: str) -> PremiumPurchase | None:
+        cid = str(charge_id or "").strip()
+        if not cid:
+            return None
+        with self._conn() as conn:
+            r = conn.execute(
+                """
+                SELECT id, user_id, charge_id, kind, stars, features, until_unix,
+                       source, source_feature, paid_at, is_renewal, user_refund
+                FROM premium_purchases
+                WHERE charge_id = ?
+                """,
+                (cid,),
+            ).fetchone()
+        if not r:
+            return None
+        return self._premium_purchase_from_row(r)
+
+    def get_premium_purchase_by_id(self, purchase_id: int) -> PremiumPurchase | None:
+        pid = int(purchase_id or 0)
+        if pid <= 0:
+            return None
+        with self._conn() as conn:
+            r = conn.execute(
+                """
+                SELECT id, user_id, charge_id, kind, stars, features, until_unix,
+                       source, source_feature, paid_at, is_renewal, user_refund
+                FROM premium_purchases
+                WHERE id = ?
+                """,
+                (pid,),
+            ).fetchone()
+        if not r:
+            return None
+        return self._premium_purchase_from_row(r)
+
+    def list_premium_purchases_for_user(
+        self,
+        user_id: int,
+        *,
+        paid_after_unix: int | None = None,
+        exclude_user_refund: bool = True,
+    ) -> list[PremiumPurchase]:
+        uid = int(user_id or 0)
+        if uid <= 0:
+            return []
+        clauses = ["user_id = ?"]
+        params: list[object] = [uid]
+        if exclude_user_refund:
+            clauses.append("COALESCE(user_refund, 0) = 0")
+        if paid_after_unix is not None and int(paid_after_unix) > 0:
+            clauses.append("paid_at >= datetime(?, 'unixepoch')")
+            params.append(int(paid_after_unix))
+        where = " AND ".join(clauses)
+        with self._conn() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT id, user_id, charge_id, kind, stars, features, until_unix,
+                       source, source_feature, paid_at, is_renewal, user_refund
+                FROM premium_purchases
+                WHERE {where}
+                ORDER BY paid_at DESC, id DESC
+                """,
+                params,
+            ).fetchall()
+        return [self._premium_purchase_from_row(r) for r in rows]
+
+    def set_premium_purchase_user_refund(
+        self, charge_id: str, *, user_refund: bool = True
+    ) -> bool:
+        cid = str(charge_id or "").strip()
+        if not cid:
+            return False
+        with self._conn() as conn:
+            cur = conn.execute(
+                """
+                UPDATE premium_purchases
+                SET user_refund = ?
+                WHERE charge_id = ?
+                """,
+                (1 if user_refund else 0, cid),
+            )
+            return int(cur.rowcount or 0) > 0
 
     def get_premium_refund_surcharge(self, user_id: int) -> dict[str, int]:
         import json

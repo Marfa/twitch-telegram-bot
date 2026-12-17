@@ -34,6 +34,8 @@ from i18n import (
     premium_gate_keyboard,
     premium_gift_keyboard,
     premium_promo_keyboard,
+    premium_refund_confirm_keyboard,
+    premium_refund_list_keyboard,
     settings_menu,
     bot_settings_menu,
     auth_tokens_menu,
@@ -470,6 +472,16 @@ def _check_inline_wizard_keyboards() -> None:
                 premium_cancel_reason_other_keyboard(
                     loc, kind="stars", target=""
                 ),
+            ),
+            (
+                "premium_refund_list",
+                premium_refund_list_keyboard(
+                    loc, [(42, "Feature — 20 ⭐")]
+                ),
+            ),
+            (
+                "premium_refund_confirm",
+                premium_refund_confirm_keyboard(loc, 42),
             ),
             ("premium_early_soft", premium_early_keyboard(loc)),
             ("premium_promo", premium_promo_keyboard(loc)),
@@ -9190,6 +9202,142 @@ async def _scenario_premium_cancel_reason(db) -> None:
     assert "Автопродление" in done_text
 
 
+async def _scenario_premium_user_refund(db) -> None:
+    """§8 Premium — Request refund → list → confirm Yes/No; no surcharge."""
+    import premium as prem
+    from premium_handlers import on_premium_callback
+
+    uid = _FREE_UID + 37
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+    now = int(time.time())
+    charge_id = "chg_flow_user_refund"
+    until = now + 30 * 86400
+    prem.apply_features_payment(
+        db,
+        uid,
+        feature_ids=["alert_types"],
+        charge_id=charge_id,
+        until_unix=until,
+        stars_paid=20,
+    )
+    db.record_premium_purchase(
+        user_id=uid,
+        charge_id=charge_id,
+        kind="feat",
+        stars=20,
+        features="alert_types",
+        until_unix=until,
+    )
+    with db._conn() as conn:
+        conn.execute(
+            "UPDATE premium_purchases SET paid_at = datetime(?, 'unixepoch') "
+            "WHERE charge_id = ?",
+            (now - 3600, charge_id),
+        )
+    purchase = db.get_premium_purchase_by_charge(charge_id)
+    assert purchase is not None
+    assert prem.user_has_refundable_premium(db, uid)
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+
+    update, query = _cb_update(uid, "premium:refund", cap)
+    with patch("config.show_premium_ui", return_value=True):
+        await on_premium_callback(update, ctx)
+    list_markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    assert list_markup is not None
+    assert markup_has_escape_hatch(list_markup)
+    assert markup_has_escape_hatch(
+        premium_refund_list_keyboard("ru", [(purchase.id, "x")])
+    )
+    assert query.edit_message_text.await_args.args[0] == t(
+        "premium_refund_intro", "ru"
+    )
+    cbs = {
+        cell.callback_data
+        for row in list_markup.inline_keyboard
+        for cell in row
+        if cell.callback_data
+    }
+    assert f"premium:refund_pick:{purchase.id}" in cbs
+    assert "premium:feat_back" in cbs
+    cap.assert_turn("premium_refund_list")
+
+    update, query = _cb_update(
+        uid, f"premium:refund_pick:{purchase.id}", cap
+    )
+    with patch("config.show_premium_ui", return_value=True):
+        await on_premium_callback(update, ctx)
+    confirm_markup = query.edit_message_text.await_args.kwargs.get(
+        "reply_markup"
+    )
+    assert confirm_markup is not None
+    assert markup_has_escape_hatch(confirm_markup)
+    assert markup_has_escape_hatch(
+        premium_refund_confirm_keyboard("ru", purchase.id)
+    )
+    confirm_text = query.edit_message_text.await_args.args[0]
+    assert confirm_text.startswith("Отменить подписку на ")
+    confirm_cbs = {
+        cell.callback_data
+        for row in confirm_markup.inline_keyboard
+        for cell in row
+        if cell.callback_data
+    }
+    assert f"premium:refund_yes:{purchase.id}" in confirm_cbs
+    assert f"premium:refund_no:{purchase.id}" in confirm_cbs
+    cap.assert_turn("premium_refund_confirm")
+
+    # No → abort, entitlement stays (text-only; no keyboard).
+    update, query = _cb_update(
+        uid, f"premium:refund_no:{purchase.id}", cap
+    )
+    with patch("config.show_premium_ui", return_value=True):
+        await on_premium_callback(update, ctx)
+    assert query.edit_message_text.await_args.args[0] == t(
+        "premium_refund_aborted", "ru"
+    )
+    assert prem.get_status(db, uid).feature_active("alert_types")
+
+    # Yes → refund API + revoke; no leftover-days surcharge.
+    update, query = _cb_update(
+        uid, f"premium:refund_yes:{purchase.id}", cap
+    )
+    bot.refund_star_payment = AsyncMock(return_value=True)
+    bot.edit_user_star_subscription = AsyncMock(return_value=True)
+    with patch("config.show_premium_ui", return_value=True), patch(
+        "premium_handlers.analytics.capture"
+    ) as capture:
+        await on_premium_callback(update, ctx)
+    bot.refund_star_payment.assert_awaited_once()
+    assert query.edit_message_text.await_args.args[0] == t(
+        "premium_refund_done", "ru"
+    )
+    assert not prem.get_status(db, uid).feature_active("alert_types")
+    row = db.get_premium_purchase_by_charge(charge_id)
+    assert row is not None and row.user_refund is True
+    assert (
+        prem.record_refund_surcharge_for_charge(
+            db, uid, charge_id, refund_unix=now
+        )
+        == 0
+    )
+    capture.assert_any_call(
+        uid,
+        "premium_user_refund",
+        {
+            "charge_id": charge_id,
+            "purchase_id": purchase.id,
+            "kind": "feat",
+            "stars": 20,
+            "revoked": ["alert_types"],
+        },
+    )
+
+
 async def _scenario_premium_promo_step(db) -> None:
     """§8 Premium — promo prompt has Skip/Back; skipped when no applicable codes."""
     from premium_handlers import on_premium_callback
@@ -9479,6 +9627,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_premium_channel_ad(db)
         await _scenario_premium_gate_buy_feat(db)
         await _scenario_premium_cancel_reason(db)
+        await _scenario_premium_user_refund(db)
         await _scenario_wizard_channel_step(db)
         await _scenario_wizard_external_channel(db)
         await _scenario_wizard_team_channel(db)

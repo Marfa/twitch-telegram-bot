@@ -2056,6 +2056,8 @@ async def alert_type_entitled(
 
 SURCHARGE_PLAN_KEY = "_plan"
 SURCHARGE_CHANNEL_KEY = "_channel"
+# User-initiated Stars refund window (Telegram Bot API practical limit).
+USER_REFUND_WINDOW_SEC = 3 * 86400
 
 
 def _parse_purchase_paid_unix(paid_at: str) -> int:
@@ -2241,6 +2243,80 @@ def clear_all_refund_surcharge(db: Database, user_id: int) -> None:
     db.set_premium_refund_surcharge(user_id, {})
 
 
+def list_user_refundable_purchases(
+    db: Database, user_id: int, *, now: int | None = None
+) -> list:
+    """Stars purchases paid within USER_REFUND_WINDOW_SEC, not yet user-refunded."""
+    ts = int(now if now is not None else time.time())
+    after = max(0, ts - USER_REFUND_WINDOW_SEC)
+    rows = db.list_premium_purchases_for_user(
+        int(user_id),
+        paid_after_unix=after,
+        exclude_user_refund=True,
+    )
+    out = []
+    for row in rows:
+        cid = str(getattr(row, "charge_id", "") or "").strip()
+        if not cid or is_lucky_charge(cid):
+            continue
+        paid_unix = _parse_purchase_paid_unix(str(getattr(row, "paid_at", "") or ""))
+        if paid_unix > 0 and paid_unix < after:
+            continue
+        out.append(row)
+    return out
+
+
+def user_has_refundable_premium(db: Database, user_id: int) -> bool:
+    """True when the user has paid Premium active and a refundable purchase."""
+    st = get_status(db, user_id)
+    paid_active = (
+        st.permanent
+        or st.stars_paid_active
+        or st.has_active_features
+        or bool(db.list_premium_channels_for_owner(user_id))
+    )
+    if not paid_active:
+        return False
+    return bool(list_user_refundable_purchases(db, user_id))
+
+
+def purchase_within_user_refund_window(
+    purchase, *, now: int | None = None
+) -> bool:
+    """True when ledger row is within USER_REFUND_WINDOW_SEC and not user-refunded."""
+    if purchase is None or bool(getattr(purchase, "user_refund", False)):
+        return False
+    cid = str(getattr(purchase, "charge_id", "") or "").strip()
+    if not cid or is_lucky_charge(cid):
+        return False
+    paid_unix = _parse_purchase_paid_unix(str(getattr(purchase, "paid_at", "") or ""))
+    if paid_unix <= 0:
+        return False
+    ts = int(now if now is not None else time.time())
+    return paid_unix >= ts - USER_REFUND_WINDOW_SEC
+
+
+def purchase_refund_label_key(kind: str) -> str:
+    k = str(kind or "").strip()
+    if k == "month":
+        return "premium_refund_name_month"
+    if k == "year":
+        return "premium_refund_name_year"
+    if k == "life":
+        return "premium_refund_name_life"
+    if k == "channel":
+        return "premium_refund_name_channel"
+    if k == "gift_month":
+        return "premium_refund_name_gift_month"
+    if k == "gift_year":
+        return "premium_refund_name_gift_year"
+    if k == "gift_life":
+        return "premium_refund_name_gift_life"
+    if k == "feat":
+        return "premium_refund_name_feat"
+    return "premium_refund_name_plan"
+
+
 def record_refund_surcharge_for_charge(
     db: Database,
     user_id: int,
@@ -2254,6 +2330,9 @@ def record_refund_surcharge_for_charge(
     now = int(refund_unix or time.time())
     if purchase is None:
         # No ledger row — cannot prorate fairly; skip.
+        return 0
+    if bool(getattr(purchase, "user_refund", False)):
+        # User-initiated refund — do not add leftover-days surcharge.
         return 0
     paid_unix = _parse_purchase_paid_unix(purchase.paid_at)
     if paid_unix <= 0:

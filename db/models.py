@@ -715,6 +715,7 @@ class PremiumPurchase:
     source_feature: str
     paid_at: str
     is_renewal: bool = False
+    user_refund: bool = False
 
 
 @dataclass(frozen=True)
