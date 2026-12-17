@@ -81,8 +81,10 @@ def check_zdt() -> None:
     assert "/telegram/webhook" in Path("health.py").read_text(encoding="utf-8")
     assert "/internal/persistence/flush" in Path("health.py").read_text(encoding="utf-8")
     assert "bot-blue" in compose_src and "bot-green" in compose_src
+    assert "8088:8080" in compose_src
     assert "mem_limit: 384m" in compose_src
     assert "bot_leader_color" in deploy_src or "bot_write_leader_file" in deploy_src
+    assert 'TELEGRAM_WEBHOOK_SECRET" quiet' in deploy_src or "quiet" in deploy_src
     assert "twitchbot_backend" in Path("deploy/nginx/twitchbot.games.conf").read_text(
         encoding="utf-8"
     )

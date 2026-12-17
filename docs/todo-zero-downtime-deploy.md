@@ -8,7 +8,7 @@
 
 ## Главный вывод
 
-Polling dual-run невозможен (`409 Conflict`). Prod: **webhook** → nginx `twitchbot_backend` → `bot-blue`/:8080 или `bot-green`/:8081. JobQueue гейтится файлом `/data/bot_leader_color` (без recreate после flip). Persistence мастеров: Pickle на `/data` со scrub секретов (leader-only write).
+Polling dual-run невозможен (`409 Conflict`). Prod: **webhook** → nginx `twitchbot_backend` → `bot-blue`/:8080 или `bot-green`/:8088 (`8081` на VPS занят jirahelper). JobQueue гейтится файлом `/data/bot_leader_color` (без recreate после flip). Persistence мастеров: Pickle на `/data` со scrub секретов (leader-only write).
 
 VPS ~1.8 GiB: `mem_limit` бота **384m** (вернуть 768 после апгрейда RAM). FreshRSS на хосте уже **128m**.
 
@@ -35,13 +35,23 @@ VPS ~1.8 GiB: `mem_limit` бота **384m** (вернуть 768 после а�
 ## Критерии готовности
 
 - [x] Wiring + self_check (`python -m self_check` → `checks_zdt`)
-- [ ] Первый prod cutover: nginx vhost на `twitchbot_backend` + include upstream
+- [x] Первый prod cutover prep: nginx vhost на `twitchbot_backend` + include upstream
 - [ ] Ручной cutover: mid-wizard / Stars / OAuth; нет `409`; нет двойных live-алертов
-- [ ] Rollback = flip upstream &lt; 30 s
+- [ ] Rollback = flip upstream &lt; 30 s (после первого успешного idle bring-up)
 
 ## Ops notes (первый деплой)
 
 1. Live nginx: `proxy_pass http://twitchbot_backend;` + файл `/etc/nginx/conf.d/twitchbot-upstream.conf` (образец `deploy/nginx/`).
-2. `.env`: `TELEGRAM_MODE=webhook`, `TELEGRAM_WEBHOOK_SECRET=…` (deploy выставляет сам, если пусто).
+2. `.env`: `TELEGRAM_MODE=webhook`, `TELEGRAM_WEBHOOK_SECRET=…` (deploy выставляет сам, если пусто; **не логировать значение**).
 3. Legacy service `bot` → migrate на `bot-blue` в том же `vps-deploy.sh`.
 4. FreshRSS: `mem_limit: 128m` в `/opt/freshrss/docker-compose.yml` (уже на VPS).
+5. **Порты на этом VPS:** blue `8080`, green `8088` (`8081` = jirahelper — не трогать).
+6. После утечки секрета в Actions: ротировать `TELEGRAM_WEBHOOK_SECRET` на VPS и recreate active color.
+
+## Hotfix backlog (после первого failed Deploy VPS)
+
+- [x] green host port `8081` → `8088` (jirahelper conflict)
+- [x] `_ensure_env_flag` не печатает `TELEGRAM_WEBHOOK_SECRET` в stdout
+- [x] Live nginx vhost → `proxy_pass http://twitchbot_backend` (VPS 2026-12-17)
+- [x] Rotate leaked webhook secret + recreate active (VPS 2026-12-17)
+- [ ] Успешный blue→green (или green→blue) cutover в Actions

@@ -76,12 +76,17 @@ fi
 # Production product flags (source defaults are off / OSS-free).
 _ensure_env_flag() {
   local key="$1" val="$2"
+  local quiet="${3:-}"
   if grep -q "^${key}=" .env; then
-    sed -i "s/^${key}=.*/${key}=${val}/" .env
+    sed -i "s|^${key}=.*|${key}=${val}|" .env
   else
     printf '\n%s=%s\n' "$key" "$val" >> .env
   fi
-  echo "env: ${key}=${val}"
+  if [[ "$quiet" == "quiet" ]]; then
+    echo "env: ${key}=<set>"
+  else
+    echo "env: ${key}=${val}"
+  fi
 }
 _ensure_env_flag ENABLE_PREMIUM 1
 _ensure_env_flag ENABLE_HELP 1
@@ -90,7 +95,7 @@ _ensure_env_flag TELEGRAM_MODE webhook
 # Stable webhook/persist secret (shared by both colors + deploy flush).
 if ! grep -qE '^TELEGRAM_WEBHOOK_SECRET=.+' .env; then
   _wh_secret="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-  _ensure_env_flag TELEGRAM_WEBHOOK_SECRET "$_wh_secret"
+  _ensure_env_flag TELEGRAM_WEBHOOK_SECRET "$_wh_secret" quiet
 fi
 
 DEPLOY_MODE="$(classify_mode)"
@@ -229,7 +234,7 @@ if docker compose -f "$COMPOSE_FILE" ps -q bot 2>/dev/null | grep -q .; then
   ACTIVE_SVC=bot-blue
   IDLE_SVC=bot-green
   ACTIVE_PORT=8080
-  IDLE_PORT=8081
+  IDLE_PORT="$(bot_port_for_color green)"
   bot_write_active_color blue
 fi
 

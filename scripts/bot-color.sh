@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Blue/green helpers for compose.vps.yml (bot-blue :8080, bot-green :8081).
+# Blue/green helpers for compose.vps.yml (bot-blue :8080, bot-green :8088).
 # Source from deploy / maintenance scripts after APP_DIR / COMPOSE_FILE are set.
 
 ACTIVE_COLOR_FILE="${ACTIVE_COLOR_FILE:-$APP_DIR/.deploy-active-color}"
@@ -15,7 +15,7 @@ bot_other_color() {
 
 bot_port_for_color() {
   case "$1" in
-    green) echo 8081 ;;
+    green) echo 8088 ;;
     *) echo 8080 ;;
   esac
 }
@@ -37,7 +37,7 @@ bot_read_active_color() {
         echo blue
       elif docker compose -f "$COMPOSE_FILE" ps -q bot-green 2>/dev/null | grep -q .; then
         # Prefer whichever answers /health as ok.
-        if curl -fsS --max-time 2 "http://127.0.0.1:8081/health" >/dev/null 2>&1; then
+        if curl -fsS --max-time 2 "http://127.0.0.1:$(bot_port_for_color green)/health" >/dev/null 2>&1; then
           echo green
         else
           echo blue
