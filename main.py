@@ -1,8 +1,16 @@
+import asyncio
 import logging
+import signal
 
 from analytics import capture_exception, init_analytics, shutdown_analytics
 from bot import build_application
-from config import DATABASE_PATH, DATABASE_URL, TELEGRAM_BOT_TOKEN, validate
+from config import (
+    DATABASE_PATH,
+    DATABASE_URL,
+    TELEGRAM_BOT_TOKEN,
+    is_telegram_webhook_mode,
+    validate,
+)
 from db import open_database
 from health import start_health_server
 from log_format import install_logging
@@ -12,6 +20,44 @@ from twitch import TwitchClient
 
 install_logging()
 logging.getLogger("httpx").setLevel(logging.WARNING)
+
+_ALLOWED_UPDATES = [
+    "message",
+    "callback_query",
+    "my_chat_member",
+    "pre_checkout_query",
+]
+
+
+def _run_webhook(app) -> None:
+    """PTB lifecycle without polling; updates arrive via health /telegram/webhook."""
+    log = logging.getLogger(__name__)
+    stop_event = asyncio.Event()
+
+    async def _runner() -> None:
+        await app.initialize()
+        # initialize() does not call post_init — only run_polling/run_webhook do.
+        if app.post_init:
+            await app.post_init(app)
+        await app.start()
+        log.info("webhook mode: processing update_queue (no getUpdates)")
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGABRT):
+            try:
+                loop.add_signal_handler(sig, stop_event.set)
+            except NotImplementedError:
+                # Windows / restricted loops — PTB default path unused here.
+                pass
+        await stop_event.wait()
+        log.info("webhook mode: stop signal received")
+        await app.stop()
+        if app.post_stop:
+            await app.post_stop(app)
+        await app.shutdown()
+        if app.post_shutdown:
+            await app.post_shutdown(app)
+
+    asyncio.run(_runner())
 
 
 def main() -> None:
@@ -30,20 +76,18 @@ def main() -> None:
     twitch = TwitchClient()
     app = build_application(TELEGRAM_BOT_TOKEN, db, twitch)
     try:
-        # Keep updates queued during short deploys so mid-restart taps still run.
-        app.run_polling(
-            allowed_updates=[
-                "message",
-                "callback_query",
-                "my_chat_member",
-                "pre_checkout_query",
-            ],
-            drop_pending_updates=False,
-            # One getMe timeout at boot must not abort startup; stay under deploy health wait.
-            bootstrap_retries=3,
-        )
+        if is_telegram_webhook_mode():
+            _run_webhook(app)
+        else:
+            # Keep updates queued during short deploys so mid-restart taps still run.
+            app.run_polling(
+                allowed_updates=_ALLOWED_UPDATES,
+                drop_pending_updates=False,
+                # One getMe timeout at boot must not abort startup; stay under deploy health wait.
+                bootstrap_retries=3,
+            )
     except Exception as exc:
-        capture_exception(exc, properties={"stage": "run_polling"})
+        capture_exception(exc, properties={"stage": "run_bot"})
         raise
     finally:
         shutdown_tracing()

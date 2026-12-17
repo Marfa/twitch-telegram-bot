@@ -46,8 +46,10 @@ jobs:
             # running image, recreates the bot with the frozen .env, waits for
             # /health and exits nonzero when the bot does not come back.
             bash scripts/bot-maintenance.sh --health-tries 40 --health-interval 3
+            ACTIVE="$(tr -d '[:space:]' < .deploy-active-color 2>/dev/null || echo blue)"
+            case "$ACTIVE" in green) ;; *) ACTIVE=blue ;; esac
             # Presence-only checks in the running container (no secret values).
-            docker compose -f compose.vps.yml exec -T bot python - <<'PY'
+            docker compose -f compose.vps.yml exec -T "bot-${ACTIVE}" python - <<'PY'
             import hashlib, os
             from token_crypto import encrypt_secret, decrypt_secret
 
@@ -66,7 +68,7 @@ jobs:
             print(f"container TWITCH_EVENTSUB_SECRET len={len(sub)} fp={fp(sub)}")
             print("fernet roundtrip ok")
             PY
-            docker compose -f compose.vps.yml exec -T bot python - <<'PY'
+            docker compose -f compose.vps.yml exec -T "bot-${ACTIVE}" python - <<'PY'
             import json, os, urllib.request
             token = os.environ["TELEGRAM_BOT_TOKEN"]
             with urllib.request.urlopen(

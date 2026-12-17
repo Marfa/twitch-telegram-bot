@@ -86,22 +86,46 @@ _ensure_env_flag() {
 _ensure_env_flag ENABLE_PREMIUM 1
 _ensure_env_flag ENABLE_HELP 1
 _ensure_env_flag ENABLE_PARTNER 1
+_ensure_env_flag TELEGRAM_MODE webhook
+# Stable webhook/persist secret (shared by both colors + deploy flush).
+if ! grep -qE '^TELEGRAM_WEBHOOK_SECRET=.+' .env; then
+  _wh_secret="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+  _ensure_env_flag TELEGRAM_WEBHOOK_SECRET "$_wh_secret"
+fi
 
 DEPLOY_MODE="$(classify_mode)"
 echo "deploy: mode=${DEPLOY_MODE} prev=${PREV_SHA:-none} new=${NEW_SHA}"
 
+# shellcheck source=scripts/bot-color.sh
+source "$APP_DIR/scripts/bot-color.sh"
+
 wait_bot_health() {
-  bash scripts/wait-bot-health.sh
+  local url="${1:-}"
+  if [[ -z "$url" ]]; then
+    local color port
+    color="$(bot_read_active_color)"
+    port="$(bot_port_for_color "$color")"
+    url="http://127.0.0.1:${port}/health"
+  fi
+  bash scripts/wait-bot-health.sh "$url"
 }
 
 sync_site_into_bot() {
-  local ctr
-  ctr="$(docker compose -f "$COMPOSE_FILE" ps -q bot 2>/dev/null || true)"
+  local color svc ctr port
+  color="$(bot_read_active_color)"
+  svc="$(bot_service_for_color "$color")"
+  port="$(bot_port_for_color "$color")"
+  ctr="$(docker compose -f "$COMPOSE_FILE" ps -q "$svc" 2>/dev/null || true)"
+  if [[ -z "$ctr" ]]; then
+    # Legacy single-service name during first blue/green migrate.
+    ctr="$(docker compose -f "$COMPOSE_FILE" ps -q bot 2>/dev/null || true)"
+    port=8080
+  fi
   if [[ -z "$ctr" ]]; then
     echo "deploy: bot container not running" >&2
     return 1
   fi
-  if ! wait_bot_health; then
+  if ! wait_bot_health "http://127.0.0.1:${port}/health"; then
     echo "deploy: bot /health not ready before site sync" >&2
     return 1
   fi
@@ -111,7 +135,7 @@ sync_site_into_bot() {
     docker cp assets/. "${ctr}:/app/assets/"
   fi
   # Cheap smoke: landing still served.
-  if ! curl -fsS "http://127.0.0.1:8080/" >/dev/null 2>&1; then
+  if ! curl -fsS "http://127.0.0.1:${port}/" >/dev/null 2>&1; then
     echo "deploy: GET / failed after site sync" >&2
     return 1
   fi
@@ -172,13 +196,48 @@ wait_db() {
 docker compose -f "$COMPOSE_FILE" up -d db
 wait_db
 
-# Snapshot the running bot image under a stable name so a bad release can roll
-# back: `docker compose build bot` overwrites the single mutable :latest tag,
-# and a snapshot kept only by its bare image ID can be gone by rollback time.
-BOT_CTR="$(docker compose -f "$COMPOSE_FILE" ps -q bot 2>/dev/null || true)"
+# Install nginx upstream include once (vhost must proxy_pass http://twitchbot_backend).
+if [[ -f deploy/nginx/twitchbot-upstream.conf ]] && [[ -d /etc/nginx/conf.d ]]; then
+  if [[ ! -f "$NGINX_UPSTREAM_CONF" ]]; then
+    install -m 644 deploy/nginx/twitchbot-upstream.conf "$NGINX_UPSTREAM_CONF"
+  fi
+  if [[ -f deploy/nginx/twitchbot.games.conf ]]; then
+    # Best-effort refresh of the sample vhost when it already uses the upstream name.
+    if grep -q 'twitchbot_backend' /etc/nginx/sites-available/twitchbot 2>/dev/null; then
+      :
+    elif [[ -f /etc/nginx/sites-available/twitchbot ]]; then
+      echo "deploy: tip — update sites-available/twitchbot to proxy_pass http://twitchbot_backend (see deploy/nginx/twitchbot.games.conf)" >&2
+    fi
+  fi
+fi
+
+ACTIVE_COLOR="$(bot_read_active_color)"
+IDLE_COLOR="$(bot_other_color "$ACTIVE_COLOR")"
+ACTIVE_SVC="$(bot_service_for_color "$ACTIVE_COLOR")"
+IDLE_SVC="$(bot_service_for_color "$IDLE_COLOR")"
+ACTIVE_PORT="$(bot_port_for_color "$ACTIVE_COLOR")"
+IDLE_PORT="$(bot_port_for_color "$IDLE_COLOR")"
+echo "deploy: active=${ACTIVE_COLOR}(:${ACTIVE_PORT}) idle=${IDLE_COLOR}(:${IDLE_PORT})"
+
+# Stop legacy single `bot` service if present (first migrate to blue/green).
+if docker compose -f "$COMPOSE_FILE" ps -q bot 2>/dev/null | grep -q .; then
+  echo "deploy: migrating legacy service bot → bot-blue (active)"
+  docker compose -f "$COMPOSE_FILE" stop bot || true
+  docker compose -f "$COMPOSE_FILE" rm -f bot || true
+  ACTIVE_COLOR=blue
+  IDLE_COLOR=green
+  ACTIVE_SVC=bot-blue
+  IDLE_SVC=bot-green
+  ACTIVE_PORT=8080
+  IDLE_PORT=8081
+  bot_write_active_color blue
+fi
+
+# Snapshot the running active image for rollback.
+BOT_CTR="$(docker compose -f "$COMPOSE_FILE" ps -q "$ACTIVE_SVC" 2>/dev/null || true)"
 PREV_IMAGE_ID=""
 PREV_IMAGE_REF=""
-BOT_IMAGE_REF="twitch-telegram-bot-bot:latest"
+BOT_IMAGE_REF="twitch-telegram-bot-${ACTIVE_SVC}:latest"
 if [[ -n "${BOT_CTR}" ]]; then
   PREV_IMAGE_ID="$(docker inspect -f '{{.Image}}' "$BOT_CTR" 2>/dev/null || true)"
   BOT_IMAGE_REF="$(docker inspect -f '{{.Config.Image}}' "$BOT_CTR" 2>/dev/null || echo "$BOT_IMAGE_REF")"
@@ -191,23 +250,76 @@ fi
 if [[ -n "$PREV_IMAGE_ID" ]]; then
   PREV_IMAGE_REF="${BOT_IMAGE_REF%:*}:previous"
   if ! docker tag "$PREV_IMAGE_ID" "$PREV_IMAGE_REF" 2>/dev/null; then
-    # The running image is already untagged and removed; the only rollback
-    # candidate left is the tag an earlier deploy or a person left behind.
     if docker image inspect "$PREV_IMAGE_REF" >/dev/null 2>&1; then
       PREV_IMAGE_ID="$(docker image inspect -f '{{.Id}}' "$PREV_IMAGE_REF" 2>/dev/null || true)"
       echo "WARNING: running bot image is gone; using $PREV_IMAGE_REF from an earlier deploy as the rollback image" >&2
     else
       echo "ERROR: the running bot image $PREV_IMAGE_ID is gone and $PREV_IMAGE_REF is not tagged on this host" >&2
       echo "ERROR: refusing to deploy without a rollback image; the running bot is unchanged" >&2
-      echo "ERROR: tag a known-good image as $PREV_IMAGE_REF, or recreate the bot from its current image, then re-run" >&2
       exit 1
     fi
   fi
   echo "deploy: rollback image $PREV_IMAGE_REF = $PREV_IMAGE_ID"
 fi
 
-docker compose -f "$COMPOSE_FILE" build bot
-docker compose -f "$COMPOSE_FILE" up -d --no-deps --force-recreate --remove-orphans bot
+# Build both colors while active still serves traffic.
+docker compose -f "$COMPOSE_FILE" build bot-blue bot-green
+
+DEPLOY_GAP_START="$(date +%s)"
+
+# Both colors run with BOT_ROLE=active; /data/bot_leader_color gates JobQueue.
+export BOT_BLUE_ROLE=active
+export BOT_GREEN_ROLE=active
+
+# Ensure active is up (steady state / first boot) and owns the leader file.
+docker compose -f "$COMPOSE_FILE" up -d --no-deps --remove-orphans "$ACTIVE_SVC"
+bot_write_leader_file "$ACTIVE_COLOR" "$ACTIVE_SVC"
+
+# Idle: new image, wait /health while active still leads jobs + nginx.
+docker compose -f "$COMPOSE_FILE" up -d --no-deps --force-recreate "$IDLE_SVC"
+
+if ! wait_bot_health "http://127.0.0.1:${IDLE_PORT}/health"; then
+  echo "WARNING: idle ${IDLE_COLOR} /health failed; leaving active=${ACTIVE_COLOR}" >&2
+  docker compose -f "$COMPOSE_FILE" logs --tail=80 "$IDLE_SVC" || true
+  docker compose -f "$COMPOSE_FILE" stop "$IDLE_SVC" || true
+  exit 1
+fi
+
+# Persistence handoff: flush active → recreate idle (loads pickle); leader unchanged.
+if bot_flush_persistence "$ACTIVE_PORT"; then
+  echo "deploy: persistence flushed on active :${ACTIVE_PORT}"
+else
+  echo "warning: persistence flush failed; continuing cutover" >&2
+fi
+docker compose -f "$COMPOSE_FILE" up -d --no-deps --force-recreate "$IDLE_SVC"
+if ! wait_bot_health "http://127.0.0.1:${IDLE_PORT}/health"; then
+  echo "WARNING: idle recreate after flush failed health" >&2
+  docker compose -f "$COMPOSE_FILE" stop "$IDLE_SVC" || true
+  exit 1
+fi
+
+# Nginx cutover → idle becomes public; then flip job leader (no container recreate).
+bot_write_nginx_upstream "$IDLE_COLOR"
+CUTOVER_AT="$(date +%s)"
+bot_write_leader_file "$IDLE_COLOR" "$IDLE_SVC"
+bot_write_active_color "$IDLE_COLOR"
+
+# Drain + stop previous active.
+docker compose -f "$COMPOSE_FILE" stop "$ACTIVE_SVC" || true
+NEW_ACTIVE="$IDLE_COLOR"
+NEW_ACTIVE_SVC="$IDLE_SVC"
+NEW_ACTIVE_PORT="$IDLE_PORT"
+
+DEPLOY_GAP_MS=$(( (CUTOVER_AT - DEPLOY_GAP_START) * 1000 ))
+echo "deploy: cutover to ${NEW_ACTIVE} deploy_gap_ms=${DEPLOY_GAP_MS} (build→nginx flip)"
+
+# Best-effort PostHog ops event (never fails the deploy).
+if [[ -f scripts/posthog-ops-event.py ]]; then
+  docker compose -f "$COMPOSE_FILE" exec -T "$NEW_ACTIVE_SVC" \
+    python scripts/posthog-ops-event.py --job deploy_cutover --status ok \
+    --reason "deploy_gap_ms=${DEPLOY_GAP_MS} color=${NEW_ACTIVE}" \
+    >/dev/null 2>&1 || true
+fi
 
 # Host uses /etc/cron.d for nightly dump + Aiven DR. Ubuntu images may ship
 # without the cron package — without the daemon those files never run and
@@ -248,40 +360,11 @@ EOF
   chmod 644 /etc/cron.d/twitch-telegram-bot-pg-sync-aiven
 fi
 
-post_health_ok() {
-  echo "health: ok"
-  if [[ -f scripts/migrate-import-template.py ]]; then
-    echo "migration: running import/sync template update..."
-    docker compose -f "$COMPOSE_FILE" exec -T bot python scripts/migrate-import-template.py
-  fi
-  docker compose -f "$COMPOSE_FILE" ps
-  mark_deployed
-}
-
-if wait_bot_health; then
-  post_health_ok
-  exit 0
+echo "health: ok"
+if [[ -f scripts/migrate-import-template.py ]]; then
+  echo "migration: running import/sync template update..."
+  docker compose -f "$COMPOSE_FILE" exec -T "$NEW_ACTIVE_SVC" python scripts/migrate-import-template.py
 fi
-
-echo "WARNING: /health did not become ready in time" >&2
 docker compose -f "$COMPOSE_FILE" ps
-docker compose -f "$COMPOSE_FILE" logs --tail=80 bot || true
-
-if [[ -n "$PREV_IMAGE_REF" ]] && docker tag "$PREV_IMAGE_REF" "$BOT_IMAGE_REF" 2>/dev/null; then
-  echo "ROLLBACK: restoring previous image $PREV_IMAGE_REF as $BOT_IMAGE_REF" >&2
-  docker compose -f "$COMPOSE_FILE" up -d --no-deps --force-recreate bot || true
-  if wait_bot_health; then
-    echo "health: ok (after rollback)" >&2
-    echo "ROLLBACK: previous image is healthy again" >&2
-    docker compose -f "$COMPOSE_FILE" ps
-    exit 1
-  fi
-  echo "ROLLBACK: previous image also failed health" >&2
-  docker compose -f "$COMPOSE_FILE" logs --tail=40 bot || true
-  exit 1
-fi
-
-echo "ROLLBACK: no rollback image available (${PREV_IMAGE_REF:-none}); the failing release is still live" >&2
-docker compose -f "$COMPOSE_FILE" ps
-docker compose -f "$COMPOSE_FILE" logs --tail=80 bot || true
-exit 1
+mark_deployed
+exit 0

@@ -73,12 +73,20 @@ done
 
 cd "$APP_DIR"
 
+# shellcheck source=scripts/bot-color.sh
+source "$APP_DIR/scripts/bot-color.sh"
+
 compose() {
   docker compose -f "$COMPOSE_FILE" "$@" </dev/null
 }
 
+ACTIVE_COLOR="$(bot_read_active_color)"
+ACTIVE_SVC="$(bot_service_for_color "$ACTIVE_COLOR")"
+ACTIVE_PORT="$(bot_port_for_color "$ACTIVE_COLOR")"
+HEALTH_URL="http://127.0.0.1:${ACTIVE_PORT}/health"
+
 bot_ctr() {
-  compose ps -q bot 2>/dev/null || true
+  compose ps -q "$ACTIVE_SVC" 2>/dev/null || true
 }
 
 wait_health() {
@@ -88,7 +96,7 @@ wait_health() {
 # Stable tag for the image the bot runs before the window. compose build moves
 # the single mutable :latest tag, so a snapshot kept only by image ID can be
 # gone by the time the bot has to come back.
-BOT_IMAGE_REF="twitch-telegram-bot-bot:latest"
+BOT_IMAGE_REF="twitch-telegram-bot-${ACTIVE_SVC}:latest"
 SNAPSHOT_IMAGE=""
 ctr="$(bot_ctr)"
 if [[ -n "$ctr" ]]; then
@@ -123,7 +131,7 @@ bring_up() {
   if [[ -n "$image" && "$image" != "$BOT_IMAGE_REF" ]]; then
     docker tag "$image" "$BOT_IMAGE_REF" </dev/null
   fi
-  compose up -d --no-deps --force-recreate bot
+  compose up -d --no-deps --force-recreate "$ACTIVE_SVC"
 }
 
 RESTORED=0
@@ -141,7 +149,7 @@ finish() {
       echo "ERROR: bot-maintenance: could not recreate the bot" >&2
       rc=1
     elif ! wait_health; then
-      compose logs --tail=80 bot || true
+      compose logs --tail=80 "$ACTIVE_SVC" || true
       rc=1
     fi
   fi
@@ -149,8 +157,8 @@ finish() {
 }
 trap finish EXIT
 
-echo "bot-maintenance: stopping bot" >&2
-compose stop bot
+echo "bot-maintenance: stopping ${ACTIVE_SVC}" >&2
+compose stop "$ACTIVE_SVC"
 
 if [[ ${#STEP[@]} -gt 0 ]]; then
   echo "bot-maintenance: running step: ${STEP[*]}" >&2

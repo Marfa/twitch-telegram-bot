@@ -47,6 +47,10 @@ def run_job_with_budget(job_id: str, interval_seconds: float, callback):
         )
 
     async def _run(context) -> None:
+        from config import is_job_leader
+
+        if not is_job_leader():
+            return None
         started = time.perf_counter()
         deadline = asyncio.timeout(budget)
         try:

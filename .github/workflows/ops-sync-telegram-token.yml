@@ -92,7 +92,9 @@ jobs:
               bash scripts/bot-maintenance.sh --health-url https://bot.themarfa.name/health || true
               exit 1
             fi
-            docker compose -f compose.vps.yml exec -T bot python - <<'PY'
+            ACTIVE="$(tr -d '[:space:]' < .deploy-active-color 2>/dev/null || echo blue)"
+            case "$ACTIVE" in green) ;; *) ACTIVE=blue ;; esac
+            docker compose -f compose.vps.yml exec -T "bot-${ACTIVE}" python - <<'PY'
             import os, urllib.request, json
             token = os.environ["TELEGRAM_BOT_TOKEN"]
             with urllib.request.urlopen(

@@ -33,6 +33,13 @@ def _env_float(name: str, default: float) -> float:
 
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+# polling (local default) | webhook (prod ZDT / blue-green).
+TELEGRAM_MODE = (os.getenv("TELEGRAM_MODE") or "polling").strip().lower()
+# Bot API secret_token for webhook; empty → derived from TELEGRAM_BOT_TOKEN (prod must set).
+TELEGRAM_WEBHOOK_SECRET = (os.getenv("TELEGRAM_WEBHOOK_SECRET") or "").strip()
+# active (jobs + delivery) | standby (HTTP/webhook only; no Helix/JobQueue work).
+BOT_ROLE = (os.getenv("BOT_ROLE") or "active").strip().lower()
+BOT_COLOR = (os.getenv("BOT_COLOR") or "").strip().lower()
 # HMAC key for Mini App URL tokens (t=). Empty → derived fallback to TELEGRAM_BOT_TOKEN.
 WEBAPP_TOKEN_KEY = (os.getenv("WEBAPP_TOKEN_KEY") or "").strip()
 TWITCH_CLIENT_ID = os.getenv("TWITCH_CLIENT_ID", "")
@@ -98,6 +105,57 @@ def twitch_eventsub_callback_url() -> str:
     if not PUBLIC_BASE_URL:
         return ""
     return f"{PUBLIC_BASE_URL}/hooks/eventsub"
+
+
+def telegram_webhook_url() -> str:
+    if not PUBLIC_BASE_URL:
+        return ""
+    return f"{PUBLIC_BASE_URL}/telegram/webhook"
+
+
+def telegram_webhook_secret() -> str:
+    """Secret for X-Telegram-Bot-Api-Secret-Token (1–256 chars)."""
+    if TELEGRAM_WEBHOOK_SECRET:
+        return TELEGRAM_WEBHOOK_SECRET
+    # Deterministic fallback so local webhook tests work without a dedicated secret.
+    import hashlib
+
+    raw = hashlib.sha256(f"tg-wh:{TELEGRAM_BOT_TOKEN}".encode()).hexdigest()
+    return raw[:64]
+
+
+def bot_leader_color_path() -> Path:
+    return Path(DATABASE_PATH).resolve().parent / "bot_leader_color"
+
+
+def is_job_leader() -> bool:
+    """True when this color should run JobQueue / Helix work.
+
+    Blue/green: deploy writes ``/data/bot_leader_color`` after nginx flip.
+    ``BOT_ROLE=standby`` always loses (legacy / forced standby).
+    Missing leader file → treat as leader (single-instance / first boot).
+    """
+    if BOT_ROLE == "standby":
+        return False
+    path = bot_leader_color_path()
+    try:
+        leader = path.read_text(encoding="utf-8").strip().lower()
+    except OSError:
+        return True
+    if not leader:
+        return True
+    if not BOT_COLOR:
+        return True
+    return leader == BOT_COLOR
+
+
+def is_bot_active() -> bool:
+    """Back-compat alias: may run background jobs."""
+    return is_job_leader()
+
+
+def is_telegram_webhook_mode() -> bool:
+    return TELEGRAM_MODE == "webhook"
 
 
 def parse_admin_user_ids(raw: str | None = None) -> frozenset[int]:

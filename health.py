@@ -173,7 +173,7 @@ def _enforce_http_rate_limit(handler: BaseHTTPRequestHandler, path: str) -> bool
     if path.startswith("/oauth/"):
         limit, window = _HTTP_RL_OAUTH_LIMIT, _HTTP_RL_OAUTH_WINDOW_SEC
         kind = "oauth"
-    elif path.startswith("/hooks/"):
+    elif path.startswith("/hooks/") or path == "/telegram/webhook":
         limit, window = _HTTP_RL_HOOKS_LIMIT, _HTTP_RL_HOOKS_WINDOW_SEC
         kind = "hooks"
     elif path.startswith("/media/"):
@@ -302,9 +302,98 @@ def mark_ready() -> None:
         _ready_at = time.time()
 
 
+def mark_not_ready() -> None:
+    """Flip /health to starting during graceful drain (SIGTERM / post_stop)."""
+    global _ready
+    with _ready_lock:
+        _ready = False
+
+
 def is_ready() -> bool:
     with _ready_lock:
         return _ready
+
+
+# Telegram Bot API webhook → Application.update_queue (webhook mode / ZDT).
+_tg_webhook_loop: asyncio.AbstractEventLoop | None = None
+_tg_webhook_app: Any | None = None
+
+
+def register_telegram_webhook_bridge(loop: asyncio.AbstractEventLoop, application: Any) -> None:
+    """Wire health HTTP /telegram/webhook + /internal/persistence/* to the PTB app."""
+    global _tg_webhook_loop, _tg_webhook_app
+    _tg_webhook_loop = loop
+    _tg_webhook_app = application
+
+
+def _telegram_webhook_secret_ok(handler: BaseHTTPRequestHandler) -> bool:
+    from config import telegram_webhook_secret
+
+    expected = telegram_webhook_secret()
+    got = (handler.headers.get("X-Telegram-Bot-Api-Secret-Token") or "").strip()
+    if not expected or not got:
+        return False
+    return secrets.compare_digest(got, expected)
+
+
+def _handle_telegram_webhook_post(handler: BaseHTTPRequestHandler) -> tuple[int, bytes]:
+    if _tg_webhook_app is None or _tg_webhook_loop is None:
+        return 503, b"webhook bridge not ready"
+    if not _telegram_webhook_secret_ok(handler):
+        return 403, b"forbidden"
+    length = int(handler.headers.get("Content-Length") or "0")
+    if length <= 0 or length > 2_000_000:
+        return 400, b"bad body"
+    raw = handler.rfile.read(length)
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return 400, b"invalid json"
+    try:
+        from telegram import Update
+
+        update = Update.de_json(payload, _tg_webhook_app.bot)
+    except Exception:
+        logger.exception("telegram webhook Update.de_json failed")
+        return 400, b"bad update"
+    if update is None:
+        return 400, b"empty update"
+
+    def _put() -> None:
+        _tg_webhook_app.update_queue.put_nowait(update)
+
+    _tg_webhook_loop.call_soon_threadsafe(_put)
+    return 200, b"ok"
+
+
+def _internal_persist_authorized(handler: BaseHTTPRequestHandler) -> bool:
+    from config import telegram_webhook_secret
+
+    expected = telegram_webhook_secret()
+    got = (handler.headers.get("X-Persist-Token") or "").strip()
+    if not expected or not got:
+        return False
+    return secrets.compare_digest(got, expected)
+
+
+def _handle_persistence_flush(handler: BaseHTTPRequestHandler) -> tuple[int, bytes]:
+    if not _internal_persist_authorized(handler):
+        return 403, b"forbidden"
+    if _tg_webhook_app is None or _tg_webhook_loop is None:
+        return 503, b"not ready"
+
+    async def _flush() -> None:
+        await _tg_webhook_app.update_persistence()
+        if _tg_webhook_app.persistence:
+            await _tg_webhook_app.persistence.flush()
+
+    try:
+        fut = asyncio.run_coroutine_threadsafe(_flush(), _tg_webhook_loop)
+        fut.result(timeout=20)
+    except Exception:
+        logger.exception("persistence flush failed")
+        return 500, b"flush failed"
+    return 200, b"flushed"
 
 
 def register_max_bot(db: Any) -> None:
@@ -2214,6 +2303,28 @@ class _HealthHandler(BaseHTTPRequestHandler):
         if path.startswith("/app/chat"):
             if _handle_chat_webapp_post(self):
                 return
+        if path == "/telegram/webhook":
+            try:
+                status, body = _handle_telegram_webhook_post(self)
+            except Exception:
+                logger.exception("telegram webhook handler failed")
+                status, body = 500, b"error"
+            self.send_response(status)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if body:
+                self.wfile.write(body)
+            return
+        if path == "/internal/persistence/flush":
+            status, body = _handle_persistence_flush(self)
+            self.send_response(status)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if body:
+                self.wfile.write(body)
+            return
         if path == "/hooks/posthog-issues":
             status, body = _handle_posthog_issue_post(self)
             self.send_response(status)

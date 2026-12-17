@@ -3196,6 +3196,9 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         from config import (
             HOSTKEY_LOGIN_WEBHOOK_SECRET,
             POSTHOG_ISSUE_WEBHOOK_SECRET,
+            is_telegram_webhook_mode,
+            telegram_webhook_secret,
+            telegram_webhook_url,
             twitch_oauth_redirect_uri,
         )
         from health import (
@@ -3207,18 +3210,22 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             register_oauth_bridge,
             register_donationalerts_oauth_bridge,
             register_posthog_issue_bridge,
+            register_telegram_webhook_bridge,
         )
         from stream_capture import purge_stale_on_startup
 
         purge_stale_on_startup()
+        application.bot_data["job_queue"] = application.job_queue
+        # Both blue/green restore scheduled work; _leader_job skips ticks until
+        # /data/bot_leader_color matches this color (cutover without recreate).
         await _restore_broadcast_jobs(application)
         from handlers.notifications import restore_pending_alert_jobs
         from handlers.ai_clips import resume_ai_clips_jobs
 
-        application.bot_data["job_queue"] = application.job_queue
         restore_pending_alert_jobs(application)
         resume_ai_clips_jobs(application)
         loop = asyncio.get_running_loop()
+        register_telegram_webhook_bridge(loop, application)
         register_chat_webapp(db=db, twitch=twitch)
         register_health_probes(db_ping=db.ping, db=db, twitch=twitch)
         register_max_bot(db)
@@ -3231,17 +3238,6 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             register_comment_notify_bridge(loop, on_max_comment)
         except Exception:
             logger.exception("Max comment notify bridge failed")
-        try:
-            from max_bot import bootstrap_max_subscription
-
-            # No proxy probing at startup: with free-proxy autopick the
-            # bootstrap is deferred to the first MAX alert send
-            # (ensure_max_ready_for_send); a static proxy bootstraps now.
-            await asyncio.to_thread(
-                bootstrap_max_subscription, allow_autopick_probe=False
-            )
-        except Exception:
-            logger.exception("Max subscription bootstrap failed")
         redirect_uri = twitch_oauth_redirect_uri()
         if redirect_uri:
 
@@ -3309,10 +3305,42 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             on_guest_star=on_eventsub_guest_star,
         )
 
+        if is_telegram_webhook_mode():
+            wh_url = telegram_webhook_url()
+            if wh_url:
+                try:
+                    await application.bot.set_webhook(
+                        url=wh_url,
+                        secret_token=telegram_webhook_secret(),
+                        allowed_updates=[
+                            "message",
+                            "callback_query",
+                            "my_chat_member",
+                            "pre_checkout_query",
+                        ],
+                        drop_pending_updates=False,
+                    )
+                except Exception:
+                    logger.exception("set_webhook failed")
+
         # Ready only after Application init — avoid deploy cutting over before polling.
         mark_ready()
         from handlers.settings import ensure_stream_chat_menu_buttons_for_all
 
+        async def _bootstrap_max() -> None:
+            try:
+                from max_bot import bootstrap_max_subscription
+
+                # No proxy probing at startup: with free-proxy autopick the
+                # bootstrap is deferred to the first MAX alert send
+                # (ensure_max_ready_for_send); a static proxy bootstraps now.
+                await asyncio.to_thread(
+                    bootstrap_max_subscription, allow_autopick_probe=False
+                )
+            except Exception:
+                logger.exception("Max subscription bootstrap failed")
+
+        asyncio.create_task(_bootstrap_max(), name="max-subscription-bootstrap")
         asyncio.create_task(
             ensure_stream_chat_menu_buttons_for_all(application.bot, db),
             name="stream-chat-menu-buttons",
@@ -3322,9 +3350,20 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             name="group-schedule-ephemeral-commands",
         )
 
+    async def post_stop(application: Application) -> None:
+        from health import mark_not_ready
+
+        mark_not_ready()
+        logger.info("post_stop: health marked not ready (draining)")
+
+    async def post_shutdown(application: Application) -> None:
+        logger.info("post_shutdown: application shutdown complete")
+
+    from config import DATABASE_PATH, is_telegram_webhook_mode
+    from ptb_persistence import build_persistence
     from tracing import traced_application_class
 
-    app = (
+    builder = (
         Application.builder()
         .token(token)
         .connect_timeout(10)
@@ -3332,9 +3371,15 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         .write_timeout(20)
         .get_updates_read_timeout(30)
         .application_class(traced_application_class())
+        .persistence(build_persistence(DATABASE_PATH))
         .post_init(post_init)
-        .build()
+        .post_stop(post_stop)
+        .post_shutdown(post_shutdown)
     )
+    if is_telegram_webhook_mode():
+        # Feed updates from health HTTP /telegram/webhook into update_queue.
+        builder = builder.updater(None)
+    app = builder.build()
     metrics.instrument_update_loop(app)
     from dm_topics import install_dm_topic_ui_hint, install_private_ui_to_general
     from message_fx import install_message_fx
@@ -5211,6 +5256,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         ],
         allow_reentry=True,
         name="main_conversation",
+        persistent=True,
     )
 
     app.add_handler(conv, group=1)
@@ -5248,6 +5294,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         ],
         allow_reentry=True,
         name="follow_monitor_search",
+        persistent=True,
     )
     app.add_handler(fm_search_conv, group=1)
 
@@ -5286,6 +5333,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         ],
         allow_reentry=True,
         name="giveaways_discount",
+        persistent=True,
     )
     app.add_handler(giveaways_discount_conv, group=1)
 
@@ -5545,6 +5593,22 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         )
     )
 
+    from config import is_job_leader
+
+    def _leader_job(callback):
+        """Skip tick when this color is not the deploy leader (blue/green).
+
+        ``run_job_with_budget`` already gates; use this for bare job callbacks.
+        """
+
+        async def _wrapped(context: ContextTypes.DEFAULT_TYPE):
+            if not is_job_leader():
+                return None
+            return await callback(context)
+
+        _wrapped.__name__ = getattr(callback, "__name__", "leader_job")
+        return _wrapped
+
     install_scheduler_visibility(app.job_queue)
     # coalesce + named jobs: skipped overlapping ticks are visible via listener,
     # and preview captures (~30s+) must not run inside the 60s stream poll.
@@ -5567,7 +5631,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         job_kwargs=_stream_job_kwargs(JOB_CHECK_STREAMS),
     )
     app.job_queue.run_repeating(
-        probe_telegram_circuit,
+        _leader_job(probe_telegram_circuit),
         interval=30,
         first=20,
         name="probe_telegram_circuit",
@@ -5587,7 +5651,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         min(300, max(60, int(STREAM_PREVIEW_REFRESH_SECONDS) // 6)),
     )
     app.job_queue.run_repeating(
-        check_stream_previews,
+        _leader_job(check_stream_previews),
         interval=_preview_poll,
         first=25,
         name=JOB_STREAM_PREVIEWS,
@@ -5607,7 +5671,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     # IGDB release unix dates are midnight UTC; tick at that boundary.
     # Startup run_once catches overdue alerts after deploy/restart.
     app.job_queue.run_daily(
-        check_release_watch_alerts,
+        _leader_job(check_release_watch_alerts),
         time=time(0, 0, tzinfo=timezone.utc),
         name="check_release_watch_alerts",
         job_kwargs=_stream_job_kwargs(
@@ -5616,13 +5680,13 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     )
     # Free-user KnockAds: fill-in DM if no live-alert ad was sent today.
     app.job_queue.run_daily(
-        run_daily_knockads,
+        _leader_job(run_daily_knockads),
         time=time(15, 0, tzinfo=timezone.utc),
         name="knockads_daily",
         job_kwargs=_stream_job_kwargs("knockads_daily", misfire_grace=6 * 3600),
     )
     app.job_queue.run_once(
-        check_release_watch_alerts,
+        _leader_job(check_release_watch_alerts),
         when=120,
         name="check_release_watch_alerts_startup",
         job_kwargs={
@@ -5831,7 +5895,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         ),
     )
     app.job_queue.run_monthly(
-        monthly_new_users_report,
+        _leader_job(monthly_new_users_report),
         when=time(10, 0, tzinfo=SCHEDULE_TZ),
         day=1,
         name="monthly_new_users_report",
@@ -5840,7 +5904,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         ),
     )
     app.job_queue.run_monthly(
-        monthly_lucky_premium,
+        _leader_job(monthly_lucky_premium),
         when=time(10, 15, tzinfo=SCHEDULE_TZ),
         day=1,
         name="monthly_lucky_premium",

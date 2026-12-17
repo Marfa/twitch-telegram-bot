@@ -13,13 +13,25 @@ os.environ["ENABLE_PREMIUM"] = "1"
 os.environ["ENABLE_HELP"] = "1"
 os.environ["ENABLE_PARTNER"] = "1"
 os.environ.setdefault("TELEGRAM_BOT_TOKEN", "123456:TEST_TOKEN_FOR_SELF_CHECK")
+# VPS .env may set DATABASE_PATH=/data/bot.db — not writable on a laptop.
+_db_path = (os.environ.get("DATABASE_PATH") or "").strip()
+if not _db_path or _db_path.startswith("/data"):
+    os.environ["DATABASE_PATH"] = "data/self_check.db"
 
 from .checks_core import check_core
 from .checks_db_premium import check_db_premium
 from .checks_handler_smoke import check_handler_smoke
 from .checks_handlers import check_handlers
+from .checks_zdt import check_zdt
 
 _ROOT = Path(__file__).resolve().parents[1]
+
+# dotenv may overload DATABASE_PATH from VPS ciphertext; keep checks on a local path.
+import config as _cfg
+
+if str(_cfg.DATABASE_PATH).startswith("/data"):
+    _cfg.DATABASE_PATH = _ROOT / "data" / "self_check.db"
+    os.environ["DATABASE_PATH"] = str(_cfg.DATABASE_PATH)
 
 
 def check_undefined_names() -> None:
@@ -151,6 +163,7 @@ def main() -> None:
 
     check_log_format()
     check_core()
+    check_zdt()
     check_db_premium()
     check_handlers()
     from .checks_group_chat import check_group_chat

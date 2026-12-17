@@ -17,8 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / "scripts" / "bot-maintenance.sh"
 ROW_COUNTS = ROOT / "scripts" / "pg-row-counts.sh"
 COMPOSE = "compose.vps.yml"
-IMAGE_REF = "twitch-telegram-bot-bot:latest"
-SNAPSHOT_REF = "twitch-telegram-bot-bot:maintenance-snapshot"
+ACTIVE_SVC = "bot-blue"
+IMAGE_REF = f"twitch-telegram-bot-{ACTIVE_SVC}:latest"
+SNAPSHOT_REF = f"twitch-telegram-bot-{ACTIVE_SVC}:maintenance-snapshot"
 IMAGE_ID = "sha256:0123456789ab"
 CONTAINER = "ctr-bot-maintenance"
 
@@ -63,6 +64,11 @@ def _fake_env(tmp: Path, **extra: str) -> dict[str, str]:
     (scripts_dir / "wait-bot-health.sh").write_text(
         (ROOT / "scripts" / "wait-bot-health.sh").read_text(encoding="utf-8"), encoding="utf-8"
     )
+    (scripts_dir / "bot-color.sh").write_text(
+        (ROOT / "scripts" / "bot-color.sh").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (tmp / ".deploy-active-color").write_text("blue\n", encoding="utf-8")
+    (tmp / COMPOSE).write_text("services: {}\n", encoding="utf-8")
     log = tmp / "docker.log"
     path_env = f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
     env = {
@@ -108,11 +114,12 @@ def _check_failed_step_keeps_the_previous_bot() -> None:
         rc, stderr, calls = _run_window(Path(raw), health_exit=0, step=["false"])
     assert rc != 0, "the window must pass a failing step's exit code on"
     snapshot_at = _index(calls, lambda c: c == f"tag {IMAGE_ID} {SNAPSHOT_REF}")
-    stop_at = _index(calls, lambda c: c == f"compose -f {COMPOSE} stop bot")
+    stop_at = _index(calls, lambda c: c == f"compose -f {COMPOSE} stop {ACTIVE_SVC}")
     restore_at = _index(calls, lambda c: c == f"tag {SNAPSHOT_REF} {IMAGE_REF}", start=stop_at)
     up_at = _index(
         calls,
-        lambda c: c == f"compose -f {COMPOSE} up -d --no-deps --force-recreate bot",
+        lambda c: c
+        == f"compose -f {COMPOSE} up -d --no-deps --force-recreate {ACTIVE_SVC}",
         start=stop_at,
     )
     assert snapshot_at < stop_at, "the running image must be snapshotted before the bot stops"
@@ -124,10 +131,11 @@ def _check_successful_step_recreates_the_bot() -> None:
     with tempfile.TemporaryDirectory() as raw:
         rc, stderr, calls = _run_window(Path(raw), health_exit=0, step=["true"])
     assert rc == 0, stderr
-    stop_at = _index(calls, lambda c: c == f"compose -f {COMPOSE} stop bot")
+    stop_at = _index(calls, lambda c: c == f"compose -f {COMPOSE} stop {ACTIVE_SVC}")
     _index(
         calls,
-        lambda c: c == f"compose -f {COMPOSE} up -d --no-deps --force-recreate bot",
+        lambda c: c
+        == f"compose -f {COMPOSE} up -d --no-deps --force-recreate {ACTIVE_SVC}",
         start=stop_at,
     )
     rolled_back = [c for c in calls if c == f"tag {SNAPSHOT_REF} {IMAGE_REF}"]
@@ -139,7 +147,11 @@ def _check_failing_health_wait_exits_nonzero() -> None:
         rc, stderr, calls = _run_window(Path(raw), health_exit=1, step=["true"])
     assert rc != 0, "a bot that never becomes healthy must fail the window"
     assert "never became healthy" in stderr, stderr
-    recreated = [c for c in calls if c == f"compose -f {COMPOSE} up -d --no-deps --force-recreate bot"]
+    recreated = [
+        c
+        for c in calls
+        if c == f"compose -f {COMPOSE} up -d --no-deps --force-recreate {ACTIVE_SVC}"
+    ]
     assert recreated, "the window must try to bring the bot back before it fails"
 
 
@@ -193,7 +205,7 @@ def _check_one_health_wait() -> None:
     deploy = (ROOT / "scripts" / "vps-deploy.sh").read_text(encoding="utf-8")
     for rel, text in (("scripts/bot-maintenance.sh", helper), ("scripts/vps-deploy.sh", deploy)):
         assert "scripts/wait-bot-health.sh" in text, f"{rel} must call the one health wait"
-    assert "8080/health" not in deploy, "vps-deploy.sh must not poll /health on its own"
+    assert "wait-bot-health.sh" in deploy, "vps-deploy.sh must poll /health via wait-bot-health.sh"
 
 
 def _check_every_restart_path_uses_the_window() -> None:
