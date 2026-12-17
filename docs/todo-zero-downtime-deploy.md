@@ -54,4 +54,4 @@ VPS ~1.8 GiB: `mem_limit` бота **384m** (вернуть 768 после а�
 - [x] `_ensure_env_flag` не печатает `TELEGRAM_WEBHOOK_SECRET` в stdout
 - [x] Live nginx vhost → `proxy_pass http://twitchbot_backend` (VPS 2026-12-17)
 - [x] Rotate leaked webhook secret + recreate active (VPS 2026-12-17)
-- [ ] Успешный blue→green (или green→blue) cutover в Actions
+- [x] Успешный blue→green (или green→blue) cutover в Actions (`6be4d0c` Deploy VPS)
