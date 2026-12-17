@@ -173,6 +173,15 @@ def _check_rgg_land() -> None:
     assert "mar_light" in _src or "Permission" in _src
     assert "per-turn" in _src or "interaction" in _src
 
+    # CodeQL py/bad-tag-filter: </script …> attrs/spaces; comments with newlines / --!>.
+    stripped = rgg._strip_tags(
+        '<script>alert(1)</script foo="bar">keep'
+        "<!--\nsecret\n--!><p>ok</p>"
+    )
+    assert "alert" not in stripped
+    assert "secret" not in stripped
+    assert "keep" in stripped and "ok" in stripped
+
     sample_games = """
     <title>Таблица лидеров | RGG Land Зима 2026</title>
     <tbody>
@@ -5498,6 +5507,7 @@ def _check_admin_sub_table() -> None:
         _PAGE_SIZE,
         _PRE_LINE_WIDTH,
         _TABLE_FIELDS,
+        _html_link,
         _more_markup,
         _render_table,
         _stream_channel_link,
@@ -5594,6 +5604,13 @@ def _check_admin_sub_table() -> None:
     tw_url, tw_label = _stream_channel_link(twitch)
     assert tw_url == "https://www.twitch.tv/marfapr"
     assert tw_label == "Twitch"
+
+    # quote=False on href broke Telegram HTML when URL contained " (empty attr name).
+    quoted = _html_link('https://ex.ample/q="x"', "Twitch")
+    assert quoted is not None
+    assert 'href="https://ex.ample/q=&quot;x&quot;"' in quoted
+    assert _html_link("", "x") is None
+    assert _html_link("—", "x") is None
 
 
 def _check_streamer_telegram_links() -> None:

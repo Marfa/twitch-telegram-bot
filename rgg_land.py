@@ -173,8 +173,9 @@ def empty_placeholders(*, login: str = "") -> dict[str, str]:
 
 
 def _strip_tags(chunk: str) -> str:
-    text = re.sub(r"<script[\s\S]*?</script>", " ", chunk, flags=re.I)
-    text = re.sub(r"<!--.*?-->", "", text)
+    # Closing </script …> may carry spaces/attrs; comments may span lines / end --!>.
+    text = re.sub(r"<script\b[^>]*>[\s\S]*?</script\b[^>]*>", " ", chunk, flags=re.I)
+    text = re.sub(r"<!--[\s\S]*?--!?>", "", text)
     text = re.sub(r"<[^>]+>", " ", text)
     text = unescape(text)
     return re.sub(r"\s+", " ", text).strip()

@@ -91,6 +91,19 @@ def _esc(value: object) -> str:
     return html.escape(str(value), quote=False)
 
 
+def _esc_attr(value: object) -> str:
+    """Escape for HTML attribute values (Telegram <a href="…">)."""
+    return html.escape(str(value), quote=True)
+
+
+def _html_link(url: object, label: str) -> str | None:
+    """Build a Telegram HTML <a> or None if href is empty/placeholder."""
+    href = str(url or "").strip()
+    if not href or href == "—":
+        return None
+    return f'<a href="{_esc_attr(href)}">{_esc(label)}</a>'
+
+
 def _flag(value: object) -> str:
     return "true" if bool(value) else "false"
 
@@ -525,16 +538,15 @@ async def _format_sub_block(
         + "</pre>"
     )
     clickable: list[str] = []
-    if stream_url != "—":
-        clickable.append(
-            f'<a href="{_esc(stream_url)}">{_esc(stream_label)}</a>'
-        )
-    invite_url = chat_fields.get("invite_link") or ""
-    chat_url = chat_fields.get("chat_link") or ""
-    if invite_url and invite_url != "—":
-        clickable.append(f'<a href="{_esc(invite_url)}">инвайт</a>')
-    elif chat_url and chat_url != "—":
-        clickable.append(f'<a href="{_esc(chat_url)}">чат/канал</a>')
+    stream_a = _html_link(stream_url, stream_label)
+    if stream_a:
+        clickable.append(stream_a)
+    invite_a = _html_link(chat_fields.get("invite_link"), "инвайт")
+    chat_a = _html_link(chat_fields.get("chat_link"), "чат/канал")
+    if invite_a:
+        clickable.append(invite_a)
+    elif chat_a:
+        clickable.append(chat_a)
     if clickable:
         body += "\n🔗 " + " · ".join(clickable)
     return body
