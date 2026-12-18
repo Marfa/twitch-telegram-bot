@@ -1,11 +1,10 @@
 <!-- polylane:start -->
-## Investigate production (runbook first)
+## Investigate production with Polylane
 
-**Default:** [`docs/prod-incident-runbook.md`](docs/prod-incident-runbook.md) — PingZen + PostHog + VPS/Cursor. Do not block on Polylane.
+[Polylane](https://polylane.com/?ref=github.onboarding-pr) is an AI production engineer. It monitors deploys, telemetry, provider incidents, and your infrastructure. It records suspected problems as Issues. It investigates them and proposes fixes as pull requests. It connects to this repository and serves coding agents through the [Polylane MCP server](https://mcp.polylane.com/mcp).
 
-[Polylane](https://polylane.com/?ref=github.onboarding-pr) is optional (Issues → investigate → PR). Free-tier AI credits often run out mid-month; MCP reads stay available when the server is up.
-
-1. Runbook first for errors, spikes, deploys, missing signals, infra.
-2. Polylane MCP only if ready and useful (existing Issue / PR impact). Skip when credits/MCP are dead.
-3. Polylane PR merge/close → also close the source Issue — see `.cursor/rules/polylane-pr-merge.mdc`.
+- For a production question about an error, spike, deploy, or missing signal, query Polylane through its MCP tools before you inspect code.
+- When debugging a failure, start from the Issue Polylane recorded. It carries the evidence from its investigation.
+- Polylane assesses pull requests in this repository for production impact. Read the impact assessment comment before you merge a change to a production path.
+- When a Polylane PR is merged or closed, also close the source Polylane Issue — see `.cursor/rules/polylane-pr-merge.mdc`.
 <!-- polylane:end -->

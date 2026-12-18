@@ -488,26 +488,21 @@ def _probe_itad() -> tuple[int, bytes]:
     key = (ISTHEREANYDEAL_API_KEY or "").strip()
     if not key:
         return _na()
-    # One reconnect: a single dropped connect would otherwise stick in the
-    # 300s quota-fail cache and look like a multi-minute ITAD outage in PingZen.
-    for attempt in (1, 2):
-        try:
-            r = _SESSION.get(
-                "https://api.isthereanydeal.com/giveaways/v1",
-                params={
-                    "offset": 0,
-                    "limit": 1,
-                    "expired": "false",
-                    "mature": "false",
-                },
-                headers={"ITAD-API-Key": key},
-                timeout=_HTTP_TIMEOUT,
-            )
-            break
-        except Exception:
-            if attempt == 2:
-                logger.exception("health probe itad failed")
-                return _fail(b"net")
+    try:
+        r = _SESSION.get(
+            "https://api.isthereanydeal.com/giveaways/v1",
+            params={
+                "offset": 0,
+                "limit": 1,
+                "expired": "false",
+                "mature": "false",
+            },
+            headers={"ITAD-API-Key": key},
+            timeout=_HTTP_TIMEOUT,
+        )
+    except Exception:
+        logger.exception("health probe itad failed")
+        return _fail(b"net")
     if r.status_code == 200:
         return _ok()
     return _fail(b"auth" if r.status_code in (401, 403) else b"http")

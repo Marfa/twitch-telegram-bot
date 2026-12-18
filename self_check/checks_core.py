@@ -3388,34 +3388,6 @@ def check_core() -> None:
         assert probes_mod._probe_donationalerts() == (503, b"net")
         assert flaky.calls == 2
 
-    # ITAD (keyed) keeps a long fail cache; one dropped connect must be
-    # retried before that cache records a PingZen-visible outage.
-    class _ItadOk:
-        status_code = 200
-
-    class _ItadSession:
-        def __init__(self, failures: int) -> None:
-            self.failures = failures
-            self.calls = 0
-
-        def get(self, *args, **kwargs):
-            self.calls += 1
-            if self.calls <= self.failures:
-                raise TimeoutError("connect timeout")
-            return _ItadOk()
-
-    with patch.object(probes_mod, "_SESSION", _ItadSession(1)), patch(
-        "config.ISTHEREANYDEAL_API_KEY", "self_check_itad_key"
-    ):
-        assert probes_mod._probe_itad() == (200, b"ok")
-
-    itad_flaky = _ItadSession(2)
-    with patch.object(probes_mod, "_SESSION", itad_flaky), patch(
-        "config.ISTHEREANYDEAL_API_KEY", "self_check_itad_key"
-    ):
-        assert probes_mod._probe_itad() == (503, b"net")
-        assert itad_flaky.calls == 2
-
     # The Telegram probe repeats one dropped connect too, and a second drop
     # still reports the component down.
     class _TelegramResp:
