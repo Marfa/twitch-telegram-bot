@@ -17,6 +17,7 @@ def run() -> None:
     _check_max_autopick()
     _check_max_health_probe_defers_autopick()
     _check_crud_and_ingest()
+    _check_failed_ingest_retry()
     _check_bootstrap_subscribe()
     _check_bootstrap_deferred_startup()
     _check_help_and_commands_payload()
@@ -575,6 +576,69 @@ def _check_bootstrap_deferred_startup() -> None:
     ):
         max_bot._throttled_send(user_id=1, chat_id=None, text="hi")
         assert ready.called
+
+
+def _check_failed_ingest_retry() -> None:
+    import max_api
+    import max_bot
+    from outbound_webhook import generate_secret
+
+    with tempfile.TemporaryDirectory() as tmp:
+        db = SqliteDatabase(Path(tmp) / "max_retry.db")
+        max_bot.configure(db)
+        plain = generate_secret()
+        db.create_max_destination(
+            42,
+            kind="dm",
+            public_id="pubTestId123456",
+            webhook_secret=encrypt_secret(plain),
+        )
+
+        for delivery_id, failure, expected_status in (
+            (
+                "deliv-rate-limit",
+                max_api.MaxApiError("limited", status_code=429),
+                429,
+            ),
+            ("deliv-error", RuntimeError("send failed"), 500),
+        ):
+            payload = {
+                "schema_version": 1,
+                "delivery_id": delivery_id,
+                "text": "hi",
+                "text_format": "plain",
+            }
+            raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+            headers = {
+                SIGNATURE_HEADER: sign_body(raw, plain),
+                DELIVERY_ID_HEADER: delivery_id,
+            }
+            with patch.object(
+                max_bot,
+                "deliver_alert_to_destination",
+                side_effect=[failure, False],
+            ) as deliver:
+                first_status, _ = max_bot.handle_ingest_post(
+                    "pubTestId123456", headers=headers, body=raw
+                )
+                assert first_status == expected_status
+                assert not db.has_max_delivery(delivery_id)
+
+                retry_status, _ = max_bot.handle_ingest_post(
+                    "pubTestId123456", headers=headers, body=raw
+                )
+                assert retry_status == 200
+                assert deliver.call_count == 2
+                assert db.has_max_delivery(delivery_id)
+
+            with patch.object(
+                max_bot, "deliver_alert_to_destination", return_value=False
+            ) as duplicate:
+                duplicate_status, _ = max_bot.handle_ingest_post(
+                    "pubTestId123456", headers=headers, body=raw
+                )
+                assert duplicate_status == 200
+                assert not duplicate.called
 
 
 def _check_bootstrap_subscribe() -> None:
