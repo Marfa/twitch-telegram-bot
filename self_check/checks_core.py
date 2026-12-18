@@ -39,7 +39,6 @@ from bot import (
     _build_alert_history_chunks,
     _format_alert_history_block,
     _format_twitch_status_message,
-    _format_posthog_status_message,
     _format_vod_timestamp,
     _format_watch_vod_suggestions,
     _help_text,
@@ -1942,10 +1941,11 @@ def check_core() -> None:
     assert '_stream_job_kwargs("process_scheduled_broadcasts"' in _bot_build
     assert '"purge_stale_previous_messages", misfire_grace=' in _bot_build
     assert '"purge_due_dm_topic_user_messages", misfire_grace=' in _bot_build
-    assert '_stream_job_kwargs("check_posthog_status"' in _bot_build
     assert '_stream_job_kwargs("check_twitch_status"' in _bot_build
     assert '_stream_job_kwargs("check_cursor_status"' in _bot_build
-    assert '_stream_job_kwargs("check_polylane_status"' in _bot_build
+    assert "check_posthog_status" not in _bot_build
+    assert "check_polylane_status" not in _bot_build
+    assert "poll_polylane_new_issues" not in _bot_build
     assert 'name="ai_clips_auto"' in _bot_build
     assert "poll_ai_clips_auto" in _bot_build
     assert 'name="purge_expired_clip_compilations"' in _bot_build

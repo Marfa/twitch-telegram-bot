@@ -43,7 +43,7 @@
 | Premium | Trial / Stars month·year·lifetime / à la carte / Twitch sub / premium channel / **gift** — see [Premium](#premium) |
 | Partner program | Referral link, 10% of invitees’ Stars Premium, manual withdrawal requests |
 | Admin | Background broadcast; scheduled sends; stats; DeepL; withdrawals; demo; **daily digest of new Premium payments** (purchase source from analytics) |
-| Analytics | [PostHog](https://posthog.com): usage events, Error tracking, Logs (WARNING+), daily `daily_bot_stats` (03:00 UTC), ops cron (`ops_job_ok` / `ops_job_failed` / `ops_job_skipped` for pg-backup and Aiven DR). [Polylane](https://polylane.com): poll new issues → admin DMs |
+| Analytics | [PostHog](https://posthog.com): usage events, Error tracking, Logs (WARNING+), daily `daily_bot_stats` (03:00 UTC), ops cron (`ops_job_ok` / `ops_job_failed` / `ops_job_skipped` for pg-backup and Aiven DR) |
 | Commands | Menu: `/start`, `/new`, `/import`, `/list`, `/history`, `/other`, `/settings`, `/help`; also `/cancel`, `/schedule`, `/when`, `/day`, `/week`, `/feedback`, `/chat`, `/etc` |
 | Deploy | VPS (Docker) |
 
@@ -377,10 +377,6 @@ Leave `DATABASE_URL` unset — SQLite is used (`DATABASE_PATH`, volume in `compo
 | `POSTHOG_API_KEY_PERSONAL` | Personal API key (`phx_…`) for Inbox reports polling. Empty = polling off |
 | `TRACES_SAMPLE_RATIO` | Share of requests traced over OTLP (1.0 = all; needs `POSTHOG_API_KEY`) |
 | `TRACES_OTLP_ENDPOINT` | OTLP traces endpoint (default `POSTHOG_HOST` + `/i/v1/traces`) |
-| `POLYLANE_API_KEY` | Polylane API key (`sk_…`) — poll new issues (`status=new`) → admin DMs every 5 min. Empty = off |
-| `POLYLANE_WORKSPACE_ID` | Optional; otherwise the first workspace for the key |
-
-
 ### PostHog
 
 Optional. Use the **Project API key** (`phc_…`) from Project settings → Project variables (not Personal `phx_` or Project secret `phs_`).
@@ -413,12 +409,6 @@ Churn / blocks: `bot_blocked` with `source` (`my_chat_member`, `delivery`, `hand
 
 One-shot snapshot / approximate backfill: `python scripts/posthog-stats-snapshot.py [--backfill]` (on VPS inside the bot container).
 
-### Polylane
-
-Optional. Polylane has no outbound webhook to the bot — we **poll** `GET /v1/issues/{workspace}?status=new` every 5 minutes (`POLYLANE_API_KEY`). The first pass only seeds seen ids; later new `status=new` rows DM admins (RU via DeepL). Reopened / confirmed are ignored.
-
-Polylane status (`polylanestatus.com`, ~120 s): admins with availability alerts on — **Polylane API** only (issue poll); Console/MCP ignored.
-
 ## Architecture
 
 | Module | Role |
@@ -438,7 +428,7 @@ Polylane status (`polylanestatus.com`, ~120 s): admins with availability alerts 
 | `links.py` | `t.me/c/…/topic` parsing |
 | `health.py` | `/` landing (Dazzle, i18n), `/health` (DB ping + `check_streams` freshness; deploy gate), `/health/c/<name>` (components: db, twitch, telegram, igdb, posthog, groq, bothub, deepl, youtube, itad, gamerpower, twitchdrops, donationalerts, clips_oauth, max, webhook_delivery), `/media/compilations/{token}.mp4` (clip compilation download, 3-day TTL), `/placeholders`, `/privacy`, `/guide`, `/webhook`, `/sitemap.xml`, `/robots.txt`, Twitch OAuth callback, PostHog Issue/Report webhook, Max `/hooks/max/*` |
 
-Twitch Helix poll ~60 s, Statuspage (Twitch, PostHog, Cursor, Polylane API) ~120 s, Telegram polling; public HTTPS: landing `/`, guide/webhook/privacy/placeholders, OAuth, `/health`, PostHog Issue+Report webhook.
+Twitch Helix poll ~60 s, Statuspage (Twitch, Cursor) ~120 s, Telegram polling; public HTTPS: landing `/`, guide/webhook/privacy/placeholders, OAuth, `/health`, PostHog Issue+Report webhook.
 
 ## License
 

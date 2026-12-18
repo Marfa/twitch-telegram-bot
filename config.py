@@ -260,13 +260,6 @@ TRACES_SAMPLE_RATIO = _env_float("TRACES_SAMPLE_RATIO", 1.0)
 TRACES_OTLP_ENDPOINT = (
     os.getenv("TRACES_OTLP_ENDPOINT", "").strip() or f"{POSTHOG_HOST}/i/v1/traces"
 )
-# Optional: Polylane API key — poll new issues → admin Telegram DMs. Empty = polling off.
-POLYLANE_API_KEY = os.getenv("POLYLANE_API_KEY", "").strip()
-POLYLANE_API_HOST = (
-    os.getenv("POLYLANE_API_HOST", "").strip() or "https://api.polylane.com"
-).rstrip("/")
-# Optional override; empty = first workspace returned by GET /v1/workspaces.
-POLYLANE_WORKSPACE_ID = os.getenv("POLYLANE_WORKSPACE_ID", "").strip()
 # Optional: MAX Messenger bot token (platform-api2.max.ru).
 MAX_BOT_TOKEN = os.getenv("MAX_BOT_TOKEN", "").strip()
 # Dedicated egress proxy for ALL MAX traffic (http/https/socks5h URL, may

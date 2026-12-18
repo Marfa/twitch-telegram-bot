@@ -32,7 +32,6 @@ from bot import (
     _edit_present_types,
     _format_alert_history_block,
     _format_twitch_status_message,
-    _format_posthog_status_message,
     _format_vod_timestamp,
     _format_watch_vod_suggestions,
     _help_text,

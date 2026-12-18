@@ -43,7 +43,7 @@ English: [README.en.md](README.en.md)
 | Премиум | Триал / Stars месяц·год·lifetime / à la carte / саб Twitch / премиум-канал / **подарок** — см. [Premium](#premium) |
 | Партнёрка | Реферальная ссылка, 10% от Stars Premium приглашённых, заявки на вывод (вручную) |
 | Админка | Рассылка в фоне; отложенная; статистика; DeepL; выводы; демо; **ежедневный дайджест новых Premium-оплат** (источник из аналитики) |
-| Аналитика | [PostHog](https://posthog.com): usage-события, Error tracking, Logs (WARNING+), ежедневный `daily_bot_stats` (03:00 UTC), ops cron (`ops_job_ok` / `ops_job_failed` / `ops_job_skipped` для pg-backup и Aiven DR). [Polylane](https://polylane.com): polling новых issues → DM админам |
+| Аналитика | [PostHog](https://posthog.com): usage-события, Error tracking, Logs (WARNING+), ежедневный `daily_bot_stats` (03:00 UTC), ops cron (`ops_job_ok` / `ops_job_failed` / `ops_job_skipped` для pg-backup и Aiven DR) |
 | Команды | Menu: `/start`, `/new`, `/import`, `/list`, `/history`, `/other`, `/settings`, `/help`; также `/cancel`, `/schedule`, `/when`, `/day`, `/week`, `/feedback`, `/chat`, `/etc` |
 | Deploy | VPS (Docker) |
 
@@ -377,10 +377,6 @@ python main.py
 | `POSTHOG_API_KEY_PERSONAL` | Personal API key (`phx_…`) для polling Inbox Reports. Пусто = polling выкл |
 | `TRACES_SAMPLE_RATIO` | Доля трассируемых запросов для OTLP traces (1.0 = все; нужен `POSTHOG_API_KEY`) |
 | `TRACES_OTLP_ENDPOINT` | Endpoint OTLP traces (по умолчанию `POSTHOG_HOST` + `/i/v1/traces`) |
-| `POLYLANE_API_KEY` | Polylane API key (`sk_…`) — polling новых issues (`status=new`) → DM админам раз в 5 мин. Пусто = выкл |
-| `POLYLANE_WORKSPACE_ID` | Опционально; иначе берётся первый workspace ключа |
-
-
 ### PostHog
 
 Опционально. Ключ — **Project API key** (`phc_…`) из Project settings → Project variables (не Personal `phx_` и не Project secret `phs_`).
@@ -413,12 +409,6 @@ Churn / блоки: `bot_blocked` с `source` (`my_chat_member`, `delivery`, `ha
 
 Разовый снимок / приближённый backfill: `python scripts/posthog-stats-snapshot.py [--backfill]` (на VPS в контейнере bot).
 
-### Polylane
-
-Опционально. Исходящего webhook у Polylane нет — бот **polling** `GET /v1/issues/{workspace}?status=new` каждые 5 минут (`POLYLANE_API_KEY`). Первый проход только запоминает id (без спама); дальше новые `status=new` → DM админам (RU через DeepL). Reopen / confirmed не шлём.
-
-Статус Polylane (`polylanestatus.com`, ~120 сек): админам с включённой доступностью — только компонент **Polylane API** (poll issues); Console/MCP игнорируются.
-
 ## Архитектура
 
 | Модуль | Назначение |
@@ -438,7 +428,7 @@ Churn / блоки: `bot_blocked` с `source` (`my_chat_member`, `delivery`, `ha
 | `links.py` | Парсинг `t.me/c/…/тема` |
 | `health.py` | `/` лендинг (Dazzle, i18n), `/health` (DB ping + freshness `check_streams`; для deploy), `/health/c/<name>` (компоненты: db, twitch, telegram, igdb, posthog, groq, bothub, deepl, youtube, itad, gamerpower, twitchdrops, donationalerts, clips_oauth, max, webhook_delivery), `/media/compilations/{token}.mp4` (компиляция клипов, TTL 3 дня), `/placeholders`, `/privacy`, `/guide`, `/webhook`, `/sitemap.xml`, `/robots.txt`, Twitch OAuth callback, PostHog Issue/Report webhook, Max `/hooks/max/*` |
 
-Опрос Twitch Helix ~60 сек, Statuspage (Twitch, PostHog, Cursor, Polylane API) ~120 сек, Telegram polling; публичный HTTPS: лендинг `/`, guide/webhook/privacy/placeholders, OAuth, `/health`, PostHog Issue+Report webhook.
+Опрос Twitch Helix ~60 сек, Statuspage (Twitch, Cursor) ~120 сек, Telegram polling; публичный HTTPS: лендинг `/`, guide/webhook/privacy/placeholders, OAuth, `/health`, PostHog Issue+Report webhook.
 
 ## Лицензия
 

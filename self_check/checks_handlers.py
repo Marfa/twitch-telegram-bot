@@ -33,7 +33,6 @@ from bot import (
     _edit_present_types,
     _format_alert_history_block,
     _format_twitch_status_message,
-    _format_posthog_status_message,
     _format_vod_timestamp,
     _format_watch_vod_suggestions,
     _help_text,
@@ -1972,31 +1971,7 @@ def check_handlers() -> None:
     assert tr("beta_announce_header", "ru")
     assert tr("drops_configure_locked", "ru")
 
-    ph_ok = {
-        "overall": "operational",
-        "components": [{"id": "us-app", "name": "App", "status": "operational"}],
-        "incidents": [],
-    }
-    ph_bad = {
-        "overall": "partial_outage",
-        "components": [{"id": "us-app", "name": "App", "status": "partial_outage"}],
-        "incidents": [{"id": "us-inc", "name": "App partial outage", "status": "investigating"}],
-    }
-    ph_msg_ru = _format_posthog_status_message("ru", ph_bad)
-    assert "PostHog Status" in ph_msg_ru
-    assert "App" in ph_msg_ru
-    assert "posthogstatus.com/us" in ph_msg_ru
-    assert "настройках" in ph_msg_ru
-    ph_msg_ok = _format_posthog_status_message("en", ph_ok)
-    assert "All Systems Operational" in ph_msg_ok
-    assert "EU Cloud" not in ph_msg_ok
-    from handlers.monitoring import (
-        POLYLANE_STATUS_HOST,
-        _format_cursor_status_message,
-        _format_polylane_status_message,
-        polylane_watched_fingerprint,
-        polylane_watched_snapshot,
-    )
+    from handlers.monitoring import _format_cursor_status_message
 
     cursor_msg = _format_cursor_status_message(
         "en",
@@ -2004,61 +1979,14 @@ def check_handlers() -> None:
     )
     assert "Cursor Status" in cursor_msg
     assert "Settings" in cursor_msg
-    poly_ok = {
-        "components": [
-            {"name": "Polylane Console", "status": "major_outage"},
-            {"name": "Polylane MCP", "status": "major_outage"},
-            {"name": "Polylane API", "status": "operational"},
-        ],
-        "incidents": [
-            {
-                "id": "console-only",
-                "name": "Polylane Console down",
-                "status": "investigating",
-            }
-        ],
-    }
-    poly_bad = {
-        "components": [
-            {"name": "Polylane Console", "status": "operational"},
-            {"name": "Polylane API", "status": "partial_outage"},
-        ],
-        "incidents": [
-            {
-                "id": "api-inc",
-                "name": "Polylane API partial outage",
-                "status": "investigating",
-            }
-        ],
-    }
-    poly_fp_ok = polylane_watched_fingerprint(poly_ok)
-    poly_fp_bad = polylane_watched_fingerprint(poly_bad)
-    assert poly_fp_ok[0] == "operational"
-    assert ("Polylane API", "operational") in poly_fp_ok[1]
-    assert all(name != "Polylane Console" for name, _ in poly_fp_ok[1])
-    assert poly_fp_ok[2] == ()
-    assert poly_fp_ok != poly_fp_bad
-    assert poly_fp_bad[0] == "partial_outage"
-    assert ("api-inc", "investigating") in poly_fp_bad[2]
-    assert "Polylane Console" not in [
-        c["name"] for c in polylane_watched_snapshot(poly_ok)["components"]
-    ]
-    poly_msg_ru = _format_polylane_status_message(
-        "ru", polylane_watched_snapshot(poly_bad)
-    )
-    assert "Polylane Status" in poly_msg_ru
-    assert "Polylane API" in poly_msg_ru
-    assert POLYLANE_STATUS_HOST in poly_msg_ru
-    assert "настройках" in poly_msg_ru
-    poly_msg_ok = _format_polylane_status_message(
-        "en", polylane_watched_snapshot(poly_ok)
-    )
-    assert "All Systems Operational" in poly_msg_ok
-    assert "Polylane Console" not in poly_msg_ok
     mon_src = Path("handlers/monitoring.py").read_text(encoding="utf-8")
-    # Cursor / PostHog / Polylane: admins ∩ availability recipients (no beta audience).
-    assert mon_src.count("if uid in avail") >= 3
+    # Cursor: admins ∩ availability recipients (no beta audience).
+    assert mon_src.count("if uid in avail") == 1
     assert "user_ids_with_active_enrollment" not in mon_src
+    assert "check_posthog_status" not in mon_src
+    assert "check_polylane_status" not in mon_src
+    assert "poll_polylane_new_issues" not in mon_src
+    assert "notify_admins_polylane_issue" not in mon_src
 
     def _fake_sub(**kwargs):
         base = dict(
@@ -3413,7 +3341,6 @@ def check_handlers() -> None:
     _check_broadcast_feedback_refresh_skips_undeliverable()
     _check_broadcast_poll_kicks_due_waves_nonblocking()
     _check_posthog_inbox_poll_network_blip()
-    _check_polylane_new_issue_poll()
     _check_posthog_admin_notify_transient_failure()
     _check_admin_alert_html_truncation()
     _check_admin_alert_posthog_spike_title()
@@ -3461,69 +3388,6 @@ def _check_posthog_inbox_poll_network_blip() -> None:
         notify.assert_awaited_once()
         assert notify.await_args.args[1]["fingerprint"] == "new"
         log.exception.assert_not_called()
-
-
-def _check_polylane_new_issue_poll() -> None:
-    """Polylane poll: seed skips notify; later status=new id notifies once."""
-    import asyncio
-    from types import SimpleNamespace
-    from unittest.mock import AsyncMock, patch
-
-    from handlers.monitoring import poll_polylane_new_issues
-
-    issue_new = {
-        "id": "iss_new1",
-        "title": "Latency spike",
-        "summary": "p99 up",
-        "status": "new",
-        "severity": "high",
-        "_html_url": "https://console.polylane.com/issues/iss_new1",
-    }
-    api_payload = {"success": True, "result": {"items": [issue_new], "count": 1}}
-
-    with tempfile.TemporaryDirectory() as tmp:
-        seen_path = Path(tmp) / "polylane_seen_issues.json"
-        ctx = SimpleNamespace(application=SimpleNamespace(bot_data={}))
-        with (
-            patch("config.POLYLANE_API_KEY", "sk_test"),
-            patch("config.POLYLANE_API_HOST", "https://api.polylane.com"),
-            patch("config.POLYLANE_WORKSPACE_ID", "ws_test"),
-            patch(
-                "handlers.monitoring._polylane_seen_issues_path",
-                return_value=seen_path,
-            ),
-            patch(
-                "handlers.monitoring._polylane_api_get",
-                return_value=api_payload,
-            ),
-            patch(
-                "handlers.monitoring.notify_admins_polylane_issue",
-                new=AsyncMock(return_value=True),
-            ) as notify,
-        ):
-            # First poll seeds without notify (no seen file yet).
-            asyncio.run(poll_polylane_new_issues(ctx))
-            notify.assert_not_awaited()
-            assert seen_path.is_file()
-            # Clear in-memory seen so disk seed is what matters; id already on disk.
-            ctx.application.bot_data["_polylane_seen_issues"] = set(
-                json.loads(seen_path.read_text(encoding="utf-8"))
-            )
-            asyncio.run(poll_polylane_new_issues(ctx))
-            notify.assert_not_awaited()
-            # New id after seed → notify.
-            issue_new2 = dict(issue_new, id="iss_new2", title="Second")
-            api2 = {"success": True, "result": {"items": [issue_new2], "count": 1}}
-            with patch(
-                "handlers.monitoring._polylane_api_get",
-                return_value=api2,
-            ):
-                asyncio.run(poll_polylane_new_issues(ctx))
-            notify.assert_awaited_once()
-            payload = notify.await_args.args[1]
-            assert payload["fingerprint"] == "iss_new2"
-            assert payload["status"] == "new"
-            assert payload["severity"] == "high"
 
 
 def _check_posthog_admin_notify_transient_failure() -> None:

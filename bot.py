@@ -211,7 +211,6 @@ from handlers.alert_history import (
 from handlers.monitoring import (
     TWITCH_STATUS_HOST,
     TWITCH_STATUS_PAGE_URL,
-    _format_posthog_status_message,
     _format_twitch_status_message,
     _is_http_timeout,
     _is_stale_callback_query,
@@ -222,8 +221,6 @@ from handlers.monitoring import (
     _seconds_until_next_daily_stats,
     _seconds_until_next_premium_digest,
     _seconds_until_next_weekly_report,
-    check_posthog_status,
-    check_polylane_status,
     check_twitch_status,
     check_cursor_status,
     daily_bot_stats_snapshot,
@@ -234,7 +231,6 @@ from handlers.monitoring import (
     notify_admins_hostkey_login,
     notify_admins_max_comment,
     notify_admins_posthog_issue,
-    poll_polylane_new_issues,
     poll_posthog_inbox_reports,
     weekly_new_users_report,
 )
@@ -3398,12 +3394,8 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     apply_stream_poll_snapshot(app.bot_data, db.get_stream_poll_snapshot())
     app.bot_data["twitch_status_fingerprint"] = None
     app.bot_data["twitch_status_alerted_down"] = False
-    app.bot_data["posthog_us_status_fingerprint"] = None
-    app.bot_data["posthog_us_status_alerted_down"] = False
     app.bot_data["cursor_status_fingerprint"] = None
     app.bot_data["cursor_status_alerted_down"] = False
-    app.bot_data["polylane_status_fingerprint"] = None
-    app.bot_data["polylane_status_alerted_down"] = False
     app.bot_data["sending_broadcasts"] = set()
     app.add_error_handler(error_handler)
 
@@ -5843,25 +5835,11 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         job_kwargs=_stream_job_kwargs("check_twitch_status", misfire_grace=120),
     )
     app.job_queue.run_repeating(
-        run_job_with_budget("check_posthog_status", 120, check_posthog_status),
-        interval=120,
-        first=50,
-        name="check_posthog_status",
-        job_kwargs=_stream_job_kwargs("check_posthog_status", misfire_grace=120),
-    )
-    app.job_queue.run_repeating(
         run_job_with_budget("check_cursor_status", 120, check_cursor_status),
         interval=120,
         first=55,
         name="check_cursor_status",
         job_kwargs=_stream_job_kwargs("check_cursor_status", misfire_grace=120),
-    )
-    app.job_queue.run_repeating(
-        run_job_with_budget("check_polylane_status", 120, check_polylane_status),
-        interval=120,
-        first=58,
-        name="check_polylane_status",
-        job_kwargs=_stream_job_kwargs("check_polylane_status", misfire_grace=120),
     )
     app.job_queue.run_repeating(
         run_job_with_budget(
@@ -5873,13 +5851,6 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         first=60,
         name="poll_posthog_inbox_reports",
         job_kwargs=_stream_job_kwargs("poll_posthog_inbox_reports", misfire_grace=300),
-    )
-    app.job_queue.run_repeating(
-        run_job_with_budget("poll_polylane_new_issues", 300, poll_polylane_new_issues),
-        interval=300,
-        first=75,
-        name="poll_polylane_new_issues",
-        job_kwargs=_stream_job_kwargs("poll_polylane_new_issues", misfire_grace=300),
     )
     app.job_queue.run_repeating(
         run_job_with_budget(
