@@ -22,6 +22,55 @@ def job_budget_seconds(interval_seconds: float) -> float:
     return float(interval_seconds) - JOB_BUDGET_MARGIN_SECONDS
 
 
+def leader_job(callback):
+    """Run a bare job callback only on the active blue/green color."""
+
+    async def _wrapped(context):
+        from config import is_job_leader
+
+        if not is_job_leader():
+            return None
+        return await callback(context)
+
+    _wrapped.__name__ = getattr(callback, "__name__", "leader_job")
+    return _wrapped
+
+
+def run_leader_once(
+    job_queue,
+    callback,
+    *,
+    when: float,
+    data: dict,
+    name: str,
+    job_kwargs: dict | None = None,
+) -> None:
+    """Keep a one-shot pending until this color leads, then run it once."""
+    options = dict(job_kwargs or {})
+
+    async def _run(context) -> None:
+        from config import is_job_leader
+
+        if not is_job_leader():
+            job_queue.run_once(
+                _run,
+                when=1.0,
+                data=data,
+                name=name,
+                job_kwargs=options,
+            )
+            return
+        await callback(context)
+
+    job_queue.run_once(
+        _run,
+        when=when,
+        data=data,
+        name=name,
+        job_kwargs=options,
+    )
+
+
 def run_job_with_budget(job_id: str, interval_seconds: float, callback):
     """Wrap a job callback so one tick cannot outlive the interval that started it."""
     budget = job_budget_seconds(interval_seconds)

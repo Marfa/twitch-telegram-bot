@@ -808,14 +808,16 @@ def check_db_premium() -> None:
         notif_src = Path(notif_mod.__file__).read_text(encoding="utf-8")
         assert "def schedule_alert_run_once" in notif_src
         assert notif_src.count("schedule_alert_run_once(") >= 6
-        # Only the helper may call JobQueue.run_once for alert delays.
-        assert notif_src.count("job_queue.run_once(") == 1
+        # Alert delays keep their own funnel into the shared leader scheduler.
+        assert notif_src.count("job_queue.run_once(") == 0
+        assert notif_src.count("run_leader_once(") == 1
         assert "def restore_pending_alert_jobs" in notif_src
         assert "pending_alert_jobs" in Path("db/sqlite.py").read_text(encoding="utf-8")
         assert "restore_pending_alert_jobs" in Path("bot.py").read_text(encoding="utf-8")
         bc = Path("handlers/broadcast.py").read_text(encoding="utf-8")
         assert "def _broadcast_run_once" in bc
-        assert bc.count("job_queue.run_once(") == 1  # only inside _broadcast_run_once
+        assert bc.count("job_queue.run_once(") == 0
+        assert bc.count("run_leader_once(") == 1  # only inside _broadcast_run_once
         assert "misfire_grace_time" in bc
         # send-now vs TZ-wave race: poll skips full blast; send skips prior deliveries
         _poll = bc.split("async def process_scheduled_broadcasts", 1)[1].split(

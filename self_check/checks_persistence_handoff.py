@@ -135,9 +135,12 @@ def _check_deploy_order_and_rollback() -> None:
         drain_at,
     )
     flip_at = source.index('bot_write_nginx_upstream "$IDLE_COLOR"', recreate_at)
-    leader_at = source.index('bot_write_leader_file "$IDLE_COLOR"', flip_at)
-    stop_at = source.index('docker compose -f "$COMPOSE_FILE" stop "$ACTIVE_SVC"', leader_at)
-    assert trap_at < drain_at < recreate_at < flip_at < leader_at < stop_at
+    # Stop old color before leader flip so mixed-version jobs never dual-run.
+    stop_at = source.index(
+        'docker compose -f "$COMPOSE_FILE" stop "$ACTIVE_SVC"', flip_at
+    )
+    leader_at = source.index('bot_write_leader_file "$IDLE_COLOR"', stop_at)
+    assert trap_at < drain_at < recreate_at < flip_at < stop_at < leader_at
     assert 'bot_resume_persistence "$ACTIVE_PORT"' in source[rollback_at:drain_at]
     assert "PERSISTENCE_DRAINED=0" in source[flip_at:leader_at]
     assert "LEGACY_ACTIVE_STOPPED=0" in source[flip_at:leader_at]
