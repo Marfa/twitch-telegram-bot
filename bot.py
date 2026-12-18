@@ -3212,8 +3212,8 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
 
         purge_stale_on_startup()
         application.bot_data["job_queue"] = application.job_queue
-        # Both blue/green restore scheduled work; _leader_job skips ticks until
-        # /data/bot_leader_color matches this color (cutover without recreate).
+        # Both colors restore work so a new leader resumes without recreate.
+        # Restored callbacks and fixed ticks check /data/bot_leader_color.
         await _restore_broadcast_jobs(application)
         from handlers.notifications import restore_pending_alert_jobs
         from handlers.ai_clips import resume_ai_clips_jobs
@@ -5552,6 +5552,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         JOB_STREAM_PREVIEWS,
         JOB_RGG_LIVE_UPDATES,
         install_scheduler_visibility,
+        leader_job as _leader_job,
         run_job_with_budget,
         sync_optional_jobs,
     )
@@ -5584,22 +5585,6 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             pattern=r"^fc:(?!streamer$|ev:)",
         )
     )
-
-    from config import is_job_leader
-
-    def _leader_job(callback):
-        """Skip tick when this color is not the deploy leader (blue/green).
-
-        ``run_job_with_budget`` already gates; use this for bare job callbacks.
-        """
-
-        async def _wrapped(context: ContextTypes.DEFAULT_TYPE):
-            if not is_job_leader():
-                return None
-            return await callback(context)
-
-        _wrapped.__name__ = getattr(callback, "__name__", "leader_job")
-        return _wrapped
 
     install_scheduler_visibility(app.job_queue)
     # coalesce + named jobs: skipped overlapping ticks are visible via listener,

@@ -24,6 +24,7 @@ from bot_helpers import (
     with_oauth_legal,
 )
 from db import Database
+from handlers.background_jobs import run_leader_once
 from i18n import (
     DEFAULT_LOCALE,
     SCHEDULE_TZ,
@@ -90,7 +91,8 @@ def schedule_deferred_schedule_job(job_queue, user_id: int, at_iso: str) -> None
     delay = max(0.0, (due - datetime.now(timezone.utc)).total_seconds())
     # Large grace: if the bot was down past Monday, still fire once on restart.
     grace = max(24 * 3600, int(delay) + 3600)
-    job_queue.run_once(
+    run_leader_once(
+        job_queue,
         process_deferred_schedule_publish,
         when=delay,
         data={"owner_id": int(user_id)},

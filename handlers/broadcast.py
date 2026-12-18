@@ -23,6 +23,7 @@ from bot_helpers import (
 )
 from db import Database
 from db.models import BROADCAST_RETENTION_DAYS, ScheduledBroadcast, _parse_utc
+from handlers.background_jobs import run_leader_once
 from handlers.monitoring import _is_unchanged_message_edit
 from i18n import (
     DEFAULT_LOCALE,
@@ -580,7 +581,8 @@ def _broadcast_offset_job_name(broadcast_id: int, utc_offset_minutes: int) -> st
 def _broadcast_run_once(job_queue, callback, *, when: float, data: dict, name: str) -> None:
     """One-shot broadcast job with stable id + misfire grace (survives short stalls)."""
     delay = max(0.0, float(when))
-    job_queue.run_once(
+    run_leader_once(
+        job_queue,
         callback,
         when=delay,
         data=data,

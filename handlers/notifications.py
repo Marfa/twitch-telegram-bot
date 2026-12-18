@@ -26,6 +26,7 @@ from handlers.delivery import (
     unpin_orphaned_alert_pins,
     unpin_stream_alert_messages,
 )
+from handlers.background_jobs import run_leader_once
 from handlers.stream_preview import clear_preview_refresh
 from i18n import DEFAULT_LOCALE, format_duration_hm, t
 from twitch import (
@@ -543,6 +544,7 @@ def schedule_alert_run_once(
     replace_existing: bool = False,
     db: Database | None = None,
     kind: str | None = None,
+    persist: bool = True,
 ) -> None:
     """Schedule a one-shot alert job that survives stalls and process restarts.
 
@@ -552,14 +554,15 @@ def schedule_alert_run_once(
     Stable ``id`` (= name) also makes misfire logs identifiable.
 
     When ``db`` + ``kind`` are set, the job is persisted so a container
-    recreate can restore it in ``restore_pending_alert_jobs``.
+    recreate can restore it in ``restore_pending_alert_jobs``. Restores pass
+    ``persist=False`` so they cannot recreate a row another container claimed.
     """
     if job_queue is None:
         return
     delay = max(0.0, float(when))
     grace = max(120, int(delay) + 60)
     payload = dict(data or {})
-    if db is not None and kind:
+    if db is not None and kind and persist:
         due = datetime.now(timezone.utc) + timedelta(seconds=delay)
         db.upsert_pending_alert_job(
             name,
@@ -568,8 +571,15 @@ def schedule_alert_run_once(
             due_at=due.isoformat(),
             payload=payload,
         )
-    job_queue.run_once(
-        callback,
+    async def _claim_callback(context: ContextTypes.DEFAULT_TYPE) -> None:
+        # One container can delete the persisted row. An idle color leaves it.
+        if db is not None and kind and not db.delete_pending_alert_job(name):
+            return
+        await callback(context)
+
+    run_leader_once(
+        job_queue,
+        _claim_callback,
         when=delay,
         data=payload,
         name=name,
@@ -813,6 +823,7 @@ def restore_pending_alert_jobs(application: Application) -> int:
             replace_existing=True,
             db=db,
             kind=row.kind,
+            persist=False,
         )
         restored += 1
     if restored:

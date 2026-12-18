@@ -11870,16 +11870,17 @@ owner_id, twitch_username, twitch_user_id,
                 (name, kind, int(sub_id), due_at, blob),
             )
 
-    def delete_pending_alert_job(self, job_name: str) -> None:
+    def delete_pending_alert_job(self, job_name: str) -> bool:
         name = (job_name or "").strip()
         if not name:
-            return
+            return False
         with self._conn() as conn:
             cur = self._cursor(conn)
             cur.execute(
                 "DELETE FROM pending_alert_jobs WHERE job_name = %s",
                 (name,),
             )
+            return cur.rowcount > 0
 
     def has_pending_alert_job(self, job_name: str) -> bool:
         name = (job_name or "").strip()

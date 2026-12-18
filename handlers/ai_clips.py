@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import asyncio
+import fcntl
 import json
 import logging
 from datetime import datetime, timedelta, timezone
 from html import escape as html_escape
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, AsyncIterator
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
@@ -82,6 +84,45 @@ _RUNNING_COMPILATION_IDS: set[int] = set()
 _RUNNING_COMPILATION_LOCK = asyncio.Lock()
 # One VOD / compilation at a time (Twitch/Groq/ffmpeg); extras wait on the lock.
 _WORKER_LOCK = asyncio.Lock()
+
+
+def _acquire_shared_job_lock(kind: str, job_id: int) -> Any:
+    from config import DATABASE_PATH
+
+    root = DATABASE_PATH.resolve().parent / "job_locks"
+    root.mkdir(parents=True, exist_ok=True)
+    lock_file = (root / f"{kind}_{int(job_id)}.lock").open("a+b")
+    try:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+    except Exception:
+        lock_file.close()
+        raise
+    return lock_file
+
+
+def _release_shared_job_lock(lock_file: Any) -> None:
+    try:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+    finally:
+        lock_file.close()
+
+
+@asynccontextmanager
+async def _shared_job_lock(kind: str, job_id: int) -> AsyncIterator[None]:
+    # The common /data volume excludes every container; exit releases the lock.
+    lock_file = await asyncio.to_thread(_acquire_shared_job_lock, kind, job_id)
+    try:
+        yield
+    finally:
+        await asyncio.to_thread(_release_shared_job_lock, lock_file)
+
+
+async def _resume_when_job_leader(callback, application: Application, job_id: int) -> None:
+    from config import is_job_leader
+
+    while not is_job_leader():
+        await asyncio.sleep(1)
+    await callback(application, job_id)
 
 
 def _oauth_ready() -> bool:
@@ -1100,7 +1141,8 @@ async def _run_compilation_job(
         _RUNNING_COMPILATION_IDS.add(job_id)
     try:
         async with _WORKER_LOCK:
-            await _run_compilation_body(application, job_id, lang=lang)
+            async with _shared_job_lock("clip_compilation", job_id):
+                await _run_compilation_body(application, job_id, lang=lang)
     finally:
         async with _RUNNING_COMPILATION_LOCK:
             _RUNNING_COMPILATION_IDS.discard(job_id)
@@ -1233,7 +1275,9 @@ def resume_clip_compilation_jobs(application: Application) -> None:
         return
     logger.info("clip_compilation resume %s job(s)", len(jobs))
     for job in jobs:
-        asyncio.create_task(_run_compilation_job(application, job.id))
+        asyncio.create_task(
+            _resume_when_job_leader(_run_compilation_job, application, job.id)
+        )
 
 
 async def purge_expired_clip_compilations(context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1444,7 +1488,8 @@ async def _run_job(
         _RUNNING_JOB_IDS.add(job_id)
     try:
         async with _WORKER_LOCK:
-            await _run_job_body(application, job_id, lang=lang)
+            async with _shared_job_lock("ai_clips", job_id):
+                await _run_job_body(application, job_id, lang=lang)
     finally:
         async with _RUNNING_LOCK:
             _RUNNING_JOB_IDS.discard(job_id)
@@ -1782,7 +1827,7 @@ def resume_ai_clips_jobs(application: Application) -> None:
     if jobs:
         logger.info("ai_clips resume %s job(s)", len(jobs))
         for job in jobs:
-            asyncio.create_task(_run_job(application, job.id))
+            asyncio.create_task(_resume_when_job_leader(_run_job, application, job.id))
     resume_clip_compilation_jobs(application)
 
 

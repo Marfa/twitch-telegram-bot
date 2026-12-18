@@ -343,16 +343,15 @@ if ! wait_bot_health "http://127.0.0.1:${IDLE_PORT}/health"; then
   exit 1
 fi
 
-# Nginx cutover → idle becomes public; then flip job leader (no container recreate).
+# Nginx cutover → idle becomes public. Stop the old color before it loses
+# leadership so mixed-version and restored jobs never run on both colors.
 bot_write_nginx_upstream "$IDLE_COLOR"
 PERSISTENCE_DRAINED=0
 LEGACY_ACTIVE_STOPPED=0
 CUTOVER_AT="$(date +%s)"
+docker compose -f "$COMPOSE_FILE" stop "$ACTIVE_SVC"
 bot_write_leader_file "$IDLE_COLOR" "$IDLE_SVC"
 bot_write_active_color "$IDLE_COLOR"
-
-# Drain + stop previous active.
-docker compose -f "$COMPOSE_FILE" stop "$ACTIVE_SVC" || true
 NEW_ACTIVE="$IDLE_COLOR"
 NEW_ACTIVE_SVC="$IDLE_SVC"
 NEW_ACTIVE_PORT="$IDLE_PORT"
