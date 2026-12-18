@@ -22,6 +22,7 @@ Canonical sources of truth for humans and AI agents. When docs or rules conflict
 | Locale strings | `locales/en.json`, `locales/ru.json`, `locales/uk.json`, `locales/it.json` | `i18n.py` loader + keyboards | |
 | Static marketing assets | `assets/` | — | |
 | Runtime analytics | PostHog (external) | `analytics.py` | Observations only — not product authority |
+| Prod / infra incidents | [`docs/prod-incident-runbook.md`](prod-incident-runbook.md) | Polylane (optional; Free credits often empty) | PingZen + PostHog + VPS; do not block on Polylane |
 | AI templates («Мне повезёт») | Groq / HF APIs + DB pool | — | Runtime-generated |
 
 ## Public (GA) features — no separate manifest
@@ -53,7 +54,9 @@ Add a GA feature registry only if you introduce gradual rollout or automated dep
 | Telegram Bot API | Delivery, payments (Stars) |
 | Twitch Helix / EventSub / OAuth | Stream state, follows, schedule |
 | PostgreSQL (VPS) | Production user state |
-| PostHog | Usage analytics, error tracking |
+| PostHog | Usage analytics, error tracking, ops events |
+| PingZen | Uptime `/health` + `/health/c/*`, maintenance windows |
+| Polylane | Optional AI SRE; not required when credits exhausted |
 | DeepL | Optional admin broadcast translation (primary) |
 | Azure Translator | Fallback when DeepL quota (HTTP 456) is exhausted |
 | Groq / Hugging Face | Optional «Мне повезёт» templates |
