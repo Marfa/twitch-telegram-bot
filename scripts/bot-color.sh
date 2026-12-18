@@ -117,3 +117,39 @@ bot_flush_persistence() {
     "http://127.0.0.1:${port}/internal/persistence/flush" \
     >/dev/null
 }
+
+
+_bot_persistence_status() {
+  local port="$1" operation="$2" token
+  token="$(bot_persist_token)"
+  if [[ -z "$token" ]]; then
+    echo "deploy: TELEGRAM_WEBHOOK_SECRET unset; cannot drain persistence" >&2
+    return 1
+  fi
+  curl -sS --max-time 30 -o /dev/null -w '%{http_code}' \
+    -X POST \
+    -H "X-Persist-Token: ${token}" \
+    "http://127.0.0.1:${port}/internal/persistence/${operation}"
+}
+
+bot_handoff_persistence() {
+  local status
+  status="$(_bot_persistence_status "$1" handoff || true)"
+  case "$status" in
+    200) return 0 ;;
+    404) return 3 ;; # One-transition deploy from the pre-drain image.
+    *)
+      echo "deploy: persistence handoff failed with HTTP ${status:-unknown}" >&2
+      return 1
+      ;;
+  esac
+}
+
+bot_resume_persistence() {
+  local status
+  status="$(_bot_persistence_status "$1" resume || true)"
+  if [[ "$status" != "200" ]]; then
+    echo "WARNING: persistence intake resume failed with HTTP ${status:-unknown}" >&2
+    return 1
+  fi
+}

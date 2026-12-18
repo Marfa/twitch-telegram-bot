@@ -290,21 +290,63 @@ if ! wait_bot_health "http://127.0.0.1:${IDLE_PORT}/health"; then
   exit 1
 fi
 
-# Persistence handoff: flush active → recreate idle (loads pickle); leader unchanged.
-if bot_flush_persistence "$ACTIVE_PORT"; then
-  echo "deploy: persistence flushed on active :${ACTIVE_PORT}"
+# Persistence handoff: reject new Telegram updates on active, finish every
+# accepted update, then flush. Any failure before cutover reopens active intake.
+PERSISTENCE_DRAINED=0
+LEGACY_ACTIVE_STOPPED=0
+restore_active_persistence_intake() {
+  local rc=$?
+  trap - EXIT
+  if [[ "$LEGACY_ACTIVE_STOPPED" == "1" ]]; then
+    echo "deploy: restoring old active container ${ACTIVE_SVC}" >&2
+    if docker compose -f "$COMPOSE_FILE" start "$ACTIVE_SVC" \
+      && wait_bot_health "http://127.0.0.1:${ACTIVE_PORT}/health"; then
+      bot_write_nginx_upstream "$ACTIVE_COLOR"
+      bot_write_active_color "$ACTIVE_COLOR"
+    else
+      echo "ERROR: failed to restore old active ${ACTIVE_SVC}" >&2
+    fi
+  fi
+  if [[ "$PERSISTENCE_DRAINED" == "1" ]]; then
+    echo "deploy: restoring Telegram intake on active :${ACTIVE_PORT}" >&2
+    bot_resume_persistence "$ACTIVE_PORT" || true
+  fi
+  exit "$rc"
+}
+trap restore_active_persistence_intake EXIT
+
+PERSISTENCE_DRAINED=1
+if bot_handoff_persistence "$ACTIVE_PORT"; then
+  echo "deploy: persistence drained and flushed on active :${ACTIVE_PORT}"
 else
-  echo "warning: persistence flush failed; continuing cutover" >&2
+  handoff_rc=$?
+  if [[ "$handoff_rc" -eq 3 ]]; then
+    # A pre-drain image cannot reject new webhook work after a final HTTP flush.
+    # Point nginx at the stopped idle color, then let old active drain and flush
+    # during shutdown. This one transition has a bounded 502 window.
+    PERSISTENCE_DRAINED=0
+    LEGACY_ACTIVE_STOPPED=1
+    echo "warning: active has no drain endpoint; using stop-and-reload cutover" >&2
+    docker compose -f "$COMPOSE_FILE" stop "$IDLE_SVC"
+    bot_write_nginx_upstream "$IDLE_COLOR"
+    docker compose -f "$COMPOSE_FILE" stop --timeout 65 "$ACTIVE_SVC"
+  else
+    echo "ERROR: persistence handoff failed; leaving active unchanged" >&2
+    exit 1
+  fi
 fi
+
 docker compose -f "$COMPOSE_FILE" up -d --no-deps --force-recreate "$IDLE_SVC"
 if ! wait_bot_health "http://127.0.0.1:${IDLE_PORT}/health"; then
-  echo "WARNING: idle recreate after flush failed health" >&2
+  echo "WARNING: idle recreate after persistence handoff failed health" >&2
   docker compose -f "$COMPOSE_FILE" stop "$IDLE_SVC" || true
   exit 1
 fi
 
 # Nginx cutover → idle becomes public; then flip job leader (no container recreate).
 bot_write_nginx_upstream "$IDLE_COLOR"
+PERSISTENCE_DRAINED=0
+LEGACY_ACTIVE_STOPPED=0
 CUTOVER_AT="$(date +%s)"
 bot_write_leader_file "$IDLE_COLOR" "$IDLE_SVC"
 bot_write_active_color "$IDLE_COLOR"
