@@ -29,7 +29,7 @@ jobs:
         run: python scripts/sync_watermarks_remover.py --apply
 
       - name: Create pull request
-        uses: peter-evans/create-pull-request@v8.1.3
+        uses: peter-evans/create-pull-request@v8.1.4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           commit-message: "chore(vendored): sync watermarks-remover Layer A"
