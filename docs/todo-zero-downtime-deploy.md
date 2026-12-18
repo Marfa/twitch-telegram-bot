@@ -20,7 +20,7 @@ VPS ~1.8 GiB: `mem_limit` бота **384m** (вернуть 768 после а�
 |------|-----|
 | 0 | `mark_not_ready` / `post_stop` / `post_shutdown`; Max bootstrap после `mark_ready`; `deploy_gap_ms` + PostHog `deploy_cutover` |
 | 1 | `ScrubbingPicklePersistence`, `persistent=True` на 3 ConversationHandler |
-| 2 | `TELEGRAM_MODE=webhook`, `/telegram/webhook` в health, blue/green compose, nginx upstream flip, leader file, flush→recreate idle→flip |
+| 2 | `TELEGRAM_MODE=webhook`, `/telegram/webhook` в health, blue/green compose, nginx upstream flip, leader file, drain/flush→recreate idle→flip |
 
 ## Отложено (todo после реального апгрейда RAM ~4 GiB)
 

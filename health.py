@@ -300,13 +300,15 @@ def mark_ready() -> None:
     with _ready_lock:
         _ready = True
         _ready_at = time.time()
+    _set_telegram_webhook_accepting(True)
 
 
 def mark_not_ready() -> None:
-    """Flip /health to starting during graceful drain (SIGTERM / post_stop)."""
+    """Reject new work during graceful drain (SIGTERM / post_stop)."""
     global _ready
     with _ready_lock:
         _ready = False
+    _set_telegram_webhook_accepting(False)
 
 
 def is_ready() -> bool:
@@ -317,6 +319,21 @@ def is_ready() -> bool:
 # Telegram Bot API webhook → Application.update_queue (webhook mode / ZDT).
 _tg_webhook_loop: asyncio.AbstractEventLoop | None = None
 _tg_webhook_app: Any | None = None
+_tg_webhook_accept_lock = threading.Lock()
+_tg_webhook_accepting = True
+_PERSISTENCE_DRAIN_TIMEOUT_SEC = 20.0
+_PERSISTENCE_HANDLER_TIMEOUT_SEC = 25.0
+
+
+def _set_telegram_webhook_accepting(accepting: bool) -> None:
+    global _tg_webhook_accepting
+    with _tg_webhook_accept_lock:
+        _tg_webhook_accepting = accepting
+
+
+def _telegram_webhook_accepting() -> bool:
+    with _tg_webhook_accept_lock:
+        return _tg_webhook_accepting
 
 
 def register_telegram_webhook_bridge(loop: asyncio.AbstractEventLoop, application: Any) -> None:
@@ -339,6 +356,8 @@ def _telegram_webhook_secret_ok(handler: BaseHTTPRequestHandler) -> bool:
 def _handle_telegram_webhook_post(handler: BaseHTTPRequestHandler) -> tuple[int, bytes]:
     if _tg_webhook_app is None or _tg_webhook_loop is None:
         return 503, b"webhook bridge not ready"
+    if not _telegram_webhook_accepting():
+        return 503, b"deploy persistence drain"
     if not _telegram_webhook_secret_ok(handler):
         return 403, b"forbidden"
     length = int(handler.headers.get("Content-Length") or "0")
@@ -362,7 +381,12 @@ def _handle_telegram_webhook_post(handler: BaseHTTPRequestHandler) -> tuple[int,
     def _put() -> None:
         _tg_webhook_app.update_queue.put_nowait(update)
 
-    _tg_webhook_loop.call_soon_threadsafe(_put)
+    # Serialize acceptance with the deploy gate. Every accepted _put is then
+    # scheduled before the drain coroutine closes over the queue.
+    with _tg_webhook_accept_lock:
+        if not _tg_webhook_accepting:
+            return 503, b"deploy persistence drain"
+        _tg_webhook_loop.call_soon_threadsafe(_put)
     return 200, b"ok"
 
 
@@ -374,6 +398,60 @@ def _internal_persist_authorized(handler: BaseHTTPRequestHandler) -> bool:
     if not expected or not got:
         return False
     return secrets.compare_digest(got, expected)
+
+
+async def _drain_persistence_for_deploy(
+    application: Any, *, timeout: float = _PERSISTENCE_DRAIN_TIMEOUT_SEC
+) -> None:
+    """Finish accepted updates and their handlers, then write their final state."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    await asyncio.wait_for(application.update_queue.join(), timeout=timeout)
+
+    # PTB 22.8 tracks non-blocking handlers in this same set for Application.stop.
+    # asyncio.wait does not cancel them when the deploy drain budget expires.
+    tasks = tuple(application._Application__create_task_tasks)
+    if tasks:
+        remaining = max(0.0, deadline - loop.time())
+        _, pending = await asyncio.wait(tasks, timeout=remaining)
+        if pending:
+            raise TimeoutError(f"{len(pending)} Telegram handler tasks still running")
+
+    await application.update_persistence()
+    if application.persistence:
+        await application.persistence.flush()
+
+
+def _handle_persistence_handoff(handler: BaseHTTPRequestHandler) -> tuple[int, bytes]:
+    if not _internal_persist_authorized(handler):
+        return 403, b"forbidden"
+    if _tg_webhook_app is None or _tg_webhook_loop is None:
+        return 503, b"not ready"
+
+    _set_telegram_webhook_accepting(False)
+
+    async def _drain() -> None:
+        try:
+            await _drain_persistence_for_deploy(_tg_webhook_app)
+        except Exception:
+            # A failed pre-cutover drain leaves the old active in public service.
+            _set_telegram_webhook_accepting(True)
+            raise
+
+    try:
+        fut = asyncio.run_coroutine_threadsafe(_drain(), _tg_webhook_loop)
+        fut.result(timeout=_PERSISTENCE_HANDLER_TIMEOUT_SEC)
+    except Exception:
+        logger.exception("persistence handoff failed")
+        return 500, b"handoff failed"
+    return 200, b"drained"
+
+
+def _handle_persistence_resume(handler: BaseHTTPRequestHandler) -> tuple[int, bytes]:
+    if not _internal_persist_authorized(handler):
+        return 403, b"forbidden"
+    _set_telegram_webhook_accepting(True)
+    return 200, b"resumed"
 
 
 def _handle_persistence_flush(handler: BaseHTTPRequestHandler) -> tuple[int, bytes]:
@@ -2309,6 +2387,24 @@ class _HealthHandler(BaseHTTPRequestHandler):
             except Exception:
                 logger.exception("telegram webhook handler failed")
                 status, body = 500, b"error"
+            self.send_response(status)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if body:
+                self.wfile.write(body)
+            return
+        if path == "/internal/persistence/handoff":
+            status, body = _handle_persistence_handoff(self)
+            self.send_response(status)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if body:
+                self.wfile.write(body)
+            return
+        if path == "/internal/persistence/resume":
+            status, body = _handle_persistence_resume(self)
             self.send_response(status)
             self.send_header("Content-Type", "text/plain")
             self.send_header("Content-Length", str(len(body)))

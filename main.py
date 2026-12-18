@@ -12,7 +12,7 @@ from config import (
     validate,
 )
 from db import open_database
-from health import start_health_server
+from health import mark_not_ready, start_health_server
 from log_format import install_logging
 from telegram_retry import install_telegram_retry_after
 from tracing import init_tracing, shutdown_tracing
@@ -50,6 +50,7 @@ def _run_webhook(app) -> None:
                 pass
         await stop_event.wait()
         log.info("webhook mode: stop signal received")
+        mark_not_ready()
         await app.stop()
         if app.post_stop:
             await app.post_stop(app)

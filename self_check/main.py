@@ -164,6 +164,9 @@ def main() -> None:
     check_log_format()
     check_core()
     check_zdt()
+    from .checks_persistence_handoff import run as check_persistence_handoff
+
+    check_persistence_handoff()
     check_db_premium()
     check_handlers()
     from .checks_group_chat import check_group_chat

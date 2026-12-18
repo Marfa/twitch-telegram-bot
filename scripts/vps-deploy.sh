@@ -290,21 +290,52 @@ if ! wait_bot_health "http://127.0.0.1:${IDLE_PORT}/health"; then
   exit 1
 fi
 
-# Persistence handoff: flush active → recreate idle (loads pickle); leader unchanged.
-if bot_flush_persistence "$ACTIVE_PORT"; then
-  echo "deploy: persistence flushed on active :${ACTIVE_PORT}"
+# Persistence handoff: reject new Telegram updates on active, finish every
+# accepted update, then flush. Any failure before cutover reopens active intake.
+PERSISTENCE_DRAINED=0
+restore_active_persistence_intake() {
+  local rc=$?
+  trap - EXIT
+  if [[ "$PERSISTENCE_DRAINED" == "1" ]]; then
+    echo "deploy: restoring Telegram intake on active :${ACTIVE_PORT}" >&2
+    bot_resume_persistence "$ACTIVE_PORT" || true
+  fi
+  exit "$rc"
+}
+trap restore_active_persistence_intake EXIT
+
+PERSISTENCE_DRAINED=1
+if bot_handoff_persistence "$ACTIVE_PORT"; then
+  echo "deploy: persistence drained and flushed on active :${ACTIVE_PORT}"
 else
-  echo "warning: persistence flush failed; continuing cutover" >&2
+  handoff_rc=$?
+  if [[ "$handoff_rc" -eq 3 ]]; then
+    # The first fixed deploy still runs the pre-drain image on active. Keep its
+    # compatible path once; every later active image supports the safe handoff.
+    PERSISTENCE_DRAINED=0
+    echo "warning: active has no drain endpoint; using legacy flush for this cutover" >&2
+    if bot_flush_persistence "$ACTIVE_PORT"; then
+      echo "deploy: persistence flushed on active :${ACTIVE_PORT}"
+    else
+      echo "ERROR: legacy persistence flush failed; leaving active unchanged" >&2
+      exit 1
+    fi
+  else
+    echo "ERROR: persistence handoff failed; leaving active unchanged" >&2
+    exit 1
+  fi
 fi
+
 docker compose -f "$COMPOSE_FILE" up -d --no-deps --force-recreate "$IDLE_SVC"
 if ! wait_bot_health "http://127.0.0.1:${IDLE_PORT}/health"; then
-  echo "WARNING: idle recreate after flush failed health" >&2
+  echo "WARNING: idle recreate after persistence handoff failed health" >&2
   docker compose -f "$COMPOSE_FILE" stop "$IDLE_SVC" || true
   exit 1
 fi
 
 # Nginx cutover → idle becomes public; then flip job leader (no container recreate).
 bot_write_nginx_upstream "$IDLE_COLOR"
+PERSISTENCE_DRAINED=0
 CUTOVER_AT="$(date +%s)"
 bot_write_leader_file "$IDLE_COLOR" "$IDLE_SVC"
 bot_write_active_color "$IDLE_COLOR"

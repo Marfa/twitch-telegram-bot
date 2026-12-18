@@ -318,7 +318,7 @@ On push to `main`, GitHub Actions SSHs in, runs `git fetch` + `reset --hard orig
 
 Manual run: Actions → **Deploy VPS** → **Run workflow**.
 
-Public HTTPS is terminated by **nginx** on the VPS (`twitchbot.games` via Cloudflare Proxied → upstream `twitchbot_backend`). `compose.vps.yml` has **bot-blue** (`127.0.0.1:8080`) and **bot-green** (`127.0.0.1:8088`); deploy brings up idle, flushes persistence, flips nginx, then writes `/data/bot_leader_color`. Prod: `TELEGRAM_MODE=webhook` (local polling). nginx applies per-client `limit_req` on Mini App `/app/` and `/app/chat/api/` (sample: [`deploy/nginx/`](deploy/nginx/)); `/health` and `/health/c/` are unlimited (PingZen).
+Public HTTPS is terminated by **nginx** on the VPS (`twitchbot.games` via Cloudflare Proxied → upstream `twitchbot_backend`). `compose.vps.yml` has **bot-blue** (`127.0.0.1:8080`) and **bot-green** (`127.0.0.1:8088`); Deploy brings up idle. It pauses new Telegram updates on active, finishes accepted updates, and flushes persistence. It recreates idle from the final snapshot, flips nginx, and writes `/data/bot_leader_color`. Prod: `TELEGRAM_MODE=webhook` (local polling). nginx applies per-client `limit_req` on Mini App `/app/` and `/app/chat/api/` (sample: [`deploy/nginx/`](deploy/nginx/)); `/health` and `/health/c/` are unlimited (PingZen).
 
 VPS `.env` needs `POSTGRES_PASSWORD` (Postgres via `compose.vps.yml`), `PUBLIC_BASE_URL` for OAuth (e.g. `https://twitchbot.games`), and `ENABLE_PREMIUM=1`, `ENABLE_HELP=1`, `ENABLE_PARTNER=1` (off by default in source). Optional `AIVEN_DATABASE_URL` — cold Postgres mirror on Aiven (the bot does not use it).
 
