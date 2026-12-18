@@ -140,6 +140,19 @@ def _check_deploy_order_and_rollback() -> None:
     assert trap_at < drain_at < recreate_at < flip_at < leader_at < stop_at
     assert 'bot_resume_persistence "$ACTIVE_PORT"' in source[rollback_at:drain_at]
     assert "PERSISTENCE_DRAINED=0" in source[flip_at:leader_at]
+    assert "LEGACY_ACTIVE_STOPPED=0" in source[flip_at:leader_at]
+    assert 'docker compose -f "$COMPOSE_FILE" start "$ACTIVE_SVC"' in source[
+        rollback_at:drain_at
+    ]
+
+    legacy_at = source.index('if [[ "$handoff_rc" -eq 3 ]]')
+    legacy_end = source.index("  else", legacy_at)
+    legacy = source[legacy_at:legacy_end]
+    assert 'bot_flush_persistence "$ACTIVE_PORT"' not in legacy
+    idle_stop_at = legacy.index('stop "$IDLE_SVC"')
+    gate_at = legacy.index('bot_write_nginx_upstream "$IDLE_COLOR"')
+    active_stop_at = legacy.index('stop --timeout 65 "$ACTIVE_SVC"')
+    assert idle_stop_at < gate_at < active_stop_at
 
     main = (ROOT / "main.py").read_text(encoding="utf-8")
     pause_at = main.index("mark_not_ready()")

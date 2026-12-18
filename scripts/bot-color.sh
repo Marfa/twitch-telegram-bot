@@ -119,8 +119,6 @@ bot_flush_persistence() {
 }
 
 
-# Print only the HTTP status for a persistence operation. The shared secret stays
-# in the request header, matching bot_flush_persistence above.
 _bot_persistence_status() {
   local port="$1" operation="$2" token
   token="$(bot_persist_token)"
