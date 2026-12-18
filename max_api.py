@@ -1109,3 +1109,57 @@ def bot_can_post(membership: dict[str, Any] | None, *, is_channel: bool) -> bool
             }
         )
     return False
+
+
+def message_mid(payload: dict[str, Any] | None) -> str:
+    """Extract ``Message.body.mid`` from a send/get payload (empty if missing)."""
+    if not isinstance(payload, dict):
+        return ""
+    message = payload.get("message")
+    if not isinstance(message, dict):
+        message = payload
+    body = message.get("body") if isinstance(message.get("body"), dict) else {}
+    mid = body.get("mid") or message.get("mid") or payload.get("mid")
+    return str(mid or "").strip()
+
+
+def pin_message(
+    chat_id: int,
+    message_id: str,
+    *,
+    notify: bool = False,
+    token: str | None = None,
+    session: requests.Session | None = None,
+) -> dict[str, Any]:
+    """PUT /chats/{chatId}/pin — pin a post (Max multipin keeps prior pins)."""
+    mid = (message_id or "").strip()
+    if not mid:
+        raise MaxApiError("message_id required", code="proto.payload")
+    resp = _request(
+        "PUT",
+        f"{API_BASE}/chats/{int(chat_id)}/pin",
+        headers=_headers(token),
+        json={"message_id": mid, "notify": bool(notify)},
+        session=session,
+    )
+    data = _parse_body(resp)
+    _raise_if_failed(resp, data)
+    return data
+
+
+def unpin_message(
+    chat_id: int,
+    *,
+    token: str | None = None,
+    session: requests.Session | None = None,
+) -> dict[str, Any]:
+    """DELETE /chats/{chatId}/pin — unpin (API has no per-mid select yet)."""
+    resp = _request(
+        "DELETE",
+        f"{API_BASE}/chats/{int(chat_id)}/pin",
+        headers=_headers(token),
+        session=session,
+    )
+    data = _parse_body(resp)
+    _raise_if_failed(resp, data)
+    return data

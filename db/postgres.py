@@ -1159,6 +1159,12 @@ class PostgresDatabase:
             )
             cur.execute(
                 """
+                ALTER TABLE scheduled_broadcasts
+                ADD COLUMN IF NOT EXISTS pin_message BOOLEAN NOT NULL DEFAULT FALSE
+                """
+            )
+            cur.execute(
+                """
                 CREATE TABLE IF NOT EXISTS broadcast_deliveries (
                     broadcast_id INTEGER NOT NULL REFERENCES scheduled_broadcasts(id) ON DELETE CASCADE,
                     user_id BIGINT NOT NULL,
@@ -7239,17 +7245,27 @@ owner_id, twitch_username, twitch_user_id,
         scheduled_at: str,
         created_by: int,
         recipient_ids: str = "",
+        *,
+        pin_message: bool = False,
     ) -> int:
         with self._conn() as conn:
             cur = self._cursor(conn)
             cur.execute(
                 """
                 INSERT INTO scheduled_broadcasts
-                    (msg_type, text, scheduled_at, created_by, recipient_ids)
-                VALUES (%s, %s, %s, %s, %s)
+                    (msg_type, text, scheduled_at, created_by, recipient_ids,
+                     pin_message)
+                VALUES (%s, %s, %s, %s, %s, %s)
                 RETURNING id
                 """,
-                (msg_type, text, scheduled_at, created_by, recipient_ids or ""),
+                (
+                    msg_type,
+                    text,
+                    scheduled_at,
+                    created_by,
+                    recipient_ids or "",
+                    bool(pin_message),
+                ),
             )
             row = cur.fetchone()
             return int(row["id"])
@@ -7262,7 +7278,8 @@ owner_id, twitch_username, twitch_user_id,
                 SELECT id, msg_type, text, scheduled_at, created_by,
                        COALESCE(recipient_ids, '') AS recipient_ids,
                        COALESCE(sent_utc_offsets, '') AS sent_utc_offsets,
-                       COALESCE(sent_count, 0) AS sent_count
+                       COALESCE(sent_count, 0) AS sent_count,
+                       COALESCE(pin_message, FALSE) AS pin_message
                 FROM scheduled_broadcasts
                 WHERE sent_at IS NULL
                 ORDER BY scheduled_at
@@ -7280,7 +7297,8 @@ owner_id, twitch_username, twitch_user_id,
                 SELECT id, msg_type, text, scheduled_at, created_by,
                        COALESCE(recipient_ids, '') AS recipient_ids,
                        COALESCE(sent_utc_offsets, '') AS sent_utc_offsets,
-                       COALESCE(sent_count, 0) AS sent_count
+                       COALESCE(sent_count, 0) AS sent_count,
+                       COALESCE(pin_message, FALSE) AS pin_message
                 FROM scheduled_broadcasts
                 WHERE sent_at IS NULL AND scheduled_at <= %s
                 ORDER BY scheduled_at
@@ -7298,7 +7316,8 @@ owner_id, twitch_username, twitch_user_id,
                 SELECT id, msg_type, text, scheduled_at, created_by,
                        COALESCE(recipient_ids, '') AS recipient_ids,
                        COALESCE(sent_utc_offsets, '') AS sent_utc_offsets,
-                       COALESCE(sent_count, 0) AS sent_count
+                       COALESCE(sent_count, 0) AS sent_count,
+                       COALESCE(pin_message, FALSE) AS pin_message
                 FROM scheduled_broadcasts
                 WHERE id = %s AND sent_at IS NULL
                 """,
@@ -7310,7 +7329,7 @@ owner_id, twitch_username, twitch_user_id,
         return _scheduled_broadcast_from_row(row)
 
     def update_scheduled_broadcast(self, broadcast_id: int, **fields: object) -> bool:
-        allowed = {"text", "scheduled_at"}
+        allowed = {"text", "scheduled_at", "pin_message"}
         updates: list[str] = []
         values: list[object] = []
         for key, value in fields.items():
@@ -7358,6 +7377,7 @@ owner_id, twitch_username, twitch_user_id,
                        COALESCE(recipient_ids, '') AS recipient_ids,
                        COALESCE(sent_utc_offsets, '') AS sent_utc_offsets,
                        COALESCE(sent_count, 0) AS sent_count,
+                       COALESCE(pin_message, FALSE) AS pin_message,
                        sent_at
                 FROM scheduled_broadcasts
                 WHERE sent_at IS NOT NULL

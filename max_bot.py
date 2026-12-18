@@ -1216,14 +1216,43 @@ def is_official_channel_chat_id(chat_id: int) -> bool:
     return False
 
 
-def send_to_official_channel(text: str) -> dict[str, Any]:
-    """POST a plain-text post to the official Max channel. Raises MaxApiError."""
+def send_to_official_channel(
+    text: str, *, pin: bool = False, pin_notify: bool = False
+) -> dict[str, Any]:
+    """POST a plain-text post to the official Max channel. Raises MaxApiError.
+
+    ``pin=True`` adds the new post to Max multipins (does not clear prior pins).
+    Pin failure after a successful send is logged and does not raise.
+    """
     ensure_max_ready_for_send()
     plain = (text or "").strip()
     if not plain:
         raise max_api.MaxApiError("empty channel post", code="proto.payload")
     chat_id = resolve_official_channel_chat_id()
-    return _throttled_send(chat_id=chat_id, text=plain[:4000])
+    result = _throttled_send(chat_id=chat_id, text=plain[:4000])
+    if pin:
+        mid = max_api.message_mid(result)
+        if not mid:
+            logger.warning(
+                "Max channel post sent but mid missing — skip pin chat_id=%s",
+                chat_id,
+            )
+            return result
+        try:
+            max_api.pin_message(chat_id, mid, notify=pin_notify)
+        except max_api.MaxApiError as exc:
+            logger.warning(
+                "Max channel pin failed chat_id=%s mid=%s status=%s code=%s",
+                chat_id,
+                mid,
+                exc.status_code,
+                exc.code,
+            )
+        except Exception:
+            logger.exception(
+                "Max channel pin failed chat_id=%s mid=%s", chat_id, mid
+            )
+    return result
 
 
 def fetch_official_channel_subscribers() -> int | None:

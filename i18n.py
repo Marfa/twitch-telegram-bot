@@ -4510,6 +4510,8 @@ def schedule_keyboard(
     *,
     prefix: str = "sched",
     show_send_now: bool = True,
+    show_pin: bool = False,
+    pin_message: bool = False,
 ) -> InlineKeyboardMarkup:
     now = datetime.now(SCHEDULE_TZ)
     page = int(schedule.get("date_page", 0))
@@ -4571,6 +4573,16 @@ def schedule_keyboard(
     else:
         rows.append([InlineKeyboardButton(t("schedule_pick_minutes", lang), callback_data=f"{prefix}:toggle_min")])
 
+    if show_pin:
+        pin_mark = "✅ " if pin_message else "⬜️ "
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    pin_mark + t("broadcast_pin", lang),
+                    callback_data=f"{prefix}:pin",
+                )
+            ]
+        )
     rows.append(
         [InlineKeyboardButton(t("schedule_apply", lang), callback_data=f"{prefix}:apply")]
     )

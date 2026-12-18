@@ -1125,6 +1125,7 @@ class ScheduledBroadcast:
     sent_utc_offsets: str = ""
     sent_count: int = 0
     sent_at: str | None = None
+    pin_message: bool = False
 
 
 BROADCAST_RETENTION_DAYS = 30
@@ -1585,6 +1586,10 @@ def _scheduled_broadcast_from_row(row: Any) -> ScheduledBroadcast:
         sent_at = str(sent_at) if sent_at else None
     except (KeyError, IndexError, TypeError):
         sent_at = None
+    try:
+        pin_message = bool(row["pin_message"])
+    except (KeyError, IndexError, TypeError):
+        pin_message = False
     return ScheduledBroadcast(
         id=int(row["id"]),
         msg_type=str(row["msg_type"]),
@@ -1595,6 +1600,7 @@ def _scheduled_broadcast_from_row(row: Any) -> ScheduledBroadcast:
         sent_utc_offsets=sent_utc_offsets,
         sent_count=sent_count,
         sent_at=sent_at,
+        pin_message=pin_message,
     )
 
 

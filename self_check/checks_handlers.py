@@ -1882,6 +1882,8 @@ def check_handlers() -> None:
         assert tr("broadcast_type_other", "en") == "📢 Other"
         assert tr("broadcast_type_max", "ru") == "📱 Отправка в Max"
         assert tr("broadcast_type_max", "en") == "📱 Send to Max"
+        assert tr("broadcast_pin", "ru") == "Закреп"
+        assert tr("broadcast_pin", "en") == "Pin"
         assert tr("schedule_pick_month", "ru")
         assert tr("schedule_pick_day", "en", month="Sep")
         from i18n import schedule_keyboard, schedule_month_keyboard

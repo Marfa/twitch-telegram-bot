@@ -818,6 +818,8 @@ class Database(Protocol):
         scheduled_at: str,
         created_by: int,
         recipient_ids: str = "",
+        *,
+        pin_message: bool = False,
     ) -> int: ...
 
     def get_pending_scheduled_broadcasts(self) -> list[ScheduledBroadcast]: ...

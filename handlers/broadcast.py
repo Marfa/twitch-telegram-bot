@@ -73,6 +73,32 @@ def _conv_states():
     }
 
 
+def _admin_pin_enabled(context: ContextTypes.DEFAULT_TYPE) -> bool:
+    return bool(context.user_data.get("admin_pin_message"))
+
+
+def _schedule_kb(
+    lang: str,
+    schedule: dict,
+    context: ContextTypes.DEFAULT_TYPE,
+    *,
+    prefix: str = "sched",
+    show_send_now: bool = True,
+    msg_type: str | None = None,
+) -> InlineKeyboardMarkup:
+    """Schedule markup; pin checkbox only for Max channel broadcasts."""
+    kind = msg_type if msg_type is not None else context.user_data.get("admin_msg_type")
+    show_pin = kind == "max"
+    return schedule_keyboard(
+        lang,
+        schedule,
+        prefix=prefix,
+        show_send_now=show_send_now,
+        show_pin=show_pin,
+        pin_message=_admin_pin_enabled(context) if show_pin else False,
+    )
+
+
 def _broadcast_type_label(msg_type: str, lang: str) -> str:
     if msg_type == "bot_update":
         return t("broadcast_type_bot_update", lang)
@@ -238,6 +264,7 @@ async def admin_select_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     msg_type = query.data.split(":", 1)[1]
     context.user_data["admin_msg_type"] = msg_type
     context.user_data.pop("admin_recipient_ids", None)
+    context.user_data["admin_pin_message"] = False
     await query.edit_message_text("✓")
     if msg_type == "other":
         await context.bot.send_message(
@@ -384,6 +411,7 @@ async def admin_receive_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
     # Keep Telegram client formatting (bold/italic/links/…) as HTML for send.
     text = (msg.text_html or plain).strip()
     context.user_data["admin_msg_text"] = text
+    context.user_data.setdefault("admin_pin_message", False)
     db: Database = context.application.bot_data["db"]
     hour, minute = db.get_saved_schedule(user_id)
     schedule = {
@@ -396,7 +424,7 @@ async def admin_receive_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
     context.user_data["schedule"] = schedule
     await update.effective_message.reply_text(
         t("schedule_title", lang),
-        reply_markup=schedule_keyboard(lang, schedule),
+        reply_markup=_schedule_kb(lang, schedule, context),
     )
     _set_wizard_back(context, ADMIN_MSG_SCHEDULE)
     return ADMIN_MSG_SCHEDULE
@@ -419,6 +447,8 @@ def _calendar_message(
     schedule: dict,
     time_title: str,
     show_send_now: bool,
+    show_pin: bool = False,
+    pin_message: bool = False,
 ) -> tuple[str, object] | None:
     """Return (text, markup) for calendar navigation callbacks, else None."""
     if data == f"{prefix}:calendar":
@@ -427,7 +457,12 @@ def _calendar_message(
         )
     if data == f"{prefix}:time":
         return time_title, schedule_keyboard(
-            lang, schedule, prefix=prefix, show_send_now=show_send_now
+            lang,
+            schedule,
+            prefix=prefix,
+            show_send_now=show_send_now,
+            show_pin=show_pin,
+            pin_message=pin_message,
         )
     if data.startswith(f"{prefix}:month:"):
         raw = data.split(":", 2)[2]
@@ -805,9 +840,12 @@ async def _send_max_channel_broadcast(
         return 1, 0, 1
     if db.get_broadcast_sent_count(broadcast_id) > 0:
         return 1, 0, 1
+    pin = bool(getattr(item, "pin_message", False)) if item is not None else False
     plain = telegram_html_to_plain(text or "").strip() or (text or "").strip()
     try:
-        await asyncio.to_thread(max_bot.send_to_official_channel, plain)
+        await asyncio.to_thread(
+            max_bot.send_to_official_channel, plain, pin=pin
+        )
     except max_api.MaxApiError as exc:
         logger.warning(
             "Max channel broadcast %s failed status=%s code=%s",
@@ -1202,6 +1240,7 @@ async def admin_schedule_callback(update: Update, context: ContextTypes.DEFAULT_
 
     if data == "sched:noop":
         return ADMIN_MSG_SCHEDULE
+    show_pin = context.user_data.get("admin_msg_type") == "max"
     calendar_edit = _calendar_message(
         data,
         prefix="sched",
@@ -1209,17 +1248,28 @@ async def admin_schedule_callback(update: Update, context: ContextTypes.DEFAULT_
         schedule=schedule,
         time_title=t("schedule_title", lang),
         show_send_now=True,
+        show_pin=show_pin,
+        pin_message=_admin_pin_enabled(context) if show_pin else False,
     )
     if calendar_edit is not None:
         text, markup = calendar_edit
         await query.edit_message_text(text, reply_markup=markup)
+        return ADMIN_MSG_SCHEDULE
+    if data == "sched:pin":
+        if context.user_data.get("admin_msg_type") != "max":
+            return ADMIN_MSG_SCHEDULE
+        context.user_data["admin_pin_message"] = not _admin_pin_enabled(context)
+        await query.edit_message_text(
+            t("schedule_title", lang),
+            reply_markup=_schedule_kb(lang, schedule, context),
+        )
         return ADMIN_MSG_SCHEDULE
     if data == "sched:toggle_min":
         schedule["show_minutes"] = True
         context.user_data["schedule"] = schedule
         await query.edit_message_text(
             t("schedule_title", lang),
-            reply_markup=schedule_keyboard(lang, schedule),
+            reply_markup=_schedule_kb(lang, schedule, context),
         )
         return ADMIN_MSG_SCHEDULE
     if data == "sched:date_next":
@@ -1227,7 +1277,7 @@ async def admin_schedule_callback(update: Update, context: ContextTypes.DEFAULT_
         context.user_data["schedule"] = schedule
         await query.edit_message_text(
             t("schedule_title", lang),
-            reply_markup=schedule_keyboard(lang, schedule),
+            reply_markup=_schedule_kb(lang, schedule, context),
         )
         return ADMIN_MSG_SCHEDULE
     if data.startswith("sched:date:"):
@@ -1236,7 +1286,7 @@ async def admin_schedule_callback(update: Update, context: ContextTypes.DEFAULT_
         context.user_data["schedule"] = schedule
         await query.edit_message_text(
             t("schedule_title", lang),
-            reply_markup=schedule_keyboard(lang, schedule),
+            reply_markup=_schedule_kb(lang, schedule, context),
         )
         return ADMIN_MSG_SCHEDULE
     if data.startswith("sched:hour:"):
@@ -1244,7 +1294,7 @@ async def admin_schedule_callback(update: Update, context: ContextTypes.DEFAULT_
         context.user_data["schedule"] = schedule
         await query.edit_message_text(
             t("schedule_title", lang),
-            reply_markup=schedule_keyboard(lang, schedule),
+            reply_markup=_schedule_kb(lang, schedule, context),
         )
         return ADMIN_MSG_SCHEDULE
     if data.startswith("sched:min:"):
@@ -1253,7 +1303,7 @@ async def admin_schedule_callback(update: Update, context: ContextTypes.DEFAULT_
         context.user_data["schedule"] = schedule
         await query.edit_message_text(
             t("schedule_title", lang),
-            reply_markup=schedule_keyboard(lang, schedule),
+            reply_markup=_schedule_kb(lang, schedule, context),
         )
         return ADMIN_MSG_SCHEDULE
     if data == "sched:saved":
@@ -1265,7 +1315,7 @@ async def admin_schedule_callback(update: Update, context: ContextTypes.DEFAULT_
             context.user_data["schedule"] = schedule
         await query.edit_message_text(
             t("schedule_title", lang),
-            reply_markup=schedule_keyboard(lang, schedule),
+            reply_markup=_schedule_kb(lang, schedule, context),
         )
         return ADMIN_MSG_SCHEDULE
 
@@ -1274,12 +1324,18 @@ async def admin_schedule_callback(update: Update, context: ContextTypes.DEFAULT_
     recipient_ids_raw = _dump_broadcast_recipient_ids(
         context.user_data.get("admin_recipient_ids")
     )
+    pin_message = msg_type == "max" and _admin_pin_enabled(context)
     if data == "sched:now":
         # Offload to job queue so the conversation handler returns immediately
         # and the bot keeps processing other updates while the mass send runs.
         scheduled_at = datetime.now(timezone.utc).isoformat()
         broadcast_id = db.add_scheduled_broadcast(
-            msg_type, text, scheduled_at, user_id, recipient_ids=recipient_ids_raw
+            msg_type,
+            text,
+            scheduled_at,
+            user_id,
+            recipient_ids=recipient_ids_raw,
+            pin_message=pin_message,
         )
         context.user_data.clear()
         try:
@@ -1307,7 +1363,12 @@ async def admin_schedule_callback(update: Update, context: ContextTypes.DEFAULT_
         db.set_saved_schedule(user_id, hour, minute)
         scheduled_at = _schedule_to_utc_iso(schedule)
         broadcast_id = db.add_scheduled_broadcast(
-            msg_type, text, scheduled_at, user_id, recipient_ids=recipient_ids_raw
+            msg_type,
+            text,
+            scheduled_at,
+            user_id,
+            recipient_ids=recipient_ids_raw,
+            pin_message=pin_message,
         )
         context.user_data.clear()
         _schedule_broadcast_waves(context.job_queue, db, broadcast_id)
@@ -1511,14 +1572,20 @@ async def _go_sb_edit_time_prompt(
         context.user_data.pop("sb_edit_mode", None)
         return
     context.user_data["schedule"] = _utc_iso_to_schedule(item.scheduled_at)
+    context.user_data["admin_msg_type"] = item.msg_type
+    context.user_data["admin_pin_message"] = bool(
+        getattr(item, "pin_message", False)
+    )
     await context.bot.send_message(
         user_id,
         t("scheduled_edit_time_title", lang, id=broadcast_id),
-        reply_markup=schedule_keyboard(
+        reply_markup=_schedule_kb(
             lang,
             context.user_data["schedule"],
+            context,
             prefix="sb_sched",
             show_send_now=False,
+            msg_type=item.msg_type,
         ),
     )
 
@@ -1665,6 +1732,8 @@ async def admin_sb_schedule_callback(update: Update, context: ContextTypes.DEFAU
     if data == "sb_sched:noop":
         return ADMIN_SB_EDIT_SCHEDULE
     time_title = t("scheduled_edit_time_title", lang, id=broadcast_id)
+    show_pin = item.msg_type == "max"
+    context.user_data["admin_msg_type"] = item.msg_type
     calendar_edit = _calendar_message(
         data,
         prefix="sb_sched",
@@ -1672,18 +1741,41 @@ async def admin_sb_schedule_callback(update: Update, context: ContextTypes.DEFAU
         schedule=schedule,
         time_title=time_title,
         show_send_now=False,
+        show_pin=show_pin,
+        pin_message=_admin_pin_enabled(context) if show_pin else False,
     )
     if calendar_edit is not None:
         text, markup = calendar_edit
         await query.edit_message_text(text, reply_markup=markup)
+        return ADMIN_SB_EDIT_SCHEDULE
+    if data == "sb_sched:pin":
+        if item.msg_type != "max":
+            return ADMIN_SB_EDIT_SCHEDULE
+        context.user_data["admin_pin_message"] = not _admin_pin_enabled(context)
+        await query.edit_message_text(
+            time_title,
+            reply_markup=_schedule_kb(
+                lang,
+                schedule,
+                context,
+                prefix="sb_sched",
+                show_send_now=False,
+                msg_type=item.msg_type,
+            ),
+        )
         return ADMIN_SB_EDIT_SCHEDULE
     if data == "sb_sched:toggle_min":
         schedule["show_minutes"] = True
         context.user_data["schedule"] = schedule
         await query.edit_message_text(
             time_title,
-            reply_markup=schedule_keyboard(
-                lang, schedule, prefix="sb_sched", show_send_now=False
+            reply_markup=_schedule_kb(
+                lang,
+                schedule,
+                context,
+                prefix="sb_sched",
+                show_send_now=False,
+                msg_type=item.msg_type,
             ),
         )
         return ADMIN_SB_EDIT_SCHEDULE
@@ -1692,8 +1784,13 @@ async def admin_sb_schedule_callback(update: Update, context: ContextTypes.DEFAU
         context.user_data["schedule"] = schedule
         await query.edit_message_text(
             time_title,
-            reply_markup=schedule_keyboard(
-                lang, schedule, prefix="sb_sched", show_send_now=False
+            reply_markup=_schedule_kb(
+                lang,
+                schedule,
+                context,
+                prefix="sb_sched",
+                show_send_now=False,
+                msg_type=item.msg_type,
             ),
         )
         return ADMIN_SB_EDIT_SCHEDULE
@@ -1703,8 +1800,13 @@ async def admin_sb_schedule_callback(update: Update, context: ContextTypes.DEFAU
         context.user_data["schedule"] = schedule
         await query.edit_message_text(
             time_title,
-            reply_markup=schedule_keyboard(
-                lang, schedule, prefix="sb_sched", show_send_now=False
+            reply_markup=_schedule_kb(
+                lang,
+                schedule,
+                context,
+                prefix="sb_sched",
+                show_send_now=False,
+                msg_type=item.msg_type,
             ),
         )
         return ADMIN_SB_EDIT_SCHEDULE
@@ -1713,8 +1815,13 @@ async def admin_sb_schedule_callback(update: Update, context: ContextTypes.DEFAU
         context.user_data["schedule"] = schedule
         await query.edit_message_text(
             t("scheduled_edit_time_title", lang, id=broadcast_id),
-            reply_markup=schedule_keyboard(
-                lang, schedule, prefix="sb_sched", show_send_now=False
+            reply_markup=_schedule_kb(
+                lang,
+                schedule,
+                context,
+                prefix="sb_sched",
+                show_send_now=False,
+                msg_type=item.msg_type,
             ),
         )
         return ADMIN_SB_EDIT_SCHEDULE
@@ -1724,8 +1831,13 @@ async def admin_sb_schedule_callback(update: Update, context: ContextTypes.DEFAU
         context.user_data["schedule"] = schedule
         await query.edit_message_text(
             t("scheduled_edit_time_title", lang, id=broadcast_id),
-            reply_markup=schedule_keyboard(
-                lang, schedule, prefix="sb_sched", show_send_now=False
+            reply_markup=_schedule_kb(
+                lang,
+                schedule,
+                context,
+                prefix="sb_sched",
+                show_send_now=False,
+                msg_type=item.msg_type,
             ),
         )
         return ADMIN_SB_EDIT_SCHEDULE
@@ -1738,8 +1850,13 @@ async def admin_sb_schedule_callback(update: Update, context: ContextTypes.DEFAU
             context.user_data["schedule"] = schedule
         await query.edit_message_text(
             t("scheduled_edit_time_title", lang, id=broadcast_id),
-            reply_markup=schedule_keyboard(
-                lang, schedule, prefix="sb_sched", show_send_now=False
+            reply_markup=_schedule_kb(
+                lang,
+                schedule,
+                context,
+                prefix="sb_sched",
+                show_send_now=False,
+                msg_type=item.msg_type,
             ),
         )
         return ADMIN_SB_EDIT_SCHEDULE
@@ -1756,7 +1873,10 @@ async def admin_sb_schedule_callback(update: Update, context: ContextTypes.DEFAU
         if msk_due.tzinfo is None:
             msk_due = msk_due.replace(tzinfo=timezone.utc)
         when = (msk_due - datetime.now(timezone.utc)).total_seconds()
-        if not db.update_scheduled_broadcast(int(broadcast_id), scheduled_at=scheduled_at):
+        pin_kw: dict[str, object] = {"scheduled_at": scheduled_at}
+        if item.msg_type == "max":
+            pin_kw["pin_message"] = _admin_pin_enabled(context)
+        if not db.update_scheduled_broadcast(int(broadcast_id), **pin_kw):
             await query.edit_message_text(t("scheduled_not_found", lang))
         else:
             db.reset_broadcast_send_progress(int(broadcast_id))

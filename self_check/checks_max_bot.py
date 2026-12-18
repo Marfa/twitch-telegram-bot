@@ -24,10 +24,12 @@ def run() -> None:
     _check_parse_ingest_path()
     _check_onboard_menu_and_callbacks()
     _check_image_upload_fallback()
+    _check_pin_message_helpers()
     with tempfile.TemporaryDirectory() as tmp:
         db = SqliteDatabase(Path(tmp) / "max_link.db")
         _check_resolve_link_code(db)
         _check_chat_destination_and_permissions(db)
+        _check_official_channel_pin(db)
 
 
 def _check_image_upload_fallback() -> None:
@@ -883,3 +885,72 @@ def _check_chat_destination_and_permissions(db) -> None:
         max_api._chat_path_segment("https://max.ru/channel_twitchbot")
         == "channel_twitchbot"
     )
+
+
+def _check_pin_message_helpers() -> None:
+    import max_api
+
+    assert max_api.message_mid({"message": {"body": {"mid": "mid.abc"}}}) == "mid.abc"
+    assert max_api.message_mid({"body": {"mid": "mid.xyz"}}) == "mid.xyz"
+    assert max_api.message_mid({}) == ""
+    assert max_api.message_mid(None) == ""
+
+    calls: list[dict] = []
+
+    def _fake_request(method, url, **kwargs):
+        calls.append({"method": method, "url": url, **kwargs})
+
+        class _Resp:
+            status_code = 200
+            text = '{"success":true}'
+
+            def json(self):
+                return {"success": True}
+
+        return _Resp()
+
+    with (
+        patch.object(max_api, "_request", side_effect=_fake_request),
+        patch.object(max_api, "_access_token", return_value="tok"),
+    ):
+        out = max_api.pin_message(-42, "mid.pin1", notify=False)
+        assert out.get("success") is True
+        assert calls and calls[0]["method"] == "PUT"
+        assert calls[0]["url"].endswith("/chats/-42/pin")
+        assert calls[0]["json"] == {"message_id": "mid.pin1", "notify": False}
+
+
+def _check_official_channel_pin(db: SqliteDatabase) -> None:
+    import max_bot
+
+    db.set_max_official_channel_chat_id(-9001, link="channel_twitchbot")
+    send_calls: list[dict] = []
+    pin_calls: list[tuple] = []
+
+    def _send(**kwargs):
+        send_calls.append(kwargs)
+        return {"message": {"body": {"mid": "mid.from.send"}}}
+
+    def _pin(chat_id, mid, *, notify=False):
+        pin_calls.append((chat_id, mid, notify))
+        return {"success": True}
+
+    with (
+        patch.object(max_bot, "ensure_max_ready_for_send"),
+        patch.object(max_bot, "_throttled_send", side_effect=_send),
+        patch.object(max_bot.max_api, "pin_message", side_effect=_pin),
+        patch.object(max_bot, "resolve_official_channel_chat_id", return_value=-9001),
+    ):
+        max_bot.send_to_official_channel("hello pin", pin=True)
+    assert send_calls and send_calls[0]["chat_id"] == -9001
+    assert pin_calls == [(-9001, "mid.from.send", False)]
+
+    pin_calls.clear()
+    with (
+        patch.object(max_bot, "ensure_max_ready_for_send"),
+        patch.object(max_bot, "_throttled_send", side_effect=_send),
+        patch.object(max_bot.max_api, "pin_message", side_effect=_pin),
+        patch.object(max_bot, "resolve_official_channel_chat_id", return_value=-9001),
+    ):
+        max_bot.send_to_official_channel("no pin", pin=False)
+    assert pin_calls == []

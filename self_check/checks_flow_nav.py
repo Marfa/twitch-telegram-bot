@@ -1195,6 +1195,60 @@ async def _scenario_admin_broadcast(db) -> None:
     assert state == ADMIN_MSG_TEXT
     cap.assert_turn("admin_broadcast_max_text")
     assert ctx.user_data.get("admin_msg_type") == "max"
+    assert ctx.user_data.get("admin_pin_message") is False
+
+    from handlers.broadcast import admin_receive_text, admin_schedule_callback
+    from bot import ADMIN_MSG_SCHEDULE
+    from i18n import schedule_keyboard
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_ADMIN_UID, "Max channel post", cap)
+    update.effective_message.text_html = None
+    ctx = _ctx(application, {"admin_msg_type": "max", "admin_pin_message": False})
+    with patch("handlers.broadcast._is_admin", return_value=True):
+        state = await admin_receive_text(update, ctx)
+    assert state == ADMIN_MSG_SCHEDULE
+    # Schedule screen has no Cancel/Back (same as other sched:* flows); check pin only.
+    assert any(
+        str(getattr(b, "callback_data", "") or "") == "sched:pin"
+        and ("⬜️" in str(getattr(b, "text", "") or "")
+             or "✅" in str(getattr(b, "text", "") or ""))
+        for m in cap.markups
+        for r in (getattr(m, "inline_keyboard", None) or [])
+        for b in r
+    ), "Max schedule must expose pin checkbox"
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, _query = _cb_update(_ADMIN_UID, "sched:pin", cap)
+    ctx = _ctx(
+        application,
+        {
+            "admin_msg_type": "max",
+            "admin_pin_message": False,
+            "admin_msg_text": "hi",
+            "schedule": {"date_page": 0, "date_offset": 0},
+        },
+    )
+    with patch("handlers.broadcast._is_admin", return_value=True):
+        state = await admin_schedule_callback(update, ctx)
+    assert state == ADMIN_MSG_SCHEDULE
+    assert ctx.user_data.get("admin_pin_message") is True
+    kb = schedule_keyboard(
+        "ru",
+        {"date_page": 0, "date_offset": 0},
+        show_pin=True,
+        pin_message=True,
+    )
+    assert any(
+        (getattr(b, "callback_data", None) == "sched:pin"
+         and str(getattr(b, "text", "")).startswith("✅"))
+        for r in kb.inline_keyboard
+        for b in r
+    )
 
 
 async def _scenario_admin_subscription_lookup(db) -> None:

@@ -1326,6 +1326,19 @@ def check_db_premium() -> None:
         )
         item_ids = db.get_scheduled_broadcast(bid_ids)
         assert item_ids is not None and item_ids.recipient_ids == "11,22"
+        bid_pin = db.add_scheduled_broadcast(
+            "max",
+            "pin me",
+            "2099-01-01T00:00:00+00:00",
+            1,
+            pin_message=True,
+        )
+        item_pin = db.get_scheduled_broadcast(bid_pin)
+        assert item_pin is not None and item_pin.pin_message is True
+        assert db.update_scheduled_broadcast(bid_pin, pin_message=False)
+        item_pin = db.get_scheduled_broadcast(bid_pin)
+        assert item_pin is not None and item_pin.pin_message is False
+        assert db.delete_scheduled_broadcast(bid_pin)
         assert _parse_broadcast_recipient_ids("11, 22, x, 22") == [11, 22]
         assert db.delete_scheduled_broadcast(bid_ids)
         assert db.update_scheduled_broadcast(bid, text="updated")
