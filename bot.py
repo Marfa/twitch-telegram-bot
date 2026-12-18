@@ -5529,9 +5529,10 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         group=1,
     )
     # After all menu ReplyKeyboard handlers — must not steal Settings/etc.
+    # Private only: group/forum text must not hijack an open scheduled-edit session.
     app.add_handler(
         MessageHandler(
-            filters.TEXT & ~filters.COMMAND,
+            filters.ChatType.PRIVATE & filters.TEXT & ~filters.COMMAND,
             receive_sb_edit_text,
             block=False,
         ),

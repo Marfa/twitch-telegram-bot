@@ -19,6 +19,7 @@ from bot_helpers import (
     _menu,
     _send_dm_html,
     _user_lang,
+    is_private_chat,
     reply_chat_id,
 )
 from db import Database
@@ -1658,6 +1659,9 @@ async def on_sb_edit_time_click(update: Update, context: ContextTypes.DEFAULT_TY
 async def receive_sb_edit_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if context.user_data.get("sb_edit_mode") != "text":
         return
+    # Admin edit is DM-only; group/forum posts must not rewrite the draft.
+    if not is_private_chat(update):
+        return
     user_id = update.effective_user.id
     if not _is_admin(user_id):
         return
@@ -1668,6 +1672,11 @@ async def receive_sb_edit_text(update: Update, context: ContextTypes.DEFAULT_TYP
         return
 
     msg = update.effective_message
+    # Private alert topics are for alerts only — ignore edit input there.
+    from dm_topics import private_ui_should_go_to_general
+
+    if msg is not None and private_ui_should_go_to_general(msg):
+        return
     plain = (msg.text or "").strip()
     if is_menu_button(plain) or plain in all_wizard_nav_buttons():
         context.user_data.clear()

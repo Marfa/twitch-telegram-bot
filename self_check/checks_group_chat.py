@@ -862,6 +862,69 @@ def _check_message_delete_policy() -> None:
                 )
 
 
+async def _check_sb_edit_text_private_only() -> None:
+    """Scheduled-broadcast text edit must not accept group/forum or alert-topic input."""
+    from unittest.mock import patch
+
+    from handlers.broadcast import receive_sb_edit_text
+
+    bot_src = (_ROOT / "bot.py").read_text(encoding="utf-8")
+    # Handler registration (not the import) must gate on private chats.
+    idx = bot_src.rindex("receive_sb_edit_text,")
+    window = bot_src[max(0, idx - 280) : idx + 40]
+    assert "MessageHandler(" in window and "ChatType.PRIVATE" in window, (
+        "receive_sb_edit_text MessageHandler must be private-only"
+    )
+    bc_src = (_ROOT / "handlers" / "broadcast.py").read_text(encoding="utf-8")
+    assert "if not is_private_chat(update):" in bc_src
+    assert "private_ui_should_go_to_general" in bc_src
+
+    db = MagicMock()
+    db.update_scheduled_broadcast = MagicMock(return_value=True)
+    ctx = SimpleNamespace(
+        user_data={"sb_edit_mode": "text", "sb_edit_id": 25},
+        application=SimpleNamespace(bot_data={"db": db}),
+    )
+    group_msg = MagicMock()
+    group_msg.text = "hijack from group"
+    group_msg.text_html = "hijack from group"
+    group_msg.reply_text = AsyncMock()
+    group_update = SimpleNamespace(
+        effective_user=SimpleNamespace(id=42),
+        effective_chat=SimpleNamespace(id=-1003761963619, type=ChatType.SUPERGROUP),
+        effective_message=group_msg,
+        callback_query=None,
+    )
+    with patch("handlers.broadcast._is_admin", return_value=True):
+        await receive_sb_edit_text(group_update, ctx)
+    db.update_scheduled_broadcast.assert_not_called()
+    group_msg.reply_text.assert_not_awaited()
+    assert ctx.user_data.get("sb_edit_mode") == "text"
+
+    topic_msg = MagicMock()
+    topic_msg.text = "from alert topic"
+    topic_msg.text_html = "from alert topic"
+    topic_msg.reply_text = AsyncMock()
+    topic_msg.chat = SimpleNamespace(type=ChatType.PRIVATE)
+    topic_msg.is_topic_message = True
+    topic_msg.message_thread_id = 430
+    topic_ctx = SimpleNamespace(
+        user_data={"sb_edit_mode": "text", "sb_edit_id": 25},
+        application=SimpleNamespace(bot_data={"db": db}),
+    )
+    topic_update = SimpleNamespace(
+        effective_user=SimpleNamespace(id=42),
+        effective_chat=SimpleNamespace(id=42, type=ChatType.PRIVATE),
+        effective_message=topic_msg,
+        callback_query=None,
+    )
+    with patch("handlers.broadcast._is_admin", return_value=True):
+        await receive_sb_edit_text(topic_update, topic_ctx)
+    db.update_scheduled_broadcast.assert_not_called()
+    topic_msg.reply_text.assert_not_awaited()
+    assert topic_ctx.user_data.get("sb_edit_mode") == "text"
+
+
 def check_group_chat() -> None:
     _check_premium_and_helpers()
     _check_wizard_schedule_reply_targets()
@@ -876,3 +939,4 @@ def check_group_chat() -> None:
     asyncio.run(_check_when_stream_silent())
     asyncio.run(_check_when_stream_no_schedule())
     asyncio.run(_check_day_week_schedule())
+    asyncio.run(_check_sb_edit_text_private_only())
