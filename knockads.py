@@ -237,7 +237,7 @@ def resolve_ad_lang(
 ) -> str:
     """Locale for KnockAds + menu button: bot setting first, then Telegram hint.
 
-    Always returns a supported bot locale (en/ru/uk/it) so creatives match the
+    Always returns a supported bot locale (en/ru/uk/it/es) so creatives match the
     language the user already uses in the bot UI.
     """
     from i18n import DEFAULT_LOCALE, SUPPORTED_LOCALES

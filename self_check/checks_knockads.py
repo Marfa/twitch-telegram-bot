@@ -94,6 +94,8 @@ def check_knockads_resolve_ad_lang_matches_user() -> None:
     assert knockads.resolve_ad_lang(db, 1, language_code="en") == "uk"
     db.get_user_locale.return_value = None
     assert knockads.resolve_ad_lang(db, 1, language_code="it-IT") == "it"
+    db.get_user_locale.return_value = None
+    assert knockads.resolve_ad_lang(db, 1, language_code="es-ES") == "es"
     db.get_user_locale.return_value = ""
     assert knockads.resolve_ad_lang(db, 1, language_code="de") == "en"
     db.get_user_locale.return_value = "RU"

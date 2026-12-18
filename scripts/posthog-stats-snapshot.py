@@ -59,6 +59,7 @@ def _send_backfill(stats: SimpleNamespace, when: datetime) -> None:
             "locale_ru": stats.locale_ru,
             "locale_uk": stats.locale_uk,
             "locale_it": stats.locale_it,
+            "locale_es": stats.locale_es,
             "locale_unset": stats.locale_unset,
             "max_users": int(getattr(stats, "max_users", 0) or 0),
             "max_destinations_enabled": int(
@@ -150,6 +151,7 @@ def _backfill_postgres(db) -> int:
                   (SELECT COUNT(*) FROM active_users WHERE locale = 'ru') AS locale_ru,
                   (SELECT COUNT(*) FROM active_users WHERE locale = 'uk') AS locale_uk,
                   (SELECT COUNT(*) FROM active_users WHERE locale = 'it') AS locale_it,
+                  (SELECT COUNT(*) FROM active_users WHERE locale = 'es') AS locale_es,
                   (SELECT COUNT(*) FROM active_users
                      WHERE locale IS NULL OR locale = '') AS locale_unset
                 """,

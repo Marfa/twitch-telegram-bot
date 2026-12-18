@@ -449,7 +449,7 @@ def _check_vod_proxy() -> None:
     assert 'id="theatre"' in _page and "Режим кинотеатра" in _page
     assert "vod-theatre" in _page and "body.theatre" in _page
     assert vod_proxy.page_text("en")["theatre"] == "Theatre mode"
-    for _lang in ("en", "uk", "it"):
+    for _lang in ("en", "uk", "it", "es"):
         _p = vod_proxy.vod_page_html(info=_info, token=token, lang=_lang).decode()
         assert "%%" not in _p and "Twitch X Telegram" in _p
         assert vod_proxy.page_text(_lang)["created_with"].strip()
@@ -1055,6 +1055,7 @@ def check_core() -> None:
         locale_ru = 1
         locale_uk = 0
         locale_it = 0
+        locale_es = 0
         locale_unset = 0
         max_users = 3
         max_destinations_enabled = 2
@@ -4571,6 +4572,7 @@ def check_core() -> None:
     assert locale_tz["en"] in (-240, -300)
     assert locale_tz["uk"] in (120, 180)
     assert locale_tz["it"] in (60, 120)
+    assert locale_tz["es"] in (60, 120)
 
     for loc in SUPPORTED_LOCALES:
         help_txt = _help_text(loc)
@@ -4894,22 +4896,29 @@ def check_core() -> None:
         assert "Extras" in found or loc != "en"
         assert "Додатково" in found or loc != "uk"
         assert "Extra" in found or loc != "it"
+        assert "Extras" in found or loc != "es"
         assert (
             "очистка названия" in found.lower()
             or "clean title" in found.lower()
             or "очищення назви" in found.lower()
             or "titolo pulito" in found.lower()
             or "pulizia" in found.lower()
+            or "título limpio" in found.lower()
+            or "titulo limpio" in found.lower()
+            or "título sin texto" in found.lower()
         )
         assert "x в эфире с игрой Just Chatting. Тестовый стрим" in found or loc != "ru"
         assert "x is live with Just Chatting. Test stream" in found or loc in (
             "ru",
             "uk",
+            "es",
         )
         assert "x в ефірі з грою Just Chatting. Тестовий стрім" in found or loc != "uk"
         # Italian template example keeps the English sample stream line.
         if loc == "it":
             assert "x is live with Just Chatting. Test stream" in found
+        if loc == "es":
+            assert "x está en directo con Just Chatting. Transmisión de prueba" in found
         assert tr("advanced_options_strip", loc)
         assert "Очистка названия" in tr("advanced_options_hint_strip", "ru")
         assert "Clean title" in tr("advanced_options_hint_strip", "en")
@@ -4929,12 +4938,14 @@ def check_core() -> None:
             or "Текущий формат" in edit_tpl
             or "Поточний формат" in edit_tpl
             or "Formato attuale" in edit_tpl
+            or "Formato actual" in edit_tpl
         )
         assert (
             "How it will look" in edit_tpl
             or "Как будет выглядеть" in edit_tpl
             or "Як виглядатиме" in edit_tpl
             or "Come apparirà" in edit_tpl
+            or "Aspecto final" in edit_tpl
         )
         assert "Очистка названия" not in edit_tpl and "Clean title" not in edit_tpl
         feedback = tr("feedback", loc, user_id=42)

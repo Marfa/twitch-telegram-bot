@@ -7731,6 +7731,13 @@ owner_id, twitch_username, twitch_user_id,
             cur.execute(
                 """
                 SELECT COUNT(*) AS c FROM users
+                WHERE locale = 'es' AND COALESCE(bot_blocked, FALSE) = FALSE
+                """
+            )
+            locale_es = int(cur.fetchone()["c"])
+            cur.execute(
+                """
+                SELECT COUNT(*) AS c FROM users
                 WHERE (locale IS NULL OR locale = '')
                   AND COALESCE(bot_blocked, FALSE) = FALSE
                 """
@@ -7778,6 +7785,7 @@ owner_id, twitch_username, twitch_user_id,
             locale_ru=locale_ru,
             locale_uk=locale_uk,
             locale_it=locale_it,
+            locale_es=locale_es,
             locale_unset=locale_unset,
             max_users=max_users,
             max_destinations_enabled=max_destinations_enabled,

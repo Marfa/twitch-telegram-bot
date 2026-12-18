@@ -353,11 +353,12 @@ def capture_bot_stats(stats: Any, *, timestamp: Any | None = None) -> None:
         "sys_availability": int(stats.sys_availability),
         "sys_other": int(stats.sys_other),
         "sys_promo": int(getattr(stats, "sys_promo", 0) or 0),
-        "locale_en": int(stats.locale_en),
-        "locale_ru": int(stats.locale_ru),
-        "locale_uk": int(stats.locale_uk),
-        "locale_it": int(stats.locale_it),
-        "locale_unset": int(stats.locale_unset),
+            "locale_en": int(stats.locale_en),
+            "locale_ru": int(stats.locale_ru),
+            "locale_uk": int(stats.locale_uk),
+            "locale_it": int(stats.locale_it),
+            "locale_es": int(stats.locale_es),
+            "locale_unset": int(stats.locale_unset),
         "max_users": int(getattr(stats, "max_users", 0) or 0),
         "max_destinations_enabled": int(
             getattr(stats, "max_destinations_enabled", 0) or 0
@@ -605,6 +606,7 @@ def _self_check() -> None:
         locale_ru = 1
         locale_uk = 0
         locale_it = 0
+        locale_es = 0
         locale_unset = 0
         max_users = 0
         max_destinations_enabled = 0

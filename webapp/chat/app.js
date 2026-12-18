@@ -179,6 +179,46 @@
       embedHint:
         "Accesso Twitch/Drops nell'UI embed non funzionano qui. Scrivi sotto dopo aver collegato Twitch in alto.",
     },
+    es: {
+      live: "En directo ahora",
+      empty: "No hay retransmisiones en directo entre tus suscripciones activas.",
+      emptyNone: "No hay suscripciones activas.",
+      emptyOffline: "No hay nadie conectado ({n} suscripciones activas).",
+      stats: "{live} en directo · {n} suscripciones",
+      searchPh: "Nombre o enlace a twitch.tv / m.twitch.tv",
+      go: "Ir",
+      login: "Iniciar sesión en Twitch",
+      send: "Enviar",
+      sendPh: "Mensaje",
+      linked: "Twitch: @{login}",
+      notLinked: "Twitch: sin vincular (es necesario para enviar)",
+      offline: "El streamer está desconectado",
+      notFound: "No se ha encontrado el streamer",
+      badQuery: "Introduce un nombre o un enlace de Twitch",
+      beta: "Activa «Chat de la retransmisión de Twitch» en Ajustes → Modo beta.",
+      authFail: "Para abrir el chat desde el bot: escribe /start y, a continuación, pulsa el botón «Chat».",
+      authEmpty: "No hay token de inicio de sesión. Cierra esta ventana, pulsa /start en el bot y, a continuación, abre «Chat» desde el teclado.",
+      simple: "Sencillo",
+      embed: "Incrustar",
+      quota: "{n} mensajes restantes hoy",
+      unlimited: "Envíos ilimitados",
+      limitHit: "Se ha alcanzado el límite diario. La suscripción Premium te permite chatear sin límites.",
+      tooFast: "Hay demasiados mensajes. Espera unos segundos y vuelve a enviarlo.",
+      needAuth: "Inicia sesión con Twitch para enviar mensajes.",
+      oauthPrivacyHint: "OAuth concede al bot los ámbitos de Twitch que tú apruebes. Los tokens se almacenan cifrados; no vendemos tus datos. No estamos afiliados a Twitch.",
+      sendFail: "No se ha podido enviar el mensaje.",
+      loadFail: "No se han podido cargar los datos ({error}). Cierra y vuelve a abrir el chat.",
+      connecting: "Conectándome al chat…",
+      disconnected: "Se ha desconectado el chat. Volviendo a conectarse…",
+      loading: "Cargando…",
+      otherStreamers: "Otros streamers",
+      homeAdd: "Añadir a la pantalla de inicio",
+      homeAdded: "En la pantalla de inicio",
+      statusLive: "En directo",
+      statusOffline: "Sin conexión",
+      embedHint: "El inicio de sesión en Twitch y los Drops de la interfaz de usuario integrada no funcionan aquí. Envía el mensaje a continuación después de vincular tu cuenta de Twitch en el encabezado.",
+    },
+
   };
 
   let lang = "en";
@@ -199,6 +239,7 @@
     if (raw.startsWith("ru")) lang = "ru";
     else if (raw.startsWith("uk")) lang = "uk";
     else if (raw.startsWith("it")) lang = "it";
+    else if (raw.startsWith("es")) lang = "es";
     else lang = "en";
     t = i18n[lang] || i18n.en;
     document.documentElement.lang = lang;

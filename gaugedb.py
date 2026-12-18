@@ -59,6 +59,7 @@ _LANG_TO_COUNTRY: dict[str, str] = {
     "ru": "RU",
     "uk": "UA",
     "it": "IT",
+    "es": "ES",
     "en": "US",
 }
 

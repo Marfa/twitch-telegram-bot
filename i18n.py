@@ -16,7 +16,7 @@ from telegram import (
     ReplyKeyboardMarkup,
 )
 
-SUPPORTED_LOCALES = ("en", "ru", "uk", "it")
+SUPPORTED_LOCALES = ("en", "ru", "uk", "it", "es")
 DEFAULT_LOCALE = "en"
 SCHEDULE_TZ = timezone(timedelta(hours=3))
 # IANA name for Twitch Helix schedule API (must not be "UTC+03:00").
@@ -27,6 +27,7 @@ _LOCALE_DEFAULT_TZ = {
     "en": "America/New_York",
     "uk": "Europe/Kyiv",
     "it": "Europe/Rome",
+    "es": "Europe/Madrid",
 }
 
 
@@ -184,7 +185,7 @@ def setup_alert_settings_note(platform: str | None, lang: str) -> str:
 
 
 def _plural_form(n: int, lang: str) -> str:
-    """Return one|few|many for locale plural rules (en/it: one vs many; ru/uk: Slavic)."""
+    """Return one|few|many for locale plural rules (en/it/es: one vs many; ru/uk: Slavic)."""
     locale = lang if lang in SUPPORTED_LOCALES else DEFAULT_LOCALE
     n_abs = abs(int(n))
     if locale in ("ru", "uk"):
@@ -1929,6 +1930,9 @@ def language_keyboard(lang: str | None = None) -> InlineKeyboardMarkup:
         [
             InlineKeyboardButton("Українська", callback_data="lang:uk"),
             InlineKeyboardButton("Italiano", callback_data="lang:it"),
+        ],
+        [
+            InlineKeyboardButton("Español", callback_data="lang:es"),
         ],
     ]
     if lang:
@@ -3746,12 +3750,14 @@ _WEEKDAYS = {
     "ru": ["пн", "вт", "ср", "чт", "пт", "сб", "вс"],
     "uk": ["пн", "вт", "ср", "чт", "пт", "сб", "нд"],
     "it": ["lun", "mar", "mer", "gio", "ven", "sab", "dom"],
+    "es": ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"],
 }
 _MONTHS = {
     "en": ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
     "ru": ["", "января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"],
     "uk": ["", "січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"],
     "it": ["", "gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"],
+    "es": ["", "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"],
 }
 # Nominative short names for month picker buttons (genitive _MONTHS is for date phrases).
 _MONTH_BUTTONS = {
@@ -3759,6 +3765,7 @@ _MONTH_BUTTONS = {
     "ru": ["", "Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"],
     "uk": ["", "Січ", "Лют", "Бер", "Кві", "Тра", "Чер", "Лип", "Сер", "Вер", "Жов", "Лис", "Гру"],
     "it": ["", "Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"],
+    "es": ["", "Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"],
 }
 SCHEDULE_CALENDAR_MONTHS = 12
 SCHEDULE_MAX_DAY_OFFSET = 366

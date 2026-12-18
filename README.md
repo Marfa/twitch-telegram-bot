@@ -429,7 +429,7 @@ Churn / блоки: `bot_blocked` с `source` (`my_chat_member`, `delivery`, `ha
 | `db/` | SQLite или PostgreSQL, watch-фильтры, рефералы |
 | `self_check/` | Characterization checks + handler smoke (`python -m self_check`; CI: ruff F821) |
 | `analytics.py` | PostHog: usage-события, ошибки, Logs WARNING+, ежедневный `daily_bot_stats` |
-| `locales/` + `i18n.py` | Строки (en/ru/uk/it) и клавиатуры |
+| `locales/` + `i18n.py` | Строки (en/ru/uk/it/es) и клавиатуры |
 | `premium.py` / `premium_handlers.py` | Premium (Stars / Twitch), реферальные начисления |
 | `beta.py` | Бета-каталог (`beta/manifest.json`), opt-in/out, runtime gate, Premium bypass |
 | `demo_mode.py` | Флаг админского демо-режима (free UX + сброс демо-подписок) |

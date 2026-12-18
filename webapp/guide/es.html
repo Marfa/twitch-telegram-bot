@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>Guía — Twitch X Telegram</title>
+ <style>
+ body { font-family: system-ui, -apple-system, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem 3rem; line-height: 1.55; color: #1a1a1a; }
+ h1 { font-size: 1.6rem; line-height: 1.25; }
+ h2 { font-size: 1.25rem; margin-top: 2rem; border-bottom: 1px solid #ddd; padding-bottom: 0.25rem; }
+ h3 { font-size: 1.05rem; margin-top: 1.25rem; }
+ nav { background: #f6f6f6; padding: 1rem 1.1rem; border-radius: 8px; margin: 1.25rem 0; }
+ nav ol { margin: 0.4rem 0 0; padding-left: 1.25rem; }
+ nav a { color: #0b57d0; text-decoration: none; }
+ nav a:hover { text-decoration: underline; }
+ table { border-collapse: collapse; width: 100%; margin: 0.75rem 0 1rem; font-size: 0.95rem; }
+ th, td { border: 1px solid #ddd; padding: 0.45rem 0.55rem; text-align: left; vertical-align: top; }
+ th { background: #f6f6f6; }
+ code { background: #f0f0f0; padding: 0.1rem 0.35rem; border-radius: 4px; font-size: 0.9em; }
+ ul, ol { padding-left: 1.3rem; }
+.note { background: #fff8e6; border-left: 3px solid #e6a800; padding: 0.65rem 0.85rem; margin: 1rem 0; }
+.star { color: #b8860b; }
+ footer { margin-top: 2.5rem; font-size: 0.9rem; color: #555; }
+ a { color: #0b57d0; }
+ </style>
+</head>
+<body>
+ <h1>Guía de Twitch X Telegram</h1>
+ <p>El bot envía alertas de retransmisiones de Twitch y (para las retransmisiones en directo) de YouTube Live, TikTok, VK Play Live, GoodGame y Kick, donde tú elijas: mensaje directo, canal, grupo, Discord, Max o tu propio webhook. Esta página explica todas las funciones de uso diario. Configura todo en un <strong>chat privado</strong> con el bot.</p>
+ <p>Bot de retransmisiones en directo: <a href="https://t.me/twitchbot_game">@twitchbot_game</a> / <a href="https://t.me/twitch2telegram_bot">@twitch2telegram_bot</a></p>
+
+ <nav aria-label="Table of contents">
+ <strong>Índice</strong>
+ <ol>
+ <li><a href="#start">Primera ejecución</a></li>
+ <li><a href="#menu">Menú principal</a></li>
+ <li><a href="#new">Nueva suscripción</a></li>
+ <li><a href="#import">Importar desde Twitch</a></li>
+ <li><a href="#subs">Mis suscripciones</a></li>
+ <li><a href="#history">Historial de alertas</a></li>
+ <li><a href="#other">Otros</a></li>
+ <li><a href="#settings">Configuración y Premium</a></li>
+ <li><a href="#commands">Comandos</a></li>
+ <li><a href="#limits">Límites del plan gratuito</a></li>
+ <li><a href="#help">Ayuda</a></li>
+ </ol>
+ </nav>
+
+ <h2 id="start">1. Primer inicio</h2>
+ <ol>
+ <li>Abre el bot y pulsa <strong>Iniciar</strong> o envía <code>/start</code>.</li>
+ <li>Elige un idioma: inglés, ruso, ucraniano, italiano o español (puedes cambiarlo más tarde en «Configuración»).</li>
+ <li>Recibirás un mensaje de bienvenida con los botones <strong>Nueva suscripción</strong> y <strong>Ayuda</strong>, además del menú principal.</li>
+ </ol>
+ <p>Empieza añadiendo a tu propio streamer a través de <strong>Nueva suscripción</strong>. Si al cabo de un día aproximadamente aún no tienes ninguna suscripción, el bot te ofrecerá una <strong>demostración</strong> opcional en un canal Premium aleatorio que esté fuera de línea: actívala, recházala o abre el asistente de nueva suscripción.</p>
+ <div class="note">Si envías un enlace a un canal de Twitch por mensaje directo sin que haya ningún asistente abierto, el bot te ofrecerá crear una alerta para ese canal.</div>
+
+ <h2 id="menu">2. Menú principal</h2>
+ <table>
+ <thead><tr><th>Botón</th><th>Función</th></tr></thead>
+ <tbody>
+ <tr><td>➕ Nuevo</td><td>Crear una alerta para un streamer</td></tr>
+ <tr><td>⬇️ Importar</td><td>Importar seguidores desde Twitch</td></tr>
+ <tr><td>📋 Suscriptores</td><td>Lista, activar/desactivar, editar, eliminar</td></tr>
+ <tr><td>📜 Historial</td><td>Lo que el bot ya ha enviado</td></tr>
+ <tr><td>📦 Otros</td><td>Seguir/Dejar de seguir, clips de IA (Premium / a la carta), VOD por proxy (Premium / a la carta), susurros, programación, «Qué ver» (¿te apetece algo al azar?), chat, información sobre juegos, estadísticas del canal (Premium / a la carta)</td></tr>
+ <tr><td>⚙️ Ajustes</td><td>Premium, sincronización, configuración predeterminada, idioma, socio, …</td></tr>
+ <tr><td>❓ Ayuda</td><td>Contactos y esta guía</td></tr>
+ </tbody>
+ </table>
+
+ <h2 id="new">3. Nueva suscripción</h2>
+ <p>Pulsa en <strong>➕ Nuevo</strong>. Primero, elige un tipo de alerta:</p>
+ <table>
+ <thead><tr><th>Tipo</th><th>Cuando recibas un mensaje</th></tr></thead>
+ <tbody>
+ <tr><td>Inicio de la retransmisión</td><td>El canal se pone en directo (todos)</td></tr>
+ <tr><td>Crear con IA</td><td>En «Inicio de la retransmisión»: describe la alerta con tus propias palabras → confirma → alerta básica (sin chat abierto)</td></tr>
+ <tr><td>Cambio de categoría</td><td>El streamer cambia de juego o categoría en Twitch; si el título contiene «RGG» o «РГГ», también cuando cambie el juego actual en <a href="https://rgg.land">rgg.land</a> (sin duplicados si ya se ha activado el cambio de categoría en Twitch) ⭐<span class="star"> Premium</span></td></tr>
+ <tr><td>Próxima retransmisión</td><td>Recordatorio N minutos antes de la hora oficial de la retransmisión en Twitch <span class="star">⭐</span></td></tr>
+ <tr><td>Fin de la retransmisión</td><td>La retransmisión se ha desconectado <span class="star">⭐</span></td></tr>
+ <tr><td>Nuevos «Drops»</td><td>Nuevas campañas de Drops para un juego seleccionado ⭐</td></tr>
+ <tr><td>Alerta de juego</td><td>Nuevas retransmisiones en categorías o filtros seleccionados (gratis)</td></tr>
+ <tr><td>Alertas de lanzamiento</td><td>Alertas de lanzamiento de juegos (IGDB); si se desconoce la fecha, créalas ahora y complételas más tarde</td></tr>
+ <tr><td>Sorteos de videojuegos</td><td>Resumen de sorteos gratuitos (GamerPower + IsThereAnyDeal) por tienda/plataforma; ofertas opcionales de ITAD a partir del N %+; IGDB</td></tr>
+ </tbody>
+ </table>
+
+ <h3>Pasos del asistente (breves)</h3>
+ <ol>
+ <li><strong>Destino</strong> (justo después del tipo de alerta; puedes <strong>saltártelo</strong>): DM, canal, grupo, Discord, Max o Webhook. Canal/grupo: «Añadir bot…» (selector de chat de Telegram) o <code>@</code> / enlace / ID / reenviar. El paso se repite al final: <strong>continúa</strong> si ya está configurado o vuelve a elegir. Un borrador sin terminar al iniciar «Nuevas ofertas» frente a «Crear nuevo».</li>
+ <li><strong>Canal</strong>: inicio de sesión o enlace a twitch.tv / m.twitch.tv; para un equipo: <code>twitch.tv/team/…</code> (inicio / cambio de categoría / fin; marcadores de posición de la plantilla <code>{team_name}</code>, <code>{team_member}</code>). Para «Inicio de la retransmisión», también puedes pegar un enlace de YouTube Live, TikTok, VK Play Live, GoodGame o Kick; se abrirá un asistente simplificado. Si ya tienes una alerta del mismo tipo para ese canal, puedes editarla o crear otra.</li>
+ <li><strong>Mensaje</strong>: plantilla con marcadores de posición. Para Twitch: <code>{username}</code>, <code>{game}</code>, <code>{name}</code>, <code>{game_description}</code>, además de <code>{rgg_game}</code> / <code>{rgg_turn}</code> de <a href="https://rgg.land">rgg.land</a> (se rellenan solo si el título de la retransmisión contiene RGG o РГГ; de lo contrario, se omiten; durante la retransmisión en directo, estos mensajes pueden actualizarse). Con la portada del juego activada y RGG/РГГ en el título: portada de IGDB del juego RGG en curso cuando Twitch está en modo «Just Chatting» o «Retro»; en caso contrario, la portada de la categoría de Twitch. Lista completa: <a href="/placeholders?lang=en">marcadores de posición</a>. Para otras plataformas: <code>{username}</code> y <code>{url}</code>.</li>
+ <li><strong>Extras</strong>: marca lo que necesites en <strong>Funciones principales</strong> y <strong>Configuración avanzada</strong>: imagen, título limpio (elimina @streamers y !comandos), ignorar palabras ⭐, envío retrasado ⭐, reiniciar silencio ⭐, repeticiones ⭐ / protección contra solapamientos ⭐ (inicio de la retransmisión; solapamiento — pantalla dedicada con dos casillas de selección, desactivada por defecto; solo canal/grupo), borrar mensajes anteriores ⭐, fijar mensaje hasta que termine la retransmisión ⭐ (solo canal/grupo), botones de URL personalizados ⭐, botón de chat, «Botón de recordatorio» (solo para próximas transmisiones — botón con un enlace a una alerta de inicio de transmisión), «Bloquear repeticiones» (próximas — una alerta al día; se ignoran los cambios de programación para ese día), «Donaciones más importantes» (fin de la transmisión, DonationAlerts), <strong>compatibilidad con Collab</strong> ⭐ (inicio de la retransmisión: Guest Star / Stream Together en tu propio canal — OAuth + plantilla de colaboración independiente ({guest_login}/{guest_name}/{guest_url}); tras la plantilla — modo: enviar una nueva alerta o editar el mensaje anterior), <strong>Crear tema</strong> ⭐ (paso de configuración cuando el destino es un mensaje directo; hasta 5 streamers), color del botón (predeterminado / azul / verde / rojo cuando cualquier opción del botón está activada), publicación silenciosa (Telegram: alerta sin sonido), vista previa del enlace. Una marca activa la opción — sin necesidad de confirmar con «Sí» o «No». <strong>Guardar borrador</strong> mantiene la suscripción en pausa con la configuración actual.</li>
+ <li>A continuación, el bot solo solicita los pasos que requieren información adicional (portada: vista previa de la retransmisión ⬜️/✅, vista previa del GIF de la retransmisión ⭐, vista previa del vídeo de la retransmisión ⭐, portada del juego ⬜️/✅, o tu propia subida, y luego <strong>Siguiente</strong>; minutos de retraso/reinicio-silenciamiento; minutos de intervalo para repeticiones, etc.).</li>
+ <li><strong>Destino (final)</strong>: el mismo menú; canal/grupo: «Añadir bot…» o <code>@</code> / enlace / ID / reenviar. Si se ha establecido un destino inicial: <strong>Continuar</strong>. El mensaje directo muestra el paso del tema por streamer solo si se ha marcado <strong>«Crear tema</strong> ⭐» en «Extras» (hasta 5). Discord / Max / Webhook como antes. La opción <strong>Guardar borrador</strong> sigue disponible; no se puede activar sin un destino.</li>
+ </ol>
+ <p>Cada paso tiene <strong>«Atrás»</strong>, <strong>«Cancelar</strong>» y una opción para volver al menú. Al final aparece «Configuración completada» (tras la edición, «Suscripción actualizada») con un botón <strong>«Enviar alerta de prueba</strong>» para las alertas de retransmisiones: en directo / final / categoría / próxima (prueba completa al destino elegido de la última retransmisión; marcador de posición si no hay ninguno).</p>
+ <div class="note">Plan gratuito: un máximo de <strong>5</strong> alertas <strong>activas</strong>. La sexta se crea en pausa; actívala tras la actualización o pon en pausa otra. marfapr y la publicidad de canales de streamers de pago no cuentan para ese límite.</div>
+
+ <h2 id="import">4. Importar desde Twitch</h2>
+ <p><strong>⬇️ Importar</strong> → si Twitch ya está autorizado: <strong>importar suscripciones manualmente</strong>; en caso contrario, mediante OAuth (el bot muestra un breve aviso de privacidad y el aviso legal de Twitch; más detalles en <code>/privacy</code>) → elegir un modo:</p>
+ <ul>
+ <li><strong>Importación única</strong>: añade seguidores ahora; el token no se almacena.</li>
+ <li><strong>Sincronización</strong> <span class="star">⭐</span> — cada N días se añaden nuevas suscripciones y se eliminan las importadas a las que ya no se sigue. Las alertas manuales o editadas no se modifican a menos que las confirmes. El periodo se gestiona en «Configuración».</li>
+ </ul>
+ <p>Tras la importación, las nuevas alertas permanecen <strong>en pausa</strong>. El bot explica el límite gratuito de alertas activas (normalmente 5) y ofrece la opción <strong>«Habilitar las primeras N»</strong> o seleccionar los canales uno por uno.</p>
+
+ <h2 id="subs">5. Mis suscripciones</h2>
+ <p><strong>📋 Suscripciones</strong>: lista paginada. Por suscripción:</p>
+ <ul>
+ <li>activar/desactivar;</li>
+ <li>editar (canal, texto, opciones, destino);</li>
+ <li>eliminar;</li>
+ <li>compartir un enlace de alerta.</li>
+ </ul>
+ <p>Botones de la parte inferior de la lista: <strong>eliminar suscripción</strong> (selección múltiple), <strong>carrito</strong> (recuperar las suscripciones eliminadas con los mismos detalles que en la lista de suscripciones: 10 días gratis, 30 Premium) y <strong>pausar todas las alertas</strong>.</p>
+
+ <h2 id="history">6. Historial de alertas</h2>
+ <p><strong>📜 Historial</strong>: lo que el bot ya ha enviado. Se conserva durante 7 días con la versión gratuita y 60 con la Premium. Puedes marcar los mensajes como leídos.</p>
+ <p>Las alertas de mensajes directos incluyen un botón ⏸<strong> Pausar alerta</strong>: desactiva solo esa suscripción (sin bloquear el bot). No aparece en grupos ni canales. Vuelve a activarla en <strong>📋 Suscripciones</strong>.</p>
+
+ <h2 id="other">7. Otros</h2>
+ <h3>👥 Seguir/Dejar de seguir</h3>
+ <p>Realiza un seguimiento de los nuevos seguidores y de quienes han dejado de seguirte en tu canal (⭐ Premium). Para activarlo, se requiere la autorización OAuth de Twitch; la sincronización se realiza una vez al día. Listas de seguidores / nuevos seguidores y personas que han dejado de seguirte (últimos 30 días con fecha) / personas que han dejado de seguirte y búsqueda.</p>
+
+ <h3>🤖 Clips de IA</h3>
+ <p>⭐ Premium / a la carta. Elige tu VOD: el bot busca hasta 5 momentos destacados y crea clips de Twitch. Requiere autorización para crear clips. Los archivos de audio temporales se eliminan una vez finalizado el proceso. La opción «Crear recopilación» une los mejores clips de tu canal del último día / 7 / 30 días y envía un enlace de descarga en MP4 (que se mantiene durante 3 días).</p>
+
+ <h3>▶️ VOD por proxy</h3>
+ <p>⭐ Premium / a la carta. Si un VOD de Twitch no está disponible en tu país, abre 📦<strong> Otros → ▶️ VOD por proxy</strong> y envía un enlace de VOD (por ejemplo, <code>https://www.twitch.tv/videos/1234567890</code>). El bot responde con una página de reproducción personalizada: la reproducción se realiza a través del servidor del bot, la calidad es la de la fuente y puedes seleccionar otra calidad en el reproductor. El enlace es válido durante 24 horas; no lo compartas públicamente, ya que cualquiera que tenga el enlace podrá verlo. Solo VOD públicos: las grabaciones exclusivas para suscriptores no se reproducirán a través del proxy. El reproductor cuenta con un modo cine (botón o tecla T), una vista previa del fotograma al pasar el cursor por la barra de búsqueda y recuerda dónde te detuviste: al volver a abrir la página, se reanuda desde el mismo punto. Si el bot ha seguido esta emisión en directo, aparecerán los capítulos por categorías debajo del vídeo; haz clic en uno para saltar a su inicio. Mientras el enlace siga activo, también aparecerá en la pantalla de VOD del proxy, en «Enlaces generados».</p>
+
+ <h3>📩 Susurros</h3>
+ <p>Te avisa de los susurros entrantes de Twitch. Para activarlo por primera vez, es necesario autorizar OAuth de Twitch.</p>
+
+ <h3 id="schedule">📅 Programación de retransmisiones</h3>
+ <p>Crea un calendario semanal en formato de texto (<code>15:30 Deponia</code> o <code>15:30 Deponia | Description</code>, varias líneas; el texto después de <code>|</code> rellena la descripción del calendario de Twitch) — disponible para todos. Fijar franjas horarias para un día, el modo vacaciones, saltarse la retransmisión de hoy y la publicación en Twitch son funciones <span class="star">⭐ Premium</span> («Herramientas del calendario de Twitch»). La zona horaria es UTC. Si la cuenta no es de socio o afiliado, la publicación semanal en Twitch se realiza los lunes (franjas recurrentes) para que no se borre la semana actual. Mientras un streamer está de vacaciones, no se envían alertas de «Próxima retransmisión».</p>
+
+ <h3>🎲 ¿Qué ver?</h3>
+ <p>En <strong>📦 Otros</strong>: prueba tu suerte al instante (juegos aleatorios → en directo). «Filtros / nueva búsqueda» abre el asistente <strong>de alertas de juegos</strong>.</p>
+
+ <h3>🎲 Alerta de juego</h3>
+ <p>Entrada: ➕<strong> Nuevo</strong> → escribe «Alerta de juego» (en Drops). Una categoría de Twitch → aplicar filtros a continuación (etiquetas, espectadores, idioma, excluir contenido para mayores de 18 años — casilla de selección, sin pasos adicionales). Al crear una alerta, elige entre <strong>notificaciones en tiempo real</strong> o <strong>resumen cada hora</strong> (con paginación «Mostrar más»). Si no hay nada en directo, se muestran los VOD recientes. Guarda un filtro y recibe nuevas retransmisiones (en tiempo real: hasta 5 en un solo mensaje); aparecen en su propia categoría en «Mis suscripciones»; <strong>✏️</strong> edita etiquetas / espectadores / idioma / excluir contenido para mayores de 18 años / modo de entrega / frecuencia en minutos para el tiempo real (por defecto 60, 0 = desactivado).</p>
+
+ <h3>📅 Alertas de lanzamiento</h3>
+ <p><strong>➕ Nuevo</strong> → «Alertas de lanzamiento» (en «Alertas de juegos»). Busca un juego en IGDB («Buscando juegos…» — primero en la base de datos local, luego en la API en directo si no aparece), elige fechas y plataformas, y con cuántos días de antelación quieres recibir la notificación (0 = el mismo día del lanzamiento). En el paso del nombre — «Importar desde Steam»: biblioteca pública y lista de deseos a través de <a href="https://gaugedb.com">GaugeDB</a> → solo se añaden a la lista de seguimiento cuando existe una fecha futura para PC/Steam (no para adaptaciones a consola); Mis suscripciones → Lanzamientos/descuentos tiene una casilla de sincronización con Steam (al activarla: mismos pasos que en la importación — SteamID → periodo → sincronización inicial inmediata). Si se desconoce la fecha de lanzamiento, la alerta se crea de todos modos y se completa cuando la fecha aparece en la base de datos. Una suscripción por juego; límite activo compartido de 5 para todos los tipos de alertas; tras el envío de la notificación para cada plataforma seleccionada, la alerta se pausa (nota en el mensaje + botón «Eliminar alerta»). El editor solo puede modificar los días y las plataformas. Está disponible la opción «Compartir» (📤). En la ficha del juego para la configuración regional <strong>ru</strong>, aparece un botón «Comprar» (https://gglead.org/go22483). Fuente de datos: <a href="https://www.igdb.com">IGDB.com</a>.</p>
+
+ <h3>🎁 Sorteos de juegos</h3>
+ <p><strong>➕ Nuevo</strong> → «Sorteos de juegos» (en «Alertas de lanzamiento»). Selecciona tiendas y plataformas (selección múltiple). Opcionalmente, «Elige porcentaje de descuento» (0–99: incluye también ofertas de IsThereAnyDeal con ese descuento o superior; 100: solo sorteos gratuitos). Una vez configuradas las tiendas y plataformas, obtienes inmediatamente fichas de juegos (foto + pie de foto; «Ir a la tienda» / «Buscar retransmisiones»; 5 a la vez, «Mostrar más»). Los nuevos juegos aparecen en forma de breve resumen con un botón «Detalles». El centro de control cuenta con «Importar desde Steam»: lista de deseos a través de <a href="https://gaugedb.com">GaugeDB</a> → alertas de descuentos (a partir del 1 %) para juegos ya disponibles en PC/Steam. Cuando IGDB se sincroniza con Steam, la ficha puede mostrar el precio de Steam a través de <a href="https://gaugedb.com">GaugeDB</a>. Fuentes: <a href="https://www.gamerpower.com">GamerPower.com</a>, <a href="https://isthereanydeal.com">IsThereAnyDeal.com</a>, <a href="https://www.igdb.com">IGDB.com</a>.</p>
+
+ <h3 id="chat">💬 Chat</h3>
+ <p>Mini-app para leer y enviar mensajes en el chat de las retransmisiones de Twitch. En modo «Embed», escribe en el campo situado debajo del chat (después de «Iniciar sesión en Twitch» en el encabezado); el inicio de sesión propio de Twitch dentro de Telegram no funciona; «Simple» es una vista más ligera del chat. Leer y enviar mensajes es gratuito, sin límite diario.</p>
+
+ <h3>🎮 Juego</h3>
+ <p>En <strong>📦 Otros</strong>: busca un juego en IGDB (la misma búsqueda que en las alertas de lanzamiento: primero en la base de datos local y luego mediante la API en tiempo real). Una vez elegido el juego, aparecerá una ficha con el género, el editor, el desarrollador, las plataformas, las fechas de lanzamiento (ya a la venta o previstas) y un resumen. Si el lanzamiento aún está por llegar o se desconoce la fecha, selecciona «Recordarme el lanzamiento» (abre el asistente de alertas de lanzamiento para ese juego); si ya está disponible, selecciona «Buscar retransmisiones de este juego». Para la configuración regional <strong>de Rusia,</strong> la ficha también incluye «Comprar» (https://gglead.org/go22483). Fuente: <a href="https://www.igdb.com">IGDB.com</a>.</p>
+ <h3>📊 Canal</h3>
+ <p>Premium / a la carta. Confirma tu cuenta de Twitch mediante OAuth: el bot envía una ficha en formato PNG (espectadores medios/máximos, tiempo de emisión, juegos). Mientras la función está activa, Helix realiza consultas cada 10 minutos aproximadamente; algunas cifras pueden completarse con datos de TwitchTracker. Cuando finaliza la suscripción Premium, las consultas se detienen y se conserva el historial.</p>
+
+ <h2 id="settings">8. Ajustes y Premium</h2>
+ <p><strong>⚙️ La sección de ajustes</strong> suele incluir:</p>
+ <ul>
+ <li><strong>⭐ Premium</strong>: prueba de 7 días (una sola vez), planes Stars (mensual, anual o de por vida), funciones a la carta, comprobación de suscripciones a Twitch en el canal del desarrollador, publicidad en el canal para streamers (suscripción a Stars), acceso gratuito <strong>Get for free</strong> (etiqueta en un canal o grupo de más de 500 miembros con entrega semanal; las publicaciones incluyen «Creado con @twitchbot_game»). Con la suscripción Premium de pago activa, el primer botón es <strong>Solicitar reembolso</strong> (pagos de los últimos 3 días; Telegram se queda con una comisión del 15 %). Al finalizar la compra, puedes introducir un código promocional (descuento solo en el primer pago; las renovaciones se cobran a precio completo). Los complementos a la carta contratados a mitad de ciclo se facturan hasta la fecha de facturación de la primera función (con una nota; los precios de catálogo no varían); a partir de entonces, se aplica el precio completo. Un día antes de que finalice el plazo de pago, se envía un recordatorio; las funciones activadas reciben una factura por el periodo completo en el mensaje directo. <strong>Comprar Premium como regalo</strong> (una sola vez) → mensaje e imagen opcionales → enlace para un amigo.</li>
+ <li><strong>Sincronización</strong>: sigue el periodo de sincronización automática o desactívala.</li>
+ <li><strong>Notificaciones del sistema</strong>: actualizaciones del bot, disponibilidad (bot / Twitch), otras, promociones; los mensajes directos de estado indican que puedes desactivarlas.</li>
+ <li><strong>Modo beta</strong>: acceso anticipado a nuevas funciones.</li>
+ <li><strong>Programa de socios</strong>: enlace de recomendación y una parte de las Stars Premium de los invitados.</li>
+ <li><strong>🤖 Bot</strong>: idioma, palabras ignoradas (incluido IGDB), tokens de autenticación, compatibilidad con temas (activada por defecto para los nuevos usuarios; los usuarios antiguos pueden habilitarla en la configuración o mediante el mensaje que aparece tras la primera alerta; al desactivarlo, se ofrece la opción de eliminar los temas de Telegram o conservarlos), <strong>configuración predeterminada</strong> (plantilla y opciones de alertas de retransmisión; al crear o editar, una casilla de verificación las aplica y bloquea la edición mientras estén activadas).</li>
+ </ul>
+ <p>Tras un pago de Stars realizado con éxito, el bot dice: «Premium activado. ¡Gracias!» y, debajo, indica cómo ponerse en contacto con @immarfa indicando tu ID de usuario si surge algún problema.</p>
+
+ <h2 id="commands">9. Comandos</h2>
+ <table>
+ <thead><tr><th>Comando</th><th>Acción</th></tr></thead>
+ <tbody>
+ <tr><td><code>/start</code></td><td>Menú principal (en el botón «Menú» situado junto al campo de entrada)</td></tr>
+ <tr><td><code>/new</code></td><td>Nueva suscripción</td></tr>
+ <tr><td><code>/import</code></td><td>Importar suscripciones</td></tr>
+ <tr><td><code>/list</code></td><td>Mis suscripciones</td></tr>
+ <tr><td><code>/history</code></td><td>Historial de alertas</td></tr>
+ <tr><td><code>/other</code></td><td>Otros (alias <code>/etc</code>)</td></tr>
+ <tr><td><code>/settings</code></td><td>Configuración</td></tr>
+ <tr><td><code>/help</code></td><td>Ayuda (alias <code>/feedback</code>)</td></tr>
+ <tr><td><code>/chat</code></td><td>Mini-aplicación de chat en directo (en «Otros»: se abre inmediatamente; no aparece en el botón de menú)</td></tr>
+ <tr><td><code>/cancel</code></td><td>Cancelar el asistente actual</td></tr>
+ <tr><td><code>/schedule</code></td><td>Programación de la retransmisión</td></tr>
+ <tr><td><code>/when</code> o «¿Cuándo se retransmite?»</td><td>En un grupo o canal: próxima franja horaria de Twitch (fecha en MSK + juego); la respuesta con la barra es privada para ti (efímera); el comando y la respuesta se borran tras 5 minutos; si no hay programación, se muestra una respuesta ingeniosa; si hay varios streamers, elige uno de los botones</td></tr>
+ <tr><td><code>/day</code> o «programación del día»</td><td>Franjas de hoy (MSK): «- fecha hora juego»; la barra en un grupo es efímera; si hay varios streamers: «Se han encontrado programaciones...» + botones del canal</td></tr>
+ <tr><td><code>/week</code> o «programación de la semana»</td><td>Próximos 7 días (MSK), mismo formato</td></tr>
+ </tbody>
+ </table>
+ <p>En un grupo, canal o chat público, el bot no ejecuta comandos de gestión —solo <code>/when</code>, <code>/day</code>, <code>/week</code>—. Los miembros normales no reciben respuesta a <code>/help</code> ni al pulsar el menú; los administradores del chat reciben un recordatorio único de que la gestión se realiza por mensaje directo con el bot.</p>
+
+ <h2 id="limits">10. Límites del plan gratuito</h2>
+ <ul>
+ <li>Hasta 5 alertas <strong>activas</strong> (pueden haber más en estado de pausa).</li>
+ <li>Tipos de alertas distintos al inicio de una retransmisión: plan Premium.</li>
+ <li>Opciones avanzadas (ignorar, retrasar, repetir, borrar la anterior, fijar, tema de mensajes directos por streamer —hasta 5—): Premium.</li>
+ <li>Historial de 7 días, carrito de 10 días.</li>
+ </ul>
+
+ <h2 id="help">11. Ayuda</h2>
+ <p>En el bot: <strong>❓ Ayuda</strong>, <code>/help</code> o <code>/feedback</code>: te llevará a la misma pantalla. Si algo no funciona, tienes alguna duda sobre la facturación o quieres una nueva función, envía un mensaje a <a href="https://t.me/immarfa">@immarfa</a> e incluye tu ID de usuario de Telegram (aparece en el mensaje de Ayuda).</p>
+ <p>Enlaces: <a href="https://www.twitch.tv/marfapr">Twitch</a> · <a href="https://t.me/themarfa">Telegram</a> · <a href="https://t.me/themarfa_gaming">Chat</a> · <a href="https://blog.themarfa.name/">Página web</a> · <a href="https://pingzen.dev/status/twitchbot">Estado</a></p>
+ <p>Los metadatos de los juegos proceden de <a href="https://www.igdb.com">IGDB.com</a> (copias locales en el bot).</p>
+
+ <footer>
+ Bot: <a href="https://t.me/twitchbot_game">@twitchbot_game</a> / <a href="https://t.me/twitch2telegram_bot">@twitch2telegram_bot</a>
+ </footer>
+</body>
+</html>

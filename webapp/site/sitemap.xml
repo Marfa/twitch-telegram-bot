@@ -9,6 +9,7 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://twitchbot.games/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="uk" href="https://twitchbot.games/?lang=uk"/>
     <xhtml:link rel="alternate" hreflang="it" href="https://twitchbot.games/?lang=it"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://twitchbot.games/?lang=es"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/"/>
   </url>
   <url>
@@ -19,6 +20,7 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/features?lang=ru"/>
     <xhtml:link rel="alternate" hreflang="uk" href="https://twitchbot.games/features?lang=uk"/>
     <xhtml:link rel="alternate" hreflang="it" href="https://twitchbot.games/features?lang=it"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://twitchbot.games/features?lang=es"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/features"/>
   </url>
   <url>
@@ -29,6 +31,7 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/pricing?lang=ru"/>
     <xhtml:link rel="alternate" hreflang="uk" href="https://twitchbot.games/pricing?lang=uk"/>
     <xhtml:link rel="alternate" hreflang="it" href="https://twitchbot.games/pricing?lang=it"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://twitchbot.games/pricing?lang=es"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/pricing"/>
   </url>
   <url>
@@ -39,6 +42,7 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/guide?lang=ru"/>
     <xhtml:link rel="alternate" hreflang="uk" href="https://twitchbot.games/guide?lang=uk"/>
     <xhtml:link rel="alternate" hreflang="it" href="https://twitchbot.games/guide?lang=it"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://twitchbot.games/guide?lang=es"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/guide"/>
   </url>
   <url>
@@ -49,6 +53,7 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/webhook?lang=ru"/>
     <xhtml:link rel="alternate" hreflang="uk" href="https://twitchbot.games/webhook?lang=uk"/>
     <xhtml:link rel="alternate" hreflang="it" href="https://twitchbot.games/webhook?lang=it"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://twitchbot.games/webhook?lang=es"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/webhook"/>
   </url>
   <url>
@@ -59,6 +64,7 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/privacy?lang=ru"/>
     <xhtml:link rel="alternate" hreflang="uk" href="https://twitchbot.games/privacy?lang=uk"/>
     <xhtml:link rel="alternate" hreflang="it" href="https://twitchbot.games/privacy?lang=it"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://twitchbot.games/privacy?lang=es"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/privacy"/>
   </url>
   <url>
@@ -69,6 +75,7 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/placeholders?lang=ru"/>
     <xhtml:link rel="alternate" hreflang="uk" href="https://twitchbot.games/placeholders?lang=uk"/>
     <xhtml:link rel="alternate" hreflang="it" href="https://twitchbot.games/placeholders?lang=it"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://twitchbot.games/placeholders?lang=es"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/placeholders"/>
   </url>
   <url>

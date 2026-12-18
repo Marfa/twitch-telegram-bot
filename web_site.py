@@ -22,6 +22,7 @@ GUIDE_FILES = {
     "en": (GUIDE_DIR / "en.html").resolve(),
     "uk": (GUIDE_DIR / "uk.html").resolve(),
     "it": (GUIDE_DIR / "it.html").resolve(),
+    "es": (GUIDE_DIR / "es.html").resolve(),
 }
 
 _BODY_RE = re.compile(
@@ -426,6 +427,111 @@ __TWITCH_LIVE_INLINE__
 <p><a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Apri il bot →</a></p>
 """,
     },
+    "es": {
+        "brand": "Twitch X Telegram",
+        "nav_home": "Inicio",
+        "nav_features": "Características",
+        "nav_pricing": "Precios",
+        "nav_guide": "Guía",
+        "nav_blog": "Artículos",
+        "nav_webhook": "Webhook",
+        "nav_start": "Abrir bot",
+        "footer_blurb": (
+            """Alertas de retransmisiones multiplataforma para Telegram y Discord. Desarrollado por Marfa. No está afiliado a Twitch."""
+        ),
+        "footer_contact": "Contacto",
+        "footer_links": "Enlaces del sitio",
+        "footer_support": "Apoya el proyecto",
+        "footer_home": "Inicio",
+        "footer_features": "Características",
+        "footer_pricing": "Precios",
+        "footer_blog": "Artículos",
+        "footer_guide": "Guía",
+        "footer_webhook": "Documentación sobre webhooks",
+        "footer_privacy": "Privacidad",
+        "footer_placeholders": "Marcadores de posición",
+        "footer_github": "GitHub",
+        "footer_donate": "Donar",
+        "footer_crypto": "Donación en criptomonedas",
+        "footer_copy": "© Marfa — Twitch X Telegram",
+        "footer_design": "Diseño de",
+        "guide_hero": "Manual de usuario",
+        "guide_lead": "Cómo configurar alertas, destinos, Premium y menús diarios.",
+        "webhook_hero": "Webhook de salida",
+        "webhook_lead": (
+            "Contrato de entrega de datos JSON por HTTPS con HMAC para integradores."
+        ),
+        "features_hero": "Características",
+        "features_lead": "Qué puede hacer el bot: breve resumen antes de abrir la guía completa.",
+        "features_body": (
+            """
+<h2>Tipos de alertas</h2>
+<p>Inicio de la retransmisión (gratis), cambio de categoría, próximas retransmisiones según la programación de Twitch, fin de la retransmisión, Drops, alertas de juegos, fechas de lanzamiento (IGDB) y sorteos gratuitos.</p>__SHOT:alerts__
+<h2>Twitch Drops</h2>
+<p>Explora las campañas de Drops activas en el chat, suscríbete a los resúmenes de nuevos Drops y accede a las retransmisiones en directo en las que se puede conseguir la recompensa, sin tener que buscar las páginas de las campañas manualmente. Premium: tipos de alertas más allá del inicio de la retransmisión.</p>__SHOTS:drops-catalog,drops-streams__
+<h2>Destinos</h2>
+<p>Chat privado, canal o grupo de Telegram con temas, webhook entrante de Discord, mensajes directos de Max o tu propio webhook JSON HTTPS con HMAC.</p>__SHOT:dest__
+<h2>Configuración y sincronización</h2>
+<p>Idioma, ajustes predeterminados del bot, temas, Premium, importación de seguidores de Twitch y sincronización automática opcional.</p>__SHOT:settings__
+<h2>Historial, programación, chat</h2>
+<p>Historial de alertas (7 días gratis / 60 en Premium), herramientas de programación de Twitch y una miniaplicación para ver y escribir en el chat de las retransmisiones desde Telegram.</p>__SHOTS:historial,programación,chat__
+<h2>Clips de IA</h2>
+<p>Premium / a la carta. Elige tu VOD: el bot busca hasta 5 momentos (chat «clip»/«клип», voz, picos de mensajes, audio alto) y crea clips nativos de Twitch. Opción automática para nuevas retransmisiones y una recopilación de los mejores clips del último día / 7 / 30 días (el enlace MP4 se conserva durante 3 días).</p>__SHOT:ai-clips__
+<p><a href="/guide?lang=es">Lee la guía completa →</a></p>
+"""
+        ),
+        "pricing_hero": "Precios",
+        "pricing_lead": (
+            """Plan gratuito para alertas de puesta en marcha; el plan Premium ofrece más funciones con Telegram Stars."""
+        ),
+        "pricing_body": (
+            """
+<h2>Gratis</h2>
+<ul>
+<li>Hasta 5 alertas activas</li>
+<li>Tipo de inicio de transmisión</li>
+<li>DM / canal / Discord / Max / webhook</li>
+<li>Historial de alertas de 7 días</li>
+</ul>
+<h2>Premium</h2>
+<p>Se paga con estrellas de Telegram. La cantidad en USD que aparece junto a las estrellas es orientativa (~0,015 $ por estrella al comprarlas; no es un tipo de cambio fijo).</p>
+<ul>
+<li>A la carta a partir de <strong>20 Estrellas</strong> (≈0,30 $) al mes</li>
+<li>Plan completo: <strong>100 Estrellas</strong> (≈1,50 $) al mes</li>
+<li>Anual: <strong>1000 Stars</strong> (≈15 $) · De por vida: <strong>2000 Stars</strong> (≈30 $)</li>
+<li>Todos los tipos de alertas, sincronización de seguidores de Twitch, opciones avanzadas, clips de IA, historial más extenso, programación de publicaciones y mucho más</li>
+<li>VOD por proxy: ve vídeos bajo demanda a través de un proxy cuando Twitch no esté disponible en tu país</li>
+</ul>
+<h2>Publicidad en el canal (para streamers)</h2>
+<p>Haz que todas las interacciones del bot con tu canal de Twitch sean gratuitas para los usuarios, mantén tu visibilidad en la búsqueda de alertas de juegos cuando coincidas y aparece en las recomendaciones para los nuevos usuarios del bot (incluida la demo de bienvenida). Coste: <strong>300 estrellas</strong> (≈4,50 $) al mes — realiza el pago en el bot tras la verificación de propiedad mediante OAuth.</p>
+<p>Cuando cualquier canal Premium (promocional o de pago, incluida la demo) está en directo, aparece una vista previa sin sonido debajo y como un widget flotante en la página web:</p>__TWITCH_LIVE_INLINE__
+<p>Los planes y el proceso de pago se realizan directamente en el bot: <a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Abre el bot →</a></p>
+"""
+        ),
+        "lightbox_label": "Vista previa de la captura de pantalla",
+        "lightbox_close": "Cerrar",
+        "twitch_live_label": "En directo en Twitch",
+        "twitch_live_close": "Cerrar",
+        "blog_hero": "Artículos",
+        "blog_lead": (
+            """Breves tutoriales sobre cómo usar Twitch X Telegram: respuestas con función de búsqueda junto a la guía completa."""
+        ),
+        "blog_body": (
+            """
+<h2>Próximamente</h2>
+<p>Publicaremos artículos específicos sobre la configuración, los destinos, la versión Premium, los horarios, el chat y los webhooks. Cada entrada responde a una pregunta y contiene un enlace a la sección correspondiente de la guía.</p>
+<p>Mientras tanto, el manual completo ya está disponible:</p>
+<ul>
+<li><a href="/guide?lang=es">Guía de usuario</a></li>
+<li><a href="/features?lang=es">Resumen de funciones</a></li>
+<li><a href="/pricing?lang=es">Precios</a></li>
+<li><a href="/webhook?lang=es">Documentación sobre webhooks</a></li>
+</ul>
+<p><a href="https://t.me/twitchbot_game?start=site" target="_blank" rel="noopener noreferrer">Abrir el bot →</a></p>
+"""
+        ),
+    },
+
 }
 
 
@@ -1092,6 +1198,121 @@ _LANDING = {
             "★ = Telegram Stars; $ vicino è orientativo, non un tasso fisso."
         ),
     },
+    "es": {
+        "title": "Twitch X Telegram: alertas de retransmisiones",
+        "description": (
+            """Puesta en marcha para Twitch, YouTube Live, TikTok, VK Play, GoodGame y Kick: en Telegram, Discord, Max o tu webhook HTTPS. Plan gratuito + Estrellas Premium."""
+        ),
+        "og_description": "Recibe alertas en Telegram, Discord, Max o tu webhook.",
+        "hero_img_alt": "Tipos de alertas en el bot",
+        "nav_aria": "Navegación",
+        "nav_features": "Características",
+        "nav_pricing": "Precios",
+        "nav_guide": "Guía",
+        "nav_blog": "Artículos",
+        "nav_start": "Abrir bot",
+        "badge": "Alertas de streaming",
+        "h1": "No te pierdas nunca una retransmisión que te interese.",
+        "lead": (
+            """Elige un canal de Twitch o un enlace de retransmisión en directo de YouTube Live, TikTok, VK Play Live, GoodGame o Kick; decide cuándo enviar la notificación y dónde: por mensaje directo, en el canal, en Discord, en Max o mediante un webhook firmado."""
+        ),
+        "cta_tg": "Abrir en Telegram",
+        "cta_phone": "Abrir en el móvil",
+        "cta_phone_aria": "Abre el código QR: bot en tu móvil",
+        "cta_guide": "Lee la guía",
+        "stats_aria": "Resumen de precios",
+        "stat_active": "Activo y gratuito",
+        "stat_langs": "Idiomas de la interfaz de usuario",
+        "stat_stars_n": "a partir de 20",
+        "stat_stars": "Estrellas ≈ 0,30 $",
+        "footnote": (
+            """Gratis: tipo «stream-start». <a href="/features?lang=es">Características</a> y <a href="/pricing?lang=es">precios</a>: la versión Premium desbloquea otros tipos, sincronización de seguidores, opciones avanzadas, historial, clips de IA, VOD por proxy y mucho más."""
+        ),
+        "live_pill": "Bot en línea — estado",
+        "cards_aria": "Características",
+        "cards_hint": "Tarjetas magnéticas →",
+        "card_alerts_t": "Tipos de alertas",
+        "card_alerts_d": (
+            """Inicio de la retransmisión, cambio de categoría, programación, fin de la retransmisión, «drops», juegos, lanzamientos y sorteos."""
+        ),
+        "card_drops_t": "Catálogo de Drops",
+        "card_drops_d": (
+            "Campañas activas en el chat, además de un resumen opcional cuando aparecen nuevos «Drops»."
+        ),
+        "card_drops_live_t": "Arroyos con saltos",
+        "card_drops_live_d": "Por campaña, guía práctica y enlace a más detalles.",
+        "card_dest_t": "Dondequiera que lo necesites",
+        "card_dest_d": (
+            """Mensajes directos, canal o grupo de Telegram (temas), Discord, Max o tu propio webhook HTTPS con HMAC."""
+        ),
+        "card_settings_t": "Configuración",
+        "card_settings_d": (
+            "Premium, idioma, sincronización, temas y valores predeterminados para las nuevas alertas."
+        ),
+        "card_history_t": "Historia",
+        "card_history_d": (
+            "Lo que el bot ya ha enviado: 7 días gratis, 60 días en la versión Premium."
+        ),
+        "card_schedule_t": "Calendario",
+        "card_schedule_d": (
+            "Asistente semanal, franjas horarias diarias, vacaciones y publicación en Twitch."
+        ),
+        "card_chat_t": "Chat",
+        "card_chat_d": (
+            "Mini-app: mira y escribe en el chat de una retransmisión de Twitch desde Telegram."
+        ),
+        "card_ai_clips_t": "Vídeos de IA",
+        "card_ai_clips_d": (
+            """Tras una retransmisión, el bot busca hasta 5 momentos destacados en tu vídeo bajo demanda (VOD) y crea clips de Twitch. Automáticos y recopilatorios."""
+        ),
+        "compare_title": "En comparación con otras opciones",
+        "compare_lead": (
+            """En directo, cambio de categoría, fin, próximas emisiones, Drops, Discord y webhook, y cuánto cuesta aquí en comparación con los servicios de pago. Las columnas y filas resaltadas en verde indican los ámbitos en los que nuestra oferta es claramente más amplia."""
+        ),
+        "footer_blurb": (
+            """Alertas de retransmisiones multiplataforma para Telegram y Discord. Desarrollado por Marfa. No está afiliado a Twitch."""
+        ),
+        "footer_contact": "Contacto",
+        "footer_links": "Enlaces del sitio",
+        "footer_home": "Inicio",
+        "footer_features": "Características",
+        "footer_pricing": "Precios",
+        "footer_guide": "Guía",
+        "footer_blog": "Artículos",
+        "footer_webhook": "Documentación sobre webhooks",
+        "footer_privacy": "Privacidad",
+        "footer_placeholders": "Marcadores de posición",
+        "footer_github": "GitHub",
+        "footer_donate": "Donar",
+        "footer_crypto": "Donación en criptomonedas",
+        "lightbox_aria": "Vista previa",
+        "lightbox_close": "Cerrar",
+        "lightbox_qr_alt": "Código QR del bot de Twitch X Telegram",
+        "lightbox_qr_aria": "Código QR del bot",
+        "lightbox_shot_aria": "Vista previa de la captura de pantalla",
+        "shot_open": "Captura de pantalla abierta:",
+        "alt_dest": "Destinos",
+        "alt_history": "Historial de alertas",
+        "alt_schedule": "Herramientas de planificación",
+        "alt_chat": "Chat en directo",
+        "compare_feature": "Característica",
+        "compare_legend_yes": (
+            """<strong class="yes">Sí</strong> — se envía como un producto"""
+        ),
+        "compare_legend_partial": (
+            """<strong class="partial">~</strong> — similar, modelo diferente"""
+        ),
+        "compare_legend_no": (
+            """<strong class="no">No</strong>, no cotiza en bolsa"""
+        ),
+        "compare_legend_hl": (
+            """<strong>Filas resaltadas</strong>: nosotros lo tenemos; la mayoría de los demás no lo tienen o lo hacen de otra manera"""
+        ),
+        "compare_note": (
+            """Basado en sitios web públicos (Aximo, Streamcord, Twitch Alerts/Sunkwi, ttt.so, Stream-Alert, Satomi). Los precios y las tarifas pueden variar; consulta nuestra <a href="/pricing?lang=es">sección de precios</a> y <a href="/features?lang=es">características</a>. ★ = Telegram Stars; el símbolo $ que aparece junto a cada precio es orientativo, no es una tarifa fija."""
+        ),
+    },
+
 }
 
 # Shared EN compare matrix for non-RU landings (cells stay English).
@@ -1352,7 +1573,7 @@ def _apply_landing_locale(text: str, lang: str) -> str:
             if loc != "ru":
                 block = block.replace(f'"{origin}/"', f'"{canonical}"')
                 block = block.replace(
-                    '"inLanguage":["ru","en","uk","it"]',
+                    '"inLanguage":["ru","en","uk","it","es"]',
                     f'"inLanguage":["{loc}"]',
                     1,
                 )
@@ -1645,7 +1866,7 @@ def _lang_href(path: str, code: str) -> str:
 
 def _lang_switch(path: str, lang: str) -> str:
     bits: list[str] = []
-    for code in ("en", "ru", "uk", "it"):
+    for code in _SITE_LANGS:
         cls = ' class="is-active"' if code == lang else ""
         href = html.escape(_lang_href(path, code), quote=True)
         bits.append(
@@ -1663,9 +1884,10 @@ _OG_LOCALE = {
     "ru": "ru_RU",
     "uk": "uk_UA",
     "it": "it_IT",
+    "es": "es_ES",
 }
 
-_SITE_LANGS = ("en", "ru", "uk", "it")
+_SITE_LANGS = ("en", "ru", "uk", "it", "es")
 
 
 def public_origin() -> str:

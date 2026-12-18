@@ -52,6 +52,7 @@ def _format_stats(stats: BotStats, lang: str, *, trials: list[tuple[int, int]] |
         locale_ru=stats.locale_ru,
         locale_uk=stats.locale_uk,
         locale_it=stats.locale_it,
+        locale_es=stats.locale_es,
         locale_unset=stats.locale_unset,
         max_users=stats.max_users,
         max_destinations_enabled=stats.max_destinations_enabled,

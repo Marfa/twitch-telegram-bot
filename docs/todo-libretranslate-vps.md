@@ -43,13 +43,13 @@ broadcast / PostHog / IGDB / drops
 ## Что даёт LibreTranslate
 
 - Self-hosted Docker `libretranslate/libretranslate`, движок Argos Translate.
-- Языки `en` / `ru` / `uk` / `it` есть в каталоге.
+- Языки `en` / `ru` / `uk` / `it` / `es` есть в каталоге.
 - API: `POST /translate` JSON `{q, source, target, format: "text"|"html"}` — HTML помечен как **beta**.
-- **`LT_LOAD_ONLY=en,ru,uk,it` обязателен** (иначе 30+ языков → 8 GB+ RAM).
+- **`LT_LOAD_ONLY=en,ru,uk,it,es` обязателен** (иначе 30+ языков → 8 GB+ RAM).
 - Volume для моделей (иначе re-download при каждом recreate).
 - Порт наружу не публиковать — только Docker-сеть к `bot`.
 
-Практический бюджет LT для 4 языков: **~1.5–2.5 GB** steady + диск моделей + медленный first boot.
+Практический бюджет LT для 5 языков: **~1.5–2.5 GB** steady + диск моделей + медленный first boot.
 
 ---
 

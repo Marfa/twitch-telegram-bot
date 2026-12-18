@@ -5,7 +5,7 @@ Canonical sources of truth for humans and AI agents. When docs or rules conflict
 | Domain | Canonical SoR | Derived / non-authoritative | Notes |
 |---|---|---|---|
 | Runtime behavior | `bot.py`, `handlers/`, `db/`, `twitch.py`, … | — | Deployed from `main` |
-| UI strings (en/ru) | `locales/*.json` | `i18n.py` loader + keyboards; `docs/user-flow-map.ru.md` | Update the map when user-facing paths change |
+| UI strings (en/ru/uk/it/es) | `locales/*.json` | `i18n.py` loader + keyboards; `docs/user-flow-map.ru.md` | Update the map when user-facing paths change |
 | Premium entitlements | `premium.py` (`FEATURE_IDS`, `purchasable_feature_ids()`, gates) | Premium screens in `premium_handlers.py` | `purchasable_feature_ids()` hides ids still in alpha/beta; `active_subscription_slots()` / `may_enable_subscription()` — active-alert gate |
 | Beta features (opt-in) | `beta/manifest.json` | `beta.py` runtime view | Lifecycle: `.github/workflows/beta-lifecycle.yml` |
 | Beta enrollment state | DB (`beta_enrollments`) | — | Per-user opt-in |

@@ -25,6 +25,7 @@ class BotStats:
     locale_ru: int
     locale_uk: int
     locale_it: int
+    locale_es: int
     locale_unset: int
     # Max messenger (local tables; channel subscribers enriched at snapshot/UI).
     max_users: int = 0

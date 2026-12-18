@@ -429,7 +429,7 @@ Polylane status (`polylanestatus.com`, ~120 s): admins with availability alerts 
 | `db/` | SQLite or PostgreSQL, watch filters, referrals |
 | `self_check/` | Characterization checks + handler smoke (`python -m self_check`; CI: ruff F821) |
 | `analytics.py` | PostHog: usage events, errors, WARNING+ Logs, daily `daily_bot_stats` |
-| `locales/` + `i18n.py` | Strings (en/ru/uk/it) and keyboards |
+| `locales/` + `i18n.py` | Strings (en/ru/uk/it/es) and keyboards |
 | `premium.py` / `premium_handlers.py` | Premium (Stars / Twitch), referral credits |
 | `beta.py` | Beta catalog (`beta/manifest.json`), opt-in/out, runtime gate, Premium bypass |
 | `demo_mode.py` | Admin Demo mode flag (free UX + wipe demo subscriptions) |

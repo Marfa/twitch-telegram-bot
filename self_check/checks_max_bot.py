@@ -666,7 +666,7 @@ def _check_help_and_commands_payload() -> None:
     mid = max_bot._welcome_community_line()
     assert "max.ru/channel_twitchbot" in mid
     assert "t.me/themarfa_gaming" not in mid
-    for loc in ("ru", "en", "uk", "it"):
+    for loc in ("ru", "en", "uk", "it", "es"):
         assert max_bot._normalize_lang(loc) == "ru"
         start_text, start_atts = max_bot._menu_start(loc)
         assert mid in start_text

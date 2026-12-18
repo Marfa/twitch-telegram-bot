@@ -1046,7 +1046,7 @@ def _welcome_demo_candidates(db: Database, lang: str) -> list[str]:
     if not candidates:
         candidates = [prem.twitch_channel_login() or "marfapr"]
     promo = (prem.twitch_channel_login() or "marfapr").lower()
-    if (lang or "").lower() in ("en", "it"):
+    if (lang or "").lower() in ("en", "it", "es"):
         candidates = [c for c in candidates if str(c).lower() != promo]
     return candidates
 
@@ -4420,7 +4420,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         states={
             LANG_SELECT: [
                 CallbackQueryHandler(cancel, pattern=r"^lang:cancel$"),
-                CallbackQueryHandler(receive_language, pattern=r"^lang:(en|ru|uk|it)$"),
+                CallbackQueryHandler(receive_language, pattern=r"^lang:(en|ru|uk|it|es)$"),
             ],
             ALERT_TYPE: [
                 _wiz_cancel,
