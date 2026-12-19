@@ -2867,7 +2867,11 @@ def _ack_menu_bot_settings_then(handler):
 
         query = update.callback_query
         if query:
-            await query.answer()
+            try:
+                await query.answer()
+            except BadRequest as exc:
+                if not _is_stale_callback_query(exc):
+                    raise
             await _ack_inline_panel(query)
         return await handler(update, context)
 
