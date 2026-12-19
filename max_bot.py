@@ -351,6 +351,7 @@ def handle_ingest_post(
     try:
         deliver_alert_to_destination(dest, payload)
     except max_api.MaxApiError as exc:
+        db.unmark_max_delivery_seen(delivery_id, dest.id)
         logger.warning("Max send failed status=%s", exc.status_code)
         if exc.status_code in (401, 403, 404, 410):
             return 502, b"send failed"
@@ -358,6 +359,7 @@ def handle_ingest_post(
             return 429, b"rate limited"
         return 502, b"send failed"
     except Exception:
+        db.unmark_max_delivery_seen(delivery_id, dest.id)
         logger.exception("Max alert deliver failed")
         return 500, b"error"
     return 200, b"ok"
