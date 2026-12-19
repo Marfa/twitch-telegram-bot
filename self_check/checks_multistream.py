@@ -456,3 +456,126 @@ def check_youtube_live_probe_quota() -> None:
             assert over, "restart reset the YouTube search allowance"
         ms._youtube_state_path_override = None
         _reset_youtube_probe()
+
+
+def check_youtube_test_alert_uses_past_broadcast() -> None:
+    """Offline YouTube test alert uses the newest past broadcast, not a later short."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    import multistream as ms
+    from handlers.wizard import _render_sub_template
+    from stream_platforms import youtube_stream_payload
+    from multistream import MultistreamChannel
+
+    _reset_youtube_probe()
+    # live probe (uploads, no live, first-look search) then past scan + snippet
+    responses = [
+        (
+            200,
+            {
+                "items": [
+                    {"contentDetails": {"relatedPlaylists": {"uploads": "UU1"}}}
+                ]
+            },
+        ),
+        (
+            200,
+            {
+                "items": [
+                    {"contentDetails": {"videoId": "short1"}},
+                    {"contentDetails": {"videoId": "livepast"}},
+                ]
+            },
+        ),
+        (
+            200,
+            {
+                "items": [
+                    {"id": "short1", "snippet": {"liveBroadcastContent": "none"}},
+                    {"id": "livepast", "snippet": {"liveBroadcastContent": "none"}},
+                ]
+            },
+        ),
+        (200, {"items": []}),  # search.list live, first look
+        (
+            200,
+            {
+                "items": [
+                    {"contentDetails": {"videoId": "short1"}},
+                    {"contentDetails": {"videoId": "livepast"}},
+                ]
+            },
+        ),
+        (
+            200,
+            {
+                "items": [
+                    {"id": "short1"},
+                    {
+                        "id": "livepast",
+                        "liveStreamingDetails": {
+                            "actualStartTime": "2026-12-18T10:25:19Z",
+                            "actualEndTime": "2026-12-18T12:50:22Z",
+                        },
+                    },
+                ]
+            },
+        ),
+        (
+            200,
+            {
+                "items": [
+                    {
+                        "id": "livepast",
+                        "snippet": {
+                            "title": "Grand Theft Auto VI (PS5) - Стрим#1",
+                            "channelTitle": "Herbert West - RE-ANIMATOR",
+                        },
+                    }
+                ]
+            },
+        ),
+    ]
+    fake = _FakeYouTubeSession(responses)
+    with patch("multistream.YOUTUBE_API_KEY", "test-key"), patch(
+        "multistream._SESSION", fake
+    ):
+        ch = MultistreamChannel(
+            platform="youtube",
+            url="https://www.youtube.com/channel/UCxxxxxxxxxxxxxxxxxxxx",
+            channel_id="UCxxxxxxxxxxxxxxxxxxxx",
+            label="@herbertwest-reanimator998",
+        )
+        stream = youtube_stream_payload(ch, allow_past=True)
+    assert stream is not None, fake.calls
+    assert stream["id"] == "livepast", stream
+    assert stream["url"] == "https://www.youtube.com/watch?v=livepast", stream
+    assert stream["user_name"] == "Herbert West - RE-ANIMATOR", stream
+    assert "Стрим#1" in stream["title"], stream
+
+    sub = SimpleNamespace(
+        message_template=(
+            "На канале {username} началась трансляция!\n\n"
+            "Стрим на YouTube {url}"
+        ),
+        stream_platform="youtube",
+        twitch_user_id="ext:youtube:UCxxxxxxxxxxxxxxxxxxxx",
+        stream_url="https://www.youtube.com/channel/UCxxxxxxxxxxxxxxxxxxxx",
+        multistream_channels="",
+        owner_id=1,
+        strip_name_mentions=False,
+        faceit_player_id="",
+    )
+    text = _render_sub_template(
+        sub,
+        stream["user_name"],
+        "",
+        stream["title"],
+        stream=stream,
+        lang="ru",
+    )
+    assert "Herbert West - RE-ANIMATOR" in text, text
+    assert "https://www.youtube.com/watch?v=livepast" in text, text
+    assert "/channel/" not in text, text
+    _reset_youtube_probe()

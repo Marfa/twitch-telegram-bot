@@ -859,7 +859,7 @@ def _probe_external_stream(sub: Subscription) -> tuple[str, dict]:
     if not online:
         return "offline", {}
     login = (ch.label or ch.channel_id or sub.twitch_username or "").strip()
-    return "live", {
+    stream = {
         "id": sub.twitch_user_id,
         "user_login": login,
         "user_name": login,
@@ -868,6 +868,9 @@ def _probe_external_stream(sub: Subscription) -> tuple[str, dict]:
         "url": stream_url,
         "started_at": "",
     }
+    if ch.platform == "youtube":
+        stream = sp.enrich_youtube_live_stream(ch, stream)
+    return "live", stream
 
 
 def _external_stream_snapshot(sub: Subscription) -> dict | None:
@@ -2255,6 +2258,10 @@ async def _check_external_live_alerts(
         stream = live_streams.get(uid)
         if not stream:
             continue
+        ch = channels.get(uid)
+        if ch is not None and getattr(ch, "platform", "") == "youtube":
+            stream = sp.enrich_youtube_live_stream(ch, stream)
+            live_streams[uid] = stream
         username = stream.get("user_login") or stream.get("user_name") or ""
         title = stream.get("title") or ""
         stream_id = str(stream.get("id") or "")

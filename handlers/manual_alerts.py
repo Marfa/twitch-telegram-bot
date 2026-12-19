@@ -124,7 +124,9 @@ async def receive_manual_alert_text(
         or sub.twitch_username
         or ""
     )
-    extra = {"url": str(getattr(sub, "stream_url", "") or "")}
+    extra = {
+        "url": str((stream or {}).get("url") or getattr(sub, "stream_url", "") or "")
+    }
     rendered = render_template(
         template,
         username,

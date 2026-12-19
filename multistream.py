@@ -1019,6 +1019,152 @@ def _youtube_online(channel_id: str) -> bool:
     return bool(_youtube_live_video_id(channel_id))
 
 
+def _youtube_watch_url(video_id: str) -> str:
+    return f"https://www.youtube.com/watch?v={video_id}"
+
+
+def youtube_video_id_from_url(url: str) -> str:
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    try:
+        parsed = urlparse(raw if "://" in raw else f"https://{raw}")
+    except Exception:
+        return ""
+    host = (parsed.hostname or "").lower()
+    if host in ("youtu.be", "www.youtu.be"):
+        vid = (parsed.path or "").strip("/").split("/")[0]
+        return vid
+    qs = parse_qs(parsed.query or "")
+    vid = str((qs.get("v") or [""])[0] or "").strip()
+    return vid
+
+
+def _youtube_video_snippet(video_id: str) -> dict[str, str] | None:
+    vid = (video_id or "").strip()
+    if not vid:
+        return None
+    data = _youtube_api_get("videos", {"part": "snippet", "id": vid})
+    if data is None:
+        return None
+    for item in data.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("id") or "").strip() != vid:
+            continue
+        snippet = item.get("snippet") or {}
+        return {
+            "title": str(snippet.get("title") or "").strip(),
+            "channel_title": str(snippet.get("channelTitle") or "").strip(),
+        }
+    return None
+
+
+def _youtube_latest_past_broadcast(channel_id: str) -> str | None:
+    """Newest finished broadcast id from recent uploads, or None."""
+    try:
+        playlist = _youtube_uploads_playlist(channel_id)
+    except RuntimeError:
+        playlist = None
+    video_ids: list[str] = []
+    if playlist:
+        listing = _youtube_api_get(
+            "playlistItems",
+            {
+                "part": "contentDetails",
+                "playlistId": playlist,
+                "maxResults": _YOUTUBE_UPLOADS_MAX,
+            },
+        )
+        if listing is None:
+            return None
+        for item in listing.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            vid = str((item.get("contentDetails") or {}).get("videoId") or "").strip()
+            if vid:
+                video_ids.append(vid)
+    if video_ids:
+        videos = _youtube_api_get(
+            "videos",
+            {"part": "liveStreamingDetails", "id": ",".join(video_ids)},
+        )
+        if videos is None:
+            return None
+        finished: set[str] = set()
+        for item in videos.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            details = item.get("liveStreamingDetails") or {}
+            if not isinstance(details, dict) or not details:
+                continue
+            vid = str(item.get("id") or "").strip()
+            if vid:
+                finished.add(vid)
+        for vid in video_ids:
+            if vid in finished:
+                return vid
+        return None
+    # Uploads playlist missing: completed-broadcast search is the documented fallback.
+    try:
+        data = _youtube_api_get(
+            "search",
+            {
+                "part": "snippet",
+                "channelId": channel_id,
+                "type": "video",
+                "eventType": "completed",
+                "maxResults": 1,
+            },
+        )
+    except YouTubeSearchQuotaExhausted:
+        logger.warning(
+            "YouTube search allowance spent — cannot load a past broadcast for %s",
+            channel_id,
+        )
+        return None
+    if data is None:
+        return None
+    items = data.get("items") or []
+    if items and isinstance(items[0], dict):
+        vid = str((items[0].get("id") or {}).get("videoId") or "").strip()
+        return vid or None
+    return None
+
+
+def youtube_alert_broadcast(
+    channel_id: str, *, allow_past: bool = False
+) -> dict[str, str] | None:
+    """Current live video, or the newest past broadcast when ``allow_past``.
+
+    Used by the setup test alert so an offline YouTube channel still previews
+    from a real stream. Live polling keeps the cheaper online check.
+    """
+    cid = (channel_id or "").strip()
+    if not cid:
+        return None
+    live_id = None
+    try:
+        live_id = _youtube_live_video_id(cid, fresh=True)
+    except Exception:
+        logger.exception("YouTube live lookup failed for %s", cid)
+        if not allow_past:
+            return None
+    video_id = live_id or (
+        _youtube_latest_past_broadcast(cid) if allow_past else None
+    )
+    if not video_id:
+        return None
+    meta = _youtube_video_snippet(video_id) or {"title": "", "channel_title": ""}
+    return {
+        "video_id": video_id,
+        "title": meta.get("title") or "",
+        "channel_title": meta.get("channel_title") or "",
+        "url": _youtube_watch_url(video_id),
+        "live": "1" if live_id else "",
+    }
+
+
 def _tiktok_online(unique_id: str) -> bool:
     """True if the TikTok account is currently live.
 

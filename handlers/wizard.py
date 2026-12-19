@@ -374,9 +374,10 @@ def _render_sub_template(
         stream_platform=getattr(sub, "stream_platform", None),
         twitch_user_id=getattr(sub, "twitch_user_id", None),
     ):
-        ext_url = str(getattr(sub, "stream_url", "") or "").strip()
-        if not ext_url and stream:
-            ext_url = str(stream.get("url") or "").strip()
+        # Prefer the current broadcast URL over the saved channel page.
+        ext_url = str((stream or {}).get("url") or "").strip()
+        if not ext_url:
+            ext_url = str(getattr(sub, "stream_url", "") or "").strip()
         if ext_url:
             merged.setdefault("url", ext_url)
     if any(f"{{{key}}}" in template for key in ms.MULTISTREAM_PLACEHOLDERS):

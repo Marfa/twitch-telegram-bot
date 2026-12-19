@@ -3248,6 +3248,9 @@ def _external_setup_test_stream(sub: Subscription) -> dict[str, Any] | None:
     )
     if channel is None:
         return None
+    if channel.platform == "youtube":
+        # Offline channels still preview from the newest past broadcast.
+        return sp.youtube_stream_payload(channel, allow_past=True)
     online, url = sp.external_live_state(channel)
     if not online:
         return None

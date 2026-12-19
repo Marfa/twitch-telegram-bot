@@ -15,6 +15,9 @@ from multistream import (
     _canonical_stream_url,
     _live_state as _multistream_live_state,
     parse_multistream_url,
+    youtube_alert_broadcast,
+    youtube_video_id_from_url,
+    _youtube_video_snippet,
 )
 
 logger = logging.getLogger(__name__)
@@ -115,6 +118,53 @@ def external_live_state(ch: MultistreamChannel) -> tuple[bool, str]:
         online, live_url = _kick_live_state(ch.channel_id)
         return online, live_url or _canonical_external_url(ch)
     return False, _canonical_external_url(ch)
+
+
+def youtube_stream_payload(
+    ch: MultistreamChannel, *, allow_past: bool = False
+) -> dict[str, str] | None:
+    """Stream-shaped fields for a YouTube channel: title, channel name, watch URL."""
+    if ch.platform != "youtube":
+        return None
+    info = youtube_alert_broadcast(ch.channel_id, allow_past=allow_past)
+    if not info:
+        return None
+    name = (info.get("channel_title") or ch.label or ch.channel_id or "").strip()
+    return {
+        "id": info.get("video_id") or "",
+        "user_login": name,
+        "user_name": name,
+        "title": info.get("title") or "",
+        "game_name": "",
+        "url": info.get("url") or "",
+        "type": "live",
+        "started_at": "",
+    }
+
+
+def enrich_youtube_live_stream(ch: MultistreamChannel, stream: dict) -> dict:
+    """Fill channel title and broadcast title on a live YouTube payload."""
+    if ch.platform != "youtube" or not stream:
+        return stream
+    vid = youtube_video_id_from_url(str(stream.get("url") or ""))
+    if not vid:
+        filled = youtube_stream_payload(ch, allow_past=False)
+        return filled or stream
+    meta = _youtube_video_snippet(vid)
+    if not meta:
+        return stream
+    out = dict(stream)
+    name = (meta.get("channel_title") or "").strip()
+    if name:
+        out["user_login"] = name
+        out["user_name"] = name
+    title = (meta.get("title") or "").strip()
+    if title:
+        out["title"] = title
+    out["url"] = f"https://www.youtube.com/watch?v={vid}"
+    if not str(out.get("id") or "").startswith("ext:"):
+        out["id"] = vid
+    return out
 
 
 def is_external_online(ch: MultistreamChannel) -> bool:
