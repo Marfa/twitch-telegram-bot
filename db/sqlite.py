@@ -8691,6 +8691,21 @@ owner_id, twitch_username, twitch_user_id,
             except sqlite3.IntegrityError:
                 return False
 
+    def unmark_max_delivery_seen(self, delivery_id: str, dest_id: int) -> None:
+        """Release a claimed delivery after its send failed."""
+        did = (delivery_id or "").strip()
+        if not did:
+            return
+        with self._conn() as conn:
+            conn.execute(
+                """
+                DELETE FROM max_delivery_log
+                WHERE delivery_id = ? AND dest_id = ?
+                """,
+                (did, int(dest_id)),
+            )
+            conn.commit()
+
     def has_max_delivery(self, delivery_id: str) -> bool:
         did = (delivery_id or "").strip()
         if not did:
