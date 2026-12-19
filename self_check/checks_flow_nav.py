@@ -46,6 +46,7 @@ from i18n import (
     stream_schedule_vacation_active_keyboard,
     stream_schedule_vacation_auto_keyboard,
     stored_typo_fix_keyboard,
+    manual_template_confirm_keyboard,
     template_link_check_keyboard,
     template_typo_keyboard,
     edit_button_style_keyboard,
@@ -542,6 +543,7 @@ def _check_inline_wizard_keyboards() -> None:
             ("delete_all_confirm", delete_all_confirm_keyboard(loc)),
             ("template_typo", template_typo_keyboard(loc)),
             ("template_link_check", template_link_check_keyboard(loc)),
+            ("manual_template_confirm", manual_template_confirm_keyboard(loc)),
             ("stored_typo_fix", stored_typo_fix_keyboard(loc)),
             ("edit_button_style", edit_button_style_keyboard(1, loc, current="primary")),
             ("watch_cats_nav", watch_cats_nav_keyboard(loc, has_cats=False)),
@@ -2053,6 +2055,74 @@ async def _wizard_to_template_step(cap: _BotCapture, application, ctx):
     cap.wrap(application.bot)
     with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
         await receive_channel(update, ctx)
+
+
+async def _scenario_wizard_manual_template_confirm(db) -> None:
+    """§2.4 manual template: confirm screen, Back clears the checkbox, Next continues."""
+    from handlers.wizard import _wz, receive_manual_template_toggle
+
+    twitch = MagicMock()
+    twitch.parse_username.return_value = "streamer"
+    twitch.get_user.return_value = {"id": "100", "login": "streamer", "display_name": "S"}
+    twitch.is_twitch_url.return_value = False
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    application, bot = _app(db, twitch=twitch)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    await _wizard_to_template_step(cap, application, ctx)
+    cap.markups.clear()
+    cap.texts.clear()
+
+    update, query = _cb_update(_FREE_UID, "manual_tpl:toggle", cap)
+    update.effective_message = query.message
+    cap.wrap(bot)
+    state = await receive_manual_template_toggle(update, ctx)
+    assert state == _wz()["MANUAL_TEMPLATE_CONFIRM"], state
+    assert ctx.user_data.get("manual_template") is True
+    confirm = t("manual_template_confirm", "ru")
+    assert any(confirm in text for text in cap.texts), cap.texts
+    cbs = [
+        (b.callback_data or "")
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert "manual_tpl:back" in cbs, cbs
+    assert "manual_tpl:go" in cbs, cbs
+    cap.assert_turn("wizard_manual_template_confirm")
+
+    update, query = _cb_update(_FREE_UID, "manual_tpl:back", cap)
+    update.effective_message = query.message
+    cap.wrap(bot)
+    state = await receive_manual_template_toggle(update, ctx)
+    assert state == _wz()["TEMPLATE"], state
+    assert ctx.user_data.get("manual_template") is False
+    assert _markup_has_callback(cap.markups, "manual_tpl:toggle")
+    assert not _markup_has_callback(cap.markups, "manual_tpl:next")
+    cap.assert_turn("wizard_manual_template_back")
+
+    update, query = _cb_update(_FREE_UID, "manual_tpl:toggle", cap)
+    update.effective_message = query.message
+    cap.wrap(bot)
+    state = await receive_manual_template_toggle(update, ctx)
+    assert state == _wz()["MANUAL_TEMPLATE_CONFIRM"], state
+    cap.markups.clear()
+    cap.texts.clear()
+
+    update, query = _cb_update(_FREE_UID, "manual_tpl:go", cap)
+    update.effective_message = query.message
+    cap.wrap(bot)
+    with patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=False)
+    ):
+        state = await receive_manual_template_toggle(update, ctx)
+    assert state == _wz()["ADVANCED_OPTIONS"], state
+    assert ctx.user_data.get("manual_template") is True
+    assert _markup_has_callback(cap.markups, "advopt:next")
 
 
 async def _scenario_wizard_template_typo(db) -> None:
@@ -9695,6 +9765,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_dm_main_menu(db)
         await _scenario_feedback(db)
         await _scenario_wizard_deep(db)
+        await _scenario_wizard_manual_template_confirm(db)
         await _scenario_wizard_template_typo(db)
         await _scenario_wizard_dest_test_skip_early(db)
         await _scenario_wizard_dest_early_only(db)

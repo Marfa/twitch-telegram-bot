@@ -4891,6 +4891,8 @@ def check_core() -> None:
             placeholders_link="LINK",
         )
         assert "LINK" in found
+        assert "<b>" in found
+        assert tr("manual_template_confirm", loc)
         assert "{username}" in found or "{{username}}" not in found
         assert "Дополнительно" in found or loc != "ru"
         assert "Extras" in found or loc != "en"
@@ -4931,6 +4933,7 @@ def check_core() -> None:
             preview="marfapr live",
         )
         assert "LINK" in edit_tpl
+        assert "<b>" in edit_tpl
         assert "{username} live" in edit_tpl
         assert "marfapr live" in edit_tpl
         assert (

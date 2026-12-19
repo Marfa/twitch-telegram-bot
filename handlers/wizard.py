@@ -81,6 +81,7 @@ from i18n import (
     edit_updated_keyboard,
     setup_done_keyboard,
     t,
+    manual_template_confirm_keyboard,
     template_link_check_keyboard,
     template_strip_keyboard,
     template_typo_keyboard,
@@ -168,6 +169,7 @@ def _wz() -> dict[str, int]:
         SCHEDULE_CANCEL_TEMPLATE,
         TEMPLATE,
         TEMPLATE_LINK,
+        MANUAL_TEMPLATE_CONFIRM,
         TEMPLATE_TYPO_CONFIRM,
         TOP_DONATIONS_TEMPLATE,
         COLLAB_TEMPLATE,
@@ -223,6 +225,7 @@ def _wz() -> dict[str, int]:
         "SCHEDULE_CANCEL_TEMPLATE": SCHEDULE_CANCEL_TEMPLATE,
         "TEMPLATE": TEMPLATE,
         "TEMPLATE_LINK": TEMPLATE_LINK,
+        "MANUAL_TEMPLATE_CONFIRM": MANUAL_TEMPLATE_CONFIRM,
         "TEMPLATE_TYPO_CONFIRM": TEMPLATE_TYPO_CONFIRM,
         "TOP_DONATIONS_TEMPLATE": TOP_DONATIONS_TEMPLATE,
         "COLLAB_TEMPLATE": COLLAB_TEMPLATE,
@@ -1297,6 +1300,84 @@ async def receive_new_sub_other(
 
 def _manual_template_on(context: ContextTypes.DEFAULT_TYPE) -> bool:
     return bool(context.user_data.get("manual_template"))
+
+
+def _persist_manual_template(
+    context: ContextTypes.DEFAULT_TYPE, owner_id: int, enabled: bool
+) -> None:
+    from stream_alert_defaults import is_edit_flow, update_defaults_draft
+
+    if not is_edit_flow(context.user_data):
+        return
+    if context.user_data.get("editing_defaults"):
+        update_defaults_draft(context.user_data, manual_template=enabled)
+        return
+    sub_id = context.user_data.get("edit_sub_id")
+    if not sub_id:
+        return
+    db: Database = context.application.bot_data["db"]
+    db.update_subscription(int(sub_id), owner_id, manual_template=enabled)
+
+
+async def _go_manual_template_confirm(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
+    await _send_prompt_with_wizard_inline(
+        context.bot,
+        reply_chat_id(update),
+        t("manual_template_confirm", lang),
+        lang,
+        inline_markup=manual_template_confirm_keyboard(lang),
+        update=update,
+        disable_web_page_preview=True,
+    )
+    _set_wizard_back(context, _wz()["MANUAL_TEMPLATE_CONFIRM"])
+    return _wz()["MANUAL_TEMPLATE_CONFIRM"]
+
+
+async def _reshow_edit_template_prompt(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
+    db: Database = context.application.bot_data["db"]
+    owner_id = update.effective_user.id
+    if context.user_data.get("editing_defaults"):
+        from stream_alert_defaults import draft_as_subscription, ensure_defaults_draft
+
+        draft = ensure_defaults_draft(context.user_data, db, owner_id)
+        sub = draft_as_subscription(draft, owner_id=owner_id)
+        sub_num = 0
+    else:
+        sub_id = context.user_data.get("edit_sub_id")
+        if not sub_id:
+            return ConversationHandler.END
+        sub = db.get_subscription(int(sub_id), owner_id)
+        if not sub:
+            await context.bot.send_message(
+                reply_chat_id(update), t("sub_not_found", lang)
+            )
+            return ConversationHandler.END
+        sub_num = _owner_sub_number(db, owner_id, int(sub_id))
+    await _prompt_edit_template(
+        bot=context.bot,
+        user_id=owner_id,
+        lang=lang,
+        sub=sub,
+        sub_num=sub_num,
+    )
+    return _wz()["EDIT_TEMPLATE"]
+
+
+async def _abort_manual_template_confirm(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
+    from stream_alert_defaults import is_edit_flow
+
+    context.user_data["manual_template"] = False
+    context.user_data.pop("pending_manual_edit_template", None)
+    _persist_manual_template(context, update.effective_user.id, False)
+    if is_edit_flow(context.user_data):
+        return await _reshow_edit_template_prompt(update, context, lang)
+    return await _go_template_prompt(update, context, lang)
 
 
 def _wizard_has_template(data: dict) -> bool:
@@ -3031,6 +3112,8 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         return await _go_channel_prompt(update, context, lang)
     if state == _wz()["TEMPLATE_LINK"]:
         return await _go_template_prompt(update, context, lang)
+    if state == _wz()["MANUAL_TEMPLATE_CONFIRM"]:
+        return await _abort_manual_template_confirm(update, context, lang)
     if state == _wz()["CHANNEL_DUP"]:
         return await _go_channel_prompt(update, context, lang)
     if state == _wz()["OVERLAP_OPTIONS"]:
@@ -3449,6 +3532,7 @@ def subscription_setup_states() -> frozenset[int]:
         IMAGE_POSITION,
         IMAGE_UPLOAD,
         LINK_PREVIEW,
+        MANUAL_TEMPLATE_CONFIRM,
         MULTISTREAM,
         OVERLAP_OPTIONS,
         PREMIUM_GATE,
@@ -3461,6 +3545,7 @@ def subscription_setup_states() -> frozenset[int]:
         SCHEDULE_REMINDER_MINUTES,
         TEMPLATE,
         TEMPLATE_LINK,
+        MANUAL_TEMPLATE_CONFIRM,
         TEMPLATE_TYPO_CONFIRM,
         TOP_DONATIONS_TEMPLATE,
         COLLAB_TEMPLATE,
@@ -3519,6 +3604,7 @@ def subscription_setup_states() -> frozenset[int]:
             SCHEDULE_REMINDER_MINUTES,
             TEMPLATE,
             TEMPLATE_LINK,
+            MANUAL_TEMPLATE_CONFIRM,
             TEMPLATE_TYPO_CONFIRM,
             TOP_DONATIONS_TEMPLATE,
         }
@@ -4512,7 +4598,9 @@ async def _go_after_template(
     """Post-template step: warn when the template has no stream link."""
     context.user_data.pop("template_link_add", None)
     template = str(context.user_data.get("message_template") or "")
-    if _manual_template_on(context) or template_has_link(template):
+    if _manual_template_on(context):
+        return await _go_manual_template_confirm(update, context, lang)
+    if template_has_link(template):
         return await _go_advanced_options_prompt(update, context, lang)
     await _send_prompt_with_wizard_inline(
         context.bot,
@@ -4566,34 +4654,40 @@ async def receive_manual_template_toggle(
     """⬜️/✅ Ручной шаблон on the «Задайте формат сообщения» step."""
     query = update.callback_query
     await query.answer()
-    if str(query.data or "").endswith(":next"):
+    lang = _user_lang(context, query.from_user.id)
+    action = str(query.data or "").rsplit(":", 1)[-1]
+    from stream_alert_defaults import is_edit_flow
+
+    editing = is_edit_flow(context.user_data)
+    if action == "back":
+        return await _abort_manual_template_confirm(update, context, lang)
+    if action == "go":
+        pending = context.user_data.pop("pending_manual_edit_template", None)
+        if editing and pending is not None:
+            return await _save_edit_template(update, context, lang, str(pending))
         # «Ручной шаблон» включён: текст будет задаваться перед каждым
         # оповещением, поэтому шаг шаблона можно пропустить.
-        lang = _user_lang(context, query.from_user.id)
         context.user_data.setdefault("message_template", "")
         return await _go_advanced_options_prompt(update, context, lang)
-    from stream_alert_defaults import is_edit_flow, update_defaults_draft
+    if action == "next":
+        if not _manual_template_on(context):
+            return _wz()["EDIT_TEMPLATE"] if editing else _wz()["TEMPLATE"]
+        context.user_data.setdefault("message_template", "")
+        return await _go_manual_template_confirm(update, context, lang)
 
     enabled = not _manual_template_on(context)
     context.user_data["manual_template"] = enabled
-    editing = is_edit_flow(context.user_data)
-    if editing:
-        db: Database = context.application.bot_data["db"]
-        owner_id = query.from_user.id
-        if context.user_data.get("editing_defaults"):
-            update_defaults_draft(context.user_data, manual_template=enabled)
-        elif context.user_data.get("edit_sub_id"):
-            db.update_subscription(
-                int(context.user_data["edit_sub_id"]), owner_id, manual_template=enabled
-            )
+    _persist_manual_template(context, query.from_user.id, enabled)
+    if enabled:
+        return await _go_manual_template_confirm(update, context, lang)
     try:
         await query.edit_message_reply_markup(
             reply_markup=template_strip_keyboard(
-                _user_lang(context, query.from_user.id),
+                lang,
                 show_strip=False,
                 show_back=not editing,
                 show_cancel=True,
-                manual=enabled,
+                manual=False,
             )
         )
     except BadRequest:
@@ -4670,12 +4764,18 @@ async def receive_template_typo_confirm(
             t("template_typo_fixed", lang),
         )
         if is_edit:
+            if _manual_template_on(context):
+                context.user_data["pending_manual_edit_template"] = template
+                return await _go_manual_template_confirm(update, context, lang)
             return await _save_edit_template(update, context, lang, template)
         context.user_data["message_template"] = template
         return await _go_after_template(update, context, lang)
 
     await query.edit_message_text("✓")
     if is_edit:
+        if _manual_template_on(context):
+            context.user_data["pending_manual_edit_template"] = template
+            return await _go_manual_template_confirm(update, context, lang)
         return await _save_edit_template(update, context, lang, template)
 
     context.user_data["message_template"] = template

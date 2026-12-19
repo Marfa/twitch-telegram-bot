@@ -956,7 +956,8 @@ logger = logging.getLogger(__name__)
     STEAM_LIB_ID,
     STEAM_LIB_MODE,
     STEAM_LIB_SYNC_DAYS,
-) = range(106)
+    MANUAL_TEMPLATE_CONFIRM,
+) = range(107)
 
 def _delay_current_label(minutes: int, lang: str) -> str:
     if minutes <= 0:
@@ -2447,6 +2448,12 @@ async def receive_edit_template(update: Update, context: ContextTypes.DEFAULT_TY
     )
     if await _offer_template_typo_fix(update, context, lang, template):
         return TEMPLATE_TYPO_CONFIRM
+
+    if bool(context.user_data.get("manual_template")):
+        from handlers.wizard import _go_manual_template_confirm
+
+        context.user_data["pending_manual_edit_template"] = template
+        return await _go_manual_template_confirm(update, context, lang)
 
     return await _save_edit_template(update, context, lang, template)
 
@@ -4487,9 +4494,18 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                     receive_strip_name_toggle, pattern=r"^strip_name:(toggle|back|cancel)$"
                 ),
                 CallbackQueryHandler(
-                    receive_manual_template_toggle, pattern=r"^manual_tpl:(toggle|next)$"
+                    receive_manual_template_toggle,
+                    pattern=r"^manual_tpl:(toggle|next|go|back)$",
                 ),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_template),
+            ],
+            MANUAL_TEMPLATE_CONFIRM: [
+                _wiz_cancel,
+                _wiz_back,
+                CallbackQueryHandler(
+                    receive_manual_template_toggle,
+                    pattern=r"^manual_tpl:(toggle|next|go|back)$",
+                ),
             ],
             TEMPLATE_TYPO_CONFIRM: [
                 _wiz_cancel,
@@ -4707,7 +4723,8 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                     receive_strip_name_toggle, pattern=r"^strip_name:(toggle|back|cancel)$"
                 ),
                 CallbackQueryHandler(
-                    receive_manual_template_toggle, pattern=r"^manual_tpl:(toggle|next)$"
+                    receive_manual_template_toggle,
+                    pattern=r"^manual_tpl:(toggle|next|go|back)$",
                 ),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_edit_template),
             ],

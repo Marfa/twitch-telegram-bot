@@ -4012,6 +4012,21 @@ def stored_typo_fix_keyboard(lang: str) -> InlineKeyboardMarkup:
 
 
 
+def manual_template_confirm_keyboard(lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    btn("wizard_back", lang), callback_data="manual_tpl:back"
+                ),
+                InlineKeyboardButton(
+                    t("btn_wizard_next", lang), callback_data="manual_tpl:go"
+                ),
+            ],
+        ]
+    )
+
+
 def template_strip_keyboard(
     lang: str,
     *,

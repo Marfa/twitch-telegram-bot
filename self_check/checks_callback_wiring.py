@@ -67,6 +67,7 @@ from i18n import (
     stream_schedule_vacation_auto_keyboard,
     sync_settings_keyboard,
     sys_notifications_keyboard,
+    manual_template_confirm_keyboard,
     template_strip_keyboard,
     watch_cats_nav_keyboard,
     whisper_alerts_keyboard,
@@ -640,6 +641,11 @@ def _keyboard_samples() -> list[tuple[str, InlineKeyboardMarkup]]:
             "template_strip",
             template_strip_keyboard,
             {"lang": loc, "show_back": True, "show_cancel": True},
+        ),
+        (
+            "manual_template_confirm",
+            manual_template_confirm_keyboard,
+            {"lang": loc},
         ),
         ("channel_dup", channel_dup_keyboard, {"lang": loc, "sub_id": _SAMPLE_SUB}),
         (
