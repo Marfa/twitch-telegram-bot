@@ -4893,8 +4893,7 @@ def check_core() -> None:
         assert "LINK" in found
         assert "<b>" in found
         assert tr("manual_template_confirm", loc)
-        assert tr("manual_template_notice", loc)
-        assert tr("btn_manual_template_setup", loc)
+        assert "Ручной шаблон" in tr("manual_template_confirm", loc) or loc != "ru"
         assert "{username}" in found or "{{username}}" not in found
         assert "Дополнительно" in found or loc != "ru"
         assert "Extras" in found or loc != "en"

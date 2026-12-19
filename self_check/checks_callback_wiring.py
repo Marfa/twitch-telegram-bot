@@ -68,7 +68,6 @@ from i18n import (
     sync_settings_keyboard,
     sys_notifications_keyboard,
     manual_template_confirm_keyboard,
-    manual_template_notice_keyboard,
     template_strip_keyboard,
     watch_cats_nav_keyboard,
     whisper_alerts_keyboard,
@@ -647,24 +646,6 @@ def _keyboard_samples() -> list[tuple[str, InlineKeyboardMarkup]]:
             "manual_template_confirm",
             manual_template_confirm_keyboard,
             {"lang": loc},
-        ),
-        (
-            "manual_template_notice",
-            manual_template_notice_keyboard,
-            {
-                "lang": loc,
-                "broadcast_id": 1,
-                "buttons": [(_SAMPLE_SUB, "#1 demo")],
-            },
-        ),
-        (
-            "manual_template_notice_many",
-            manual_template_notice_keyboard,
-            {
-                "lang": loc,
-                "broadcast_id": 1,
-                "buttons": [(_SAMPLE_SUB, "#1 demo"), (_SAMPLE_SUB + 1, "#2 demo")],
-            },
         ),
         ("channel_dup", channel_dup_keyboard, {"lang": loc, "sub_id": _SAMPLE_SUB}),
         (

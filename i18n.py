@@ -4027,45 +4027,6 @@ def manual_template_confirm_keyboard(lang: str) -> InlineKeyboardMarkup:
     )
 
 
-def manual_template_notice_keyboard(
-    lang: str,
-    *,
-    broadcast_id: int,
-    buttons: list[tuple[int, str]],
-    up_count: int = 0,
-    down_count: int = 0,
-) -> InlineKeyboardMarkup:
-    """Other-broadcast notice: template setup, then the usual feedback row."""
-    rows: list[list[InlineKeyboardButton]] = []
-    if len(buttons) == 1:
-        sub_id, _label = buttons[0]
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    btn("manual_template_setup", lang),
-                    callback_data=f"mtfix:{int(sub_id)}",
-                )
-            ]
-        )
-    else:
-        for sub_id, label in buttons:
-            text = " ".join(str(label).split())
-            if len(text) > 64:
-                text = text[:63] + "…"
-            rows.append(
-                [
-                    InlineKeyboardButton(
-                        text or btn("manual_template_setup", lang),
-                        callback_data=f"mtfix:{int(sub_id)}",
-                    )
-                ]
-            )
-    rows.extend(
-        broadcast_feedback_keyboard(broadcast_id, up_count, down_count, lang).inline_keyboard
-    )
-    return InlineKeyboardMarkup(rows)
-
-
 def template_strip_keyboard(
     lang: str,
     *,

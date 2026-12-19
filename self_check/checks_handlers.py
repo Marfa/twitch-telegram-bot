@@ -129,6 +129,8 @@ def check_handlers() -> None:
             encoding="utf-8"
         )
     )
+    assert 'pattern=r"^mtfix:\\d+$"' in bot_src
+    assert "start_manual_template_setup" in bot_src
     assert "cancel_feat:.+" in bot_src
     assert "cancel_channel:.+" in bot_src
     assert "owned|" in bot_src
