@@ -3538,6 +3538,26 @@ async def receive_edit_game_cooldown(
     return ConversationHandler.END
 
 
+async def start_manual_template_setup(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    """Notice button: turn manual template off and open the template step."""
+    query = update.callback_query
+    lang = _user_lang(context, query.from_user.id)
+    sub_id = int((query.data or "").split(":")[1])
+    db: Database = context.application.bot_data["db"]
+    sub = db.get_subscription(sub_id, query.from_user.id)
+    if not sub:
+        await query.answer()
+        await query.edit_message_text(t("sub_not_found", lang))
+        return ConversationHandler.END
+    if bool(getattr(sub, "use_stream_defaults", False)):
+        await query.answer(t("stream_defaults_locked", lang), show_alert=True)
+        return ConversationHandler.END
+    db.update_subscription(sub_id, query.from_user.id, manual_template=False)
+    return await start_edit_template(update, context)
+
+
 async def start_edit_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()

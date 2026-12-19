@@ -1014,6 +1014,8 @@
   "strip_name_label": "Clean",
   "manual_template_label": "Manual template",
   "manual_template_confirm": "The bot will not automatically send the alert to the selected channel or chat.\n\nWhen the stream starts, you will get a message asking you to set the alert template. After that the bot will automatically publish it with the saved settings.",
+  "manual_template_notice": "Hello. We noticed you have alerts with the <b>Manual template</b> option. With this setting, the bot will not automatically send the alert to the selected channel or chat.\n\nWhen the stream starts, you will get a message asking you to set the alert template. After that the bot will automatically publish it with the saved settings.\n\nIf this was turned on by accident, the button below opens automatic template setup.",
+  "btn_manual_template_setup": "Set up template",
   "manual_template_ask_sending": "Requesting the template in DM…",
   "manual_template_ask": "Manual template: subscription #{sub_id} ({twitch_username}).\n\nSend the alert text that will go out per settings. Placeholders are supported:\n• <code>{{username}}</code> — streamer name\n• <code>{{name}}</code> — stream title\n• <code>{{game}}</code> — stream category\n\nYou can attach an image — it becomes the alert cover.\n\n{placeholders_link}",
   "manual_template_ask_test": "Manual template: test alert for subscription #{sub_id} ({twitch_username}).\n\nSend the test alert text. Placeholders:\n• <code>{{username}}</code> — streamer name\n• <code>{{name}}</code> — stream title\n• <code>{{game}}</code> — stream category\n\nYou can attach an image.\n\n{placeholders_link}",

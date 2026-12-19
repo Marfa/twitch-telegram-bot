@@ -831,6 +831,7 @@ from handlers.subscriptions import (
     start_edit_overlap,
     receive_edit_overlap,
     start_edit_template,
+    start_manual_template_setup,
     start_edit_top_donations,
     start_pause_from_menu_subs,
     start_pause_notifications,
@@ -4323,6 +4324,10 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             ),
             CallbackQueryHandler(
                 dm_only_conv_entry(start_edit_template), pattern=r"^edit_f:\d+:template$"
+            ),
+            CallbackQueryHandler(
+                dm_only_conv_entry(start_manual_template_setup),
+                pattern=r"^mtfix:\d+$",
             ),
             CallbackQueryHandler(
                 dm_only_conv_entry(start_edit_top_donations),

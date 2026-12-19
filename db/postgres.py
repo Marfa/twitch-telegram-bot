@@ -5243,6 +5243,32 @@ owner_id, twitch_username, twitch_user_id,
     def get_other_recipients(self) -> list[int]:
         return self._update_recipients("receive_other_updates")
 
+    def list_silent_manual_template_subs(self) -> list[Subscription]:
+        """Enabled manual-template alerts that never produced a stream alert."""
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT s.*
+                FROM subscriptions s
+                LEFT JOIN users u ON u.user_id = s.owner_id
+                WHERE s.enabled IS TRUE
+                  AND s.manual_template IS TRUE
+                  AND COALESCE(s.is_demo, FALSE) IS FALSE
+                  AND COALESCE(u.bot_blocked, FALSE) IS FALSE
+                  AND COALESCE(u.receive_other_updates, TRUE) IS TRUE
+                  AND NOT EXISTS (
+                    SELECT 1 FROM alert_history h WHERE h.subscription_id = s.id
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM alert_delivery_log d WHERE d.subscription_id = s.id
+                  )
+                ORDER BY s.owner_id, s.id
+                """
+            )
+            rows = cur.fetchall()
+        return [_row_to_sub(r) for r in rows]
+
     def get_promo_recipients(self) -> list[int]:
         return self._update_recipients("receive_promo_updates")
 

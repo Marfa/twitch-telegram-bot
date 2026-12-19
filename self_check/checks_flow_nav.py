@@ -47,6 +47,7 @@ from i18n import (
     stream_schedule_vacation_auto_keyboard,
     stored_typo_fix_keyboard,
     manual_template_confirm_keyboard,
+    manual_template_notice_keyboard,
     template_link_check_keyboard,
     template_typo_keyboard,
     edit_button_style_keyboard,
@@ -544,6 +545,12 @@ def _check_inline_wizard_keyboards() -> None:
             ("template_typo", template_typo_keyboard(loc)),
             ("template_link_check", template_link_check_keyboard(loc)),
             ("manual_template_confirm", manual_template_confirm_keyboard(loc)),
+            (
+                "manual_template_notice",
+                manual_template_notice_keyboard(
+                    loc, broadcast_id=1, buttons=[(1, "#1 demo")]
+                ),
+            ),
             ("stored_typo_fix", stored_typo_fix_keyboard(loc)),
             ("edit_button_style", edit_button_style_keyboard(1, loc, current="primary")),
             ("watch_cats_nav", watch_cats_nav_keyboard(loc, has_cats=False)),

@@ -38,6 +38,7 @@ from i18n import (
     broadcast_menu_inline,
     format_schedule_month_label,
     is_menu_button,
+    manual_template_notice_keyboard,
     schedule_calendar_days_keyboard,
     schedule_keyboard,
     schedule_month_keyboard,
@@ -1945,3 +1946,98 @@ async def _restore_broadcast_jobs(app: Application) -> None:
     db: Database = app.bot_data["db"]
     for item in db.get_unsent_scheduled_broadcasts():
         _schedule_broadcast_waves(app.job_queue, db, item.id)
+
+
+def _manual_template_notice_buttons(db: Database, owner_id: int, subs: list) -> list[tuple[int, str]]:
+    from handlers.subscriptions import _owner_sub_numbers
+
+    numbers = _owner_sub_numbers(db, owner_id)
+    return [
+        (int(sub.id), f"#{numbers.get(int(sub.id), sub.id)} {sub.twitch_username}")
+        for sub in subs
+    ]
+
+
+async def send_silent_manual_template_notice(
+    bot,
+    db: Database,
+    *,
+    created_by: int,
+) -> tuple[int, int, int]:
+    """Other-broadcast to owners of enabled manual alerts that never went out.
+
+    Returns (broadcast_id, sent, failed). Safe to re-run: already delivered
+    users are skipped, and the row is marked sent before the DM loop so the
+    scheduler cannot blast the same text without the setup buttons.
+    """
+    text = t("manual_template_notice", "ru")
+    grouped: dict[int, list] = {}
+    for sub in db.list_silent_manual_template_subs():
+        grouped.setdefault(int(sub.owner_id), []).append(sub)
+    recipient_ids = list(grouped)
+    existing = next(
+        (
+            item
+            for item in db.get_sent_broadcasts(retention_days=30)
+            if item.msg_type == "other" and item.text == text
+        ),
+        None,
+    )
+    if existing is None:
+        broadcast_id = db.add_scheduled_broadcast(
+            "other",
+            text,
+            datetime.now(timezone.utc).isoformat(),
+            created_by,
+            recipient_ids=_dump_broadcast_recipient_ids(recipient_ids),
+        )
+        # Mark before sending: an unsent due row would be delivered by the
+        # normal broadcast job without per-subscription buttons.
+        db.mark_scheduled_broadcast_sent(broadcast_id)
+    else:
+        broadcast_id = int(existing.id)
+    already = {uid for uid, _ in db.get_broadcast_deliveries(broadcast_id)}
+    locale_rows = db.get_user_locales(recipient_ids)
+    sent = failed = 0
+    for uid in recipient_ids:
+        if uid in already or db.is_bot_blocked(uid):
+            continue
+        locale = locale_rows.get(uid) or DEFAULT_LOCALE
+        body = t("manual_template_notice", locale)
+        footer = t(
+            "broadcast_footer",
+            locale,
+            type=_broadcast_type_label("other", locale),
+        )
+        markup = manual_template_notice_keyboard(
+            locale,
+            broadcast_id=broadcast_id,
+            buttons=_manual_template_notice_buttons(db, uid, grouped[uid]),
+        )
+        result = await _send_dm_html(
+            bot,
+            db,
+            uid,
+            f"{body}\n\n{footer}",
+            reply_markup=markup,
+            return_message_id=True,
+            outbound_kind=f"broadcast:{broadcast_id}",
+        )
+        status, message_id = result if isinstance(result, tuple) else (result, None)
+        if status == "sent":
+            sent += 1
+            if message_id is not None:
+                db.add_broadcast_delivery(broadcast_id, uid, message_id)
+        else:
+            failed += 1
+        await asyncio.sleep(_BROADCAST_SEND_PAUSE)
+    metrics.record_broadcast_delivery(msg_type="other", outcome="sent", count=sent)
+    metrics.record_broadcast_delivery(msg_type="other", outcome="failed", count=failed)
+    logger.info(
+        "Manual-template notice broadcast %s sent=%s failed=%s recipients=%s",
+        broadcast_id,
+        sent,
+        failed,
+        len(recipient_ids),
+    )
+    return broadcast_id, sent, failed
