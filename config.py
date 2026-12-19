@@ -212,6 +212,14 @@ GAUGEDB_DEFAULT_COUNTRY = os.getenv("GAUGEDB_DEFAULT_COUNTRY", "").strip().upper
 # Optional: YouTube Data API v3 key — multistream live checks for YouTube channels.
 # Create at https://console.cloud.google.com/ (enable YouTube Data API v3 → API key).
 YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY", "").strip()
+# Optional: Kick Public API app. Server uses client_credentials.
+# https://docs.kick.com/getting-started/kick-apps-setup
+KICK_CLIENT_ID = os.getenv("KICK_CLIENT_ID", "").strip()
+KICK_CLIENT_SECRET = os.getenv("KICK_CLIENT_SECRET", "").strip()
+# Optional: VK Video Live DevAPI app. Server uses client_credentials.
+# https://dev.live.vkvideo.ru/docs/main/authorization
+VKVIDEO_CLIENT_ID = os.getenv("VKVIDEO_CLIENT_ID", "").strip()
+VKVIDEO_CLIENT_SECRET = os.getenv("VKVIDEO_CLIENT_SECRET", "").strip()
 # search.list has its own daily bucket (default 100 calls). Live polls use
 # playlistItems.list + videos.list; this cap covers custom-URL resolve and the
 # one search that finds a live older than the uploads page. Raise after a quota increase.

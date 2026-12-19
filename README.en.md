@@ -368,6 +368,8 @@ Leave `DATABASE_URL` unset — SQLite is used (`DATABASE_PATH`, volume in `compo
 | `GAUGEDB_API_KEY` | (opt.) GaugeDB — `{steam_price}` / `{steam_players}` / … and Steam price on giveaway cards; Bearer `gdb_…` |
 | `GAUGEDB_DEFAULT_COUNTRY` | (opt.) fallback Steam country when user lang is unknown; else ru→RU, uk→UA, it→IT, en→US |
 | `YOUTUBE_API_KEY` | (opt.) YouTube Data API v3 — Multistream live checks (Google Cloud → API key) |
+| `KICK_CLIENT_ID` / `KICK_CLIENT_SECRET` | (opt.) Kick Public API — live state, title, and category for Kick alerts (Account Settings → Developer, 2FA required) |
+| `VKVIDEO_CLIENT_ID` / `VKVIDEO_CLIENT_SECRET` | (opt.) VK Video Live DevAPI — live state, title, category, and past-broadcast preview for VK Play (app at dev.live.vkvideo.ru) |
 | `YOUTUBE_SEARCH_CALLS_PER_DAY` | Daily `search.list` budget, default 90. Live polls use uploads and `videos.list`; search is for a custom URL and for a live that is not among the latest uploads |
 | `YOUTUBE_DATA_UNITS_PER_DAY` | Daily YouTube Data API units for `channels` / `playlistItems` / `videos`, default 9000 |
 | `STREAM_PREVIEW_REFRESH_SECONDS` | Preview/MP4 refresh interval while live (default 1800) |

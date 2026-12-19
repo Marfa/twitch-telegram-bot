@@ -3251,6 +3251,12 @@ def _external_setup_test_stream(sub: Subscription) -> dict[str, Any] | None:
     if channel.platform == "youtube":
         # Offline channels still preview from the newest past broadcast.
         return sp.youtube_stream_payload(channel, allow_past=True)
+    if channel.platform == "vkplay" and sp.vkvideo_api_configured():
+        # Offline channels preview the newest public stream record.
+        return sp.vkplay_stream_payload(channel, allow_past=True)
+    if channel.platform == "kick" and sp.kick_api_configured():
+        # Official Kick API exposes the current live only.
+        return sp.kick_stream_payload(channel)
     online, url = sp.external_live_state(channel)
     if not online:
         return None

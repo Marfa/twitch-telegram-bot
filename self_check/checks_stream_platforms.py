@@ -167,3 +167,146 @@ def check_external_subscription_db() -> None:
             close = getattr(db, "close", None)
             if callable(close):
                 close()
+
+
+def check_kick_vk_test_alert_payloads() -> None:
+    """VK offline test uses the newest record; Kick test uses the live channel."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    import stream_platforms as sp
+    from handlers.wizard import _render_sub_template
+    from multistream import MultistreamChannel
+
+    class _Resp:
+        def __init__(self, status: int, payload: dict):
+            self.status_code = status
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    class _Session:
+        def __init__(self):
+            self.calls: list[str] = []
+
+        def post(self, url, data=None, headers=None, timeout=None):
+            self.calls.append(url)
+            return _Resp(200, {"access_token": "tok", "expires_in": 3600})
+
+        def get(self, url, params=None, headers=None, timeout=None):
+            self.calls.append(url)
+            params = params or {}
+            if url.endswith("/v1/channel"):
+                return _Resp(
+                    200,
+                    {
+                        "data": {
+                            "channel": {"nick": "BUSTER", "url": "buster"},
+                            "owner": {"nick": "BUSTER"},
+                            "stream": {
+                                "status": "offline",
+                                "title": "old live title",
+                                "category": {"title": "IRL"},
+                                "id": "stream-1",
+                            },
+                        }
+                    },
+                )
+            if url.endswith("/v1/stream_records"):
+                assert params.get("channel_url") == "buster"
+                return _Resp(
+                    200,
+                    {
+                        "data": {
+                            "stream_records": [
+                                {
+                                    "id": "806c32ef-1694-4887-b566-c98657ea490f",
+                                    "title": "Стрим 💙🤍",
+                                    "category": {"title": "Говорим и смотрим"},
+                                }
+                            ]
+                        }
+                    },
+                )
+            if url.endswith("/public/v1/channels"):
+                return _Resp(
+                    200,
+                    {
+                        "data": [
+                            {
+                                "slug": "casi-gg",
+                                "broadcaster_user_id": 1,
+                                "stream_title": "Night drive",
+                                "category": {"name": "Music Stations"},
+                                "stream": {
+                                    "is_live": True,
+                                    "key": "must-not-leak",
+                                },
+                            }
+                        ]
+                    },
+                )
+            if url.endswith("/public/v1/users"):
+                return _Resp(200, {"data": [{"name": "Casi", "email": "hidden@example.com"}]})
+            raise AssertionError(url)
+
+    fake = _Session()
+    sp._kick_token = ""
+    sp._vk_token = ""
+    sp._kick_token_expires = 0.0
+    sp._vk_token_expires = 0.0
+    with patch.object(sp, "KICK_CLIENT_ID", "kid"), patch.object(
+        sp, "KICK_CLIENT_SECRET", "ksec"
+    ), patch.object(sp, "VKVIDEO_CLIENT_ID", "vid"), patch.object(
+        sp, "VKVIDEO_CLIENT_SECRET", "vsec"
+    ), patch.object(sp, "_SESSION", fake):
+        vk = MultistreamChannel(
+            platform="vkplay",
+            url="https://live.vkvideo.ru/buster",
+            channel_id="buster",
+            label="buster",
+        )
+        vk_stream = sp.vkplay_stream_payload(vk, allow_past=True)
+        kick = MultistreamChannel(
+            platform="kick",
+            url="https://kick.com/casi-gg",
+            channel_id="casi-gg",
+            label="casi-gg",
+        )
+        kick_stream = sp.kick_stream_payload(kick)
+
+    assert vk_stream is not None
+    assert vk_stream["user_name"] == "BUSTER", vk_stream
+    assert vk_stream["title"] == "Стрим 💙🤍", vk_stream
+    assert vk_stream["url"] == (
+        "https://live.vkvideo.ru/buster/record/806c32ef-1694-4887-b566-c98657ea490f"
+    ), vk_stream
+    assert kick_stream is not None
+    assert kick_stream["user_name"] == "Casi", kick_stream
+    assert kick_stream["title"] == "Night drive", kick_stream
+    assert kick_stream["game_name"] == "Music Stations", kick_stream
+    assert kick_stream["url"] == "https://kick.com/casi-gg", kick_stream
+    assert "must-not-leak" not in str(kick_stream)
+    assert "hidden@example.com" not in str(kick_stream)
+
+    sub = SimpleNamespace(
+        message_template="{username}: {name} {url}",
+        stream_platform="vkplay",
+        twitch_user_id="ext:vkplay:buster",
+        stream_url="https://live.vkvideo.ru/buster",
+        multistream_channels="",
+        owner_id=1,
+        strip_name_mentions=False,
+        faceit_player_id="",
+    )
+    text = _render_sub_template(
+        sub,
+        vk_stream["user_name"],
+        vk_stream["game_name"],
+        vk_stream["title"],
+        stream=vk_stream,
+        lang="ru",
+    )
+    assert "BUSTER" in text and "Стрим 💙🤍" in text, text
+    assert "/record/806c32ef-1694-4887-b566-c98657ea490f" in text, text

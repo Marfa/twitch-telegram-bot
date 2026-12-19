@@ -838,6 +838,11 @@ def _goodgame_online_legacy(login: str) -> bool:
 
 def _vkplay_online(slug: str) -> bool:
     """True when the channel is live. Raises on transport / unexpected HTTP."""
+    from stream_platforms import vkplay_official_online
+
+    official = vkplay_official_online(slug)
+    if official is not None:
+        return official
     url = f"https://api.live.vkvideo.ru/v1/blog/{slug}/public_video_stream"
     resp = _SESSION.get(
         url,

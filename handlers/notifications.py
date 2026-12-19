@@ -868,8 +868,7 @@ def _probe_external_stream(sub: Subscription) -> tuple[str, dict]:
         "url": stream_url,
         "started_at": "",
     }
-    if ch.platform == "youtube":
-        stream = sp.enrich_youtube_live_stream(ch, stream)
+    stream = sp.enrich_external_live_stream(ch, stream)
     return "live", stream
 
 
@@ -2259,8 +2258,8 @@ async def _check_external_live_alerts(
         if not stream:
             continue
         ch = channels.get(uid)
-        if ch is not None and getattr(ch, "platform", "") == "youtube":
-            stream = sp.enrich_youtube_live_stream(ch, stream)
+        if ch is not None:
+            stream = sp.enrich_external_live_stream(ch, stream)
             live_streams[uid] = stream
         username = stream.get("user_login") or stream.get("user_name") or ""
         title = stream.get("title") or ""
