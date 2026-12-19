@@ -89,7 +89,6 @@ from i18n import (
     whisper_alerts_keyboard,
     follow_monitor_keyboard,
     beta_mode_keyboard,
-    image_edit_keyboard,
     image_position_keyboard,
     import_mode_keyboard,
     language_keyboard,
@@ -565,6 +564,7 @@ from handlers.ai_subscription import (
 from handlers.wizard import (
     _GATE_FEATURE_LABEL,
     _LIVE_ADDON_CLEAR_KEYS,
+    _image_step_keyboard,
     _continue_after_delay,
     _delete_old_prompt_text,
     _finish_subscription,
@@ -1518,6 +1518,15 @@ async def start_edit_image(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     has_image = bool(sub.image_file_id)
     context.user_data["edit_sub_id"] = sub_id
     context.user_data["wizard_edit"] = True
+    context.user_data["stream_platform"] = str(
+        getattr(sub, "stream_platform", "") or "twitch"
+    )
+    import stream_platforms as sp
+
+    context.user_data["external_stream"] = sp.is_external_subscription(
+        stream_platform=getattr(sub, "stream_platform", None),
+        twitch_user_id=sub.twitch_user_id,
+    )
     context.user_data["edit_has_image"] = has_image
     context.user_data["message_template"] = sub.message_template or ""
     if has_image:
@@ -1530,16 +1539,11 @@ async def start_edit_image(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     await context.bot.send_message(
         query.from_user.id,
         t("edit_image_prompt", lang) if has_image else t("image_ask", lang),
-        reply_markup=image_edit_keyboard(
+        reply_markup=_image_step_keyboard(
+            context,
             lang,
             has_image=has_image,
-            game_cover_on=is_game_cover_image(sub.image_file_id),
-            ai_cover_on=is_ai_game_cover_image(sub.image_file_id),
-            stream_preview_on=is_stream_preview_image(sub.image_file_id),
-            stream_video_preview_on=is_stream_video_preview_image(sub.image_file_id),
-            stream_file_video_preview_on=is_stream_file_video_preview_image(
-                sub.image_file_id
-            ),
+            fid=sub.image_file_id,
         ),
     )
     return IMAGE_ASK
@@ -2565,7 +2569,12 @@ def _edit_options_for_sub(
         and beta_features.is_enabled(db, sub.owner_id, da.BETA_FEATURE_ID)
     )
     import alert_repeats as alert_reps
+    import stream_platforms as sp
 
+    external = sp.is_external_subscription(
+        stream_platform=getattr(sub, "stream_platform", None),
+        twitch_user_id=sub.twitch_user_id,
+    )
     show_repeats_overlap = (
         alert_type == "live"
         and db is not None
@@ -2613,8 +2622,10 @@ def _edit_options_for_sub(
         )
         and bool((getattr(sub, "schedule_cancel_template", "") or "").strip()),
         show_schedule_cancel=alert_type == "upcoming",
-        show_multistream=alert_type == "live",
-        show_collab=alert_type == "live",
+        show_multistream=(not external) and alert_type == "live",
+        show_collab=(not external) and alert_type == "live",
+        show_chat=not external,
+        show_categories=not external,
         notify_on_collab=bool(getattr(sub, "notify_on_collab", False))
         and bool((getattr(sub, "collab_message_template", "") or "").strip()),
         show_top_donations=show_top_donations,
@@ -2629,9 +2640,10 @@ def _edit_options_for_sub(
             ms.parse_multistream_channels(getattr(sub, "multistream_channels", None))
         ),
         use_stream_defaults=bool(getattr(sub, "use_stream_defaults", False)),
-        show_apply_defaults=alert_type in ("live", "end", "category", "upcoming"),
+        show_apply_defaults=(not external)
+        and alert_type in ("live", "end", "category", "upcoming"),
         show_test_alert=alert_type in ("live", "end", "category", "upcoming"),
-        show_faceit=show_faceit,
+        show_faceit=show_faceit and not external,
         faceit_linked=bool(str(getattr(sub, "faceit_player_id", "") or "").strip()),
     )
 

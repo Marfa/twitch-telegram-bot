@@ -256,6 +256,51 @@ def live_streams_from_poll_snapshot(bot_data: dict[str, Any]) -> dict[str, dict]
     return out
 
 
+def _external_preview_streams(db: Database) -> dict[str, dict]:
+    """Fresh official stills for external alerts that are showing a stream preview."""
+    import premium as prem
+    import stream_platforms as sp
+
+    out: dict[str, dict] = {}
+    for sub in db.get_enabled_external_live_subscriptions():
+        if not sub.last_message_id:
+            continue
+        delivered = prem.subscription_for_delivery(db, sub)
+        if not is_stream_preview_image(delivered.image_file_id):
+            continue
+        ch = sp.channel_from_subscription(
+            stream_platform=getattr(sub, "stream_platform", "") or "",
+            twitch_username=sub.twitch_username,
+            twitch_user_id=sub.twitch_user_id,
+            stream_url=getattr(sub, "stream_url", "") or "",
+        )
+        if ch is None or ch.platform not in sp.EXTERNAL_PREVIEW_PLATFORMS:
+            continue
+        uid = sp.external_user_id(ch.platform, ch.channel_id)
+        if uid in out:
+            continue
+        try:
+            online, stream_url = sp.external_live_state(ch)
+        except Exception:
+            logger.warning(
+                "external preview probe failed platform=%s", ch.platform, exc_info=True
+            )
+            continue
+        if not online:
+            continue
+        stream = {
+            "id": uid,
+            "user_login": ch.label or ch.channel_id,
+            "user_name": ch.label or ch.channel_id,
+            "title": "",
+            "game_name": "",
+            "url": stream_url,
+            "started_at": "",
+        }
+        out[uid] = sp.enrich_external_live_stream(ch, stream)
+    return out
+
+
 def preview_active_twitch_user_ids(db: Database) -> list[str]:
     """Broadcasters with an enabled stream-preview alert that still has a tracked mid."""
     out: list[str] = []
@@ -314,7 +359,15 @@ async def check_stream_previews(context) -> None:
                 logger.warning(
                     "stream preview Helix fallback failed", exc_info=True
                 )
-                return
+                live_streams = {}
+    try:
+        external_live = await asyncio.to_thread(_external_preview_streams, db)
+    except Exception:
+        logger.warning("stream preview external probe failed", exc_info=True)
+        external_live = {}
+    if external_live:
+        live_streams = dict(live_streams or {})
+        live_streams.update(external_live)
     if not live_streams:
         return
     kinds: set[str] = set()

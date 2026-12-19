@@ -1045,11 +1045,25 @@ def youtube_video_id_from_url(url: str) -> str:
     return vid
 
 
+def _youtube_thumbnail_url(snippet: dict) -> str:
+    thumbs = snippet.get("thumbnails") if isinstance(snippet.get("thumbnails"), dict) else {}
+    for key in ("maxres", "standard", "high", "medium", "default"):
+        row = thumbs.get(key)
+        if isinstance(row, dict):
+            url = str(row.get("url") or "").strip()
+            if url.startswith("https://") or url.startswith("http://"):
+                return url
+    return ""
+
+
 def _youtube_video_snippet(video_id: str) -> dict[str, str] | None:
     vid = (video_id or "").strip()
     if not vid:
         return None
-    data = _youtube_api_get("videos", {"part": "snippet", "id": vid})
+    # videos.list stays 1 quota unit with both parts.
+    data = _youtube_api_get(
+        "videos", {"part": "snippet,liveStreamingDetails", "id": vid}
+    )
     if data is None:
         return None
     for item in data.get("items") or []:
@@ -1058,9 +1072,23 @@ def _youtube_video_snippet(video_id: str) -> dict[str, str] | None:
         if str(item.get("id") or "").strip() != vid:
             continue
         snippet = item.get("snippet") or {}
+        live = item.get("liveStreamingDetails") or {}
+        if not isinstance(snippet, dict):
+            snippet = {}
+        if not isinstance(live, dict):
+            live = {}
+        viewers = str(live.get("concurrentViewers") or "").strip()
         return {
             "title": str(snippet.get("title") or "").strip(),
             "channel_title": str(snippet.get("channelTitle") or "").strip(),
+            "thumbnail_url": _youtube_thumbnail_url(snippet),
+            "started_at": str(live.get("actualStartTime") or "").strip(),
+            "viewer_count": viewers,
+            "language": str(
+                snippet.get("defaultAudioLanguage")
+                or snippet.get("defaultLanguage")
+                or ""
+            ).strip(),
         }
     return None
 
@@ -1167,6 +1195,10 @@ def youtube_alert_broadcast(
         "channel_title": meta.get("channel_title") or "",
         "url": _youtube_watch_url(video_id),
         "live": "1" if live_id else "",
+        "thumbnail_url": meta.get("thumbnail_url") or "",
+        "started_at": meta.get("started_at") or "",
+        "viewer_count": meta.get("viewer_count") or "",
+        "language": meta.get("language") or "",
     }
 
 

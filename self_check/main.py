@@ -218,6 +218,7 @@ def main() -> None:
         check_external_probe_failure_logging,
         check_external_subscription_db,
         check_kick_vk_test_alert_payloads,
+        check_external_alert_caps_and_youtube_fields,
     )
 
     check_external_stream_parse_urls()
@@ -226,6 +227,7 @@ def main() -> None:
     check_external_probe_failure_logging()
     check_external_subscription_db()
     check_kick_vk_test_alert_payloads()
+    check_external_alert_caps_and_youtube_fields()
     from .checks_twitch_teams import (
         check_twitch_team_db_roundtrip,
         check_twitch_team_not_external,

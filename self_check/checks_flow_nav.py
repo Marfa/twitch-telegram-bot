@@ -676,7 +676,7 @@ async def _scenario_wizard_channel_step(db) -> None:
 
 
 async def _scenario_wizard_external_channel(db) -> None:
-    """§2 go-live link for Kick/YouTube/… → simplified external wizard."""
+    """§2 go-live link for Kick/YouTube/… → external live wizard."""
     from handlers.wizard import _wz, receive_channel
     from i18n import t as tr
 
@@ -714,6 +714,148 @@ async def _scenario_wizard_external_channel(db) -> None:
         live_only in str(c.args[0] if c.args else c.kwargs.get("text") or "")
         for c in update.effective_message.reply_text.await_args_list
     )
+
+
+def _inline_callbacks(cap: _BotCapture) -> list[str]:
+    return [
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+
+
+def _inline_labels(cap: _BotCapture) -> list[str]:
+    return [
+        b.text
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+
+
+async def _scenario_wizard_external_extras_and_cover(db) -> None:
+    """§2 external Extras and cover: supported options on, Twitch-only off."""
+    from handlers.wizard import (
+        _go_advanced_options_prompt,
+        _go_image_ask_prompt,
+        receive_advanced_options_section,
+        receive_image_ask,
+        _wz,
+    )
+    from twitch import STREAM_PREVIEW_IMAGE_ID, is_stream_preview_image
+
+    def _external_ctx(application, platform: str):
+        ctx = _ctx(application)
+        ctx.user_data.update(
+            {
+                "alert_type": "live",
+                "external_stream": True,
+                "stream_platform": platform,
+                "twitch_username": platform,
+                "twitch_user_id": f"ext:{platform}:demo",
+                "message_template": "{username} {url}",
+            }
+        )
+        return ctx
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await bot.send_message(_FREE_UID, "·", reply_markup=wizard_menu("ru"))
+    update = _msg_update(_FREE_UID, "x", cap)
+    ctx = _external_ctx(application, "kick")
+    with patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
+    ), patch("beta.is_enabled", return_value=True):
+        state = await _go_advanced_options_prompt(update, ctx, "ru")
+    assert state == _wz()["ADVANCED_OPTIONS"]
+    main_cbs = _inline_callbacks(cap)
+    assert "advopt:toggle:strip" in main_cbs
+    assert "advopt:toggle:preview" in main_cbs
+    assert "advopt:toggle:image" in main_cbs
+    assert "advopt:toggle:chat" not in main_cbs
+    assert "advopt:toggle:apply_defaults" not in main_cbs
+    cap.assert_turn("wizard_external_extras")
+
+    update, _query = _cb_update(_FREE_UID, "advopt:section:advanced", cap)
+    cap.wrap(bot)
+    with patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
+    ), patch("beta.is_enabled", return_value=True):
+        state = await receive_advanced_options_section(update, ctx)
+    assert state == _wz()["ADVANCED_OPTIONS"]
+    adv_cbs = _inline_callbacks(cap)
+    assert "advopt:toggle:ignore" in adv_cbs
+    assert "advopt:toggle:silent" in adv_cbs
+    assert "advopt:toggle:streamer_topic" in adv_cbs
+    assert "advopt:toggle:categories" not in adv_cbs
+    assert "advopt:toggle:multistream" not in adv_cbs
+    assert "advopt:toggle:collab" not in adv_cbs
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await bot.send_message(_FREE_UID, "·", reply_markup=wizard_menu("ru"))
+    update = _msg_update(_FREE_UID, "x", cap)
+    ctx = _external_ctx(application, "kick")
+    state = await _go_image_ask_prompt(update, ctx, "ru")
+    assert state == _wz()["IMAGE_ASK"]
+    labels = _inline_labels(cap)
+    assert any("Превью стрима" in lab for lab in labels), labels
+    assert any("Использовать обложку" in lab for lab in labels), labels
+    assert any("ИИ изображение" in lab for lab in labels), labels
+    assert not any("Gif" in lab or "GIF" in lab or "Видео" in lab for lab in labels), labels
+    cap.assert_turn("wizard_external_kick_cover")
+
+    update, _query = _cb_update(_FREE_UID, "image_ask:stream_preview", cap)
+    cap.wrap(bot)
+    state = await receive_image_ask(update, ctx)
+    assert state == _wz()["IMAGE_ASK"]
+    assert is_stream_preview_image(ctx.user_data.get("image_file_id"))
+    assert ctx.user_data.get("image_file_id") == STREAM_PREVIEW_IMAGE_ID
+
+    update, _query = _cb_update(_FREE_UID, "image_ask:stream_video_preview", cap)
+    cap.wrap(bot)
+    state = await receive_image_ask(update, ctx)
+    assert state == _wz()["IMAGE_ASK"]
+    assert is_stream_preview_image(ctx.user_data.get("image_file_id"))
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await bot.send_message(_FREE_UID, "·", reply_markup=wizard_menu("ru"))
+    update = _msg_update(_FREE_UID, "x", cap)
+    ctx = _external_ctx(application, "youtube")
+    state = await _go_image_ask_prompt(update, ctx, "ru")
+    assert state == _wz()["IMAGE_ASK"]
+    labels = _inline_labels(cap)
+    assert any("Превью стрима" in lab for lab in labels), labels
+    assert not any("Использовать обложку" in lab for lab in labels), labels
+    assert not any("ИИ изображение" in lab for lab in labels), labels
+    cap.assert_turn("wizard_external_youtube_cover")
+
+    update, _query = _cb_update(_FREE_UID, "image_ask:game_cover", cap)
+    cap.wrap(bot)
+    state = await receive_image_ask(update, ctx)
+    assert state == _wz()["IMAGE_ASK"]
+    assert not ctx.user_data.get("image_file_id")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await bot.send_message(_FREE_UID, "·", reply_markup=wizard_menu("ru"))
+    update = _msg_update(_FREE_UID, "x", cap)
+    ctx = _external_ctx(application, "tiktok")
+    state = await _go_image_ask_prompt(update, ctx, "ru")
+    assert state == _wz()["IMAGE_ASK"]
+    labels = _inline_labels(cap)
+    assert any("сво" in lab.lower() for lab in labels), labels
+    assert not any("Превью стрима" in lab for lab in labels), labels
+    assert not any("Использовать обложку" in lab for lab in labels), labels
+    cap.assert_turn("wizard_external_tiktok_cover")
 
 
 async def _scenario_wizard_team_channel(db) -> None:
@@ -9754,6 +9896,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_premium_user_refund(db)
         await _scenario_wizard_channel_step(db)
         await _scenario_wizard_external_channel(db)
+        await _scenario_wizard_external_extras_and_cover(db)
         await _scenario_wizard_team_channel(db)
         await _scenario_wizard_channel_dup_by_type(db)
         await _scenario_subscriptions(db)

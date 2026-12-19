@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import datetime, timezone
 from urllib.parse import unquote, urlparse
 
 import threading
@@ -39,6 +40,10 @@ EXTERNAL_PLATFORMS = (
     "goodgame",
     "kick",
 )
+# Official still frame: YouTube snippet thumbnail, Kick stream.thumbnail, VK preview_url.
+EXTERNAL_PREVIEW_PLATFORMS = frozenset({"youtube", "kick", "vkplay"})
+# Category name that can resolve a Twitch/IGDB cover. YouTube category is not a game.
+EXTERNAL_COVER_PLATFORMS = frozenset({"kick", "vkplay"})
 
 _KICK_HOSTS = frozenset({"kick.com", "www.kick.com"})
 
@@ -231,7 +236,41 @@ def _official_get(kind: str, url: str, params: dict):
     return resp
 
 
-def kick_channel_info(slug: str) -> dict[str, str | bool]:
+def _http_media_url(value) -> str:
+    raw = str(value or "").strip()
+    if raw.startswith("https://") or raw.startswith("http://"):
+        return raw
+    return ""
+
+
+def _unix_started_at(value) -> str:
+    try:
+        ts = int(value or 0)
+    except (TypeError, ValueError):
+        return ""
+    if ts <= 0:
+        return ""
+    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _kick_started_at(value) -> str:
+    raw = str(value or "").strip()
+    # Docs use year 0001 when the channel has no real start time.
+    if not raw or raw.startswith("0001-01-01"):
+        return ""
+    return raw
+
+
+def _viewer_count(value) -> int | None:
+    if value is None or value == "":
+        return None
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def kick_channel_info(slug: str) -> dict:
     """Official Kick channel snapshot. Empty dict when the slug is unknown."""
     name = (slug or "").strip()
     if not name or not kick_api_configured():
@@ -249,7 +288,7 @@ def kick_channel_info(slug: str) -> dict[str, str | bool]:
         return {}
     row = rows[0]
     stream = row.get("stream") if isinstance(row.get("stream"), dict) else {}
-    # Channel payload includes stream.key — never copy or log it.
+    # Channel payload includes stream.key and stream.url (RTMPS) — never copy or log them.
     category = row.get("category") if isinstance(row.get("category"), dict) else {}
     display = str(row.get("slug") or name).strip() or name
     user_id = row.get("broadcaster_user_id")
@@ -264,17 +303,26 @@ def kick_channel_info(slug: str) -> dict[str, str | bool]:
                     display = str(users[0].get("name") or display).strip() or display
         except Exception:
             logger.exception("Kick user lookup failed slug=%s", name)
-    return {
+    info = {
         "online": bool(stream.get("is_live")),
         "slug": str(row.get("slug") or name).strip() or name,
         "display_name": display,
         "title": str(row.get("stream_title") or "").strip(),
         "game_name": str(category.get("name") or "").strip(),
         "url": f"https://kick.com/{str(row.get('slug') or name).strip() or name}",
+        "started_at": _kick_started_at(stream.get("start_time")),
+        "thumbnail_url": _http_media_url(stream.get("thumbnail")),
+        "language": str(stream.get("language") or "").strip(),
     }
+    viewers = _viewer_count(stream.get("viewer_count"))
+    if viewers is not None:
+        info["viewer_count"] = viewers
+    if "is_mature" in stream:
+        info["is_mature"] = bool(stream.get("is_mature"))
+    return info
 
 
-def vkvideo_channel_info(slug: str) -> dict[str, str | bool]:
+def vkvideo_channel_info(slug: str) -> dict:
     """Official VK Video Live channel snapshot. Empty dict when unknown."""
     name = (slug or "").strip()
     if not name or not vkvideo_api_configured():
@@ -298,7 +346,8 @@ def vkvideo_channel_info(slug: str) -> dict[str, str | bool]:
     category = stream.get("category") if isinstance(stream.get("category"), dict) else {}
     channel_url = str(channel.get("url") or name).strip() or name
     nick = str(channel.get("nick") or owner.get("nick") or channel_url).strip()
-    return {
+    counters = stream.get("counters") if isinstance(stream.get("counters"), dict) else {}
+    info = {
         "online": str(stream.get("status") or "").strip().lower() == "online",
         "slug": channel_url,
         "display_name": nick or channel_url,
@@ -306,10 +355,16 @@ def vkvideo_channel_info(slug: str) -> dict[str, str | bool]:
         "game_name": str(category.get("title") or "").strip(),
         "url": f"https://live.vkvideo.ru/{channel_url}",
         "stream_id": str(stream.get("id") or "").strip(),
+        "started_at": _unix_started_at(stream.get("started_at")),
+        "thumbnail_url": _http_media_url(stream.get("preview_url")),
     }
+    viewers = _viewer_count(counters.get("viewers"))
+    if viewers is not None:
+        info["viewer_count"] = viewers
+    return info
 
 
-def vkvideo_latest_record(slug: str) -> dict[str, str]:
+def vkvideo_latest_record(slug: str) -> dict:
     """Newest public stream record, or empty dict."""
     name = (slug or "").strip()
     if not name or not vkvideo_api_configured():
@@ -333,12 +388,19 @@ def vkvideo_latest_record(slug: str) -> dict[str, str]:
     if not record_id:
         return {}
     category = rec.get("category") if isinstance(rec.get("category"), dict) else {}
-    return {
+    counters = rec.get("counters") if isinstance(rec.get("counters"), dict) else {}
+    info = {
         "id": record_id,
         "title": str(rec.get("title") or "").strip(),
         "game_name": str(category.get("title") or "").strip(),
         "url": f"https://live.vkvideo.ru/{name}/record/{record_id}",
+        "started_at": _unix_started_at(rec.get("stream_started_at")),
+        "thumbnail_url": _http_media_url(rec.get("preview_url")),
     }
+    views = _viewer_count(counters.get("views"))
+    if views is not None:
+        info["viewer_count"] = views
+    return info
 
 
 def vkplay_official_online(slug: str) -> bool | None:
@@ -349,23 +411,41 @@ def vkplay_official_online(slug: str) -> bool | None:
     return bool(info.get("online"))
 
 
-def _stream_payload_from_info(
-    info: dict[str, str | bool], *, stream_id: str = ""
-) -> dict[str, str]:
+def _copy_alert_fields(payload: dict, info: dict) -> dict:
+    started = str(info.get("started_at") or "").strip()
+    if started:
+        payload["started_at"] = started
+    if info.get("viewer_count") is not None:
+        payload["viewer_count"] = info["viewer_count"]
+    thumb = str(info.get("thumbnail_url") or "").strip()
+    if thumb:
+        payload["thumbnail_url"] = thumb
+    language = str(info.get("language") or "").strip()
+    if language:
+        payload["language"] = language
+    if "is_mature" in info:
+        payload["is_mature"] = bool(info.get("is_mature"))
+    return payload
+
+
+def _stream_payload_from_info(info: dict, *, stream_id: str = "") -> dict:
     name = str(info.get("display_name") or info.get("slug") or "").strip()
-    return {
-        "id": stream_id or str(info.get("stream_id") or ""),
-        "user_login": name,
-        "user_name": name,
-        "title": str(info.get("title") or ""),
-        "game_name": str(info.get("game_name") or ""),
-        "url": str(info.get("url") or ""),
-        "type": "live",
-        "started_at": "",
-    }
+    return _copy_alert_fields(
+        {
+            "id": stream_id or str(info.get("stream_id") or ""),
+            "user_login": name,
+            "user_name": name,
+            "title": str(info.get("title") or ""),
+            "game_name": str(info.get("game_name") or ""),
+            "url": str(info.get("url") or ""),
+            "type": "live",
+            "started_at": "",
+        },
+        info,
+    )
 
 
-def kick_stream_payload(ch: MultistreamChannel) -> dict[str, str] | None:
+def kick_stream_payload(ch: MultistreamChannel) -> dict | None:
     """Live Kick fields from the official API. Offline channels return None.
 
     The public Kick API has no past-broadcast listing.
@@ -380,7 +460,7 @@ def kick_stream_payload(ch: MultistreamChannel) -> dict[str, str] | None:
 
 def vkplay_stream_payload(
     ch: MultistreamChannel, *, allow_past: bool = False
-) -> dict[str, str] | None:
+) -> dict | None:
     """Live VK stream, or the newest record when ``allow_past`` and offline."""
     if ch.platform != "vkplay" or not vkvideo_api_configured():
         return None
@@ -393,20 +473,23 @@ def vkplay_stream_payload(
     if not rec:
         return None
     name = str((info or {}).get("display_name") or ch.label or ch.channel_id).strip()
-    return {
-        "id": rec.get("id") or "",
-        "user_login": name,
-        "user_name": name,
-        "title": rec.get("title") or "",
-        "game_name": rec.get("game_name") or "",
-        "url": rec.get("url") or "",
-        "type": "live",
-        "started_at": "",
-    }
+    return _copy_alert_fields(
+        {
+            "id": rec.get("id") or "",
+            "user_login": name,
+            "user_name": name,
+            "title": rec.get("title") or "",
+            "game_name": rec.get("game_name") or "",
+            "url": rec.get("url") or "",
+            "type": "live",
+            "started_at": "",
+        },
+        rec,
+    )
 
 
 def enrich_external_live_stream(ch: MultistreamChannel, stream: dict) -> dict:
-    """Fill title, category, and display name on a live external payload."""
+    """Fill title, category, display name, and official live fields."""
     if not stream:
         return stream
     if ch.platform == "youtube":
@@ -419,10 +502,24 @@ def enrich_external_live_stream(ch: MultistreamChannel, stream: dict) -> dict:
     if not filled:
         return stream
     out = dict(stream)
-    for key in ("user_login", "user_name", "title", "game_name", "url"):
+    for key in (
+        "user_login",
+        "user_name",
+        "title",
+        "game_name",
+        "url",
+        "started_at",
+        "thumbnail_url",
+        "language",
+    ):
         val = str(filled.get(key) or "").strip()
         if val:
             out[key] = val
+    # 0 viewers and is_mature False are real values, not missing fields.
+    if filled.get("viewer_count") is not None:
+        out["viewer_count"] = filled["viewer_count"]
+    if "is_mature" in filled:
+        out["is_mature"] = bool(filled.get("is_mature"))
     return out
 
 
@@ -436,7 +533,7 @@ def youtube_stream_payload(
     if not info:
         return None
     name = (info.get("channel_title") or ch.label or ch.channel_id or "").strip()
-    return {
+    payload = {
         "id": info.get("video_id") or "",
         "user_login": name,
         "user_name": name,
@@ -446,6 +543,15 @@ def youtube_stream_payload(
         "type": "live",
         "started_at": "",
     }
+    viewers = _viewer_count(info.get("viewer_count"))
+    fields = {
+        "started_at": str(info.get("started_at") or "").strip(),
+        "thumbnail_url": str(info.get("thumbnail_url") or "").strip(),
+        "language": str(info.get("language") or "").strip(),
+    }
+    if viewers is not None:
+        fields["viewer_count"] = viewers
+    return _copy_alert_fields(payload, fields)
 
 
 def enrich_youtube_live_stream(ch: MultistreamChannel, stream: dict) -> dict:
@@ -470,7 +576,15 @@ def enrich_youtube_live_stream(ch: MultistreamChannel, stream: dict) -> dict:
     out["url"] = f"https://www.youtube.com/watch?v={vid}"
     if not str(out.get("id") or "").startswith("ext:"):
         out["id"] = vid
-    return out
+    viewers = _viewer_count(meta.get("viewer_count"))
+    fields = {
+        "started_at": str(meta.get("started_at") or "").strip(),
+        "thumbnail_url": str(meta.get("thumbnail_url") or "").strip(),
+        "language": str(meta.get("language") or "").strip(),
+    }
+    if viewers is not None:
+        fields["viewer_count"] = viewers
+    return _copy_alert_fields(out, fields)
 
 
 def is_external_online(ch: MultistreamChannel) -> bool:

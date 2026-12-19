@@ -209,6 +209,9 @@ def check_kick_vk_test_alert_payloads() -> None:
                                 "title": "old live title",
                                 "category": {"title": "IRL"},
                                 "id": "stream-1",
+                                "started_at": 0,
+                                "preview_url": "",
+                                "counters": {"viewers": 0, "views": 0},
                             },
                         }
                     },
@@ -224,6 +227,9 @@ def check_kick_vk_test_alert_payloads() -> None:
                                     "id": "806c32ef-1694-4887-b566-c98657ea490f",
                                     "title": "Стрим 💙🤍",
                                     "category": {"title": "Говорим и смотрим"},
+                                    "stream_started_at": 1774693175,
+                                    "preview_url": "https://images.live.vkvideo.ru/preview.jpg",
+                                    "counters": {"views": 1220},
                                 }
                             ]
                         }
@@ -241,7 +247,13 @@ def check_kick_vk_test_alert_payloads() -> None:
                                 "category": {"name": "Music Stations"},
                                 "stream": {
                                     "is_live": True,
+                                    "is_mature": False,
+                                    "language": "en",
+                                    "start_time": "2026-12-16T01:40:40Z",
+                                    "thumbnail": "https://web.kick.com/thumb.jpg",
+                                    "viewer_count": 0,
                                     "key": "must-not-leak",
+                                    "url": "rtmps://stream.kick.com/secret",
                                 },
                             }
                         ]
@@ -282,13 +294,41 @@ def check_kick_vk_test_alert_payloads() -> None:
     assert vk_stream["url"] == (
         "https://live.vkvideo.ru/buster/record/806c32ef-1694-4887-b566-c98657ea490f"
     ), vk_stream
+    assert vk_stream["started_at"] == "2026-03-28T10:19:35Z", vk_stream
+    assert vk_stream["viewer_count"] == 1220, vk_stream
+    assert vk_stream["thumbnail_url"] == "https://images.live.vkvideo.ru/preview.jpg"
     assert kick_stream is not None
     assert kick_stream["user_name"] == "Casi", kick_stream
     assert kick_stream["title"] == "Night drive", kick_stream
     assert kick_stream["game_name"] == "Music Stations", kick_stream
     assert kick_stream["url"] == "https://kick.com/casi-gg", kick_stream
+    assert kick_stream["started_at"] == "2026-12-16T01:40:40Z", kick_stream
+    assert kick_stream["viewer_count"] == 0, kick_stream
+    assert kick_stream["language"] == "en", kick_stream
+    assert kick_stream["is_mature"] is False, kick_stream
+    assert kick_stream["thumbnail_url"] == "https://web.kick.com/thumb.jpg", kick_stream
     assert "must-not-leak" not in str(kick_stream)
+    assert "rtmps://stream.kick.com/secret" not in str(kick_stream)
     assert "hidden@example.com" not in str(kick_stream)
+
+    stub = {
+        "id": "ext:kick:casi-gg",
+        "user_login": "casi-gg",
+        "user_name": "casi-gg",
+        "title": "",
+        "game_name": "",
+        "url": "https://kick.com/casi-gg",
+        "started_at": "",
+    }
+    with patch.object(sp, "KICK_CLIENT_ID", "kid"), patch.object(
+        sp, "KICK_CLIENT_SECRET", "ksec"
+    ), patch.object(sp, "_SESSION", fake):
+        enriched = sp.enrich_external_live_stream(kick, stub)
+    assert enriched["viewer_count"] == 0, enriched
+    assert enriched["is_mature"] is False, enriched
+    assert enriched["language"] == "en", enriched
+    assert enriched["started_at"] == "2026-12-16T01:40:40Z", enriched
+    assert enriched["thumbnail_url"] == "https://web.kick.com/thumb.jpg", enriched
 
     sub = SimpleNamespace(
         message_template="{username}: {name} {url}",
@@ -310,3 +350,104 @@ def check_kick_vk_test_alert_payloads() -> None:
     )
     assert "BUSTER" in text and "Стрим 💙🤍" in text, text
     assert "/record/806c32ef-1694-4887-b566-c98657ea490f" in text, text
+
+    kick_sub = SimpleNamespace(
+        message_template="{username} {viewer_count} {started_at} {language} {is_mature}",
+        stream_platform="kick",
+        twitch_user_id="ext:kick:casi-gg",
+        stream_url="https://kick.com/casi-gg",
+        multistream_channels="",
+        owner_id=1,
+        strip_name_mentions=False,
+        faceit_player_id="",
+    )
+    kick_text = _render_sub_template(
+        kick_sub,
+        kick_stream["user_name"],
+        kick_stream["game_name"],
+        kick_stream["title"],
+        stream=kick_stream,
+        lang="ru",
+    )
+    assert "Casi 0 2026-12-16T01:40:40Z en —" in kick_text, kick_text
+
+
+def check_external_alert_caps_and_youtube_fields() -> None:
+    import json
+    from pathlib import Path
+    from unittest.mock import patch
+
+    from i18n import SUPPORTED_LOCALES, image_ask_keyboard, t as tr
+    import stream_platforms as sp
+
+    assert sp.EXTERNAL_PREVIEW_PLATFORMS == frozenset({"youtube", "kick", "vkplay"})
+    assert sp.EXTERNAL_COVER_PLATFORMS == frozenset({"kick", "vkplay"})
+
+    yt_kb = image_ask_keyboard(
+        "ru",
+        own_only=True,
+        allow_stream_preview=True,
+        allow_game_cover=False,
+    )
+    yt_labels = [btn.text for row in yt_kb.inline_keyboard for btn in row]
+    assert any("Превью" in label or "превью" in label.lower() for label in yt_labels), yt_labels
+    assert not any("Использовать обложку" in label for label in yt_labels), yt_labels
+    assert not any("ИИ изображение" in label for label in yt_labels), yt_labels
+    assert not any("Gif" in label or "GIF" in label or "Видео" in label for label in yt_labels), yt_labels
+
+    kick_kb = image_ask_keyboard(
+        "ru",
+        own_only=True,
+        allow_stream_preview=True,
+        allow_game_cover=True,
+    )
+    kick_labels = [btn.text for row in kick_kb.inline_keyboard for btn in row]
+    assert any("Использовать обложку" in label for label in kick_labels), kick_labels
+    assert any("ИИ изображение" in label for label in kick_labels), kick_labels
+
+    tiktok_kb = image_ask_keyboard("ru", own_only=True)
+    tiktok_labels = [btn.text for row in tiktok_kb.inline_keyboard for btn in row]
+    assert not any("Превью стрима" in label for label in tiktok_labels), tiktok_labels
+
+    for loc in SUPPORTED_LOCALES:
+        body = tr("placeholders_page_body", loc)
+        assert '<h2 id="1">' in body and '<h2 id="8">' in body, loc
+        assert "{viewer_count}" in body and "{started_at}" in body, loc
+        prompt = tr(
+            "channel_found_external_youtube",
+            loc,
+            display_name="Demo",
+            platform="YouTube",
+        )
+        assert "{name}" in prompt and "{language}" in prompt, prompt
+
+    ch = sp.MultistreamChannel(
+        platform="youtube",
+        url="https://www.youtube.com/channel/UCdemo",
+        channel_id="UCdemo",
+        label="Demo",
+    )
+    fake = {
+        "video_id": "abc123",
+        "title": "Live now",
+        "channel_title": "Demo Channel",
+        "url": "https://www.youtube.com/watch?v=abc123",
+        "live": "1",
+        "thumbnail_url": "https://i.ytimg.com/vi/abc123/maxresdefault.jpg",
+        "started_at": "2026-12-19T10:00:00Z",
+        "viewer_count": "42",
+        "language": "en",
+    }
+    with patch.object(sp, "youtube_alert_broadcast", return_value=fake):
+        payload = sp.youtube_stream_payload(ch)
+    assert payload is not None
+    assert payload["user_name"] == "Demo Channel", payload
+    assert payload["title"] == "Live now", payload
+    assert payload["thumbnail_url"].endswith("maxresdefault.jpg"), payload
+    assert payload["started_at"] == "2026-12-19T10:00:00Z", payload
+    assert payload["viewer_count"] == 42, payload
+    assert payload["language"] == "en", payload
+    assert "game_name" in payload
+
+    # Locale files stay valid JSON after the section rewrite.
+    json.loads(Path("locales/ru.json").read_text(encoding="utf-8"))

@@ -364,12 +364,19 @@ async def _send_transport_retry_notification(
         if is_on_notify_cooldown(sub):
             return
         username = str(stream.get("user_login") or "")
+        game = str(stream.get("game_name") or "")
+        title = str(stream.get("title") or "")
+        twitch = context.application.bot_data.get("twitch")
+        if await _should_skip_ignored_alert(
+            sub, db, twitch, game, title, stream.get("game_id")
+        ):
+            return
         text = _render_sub_template(
             sub,
             username,
-            "",
-            str(stream.get("title") or ""),
-            twitch=None,
+            game,
+            title,
+            twitch=twitch,
             stream=stream,
         )
         await _send_notification(
@@ -380,7 +387,7 @@ async def _send_transport_retry_notification(
             alert_type="live",
             stream=stream,
             stream_id=stream_id,
-            twitch=None,
+            twitch=twitch,
             bot_data=bot_data,
             job_queue=jq,
         )
@@ -1059,15 +1066,28 @@ async def _send_repeat_notification(context: ContextTypes.DEFAULT_TYPE) -> None:
         getattr(sub, "repeat_notify_minutes", "")
     ):
         return
-    try:
-        live_streams = await asyncio.to_thread(
-            twitch.get_live_streams, [sub.twitch_user_id]
-        )
-    except Exception:
-        logger.exception("Twitch poll failed for repeat notification sub %s", sub_id)
-        # Keep the interval cadence across a transient Helix blip.
-        _rearm()
-        return
+    import stream_platforms as sp
+
+    external = sp.is_external_subscription(
+        stream_platform=getattr(sub, "stream_platform", None),
+        twitch_user_id=sub.twitch_user_id,
+    )
+    if external:
+        state, stream = await asyncio.to_thread(_probe_external_stream, sub)
+        if state == "error":
+            _rearm()
+            return
+        live_streams = {sub.twitch_user_id: stream} if state == "live" else {}
+    else:
+        try:
+            live_streams = await asyncio.to_thread(
+                twitch.get_live_streams, [sub.twitch_user_id]
+            )
+        except Exception:
+            logger.exception("Twitch poll failed for repeat notification sub %s", sub_id)
+            # Keep the interval cadence across a transient Helix blip.
+            _rearm()
+            return
     if sub.twitch_user_id not in live_streams:
         return
     try:
@@ -2262,13 +2282,19 @@ async def _check_external_live_alerts(
             stream = sp.enrich_external_live_stream(ch, stream)
             live_streams[uid] = stream
         username = stream.get("user_login") or stream.get("user_name") or ""
+        game = stream.get("game_name") or ""
         title = stream.get("title") or ""
         stream_id = str(stream.get("id") or "")
+        twitch = context.application.bot_data.get("twitch")
         for sub in by_uid.get(uid, []):
             sub = _sub_for_delivery(db, sub)
             if not sub.notify_on_live:
                 continue
             if is_on_notify_cooldown(sub):
+                continue
+            if await _should_skip_ignored_alert(
+                sub, db, twitch, game, title, stream.get("game_id")
+            ):
                 continue
             if sub.delay_minutes > 0:
                 schedule_delayed_live_notification(
@@ -2280,7 +2306,7 @@ async def _check_external_live_alerts(
                 )
                 continue
             text = _render_sub_template(
-                sub, username, "", title, twitch=None, stream=stream
+                sub, username, game, title, twitch=twitch, stream=stream
             )
             await _send_notification(
                 context.bot,
@@ -2289,7 +2315,7 @@ async def _check_external_live_alerts(
                 text,
                 alert_type="live",
                 stream=stream,
-                twitch=None,
+                twitch=twitch,
                 bot_data=context.application.bot_data,
             )
 

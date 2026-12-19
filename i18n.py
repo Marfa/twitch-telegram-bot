@@ -4157,18 +4157,51 @@ def image_ask_keyboard(
     stream_video_preview_on: bool = False,
     stream_file_video_preview_on: bool = False,
     own_only: bool = False,
+    allow_stream_preview: bool = False,
+    allow_game_cover: bool = False,
 ) -> InlineKeyboardMarkup:
     if own_only:
-        return InlineKeyboardMarkup(
-            [
-                [InlineKeyboardButton(t("image_add", lang), callback_data="image_ask:add")],
+        preview_mark = "✅ " if stream_preview_on else "⬜️ "
+        cover_mark = "✅ " if game_cover_on else "⬜️ "
+        ai_mark = "✅ " if ai_cover_on else "⬜️ "
+        rows: list[list[InlineKeyboardButton]] = []
+        if allow_stream_preview:
+            rows.append(
                 [
                     InlineKeyboardButton(
-                        t("btn_wizard_next", lang), callback_data="image_ask:next"
+                        preview_mark + t("image_stream_preview", lang),
+                        callback_data="image_ask:stream_preview",
                     )
-                ],
+                ]
+            )
+        if allow_game_cover:
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        cover_mark + t("image_game_cover", lang),
+                        callback_data="image_ask:game_cover",
+                    )
+                ]
+            )
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        ai_mark + t("image_ai_cover", lang),
+                        callback_data="image_ask:ai_image",
+                    )
+                ]
+            )
+        rows.append(
+            [InlineKeyboardButton(t("image_add", lang), callback_data="image_ask:add")]
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    t("btn_wizard_next", lang), callback_data="image_ask:next"
+                )
             ]
         )
+        return InlineKeyboardMarkup(rows)
     preview_mark = "✅ " if stream_preview_on else "⬜️ "
     gif_mark = "✅ " if stream_video_preview_on else "⬜️ "
     file_video_mark = "✅ " if stream_file_video_preview_on else "⬜️ "
@@ -4222,8 +4255,10 @@ def image_edit_keyboard(
     stream_video_preview_on: bool = False,
     stream_file_video_preview_on: bool = False,
     own_only: bool = False,
+    allow_stream_preview: bool = False,
+    allow_game_cover: bool = False,
 ) -> InlineKeyboardMarkup:
-    if own_only:
+    if own_only and not allow_stream_preview and not allow_game_cover:
         if has_image:
             return InlineKeyboardMarkup(
                 [
@@ -4248,6 +4283,70 @@ def image_edit_keyboard(
                 ]
             )
         return image_ask_keyboard(lang, own_only=True)
+    if own_only:
+        preview_mark = "✅ " if stream_preview_on else "⬜️ "
+        cover_mark = "✅ " if game_cover_on else "⬜️ "
+        ai_mark = "✅ " if ai_cover_on else "⬜️ "
+        rows: list[list[InlineKeyboardButton]] = []
+        if allow_stream_preview:
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        preview_mark + t("image_stream_preview", lang),
+                        callback_data="image_ask:stream_preview",
+                    )
+                ]
+            )
+        if allow_game_cover:
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        cover_mark + t("image_game_cover", lang),
+                        callback_data="image_ask:game_cover",
+                    )
+                ]
+            )
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        ai_mark + t("image_ai_cover", lang),
+                        callback_data="image_ask:ai_image",
+                    )
+                ]
+            )
+        if has_image:
+            rows.extend(
+                [
+                    [
+                        InlineKeyboardButton(
+                            t("edit_image_replace", lang),
+                            callback_data="image_ask:add",
+                        )
+                    ],
+                    [
+                        InlineKeyboardButton(
+                            t("edit_image_delete", lang),
+                            callback_data="image_ask:delete",
+                        )
+                    ],
+                    [
+                        InlineKeyboardButton(
+                            t("edit_image_keep", lang),
+                            callback_data="image_ask:keep",
+                        )
+                    ],
+                ]
+            )
+            return InlineKeyboardMarkup(rows)
+        return image_ask_keyboard(
+            lang,
+            game_cover_on=game_cover_on,
+            ai_cover_on=ai_cover_on,
+            stream_preview_on=stream_preview_on,
+            own_only=True,
+            allow_stream_preview=allow_stream_preview,
+            allow_game_cover=allow_game_cover,
+        )
     preview_mark = "✅ " if stream_preview_on else "⬜️ "
     gif_mark = "✅ " if stream_video_preview_on else "⬜️ "
     file_video_mark = "✅ " if stream_file_video_preview_on else "⬜️ "
@@ -4718,6 +4817,8 @@ def edit_options_keyboard(
     is_upcoming: bool = False,
     show_advanced: bool = True,
     show_custom_buttons: bool = False,
+    show_chat: bool = True,
+    show_categories: bool = True,
     show_live_remind: bool = False,
     notify_on_schedule_cancel: bool = False,
     show_schedule_cancel: bool = False,
@@ -4782,7 +4883,7 @@ def edit_options_keyboard(
             continue
         if sid == "categories":
             # Defaults editor shows categories; edit hides for upcoming/end.
-            if show_advanced and (
+            if show_advanced and show_categories and (
                 for_defaults_editor or ((not is_upcoming) and not notify_on_end)
             ):
                 rows.append([_btn(t(ADVOPT_LABEL_KEY[sid], lang), field)])
@@ -4850,7 +4951,7 @@ def edit_options_keyboard(
                 rows.append([_btn(t(ADVOPT_LABEL_KEY[sid], lang), field)])
             continue
         if sid == "chat":
-            if show_advanced:
+            if show_advanced and show_chat:
                 chat_mark = "✅ " if attach_chat_button else "⬜️ "
                 rows.append([_btn(chat_mark + t(ADVOPT_LABEL_KEY[sid], lang), field)])
             continue

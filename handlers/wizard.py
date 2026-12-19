@@ -1397,8 +1397,15 @@ async def _go_template_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE
     if _is_external_wizard(context):
         plat = str(context.user_data.get("stream_platform") or "").strip().lower()
         plat_label = t(f"platform_{plat}", lang) if plat else plat
+        prompt_key = "channel_found_external"
+        if plat == "kick":
+            prompt_key = "channel_found_external_kick"
+        elif plat == "vkplay":
+            prompt_key = "channel_found_external_vkplay"
+        elif plat == "youtube":
+            prompt_key = "channel_found_external_youtube"
         text = t(
-            "channel_found_external",
+            prompt_key,
             lang,
             display_name=html.escape(display),
             platform=html.escape(plat_label or plat),
@@ -1437,21 +1444,7 @@ async def _go_image_ask_prompt(update: Update, context: ContextTypes.DEFAULT_TYP
     )
     prompt = t("edit_image_prompt", lang) if has_image else t("image_ask", lang)
     fid = context.user_data.get("image_file_id")
-    own_only = _is_external_wizard(context)
-    markup = image_edit_keyboard(
-        lang,
-        has_image=has_image,
-        game_cover_on=False if own_only else is_game_cover_image(fid),
-        ai_cover_on=False if own_only else is_ai_game_cover_image(fid),
-        stream_preview_on=False if own_only else is_stream_preview_image(fid),
-        stream_video_preview_on=(
-            False if own_only else is_stream_video_preview_image(fid)
-        ),
-        stream_file_video_preview_on=(
-            False if own_only else is_stream_file_video_preview_image(fid)
-        ),
-        own_only=own_only,
-    )
+    markup = _image_step_keyboard(context, lang, has_image=has_image, fid=fid)
     if update.callback_query:
         await context.bot.send_message(
             chat_id,
@@ -1886,7 +1879,7 @@ async def _advanced_options_markup(
 
     alert = context.user_data.get("alert_type")
     external = _is_external_wizard(context)
-    show_preview = (not external) and template_has_link(
+    show_preview = template_has_link(
         str(context.user_data.get("message_template") or "")
     )
     db: Database = context.application.bot_data["db"]
@@ -1905,7 +1898,7 @@ async def _advanced_options_markup(
         and beta_features.is_enabled(db, user_id, da.BETA_FEATURE_ID)
     )
     show_categories = (not external) and _show_category_filter_option(context)
-    show_streamer_topic = not external
+    show_streamer_topic = True
     import alert_repeats as alert_reps
 
     show_reps = (alert == "live" or not alert) and beta_features.is_enabled(
@@ -1939,8 +1932,8 @@ async def _advanced_options_markup(
         want_silent=bool(context.user_data.get("adv_want_silent")),
         want_apply_defaults=bool(context.user_data.get("use_stream_defaults")),
         button_style=str(context.user_data.get("button_style") or ""),
-        show_strip=not external,
-        show_ignore=not external,
+        show_strip=True,
+        show_ignore=True,
         show_chat=not external,
         show_categories=show_categories,
         show_delay=alert != "upcoming",
@@ -1956,7 +1949,7 @@ async def _advanced_options_markup(
         show_collab=show_collab,
         show_top_donations=show_top_donations,
         show_streamer_topic=show_streamer_topic,
-        show_silent=not external,
+        show_silent=True,
         show_apply_defaults=not external,
         show_draft=not (
             context.user_data.get("wizard_edit")
@@ -1985,9 +1978,9 @@ def _advanced_options_prompt_text(
     db: Database = context.application.bot_data["db"]
     main: list[str] = [t("advanced_options_hint_image", lang)]
     advanced: list[str] = []
+    main.append(t("advanced_options_hint_strip", lang))
+    advanced.append(t("advanced_options_hint_ignore", lang))
     if not external:
-        main.append(t("advanced_options_hint_strip", lang))
-        advanced.append(t("advanced_options_hint_ignore", lang))
         if _show_category_filter_option(context):
             advanced.append(t("advanced_options_hint_categories", lang))
     if alert != "upcoming":
@@ -2017,12 +2010,10 @@ def _advanced_options_prompt_text(
             advanced.append(t("advanced_options_hint_collab", lang))
         if alert == "end" and beta_features.is_enabled(db, user_id, da.BETA_FEATURE_ID):
             main.append(t("advanced_options_hint_top_donations", lang))
-        advanced.append(t("advanced_options_hint_streamer_topic", lang))
-        advanced.append(t("advanced_options_hint_silent", lang))
+    advanced.append(t("advanced_options_hint_streamer_topic", lang))
+    advanced.append(t("advanced_options_hint_silent", lang))
     main.append(t("advanced_options_hint_button_style", lang))
-    if (not external) and template_has_link(
-        str(context.user_data.get("message_template") or "")
-    ):
+    if template_has_link(str(context.user_data.get("message_template") or "")):
         main.append(t("advanced_options_hint_preview", lang))
     lines = [
         t("advanced_options_prompt", lang),
@@ -2046,12 +2037,15 @@ async def _go_advanced_options_prompt(
 ) -> int:
     external = _is_external_wizard(context)
     context.user_data.setdefault("adv_want_image", False)
+    context.user_data.setdefault(
+        "adv_want_strip", bool(context.user_data.get("strip_name_mentions"))
+    )
+    context.user_data.setdefault("adv_want_ignore", False)
+    context.user_data.setdefault("adv_want_streamer_topic", False)
+    context.user_data.setdefault(
+        "adv_want_silent", bool(context.user_data.get("disable_notification"))
+    )
     if external:
-        context.user_data["adv_want_strip"] = False
-        context.user_data["strip_name_mentions"] = False
-        context.user_data["adv_want_ignore"] = False
-        context.user_data["ignore_keywords"] = ""
-        context.user_data["use_global_ignore"] = False
         context.user_data.pop("adv_want_categories", None)
         context.user_data["category_filter"] = ""
         context.user_data["adv_want_chat"] = False
@@ -2060,28 +2054,17 @@ async def _go_advanced_options_prompt(
         context.user_data["multistream_channels"] = "[]"
         context.user_data.pop("adv_want_collab", None)
         context.user_data["notify_on_collab"] = False
-        context.user_data.pop("adv_want_preview", None)
         context.user_data.pop("adv_want_live_remind", None)
         context.user_data.pop("adv_want_schedule_block_repeats", None)
         context.user_data.pop("adv_want_schedule_cancel", None)
         context.user_data.pop("adv_want_top_donations", None)
-        context.user_data.pop("adv_want_streamer_topic", None)
-        context.user_data.pop("adv_want_silent", None)
         context.user_data["use_stream_defaults"] = False
     else:
-        context.user_data.setdefault(
-            "adv_want_strip", bool(context.user_data.get("strip_name_mentions"))
-        )
-        context.user_data.setdefault("adv_want_ignore", False)
         if _show_category_filter_option(context):
             context.user_data.setdefault("adv_want_categories", False)
         else:
             context.user_data.pop("adv_want_categories", None)
         context.user_data.setdefault("adv_want_chat", False)
-        context.user_data.setdefault("adv_want_streamer_topic", False)
-        context.user_data.setdefault(
-            "adv_want_silent", bool(context.user_data.get("disable_notification"))
-        )
     context.user_data.setdefault("adv_want_delay", False)
     context.user_data.setdefault("adv_want_repeat", False)
     context.user_data.setdefault("adv_want_repeats", False)
@@ -2092,6 +2075,13 @@ async def _go_advanced_options_prompt(
     context.user_data.setdefault("adv_want_pin", False)
     context.user_data.setdefault("adv_want_buttons", False)
     context.user_data.setdefault("button_style", "")
+    has_link = template_has_link(
+        str(context.user_data.get("message_template") or "")
+    )
+    if has_link:
+        context.user_data.setdefault("adv_want_preview", True)
+    else:
+        context.user_data.pop("adv_want_preview", None)
     if not external:
         if context.user_data.get("alert_type") == "upcoming":
             context.user_data.setdefault("adv_want_live_remind", False)
@@ -2114,14 +2104,6 @@ async def _go_advanced_options_prompt(
             context.user_data.setdefault("adv_want_top_donations", False)
         else:
             context.user_data.pop("adv_want_top_donations", None)
-        has_link = template_has_link(
-            str(context.user_data.get("message_template") or "")
-        )
-        if has_link:
-            # Default: show preview (matches DB default disable_link_preview=False).
-            context.user_data.setdefault("adv_want_preview", True)
-        else:
-            context.user_data.pop("adv_want_preview", None)
     _sync_adv_preview_conflict(context)
     context.user_data.pop("advanced_options_done", None)
     # Fresh premium-lock snapshot for this screen; toggles reuse the cache.
@@ -2877,6 +2859,41 @@ async def _go_delay_minutes_prompt(update: Update, context: ContextTypes.DEFAULT
 def _wizard_channel(context: ContextTypes.DEFAULT_TYPE) -> str | None:
     raw = context.user_data.get("twitch_username")
     return str(raw) if raw else None
+
+
+def _external_image_caps(context: ContextTypes.DEFAULT_TYPE) -> tuple[bool, bool]:
+    import stream_platforms as sp
+
+    plat = str(context.user_data.get("stream_platform") or "").strip().lower()
+    return (
+        plat in sp.EXTERNAL_PREVIEW_PLATFORMS,
+        plat in sp.EXTERNAL_COVER_PLATFORMS,
+    )
+
+
+def _image_step_keyboard(context, lang: str, *, has_image: bool, fid) -> object:
+    own_only = _is_external_wizard(context)
+    allow_preview, allow_cover = (
+        _external_image_caps(context) if own_only else (False, False)
+    )
+    return image_edit_keyboard(
+        lang,
+        has_image=has_image,
+        game_cover_on=is_game_cover_image(fid) if (not own_only or allow_cover) else False,
+        ai_cover_on=is_ai_game_cover_image(fid) if (not own_only or allow_cover) else False,
+        stream_preview_on=(
+            is_stream_preview_image(fid) if (not own_only or allow_preview) else False
+        ),
+        stream_video_preview_on=(
+            False if own_only else is_stream_video_preview_image(fid)
+        ),
+        stream_file_video_preview_on=(
+            False if own_only else is_stream_file_video_preview_image(fid)
+        ),
+        own_only=own_only,
+        allow_stream_preview=allow_preview,
+        allow_game_cover=allow_cover,
+    )
 
 
 def _is_external_wizard(context: ContextTypes.DEFAULT_TYPE) -> bool:
@@ -4844,8 +4861,14 @@ async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         "stream_file_video_preview",
     ):
         if _is_external_wizard(context):
-            await query.answer()
-            return _wz()["IMAGE_ASK"]
+            allow_preview, allow_cover = _external_image_caps(context)
+            allowed = set()
+            if allow_preview:
+                allowed.add("stream_preview")
+            if allow_cover:
+                allowed.update(("game_cover", "ai_image"))
+            if action not in allowed:
+                return _wz()["IMAGE_ASK"]
         if action in ("stream_video_preview", "stream_file_video_preview"):
             db: Database = context.application.bot_data["db"]
             entitled = await prem.has_feature(
@@ -4910,14 +4933,8 @@ async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         has_image = bool(is_edit and context.user_data.get("image_file_id"))
         fid = context.user_data.get("image_file_id")
         await query.edit_message_reply_markup(
-            reply_markup=image_edit_keyboard(
-                lang,
-                has_image=has_image,
-                game_cover_on=is_game_cover_image(fid),
-                ai_cover_on=is_ai_game_cover_image(fid),
-                stream_preview_on=is_stream_preview_image(fid),
-                stream_video_preview_on=is_stream_video_preview_image(fid),
-                stream_file_video_preview_on=is_stream_file_video_preview_image(fid),
+            reply_markup=_image_step_keyboard(
+                context, lang, has_image=has_image, fid=fid
             )
         )
         return _wz()["IMAGE_ASK"]
