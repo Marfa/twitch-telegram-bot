@@ -3,6 +3,10 @@ import logging
 import signal
 
 from analytics import capture_exception, init_analytics, shutdown_analytics
+from net_ipv4 import install_ipv4_getaddrinfo
+
+install_ipv4_getaddrinfo()
+
 from bot import build_application
 from config import (
     DATABASE_PATH,

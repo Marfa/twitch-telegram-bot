@@ -368,7 +368,8 @@ python main.py
 | `GAUGEDB_API_KEY` | (опц.) GaugeDB — `{steam_price}` / `{steam_players}` / … и цена Steam на карточках раздач; Bearer `gdb_…` |
 | `GAUGEDB_DEFAULT_COUNTRY` | (опц.) fallback-страна Steam, если язык пользователя неизвестен; иначе ru→RU, uk→UA, it→IT, en→US |
 | `YOUTUBE_API_KEY` | (опц.) YouTube Data API v3 — проверка онлайн для Мультистрима (Google Cloud → API key) |
-| `YOUTUBE_SEARCH_CALLS_PER_DAY` | Бюджет поисковых вызовов YouTube в сутки на все опрашиваемые каналы, по умолчанию 90 (`search.list` стоит 100 единиц квоты) |
+| `YOUTUBE_SEARCH_CALLS_PER_DAY` | Бюджет `search.list` в сутки, по умолчанию 90. Живой эфир бот смотрит через uploads и `videos.list`; поиск нужен для своего URL и для эфира, которого ещё нет среди последних загрузок |
+| `YOUTUBE_DATA_UNITS_PER_DAY` | Суточный бюджет единиц YouTube Data API на `channels` / `playlistItems` / `videos`, по умолчанию 9000 |
 | `STREAM_PREVIEW_REFRESH_SECONDS` | Интервал обновления превью/MP4 на эфире (по умолчанию 1800) |
 | `POSTHOG_API_KEY` | PostHog **Project API key** (`phc_…`). Без ключа аналитика выключена |
 | `POSTHOG_HOST` | Ingestion host (по умолчанию `https://us.i.posthog.com`; EU: `https://eu.i.posthog.com`) |

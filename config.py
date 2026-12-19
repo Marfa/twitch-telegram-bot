@@ -212,11 +212,13 @@ GAUGEDB_DEFAULT_COUNTRY = os.getenv("GAUGEDB_DEFAULT_COUNTRY", "").strip().upper
 # Optional: YouTube Data API v3 key — multistream live checks for YouTube channels.
 # Create at https://console.cloud.google.com/ (enable YouTube Data API v3 → API key).
 YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY", "").strip()
-# One search.list call costs 100 units of the project quota, so the default
-# 10,000-unit day allows about 100 search calls. The YouTube live probe
-# spreads that allowance over the channels it polls. Raise this after a
-# quota increase in Google Cloud.
+# search.list has its own daily bucket (default 100 calls). Live polls use
+# playlistItems.list + videos.list; this cap covers custom-URL resolve and the
+# one search that finds a live older than the uploads page. Raise after a quota increase.
 YOUTUBE_SEARCH_CALLS_PER_DAY = int(os.getenv("YOUTUBE_SEARCH_CALLS_PER_DAY", "90"))
+# Shared daily units for channels/playlistItems/videos. Default leaves margin
+# under the usual 10,000-unit project quota.
+YOUTUBE_DATA_UNITS_PER_DAY = int(os.getenv("YOUTUBE_DATA_UNITS_PER_DAY", "9000"))
 # Optional: FACEIT Data API server key (App Studio → API Keys).
 # https://developers.faceit.com/start/intro
 FACEIT_API_KEY = os.getenv("FACEIT_API_KEY", "").strip()

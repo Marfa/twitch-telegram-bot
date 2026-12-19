@@ -7,12 +7,19 @@ import re
 import time
 from collections import deque
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
 import requests
 
-from config import YOUTUBE_API_KEY, YOUTUBE_SEARCH_CALLS_PER_DAY
+from config import (
+    CHECK_INTERVAL,
+    DATABASE_PATH,
+    YOUTUBE_API_KEY,
+    YOUTUBE_DATA_UNITS_PER_DAY,
+    YOUTUBE_SEARCH_CALLS_PER_DAY,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -443,10 +450,11 @@ def _parse_youtube(parsed, raw: str) -> MultistreamChannel | None:
     )
 
 
-# search.list costs 100 units, so the default 10,000-unit day allows about 100
-# search calls; the alert poll reuses a channel's last answer to stay inside it.
+# search.list has its own daily bucket. Live checks use 1-unit methods, and the
+# alert poll reuses a channel's last answer so a restart does not stampede quota.
 _YOUTUBE_SEARCH_WINDOW_SEC = 86400.0
-_YOUTUBE_LIVE_PROBE_MIN_INTERVAL_SEC = 600.0
+_YOUTUBE_LIVE_PROBE_MIN_INTERVAL_SEC = float(max(30, CHECK_INTERVAL))
+_YOUTUBE_LIVE_UNITS_PER_PROBE = 2
 # A 429 means the project quota is spent: retry with a growing pause and keep
 # the last known state meanwhile. The project quota resets at midnight Pacific,
 # which is 07:00 or 08:00 UTC, so a pause shorter than that only spends another
@@ -454,6 +462,8 @@ _YOUTUBE_LIVE_PROBE_MIN_INTERVAL_SEC = 600.0
 _YOUTUBE_QUOTA_PAUSE_SEC = 900.0
 _YOUTUBE_QUOTA_RESET_UTC_HOUR = 8
 _YOUTUBE_QUOTA_RESET_MARGIN_SEC = 300.0
+# playlistItems.list and videos.list accept at most 50 ids, still 1 unit each.
+_YOUTUBE_UPLOADS_MAX = 50
 
 
 def _seconds_until_youtube_quota_reset() -> float:
@@ -469,17 +479,49 @@ class YouTubeSearchQuotaExhausted(RuntimeError):
     """The YouTube search allowance has no room for another call right now."""
 
 
-class YouTubeSearchBudget:
-    """Rolling one-day window over the YouTube search calls this process makes.
+class YouTubeQuotaLimitHit(RuntimeError):
+    """YouTube refused another call because the daily quota or local allowance is spent."""
 
-    search.list spends a large share of the daily project quota, so the calls
-    are counted over a rolling 24 hours; any calendar day then also stays under
-    the allowance, without reading the provider's Pacific-midnight reset.
-    ``spend`` refuses the call before the network request, and a 429 pauses the
-    window so a spent quota is not asked again every poll tick.
+
+# label -> unix time until which a PostHog quota alert was already sent
+_youtube_quota_alerted_until: dict[str, float] = {}
+
+
+def _note_youtube_quota_limit(label: str, *, reason: str, wait_sec: float) -> None:
+    """Send one PostHog event and error-tracking issue per quota pause."""
+    now = time.time()
+    if _youtube_quota_alerted_until.get(label, 0.0) > now:
+        return
+    _youtube_quota_alerted_until[label] = now + max(float(wait_sec), 60.0)
+    props = {
+        "ops": "youtube_quota_limit",
+        "bucket": label,
+        "reason": reason,
+        "wait_sec": int(max(wait_sec, 0.0)),
+    }
+    try:
+        import analytics
+
+        analytics.capture(None, "youtube_quota_limit", props)
+        analytics.capture_exception(
+            YouTubeQuotaLimitHit(f"YouTube {label} quota limit"),
+            properties=props,
+        )
+    except Exception:
+        logger.exception("YouTube quota PostHog alert failed")
+
+
+class YouTubeSearchBudget:
+    """Rolling one-day window over YouTube calls, kept across process restarts.
+
+    Calls are counted on the wall clock over 24 hours so a deploy cannot reset
+    the allowance while Google's daily quota is still spent. ``spend`` refuses
+    the call before the network request, and a 429 pauses the window so a spent
+    quota is not asked again every poll tick.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, label: str = "search") -> None:
+        self._label = label
         self._calls: deque[float] = deque()
         self._pause_until = 0.0
         self._consecutive_429 = 0
@@ -491,7 +533,7 @@ class YouTubeSearchBudget:
 
     def wait_seconds(self, limit: int) -> float:
         """Seconds until one more call fits in the window; 0 when it fits now."""
-        now = time.monotonic()
+        now = time.time()
         if self._pause_until > now:
             return self._pause_until - now
         self._forget_old(now)
@@ -502,15 +544,18 @@ class YouTubeSearchBudget:
     def spend(self, limit: int) -> None:
         wait = self.wait_seconds(limit)
         if wait > 0:
+            _note_youtube_quota_limit(self._label, reason="allowance", wait_sec=wait)
             raise YouTubeSearchQuotaExhausted(
-                f"YouTube search allowance spent: {len(self._calls)} call(s) "
+                f"YouTube {self._label} allowance spent: {len(self._calls)} call(s) "
                 f"in 24h, room in {wait:.0f}s"
             )
-        self._calls.append(time.monotonic())
+        self._calls.append(time.time())
+        _save_youtube_state()
 
     def succeeded(self) -> None:
         self._consecutive_429 = 0
         self._pause_until = 0.0
+        _save_youtube_state()
 
     def got_429(self) -> None:
         self._consecutive_429 += 1
@@ -518,42 +563,147 @@ class YouTubeSearchBudget:
             _YOUTUBE_QUOTA_PAUSE_SEC * (2 ** (self._consecutive_429 - 1)),
             _seconds_until_youtube_quota_reset(),
         )
-        self._pause_until = time.monotonic() + pause
+        self._pause_until = time.time() + pause
         logger.warning(
-            "YouTube search quota 429 — pausing search probes for %.0fs", pause
+            "YouTube %s quota 429 — pausing for %.0fs", self._label, pause
         )
+        _note_youtube_quota_limit(self._label, reason="http_429", wait_sec=pause)
+        _save_youtube_state()
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "calls": list(self._calls),
+            "pause_until": self._pause_until,
+            "consecutive_429": self._consecutive_429,
+        }
+
+    def restore(self, raw: object) -> None:
+        if not isinstance(raw, dict):
+            return
+        now = time.time()
+        calls = raw.get("calls") or []
+        self._calls = deque(
+            float(ts)
+            for ts in calls
+            if isinstance(ts, (int, float)) and float(ts) > now - _YOUTUBE_SEARCH_WINDOW_SEC
+        )
+        try:
+            self._pause_until = float(raw.get("pause_until") or 0.0)
+        except (TypeError, ValueError):
+            self._pause_until = 0.0
+        try:
+            self._consecutive_429 = int(raw.get("consecutive_429") or 0)
+        except (TypeError, ValueError):
+            self._consecutive_429 = 0
 
 
-youtube_search_budget = YouTubeSearchBudget()
-# channel id -> (monotonic probe time, live video id, or None when offline)
+youtube_search_budget = YouTubeSearchBudget(label="search")
+youtube_data_budget = YouTubeSearchBudget(label="data")
+# channel id -> (wall-clock probe time, live video id, or None when offline)
 youtube_live_cache: dict[str, tuple[float, str | None]] = {}
-# channel id -> monotonic time of its latest alert-poll probe, for the interval.
+# channel id -> wall-clock time of its latest alert-poll probe, for the interval.
 # One-shot gate probes (fresh=True) are not recorded: a channel the gate checks
 # but the alert poll does not would otherwise stretch every polled channel's
 # interval and hide short live streams.
 _youtube_live_seen: dict[str, float] = {}
+_youtube_uploads: dict[str, str] = {}
+_youtube_state_loaded = False
+_youtube_state_path_override: Path | None = None
+_youtube_persist_enabled = True
+
+
+def youtube_state_path() -> Path:
+    if _youtube_state_path_override is not None:
+        return _youtube_state_path_override
+    return Path(DATABASE_PATH).resolve().parent / "youtube_quota_state.json"
+
+
+def _save_youtube_state() -> None:
+    if not _youtube_persist_enabled:
+        return
+    path = youtube_state_path()
+    payload = {
+        "search": youtube_search_budget.snapshot(),
+        "data": youtube_data_budget.snapshot(),
+        "live": {
+            cid: {"at": at, "video_id": vid}
+            for cid, (at, vid) in youtube_live_cache.items()
+        },
+        "uploads": dict(_youtube_uploads),
+    }
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload), encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
+        logger.warning("YouTube quota state was not saved", exc_info=True)
+
+
+def load_youtube_state() -> None:
+    """Restore search/data budgets and the last live answers after a restart."""
+    global _youtube_state_loaded
+    if _youtube_state_loaded:
+        return
+    _youtube_state_loaded = True
+    if not _youtube_persist_enabled:
+        return
+    path = youtube_state_path()
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return
+    if not isinstance(raw, dict):
+        return
+    youtube_search_budget.restore(raw.get("search"))
+    youtube_data_budget.restore(raw.get("data"))
+    live = raw.get("live") or {}
+    if isinstance(live, dict):
+        for cid, item in live.items():
+            if not isinstance(item, dict):
+                continue
+            try:
+                at = float(item.get("at") or 0.0)
+            except (TypeError, ValueError):
+                continue
+            vid = item.get("video_id")
+            youtube_live_cache[str(cid)] = (at, str(vid) if vid else None)
+    uploads = raw.get("uploads") or {}
+    if isinstance(uploads, dict):
+        for cid, playlist in uploads.items():
+            if playlist:
+                _youtube_uploads[str(cid)] = str(playlist)
 
 
 def youtube_live_probe_interval(now: float) -> float:
-    """Seconds between probes of one polled channel so the allowance covers them."""
+    """Seconds between probes of one polled channel so the unit budget covers them."""
     horizon = now - _YOUTUBE_SEARCH_WINDOW_SEC
     for cid, seen in list(_youtube_live_seen.items()):
         if seen < horizon:
             del _youtube_live_seen[cid]
     channels = max(1, len(_youtube_live_seen))
-    per_channel = _YOUTUBE_SEARCH_WINDOW_SEC * channels / max(
-        1, YOUTUBE_SEARCH_CALLS_PER_DAY
+    per_channel = (
+        _YOUTUBE_SEARCH_WINDOW_SEC
+        * channels
+        * _YOUTUBE_LIVE_UNITS_PER_PROBE
+        / max(1, YOUTUBE_DATA_UNITS_PER_DAY)
     )
     return max(_YOUTUBE_LIVE_PROBE_MIN_INTERVAL_SEC, per_channel)
 
 
 def _youtube_api_get(path: str, params: dict[str, Any]) -> dict[str, Any] | None:
+    load_youtube_state()
     key = (YOUTUBE_API_KEY or "").strip()
     if not key:
         logger.warning("YOUTUBE_API_KEY unset — cannot resolve/check YouTube multistream")
         return None
-    if path == "search":
-        youtube_search_budget.spend(YOUTUBE_SEARCH_CALLS_PER_DAY)
+    budget = youtube_search_budget if path == "search" else youtube_data_budget
+    limit = (
+        YOUTUBE_SEARCH_CALLS_PER_DAY
+        if path == "search"
+        else YOUTUBE_DATA_UNITS_PER_DAY
+    )
+    budget.spend(limit)
     params = dict(params)
     params["key"] = key
     try:
@@ -569,13 +719,14 @@ def _youtube_api_get(path: str, params: dict[str, Any]) -> dict[str, Any] | None
                 resp.status_code,
                 (resp.text or "")[:200],
             )
-            if path == "search" and resp.status_code == 429:
-                youtube_search_budget.got_429()
+            if resp.status_code == 429:
+                budget.got_429()
             return None
-        if path == "search":
-            youtube_search_budget.succeeded()
+        budget.succeeded()
         data = resp.json()
         return data if isinstance(data, dict) else None
+    except YouTubeSearchQuotaExhausted:
+        raise
     except Exception:
         logger.exception("YouTube API %s failed", path)
         return None
@@ -711,15 +862,120 @@ def _vkplay_online(slug: str) -> bool:
     return False
 
 
+def _youtube_uploads_playlist(channel_id: str) -> str | None:
+    cached = _youtube_uploads.get(channel_id)
+    if cached:
+        return cached
+    data = _youtube_api_get(
+        "channels",
+        {"part": "contentDetails", "id": channel_id},
+    )
+    if data is None:
+        raise RuntimeError("YouTube live probe failed")
+    items = data.get("items") or []
+    if not items or not isinstance(items[0], dict):
+        return None
+    playlist = str(
+        ((items[0].get("contentDetails") or {}).get("relatedPlaylists") or {}).get(
+            "uploads"
+        )
+        or ""
+    ).strip()
+    if playlist:
+        _youtube_uploads[channel_id] = playlist
+        _save_youtube_state()
+    return playlist or None
+
+
+def _youtube_video_is_live(video_id: str) -> bool:
+    data = _youtube_api_get("videos", {"part": "snippet", "id": video_id})
+    if data is None:
+        raise RuntimeError("YouTube live probe failed")
+    for item in data.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("id") or "").strip() != video_id:
+            continue
+        snippet = item.get("snippet") or {}
+        return str(snippet.get("liveBroadcastContent") or "") == "live"
+    return False
+
+
+def _youtube_live_from_uploads(channel_id: str) -> str | None:
+    """Return a live video id from recent uploads, or None when none is live.
+
+    playlistItems.list and videos.list cost 1 unit each. A long broadcast can
+    sit behind newer uploads, so the caller rechecks a known live id and uses
+    search.list only when this channel has no saved answer yet.
+    """
+    playlist = _youtube_uploads_playlist(channel_id)
+    if not playlist:
+        raise RuntimeError("YouTube uploads playlist unavailable")
+    listing = _youtube_api_get(
+        "playlistItems",
+        {
+            "part": "contentDetails",
+            "playlistId": playlist,
+            "maxResults": _YOUTUBE_UPLOADS_MAX,
+        },
+    )
+    if listing is None:
+        raise RuntimeError("YouTube live probe failed")
+    video_ids: list[str] = []
+    for item in listing.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        vid = str((item.get("contentDetails") or {}).get("videoId") or "").strip()
+        if vid:
+            video_ids.append(vid)
+    if not video_ids:
+        return None
+    videos = _youtube_api_get(
+        "videos",
+        {"part": "snippet", "id": ",".join(video_ids)},
+    )
+    if videos is None:
+        raise RuntimeError("YouTube live probe failed")
+    for item in videos.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        snippet = item.get("snippet") or {}
+        if str(snippet.get("liveBroadcastContent") or "") == "live":
+            vid = str(item.get("id") or "").strip()
+            if vid:
+                return vid
+    return None
+
+
+def _youtube_live_from_search(channel_id: str) -> str | None:
+    data = _youtube_api_get(
+        "search",
+        {
+            "part": "snippet",
+            "channelId": channel_id,
+            "type": "video",
+            "eventType": "live",
+            "maxResults": 1,
+        },
+    )
+    if data is None:
+        raise RuntimeError("YouTube live probe failed")
+    items = data.get("items") or []
+    if items and isinstance(items[0], dict):
+        vid = str((items[0].get("id") or {}).get("videoId") or "").strip()
+        return vid or None
+    return None
+
+
 def _youtube_live_video_id(channel_id: str, *, fresh: bool = False) -> str | None:
     """Return live video id, or None when the channel is offline.
 
-    Reuses the last answer for `youtube_live_probe_interval` seconds so the
-    daily search allowance covers every channel the bot polls. Raises when the
-    YouTube API call fails so live-alert polling can keep the previous state
-    instead of treating a blip as offline.
+    Reuses the last answer for `youtube_live_probe_interval` seconds. Raises
+    when the YouTube API call fails so live-alert polling can keep the previous
+    state instead of treating a blip as offline.
     """
-    now = time.monotonic()
+    load_youtube_state()
+    now = time.time()
     if not fresh:
         _youtube_live_seen[channel_id] = now
     cached = youtube_live_cache.get(channel_id)
@@ -729,30 +985,34 @@ def _youtube_live_video_id(channel_id: str, *, fresh: bool = False) -> str | Non
         and now - cached[0] < youtube_live_probe_interval(now)
     ):
         return cached[1]
+    known = cached is not None
+    cached_vid = cached[1] if cached else None
     try:
-        data = _youtube_api_get(
-            "search",
-            {
-                "part": "snippet",
-                "channelId": channel_id,
-                "type": "video",
-                "eventType": "live",
-                "maxResults": 1,
-            },
-        )
+        if cached_vid and _youtube_video_is_live(cached_vid):
+            vid = cached_vid
+        else:
+            try:
+                vid = _youtube_live_from_uploads(channel_id)
+            except YouTubeSearchQuotaExhausted:
+                raise
+            except RuntimeError as exc:
+                if "uploads playlist unavailable" not in str(exc):
+                    raise
+                # Some channels hide the uploads playlist; search.list still answers live.
+                vid = _youtube_live_from_search(channel_id)
+            else:
+                # A live older than the uploads page is invisible until we have
+                # seen it once. search.list runs only on that first look.
+                if vid is None and not known:
+                    vid = _youtube_live_from_search(channel_id)
     except YouTubeSearchQuotaExhausted as exc:
         if cached is not None:
             logger.debug("YouTube live probe deferred for %s: %s", channel_id, exc)
             return cached[1]
         raise RuntimeError("YouTube live probe deferred") from exc
-    if data is None:
-        raise RuntimeError("YouTube live probe failed")
-    items = data.get("items") or []
-    vid = ""
-    if items and isinstance(items[0], dict):
-        vid = str((items[0].get("id") or {}).get("videoId") or "").strip()
-    youtube_live_cache[channel_id] = (time.monotonic(), vid or None)
-    return vid or None
+    youtube_live_cache[channel_id] = (time.time(), vid)
+    _save_youtube_state()
+    return vid
 
 
 def _youtube_online(channel_id: str) -> bool:

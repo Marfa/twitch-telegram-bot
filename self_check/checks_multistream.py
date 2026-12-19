@@ -181,9 +181,47 @@ class _FakeYouTubeSession:
 def _reset_youtube_probe() -> None:
     import multistream as ms
 
+    ms._youtube_persist_enabled = False
+    ms._youtube_state_loaded = True
     ms.youtube_search_budget = ms.YouTubeSearchBudget()
+    ms.youtube_data_budget = ms.YouTubeSearchBudget(label="data")
     ms.youtube_live_cache.clear()
     ms._youtube_live_seen.clear()
+    ms._youtube_uploads.clear()
+    ms._youtube_quota_alerted_until.clear()
+
+
+def _youtube_live_responses(*, live_id: str | None) -> list[tuple[int, dict]]:
+    videos = []
+    if live_id:
+        videos.append(
+            {"id": live_id, "snippet": {"liveBroadcastContent": "live"}}
+        )
+    return [
+        (
+            200,
+            {
+                "items": [
+                    {
+                        "contentDetails": {
+                            "relatedPlaylists": {"uploads": "UU1"}
+                        }
+                    }
+                ]
+            },
+        ),
+        (
+            200,
+            {"items": [{"contentDetails": {"videoId": live_id or "vid-old"}}]},
+        ),
+        (200, {"items": videos}),
+    ]
+
+
+def _youtube_search_live(live_id: str | None) -> tuple[int, dict]:
+    if not live_id:
+        return (200, {"items": []})
+    return (200, {"items": [{"id": {"videoId": live_id}}]})
 
 
 def check_youtube_live_probe_quota() -> None:
@@ -197,27 +235,93 @@ def check_youtube_live_probe_quota() -> None:
         # one-shot gate can still ask for a new probe.
         _reset_youtube_probe()
         fake = _FakeYouTubeSession(
-            [
-                (200, {"items": [{"id": {"videoId": "vid-1"}}]}),
-                (200, {"items": []}),
+            _youtube_live_responses(live_id="vid-1")
+            + [
+                (
+                    200,
+                    {
+                        "items": [
+                            {
+                                "id": "vid-1",
+                                "snippet": {"liveBroadcastContent": "none"},
+                            }
+                        ]
+                    },
+                )
             ]
+            + _youtube_live_responses(live_id=None)[1:]
         )
         with patch("multistream._SESSION", fake):
             assert ms._youtube_live_video_id("UC1") == "vid-1"
             assert ms._youtube_live_video_id("UC1") == "vid-1"
             assert ms._youtube_live_video_id("UC1") == "vid-1"
-            assert len(fake.calls) == 1
+            assert len(fake.calls) == 3
             assert ms._youtube_live_video_id("UC1", fresh=True) is None
-            assert len(fake.calls) == 2
+            assert len(fake.calls) == 6
+
+        # A live that is older than the uploads page is found once via search,
+        # then kept by rechecking that video id.
+        _reset_youtube_probe()
+        fake = _FakeYouTubeSession(
+            _youtube_live_responses(live_id=None)
+            + [_youtube_search_live("vid-old-live")]
+            + [
+                (
+                    200,
+                    {
+                        "items": [
+                            {
+                                "id": "vid-old-live",
+                                "snippet": {"liveBroadcastContent": "live"},
+                            }
+                        ]
+                    },
+                )
+            ]
+        )
+        with patch("multistream._SESSION", fake), patch(
+            "multistream.youtube_live_probe_interval", return_value=0.0
+        ):
+            assert ms._youtube_live_video_id("UC1") == "vid-old-live"
+            assert len(fake.calls) == 4
+            assert ms._youtube_live_video_id("UC1") == "vid-old-live"
+            assert len(fake.calls) == 5
+            assert all("eventType" not in call for call in fake.calls[4:])
+
+        # A known offline channel does not spend search quota on the next poll.
+        _reset_youtube_probe()
+        fake = _FakeYouTubeSession(
+            _youtube_live_responses(live_id=None)
+            + [_youtube_search_live(None)]
+            + _youtube_live_responses(live_id=None)[1:]
+        )
+        with patch("multistream._SESSION", fake), patch(
+            "multistream.youtube_live_probe_interval", return_value=0.0
+        ):
+            assert ms._youtube_live_video_id("UC1") is None
+            assert len(fake.calls) == 4
+            assert ms._youtube_live_video_id("UC1") is None
+            assert len(fake.calls) == 6
+
+        # A failed channels lookup is not a missing uploads playlist.
+        _reset_youtube_probe()
+        fake = _FakeYouTubeSession([(500, {"error": "nope"})])
+        with patch("multistream._SESSION", fake):
+            failed = False
+            try:
+                ms._youtube_live_video_id("UC1")
+            except RuntimeError:
+                failed = True
+            assert failed
+            assert len(fake.calls) == 1
 
         # A 429 keeps the last known answer; a channel with no answer reports a
         # deferred probe, so live alerts keep the previous state.
         _reset_youtube_probe()
         fake = _FakeYouTubeSession(
-            [
-                (200, {"items": []}),
-                (429, {"error": {"errors": [{"reason": "quotaExceeded"}]}}),
-            ]
+            _youtube_live_responses(live_id=None)
+            + [_youtube_search_live(None)]
+            + [(429, {"error": {"errors": [{"reason": "quotaExceeded"}]}})]
         )
         with patch("multistream._SESSION", fake), patch(
             "multistream.youtube_live_probe_interval", return_value=0.0
@@ -236,7 +340,6 @@ def check_youtube_live_probe_quota() -> None:
             except RuntimeError:
                 deferred = True
             assert deferred, "no cached answer and a spent quota defers the probe"
-        assert len(fake.calls) == 2
 
         # The window refuses calls past the allowance.
         _reset_youtube_probe()
@@ -254,37 +357,102 @@ def check_youtube_live_probe_quota() -> None:
         # One probe turn is the day divided between the polled channels, so the
         # allowance covers every channel instead of the first one taking it.
         _reset_youtube_probe()
-        now = time.monotonic()
+        now = time.time()
         ms._youtube_live_seen.update({"UC1": now, "UC2": now})
         interval = ms.youtube_live_probe_interval(now)
-        per_channel = ms._YOUTUBE_SEARCH_WINDOW_SEC * 2 / ms.YOUTUBE_SEARCH_CALLS_PER_DAY
+        per_channel = (
+            ms._YOUTUBE_SEARCH_WINDOW_SEC
+            * 2
+            * ms._YOUTUBE_LIVE_UNITS_PER_PROBE
+            / ms.YOUTUBE_DATA_UNITS_PER_DAY
+        )
         assert interval >= per_channel - 1
-        spent_per_day = 2 * ms._YOUTUBE_SEARCH_WINDOW_SEC / interval
-        assert spent_per_day <= ms.YOUTUBE_SEARCH_CALLS_PER_DAY
+        spent_per_day = (
+            2 * ms._YOUTUBE_LIVE_UNITS_PER_PROBE * ms._YOUTUBE_SEARCH_WINDOW_SEC / interval
+        )
+        assert spent_per_day <= ms.YOUTUBE_DATA_UNITS_PER_DAY
 
         # A channel only the multistream gate checks is a one-shot probe: it
         # must not stretch the polled channel's interval and hide a short live.
         _reset_youtube_probe()
-        now = time.monotonic()
+        now = time.time()
         ms._youtube_live_seen["UC1"] = now
         with patch(
-            "multistream._SESSION", _FakeYouTubeSession([(200, {"items": []})])
+            "multistream._SESSION",
+            _FakeYouTubeSession(
+                _youtube_live_responses(live_id=None) + [_youtube_search_live(None)]
+            ),
         ):
             assert ms._youtube_live_video_id("UC2", fresh=True) is None
         assert "UC2" not in ms._youtube_live_seen
-        one_channel = ms.youtube_live_probe_interval(now)
-        two_channel = (
-            ms._YOUTUBE_SEARCH_WINDOW_SEC * 2 / ms.YOUTUBE_SEARCH_CALLS_PER_DAY
-        )
+        with patch("multistream._YOUTUBE_LIVE_PROBE_MIN_INTERVAL_SEC", 0.0):
+            one_channel = ms.youtube_live_probe_interval(now)
+            ms._youtube_live_seen["UC3"] = now
+            two_channel = ms.youtube_live_probe_interval(now)
         assert one_channel < two_channel, (
             f"a gate-only channel lengthened the poll interval: {one_channel}"
         )
+        assert ms.youtube_live_probe_interval(now) >= ms._YOUTUBE_LIVE_PROBE_MIN_INTERVAL_SEC
 
         # A 429 waits past the Pacific-midnight quota reset, not a short cap
         # that retries while the provider still answers 429.
         _reset_youtube_probe()
         reset_wait = ms._seconds_until_youtube_quota_reset()
         assert 0 < reset_wait <= ms._YOUTUBE_SEARCH_WINDOW_SEC + 300
-        ms.youtube_search_budget.got_429()
+        with patch("analytics.capture") as quota_event, patch(
+            "analytics.capture_exception"
+        ) as quota_exc:
+            ms.youtube_search_budget.got_429()
+            ms.youtube_search_budget.got_429()
+            assert quota_event.call_count == 1
+            assert quota_event.call_args.args[1] == "youtube_quota_limit"
+            assert quota_event.call_args.args[2]["bucket"] == "search"
+            assert quota_event.call_args.args[2]["reason"] == "http_429"
+            assert quota_exc.call_count == 1
+            assert isinstance(quota_exc.call_args.args[0], ms.YouTubeQuotaLimitHit)
         assert ms.youtube_search_budget.wait_seconds(1) >= reset_wait - 1
+
+        # The local allowance also raises a PostHog alert, once per pause.
+        _reset_youtube_probe()
+        with patch("analytics.capture") as quota_event, patch(
+            "analytics.capture_exception"
+        ):
+            ms.youtube_data_budget.spend(1)
+            blocked = False
+            try:
+                ms.youtube_data_budget.spend(1)
+            except ms.YouTubeSearchQuotaExhausted:
+                blocked = True
+            assert blocked
+            try:
+                ms.youtube_data_budget.spend(1)
+            except ms.YouTubeSearchQuotaExhausted:
+                pass
+            assert quota_event.call_count == 1
+            assert quota_event.call_args.args[2]["bucket"] == "data"
+            assert quota_event.call_args.args[2]["reason"] == "allowance"
+
+        # A restart must keep the spent search allowance and the 429 pause.
+        import tempfile
+        from pathlib import Path
+
+        _reset_youtube_probe()
+        with tempfile.TemporaryDirectory() as tmp:
+            ms._youtube_persist_enabled = True
+            ms._youtube_state_path_override = Path(tmp) / "youtube_quota_state.json"
+            ms.youtube_search_budget.spend(2)
+            ms.youtube_search_budget.spend(2)
+            ms.youtube_search_budget.got_429()
+            saved_pause = ms.youtube_search_budget.wait_seconds(1)
+            ms.youtube_search_budget = ms.YouTubeSearchBudget()
+            ms._youtube_state_loaded = False
+            ms.load_youtube_state()
+            assert ms.youtube_search_budget.wait_seconds(1) >= saved_pause - 1
+            over = False
+            try:
+                ms.youtube_search_budget.spend(2)
+            except ms.YouTubeSearchQuotaExhausted:
+                over = True
+            assert over, "restart reset the YouTube search allowance"
+        ms._youtube_state_path_override = None
         _reset_youtube_probe()

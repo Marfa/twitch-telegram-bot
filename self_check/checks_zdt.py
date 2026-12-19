@@ -95,6 +95,8 @@ def check_zdt() -> None:
     # drop_pending_updates still True for polling path
     assert "drop_pending_updates=False" in inspect.getsource(main_mod.main)
     assert "mark_ready()" in bot_src
+    assert "is_job_leader()" in bot_src
+    assert "_register_menus_when_leader" in bot_src
 
     # Public traffic moves first. Old jobs stop before the new color leads.
     nginx_flip = deploy_src.index('bot_write_nginx_upstream "$IDLE_COLOR"')

@@ -3344,13 +3344,25 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 logger.exception("Max subscription bootstrap failed")
 
         asyncio.create_task(_bootstrap_max(), name="max-subscription-bootstrap")
+
+        async def _register_menus_when_leader() -> None:
+            # Idle blue/green starts, then deploy recreates it before cutover.
+            # Register commands only after this color leads, and stop if drain begins.
+            from config import is_job_leader
+            from health import is_ready
+
+            while is_ready() and not is_job_leader():
+                await asyncio.sleep(1)
+            if not is_ready() or not is_job_leader():
+                return
+            await ensure_stream_chat_menu_buttons_for_all(application.bot, db)
+            if not is_ready() or not is_job_leader():
+                return
+            await ensure_group_schedule_ephemeral_commands(application.bot)
+
         asyncio.create_task(
-            ensure_stream_chat_menu_buttons_for_all(application.bot, db),
+            _register_menus_when_leader(),
             name="stream-chat-menu-buttons",
-        )
-        asyncio.create_task(
-            ensure_group_schedule_ephemeral_commands(application.bot),
-            name="group-schedule-ephemeral-commands",
         )
 
     async def post_stop(application: Application) -> None:

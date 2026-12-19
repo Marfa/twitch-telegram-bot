@@ -1511,10 +1511,21 @@ async def ensure_private_bot_commands(bot: Any) -> None:
 
 async def sync_all_stream_chat_menu_buttons(bot: Any, db: Database) -> None:
     """Per-chat Menu Button for known users (clears leftover WebApp Chat)."""
+    from config import is_job_leader
+    from health import is_ready
+
     user_ids = sorted({int(uid) for uid in db.get_notify_user_ids()})
     ok = 0
     skipped = 0
+    started_ready = is_ready()
     for user_id in user_ids:
+        if not is_job_leader() or (started_ready and not is_ready()):
+            logger.info(
+                "stream-chat menu button bulk sync stopped: ready=%s leader=%s",
+                is_ready(),
+                is_job_leader(),
+            )
+            return
         if db.is_bot_blocked(user_id):
             skipped += 1
             continue

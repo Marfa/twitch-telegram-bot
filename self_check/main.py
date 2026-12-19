@@ -200,6 +200,12 @@ def main() -> None:
 
     check_multistream_parse_urls()
     check_youtube_live_probe_quota()
+    from net_ipv4 import install_ipv4_getaddrinfo
+    import socket
+
+    install_ipv4_getaddrinfo()
+    infos = socket.getaddrinfo("localhost", 80, type=socket.SOCK_STREAM)
+    assert infos and all(item[0] == socket.AF_INET for item in infos)
     check_multistream_dump_roundtrip()
     check_multistream_status_placeholders()
     check_multistream_prompt_i18n_format()
