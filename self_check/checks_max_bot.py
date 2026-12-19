@@ -21,6 +21,7 @@ def run() -> None:
     _check_bootstrap_deferred_startup()
     _check_help_and_commands_payload()
     _check_payload_plain_text_no_redos()
+    _check_max_text_formatting()
     _check_parse_ingest_path()
     _check_onboard_menu_and_callbacks()
     _check_image_upload_fallback()
@@ -435,7 +436,8 @@ def _check_crud_and_ingest() -> None:
                 # keyword-only API
                 sent_text = send.call_args.kwargs["text"]
             assert "hi" in (sent_text or "")
-            assert "<b>" not in (sent_text or "")
+            assert "<b>" in (sent_text or "")
+            assert send.call_args.kwargs.get("text_format") == "html"
             # MAX itself must not fetch link previews from alert text.
             assert send.call_args.kwargs.get("disable_link_preview") is True
 
@@ -685,6 +687,83 @@ def _check_help_and_commands_payload() -> None:
         assert not any(
             "t.me/themarfa_gaming" in str(b.get("url") or "") for b in start_links
         ), loc
+
+
+def _check_max_text_formatting() -> None:
+    """Admin broadcasts and user alerts must keep MAX html/markdown markup."""
+    import max_api
+    import max_bot
+
+    converted = max_bot.telegram_html_to_max_html(
+        '<b>Hi</b> <i>there</i> <a href="https://twitch.tv/x">link</a>'
+        ' <strike>old</strike> <tg-spoiler>secret</tg-spoiler>'
+        ' <a href="tg://user?id=1">Ann</a><br>next &amp; more'
+    )
+    assert converted == (
+        '<b>Hi</b> <i>there</i> <a href="https://twitch.tv/x">link</a>'
+        " <s>old</s> secret Ann\nnext &amp; more"
+    ), converted
+
+    html_text, html_fmt = max_bot._payload_to_max_formatted(
+        {"text": "<b>hi</b> &amp; you", "text_format": "html"}
+    )
+    assert html_fmt == "html"
+    assert html_text == "<b>hi</b> &amp; you"
+
+    md_text, md_fmt = max_bot._payload_to_max_formatted(
+        {"text": "**bold**", "text_format": "markdown"}
+    )
+    assert md_fmt == "markdown" and md_text == "**bold**"
+
+    plain_text, plain_fmt = max_bot._payload_to_max_formatted(
+        {"text": "just text", "text_format": "plain"}
+    )
+    assert plain_fmt is None and plain_text == "just text"
+
+    long_html = "<b>" + ("x" * 4100) + "</b>"
+    cut_text, cut_fmt = max_bot._payload_to_max_formatted(
+        {"text": long_html, "text_format": "html"}
+    )
+    assert cut_fmt is None
+    assert "<" not in cut_text
+    assert len(cut_text) <= 4000
+
+    bodies: list[dict] = []
+
+    class _Resp:
+        status_code = 200
+        content = b'{"ok":true}'
+        text = '{"ok":true}'
+
+        def json(self):
+            return {"ok": True}
+
+    def _fake_request(method, url, **kwargs):
+        bodies.append(kwargs.get("json") or {})
+        return _Resp()
+
+    with (
+        patch.object(max_api, "_request", side_effect=_fake_request),
+        patch.object(max_api, "_access_token", return_value="tok"),
+    ):
+        max_api.send_message(text="<b>Hi</b>", user_id=1, text_format="html")
+    assert bodies and bodies[0].get("format") == "html"
+    assert bodies[0].get("text") == "<b>Hi</b>"
+
+    send_calls: list[dict] = []
+
+    def _send(**kwargs):
+        send_calls.append(kwargs)
+        return {"message": {"body": {"mid": "mid.fmt"}}}
+
+    with (
+        patch.object(max_bot, "ensure_max_ready_for_send"),
+        patch.object(max_bot, "_throttled_send", side_effect=_send),
+        patch.object(max_bot, "resolve_official_channel_chat_id", return_value=-9001),
+    ):
+        max_bot.send_to_official_channel("<b>News</b>", text_format="html")
+    assert send_calls and send_calls[0]["text"] == "<b>News</b>"
+    assert send_calls[0]["text_format"] == "html"
 
 
 def _check_payload_plain_text_no_redos() -> None:

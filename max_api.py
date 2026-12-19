@@ -872,6 +872,7 @@ def send_message(
     chat_id: int | None = None,
     attachments: list[dict[str, Any]] | None = None,
     disable_link_preview: bool | None = None,
+    text_format: str | None = None,
     token: str | None = None,
     session: requests.Session | None = None,
 ) -> dict[str, Any]:
@@ -892,6 +893,14 @@ def send_message(
         params["disable_link_preview"] = bool(disable_link_preview)
 
     body: dict[str, Any] = {"text": text if text is not None else ""}
+    fmt = (text_format or "").strip().lower()
+    if fmt:
+        if fmt not in ("html", "markdown"):
+            raise MaxApiError(
+                "text_format must be html or markdown",
+                code="proto.payload",
+            )
+        body["format"] = fmt
     if attachments is not None:
         body["attachments"] = list(attachments)
 

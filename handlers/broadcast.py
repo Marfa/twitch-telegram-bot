@@ -836,7 +836,6 @@ async def _send_max_channel_broadcast(
     """Post one message to the official Max channel. Returns (sent, failed, total)."""
     import max_api
     import max_bot
-    from translate import telegram_html_to_plain
 
     db: Database = context.application.bot_data["db"]
     item = db.get_scheduled_broadcast(broadcast_id)
@@ -845,10 +844,13 @@ async def _send_max_channel_broadcast(
     if db.get_broadcast_sent_count(broadcast_id) > 0:
         return 1, 0, 1
     pin = bool(getattr(item, "pin_message", False)) if item is not None else False
-    plain = telegram_html_to_plain(text or "").strip() or (text or "").strip()
+    html = max_bot.telegram_html_to_max_html(text or "").strip() or (text or "").strip()
     try:
         await asyncio.to_thread(
-            max_bot.send_to_official_channel, plain, pin=pin
+            max_bot.send_to_official_channel,
+            html,
+            pin=pin,
+            text_format="html",
         )
     except max_api.MaxApiError as exc:
         logger.warning(

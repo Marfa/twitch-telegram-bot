@@ -1217,19 +1217,32 @@ def is_official_channel_chat_id(chat_id: int) -> bool:
 
 
 def send_to_official_channel(
-    text: str, *, pin: bool = False, pin_notify: bool = False
+    text: str,
+    *,
+    pin: bool = False,
+    pin_notify: bool = False,
+    text_format: str | None = None,
 ) -> dict[str, Any]:
-    """POST a plain-text post to the official Max channel. Raises MaxApiError.
+    """POST a post to the official Max channel. Raises MaxApiError.
 
-    ``pin=True`` adds the new post to Max multipins (does not clear prior pins).
-    Pin failure after a successful send is logged and does not raise.
+    ``text_format`` is MAX markup (``html`` / ``markdown``). ``pin=True`` adds
+    the new post to Max multipins (does not clear prior pins). Pin failure
+    after a successful send is logged and does not raise.
     """
     ensure_max_ready_for_send()
-    plain = (text or "").strip()
-    if not plain:
+    body = (text or "").strip()
+    if not body:
         raise max_api.MaxApiError("empty channel post", code="proto.payload")
     chat_id = resolve_official_channel_chat_id()
-    result = _throttled_send(chat_id=chat_id, text=plain[:4000])
+    fallback = body
+    if (text_format or "").strip().lower() == "html":
+        from translate import telegram_html_to_plain
+
+        fallback = telegram_html_to_plain(body)
+    elif (text_format or "").strip().lower() == "markdown":
+        fallback = _markdown_to_plain(body)
+    fitted, fmt = _limit_max_text(body, text_format, fallback_plain=fallback)
+    result = _throttled_send(chat_id=chat_id, text=fitted, text_format=fmt)
     if pin:
         mid = max_api.message_mid(result)
         if not mid:
@@ -1357,24 +1370,26 @@ def peer_ids_for_destination(dest: Any) -> tuple[int | None, int | None]:
 
 def deliver_alert_to_destination(dest: Any, payload: dict[str, Any]) -> bool:
     """Send alert to Max dest. Returns True if image was dropped after upload fail."""
-    text = _payload_to_plain_text(payload)
+    text, text_format = _payload_to_max_formatted(payload)
     attachments = _payload_attachments(payload)
     user_id, chat_id = peer_ids_for_destination(dest)
     return _send_alert_with_image_fallback(
         user_id=user_id,
         chat_id=chat_id,
-        text=text[:4000] if text else " ",
+        text=text,
+        text_format=text_format,
         attachments=attachments,
     )
 
 
 def _deliver_alert_to_dm(max_user_id: int, payload: dict[str, Any]) -> bool:
-    text = _payload_to_plain_text(payload)
+    text, text_format = _payload_to_max_formatted(payload)
     attachments = _payload_attachments(payload)
     return _send_alert_with_image_fallback(
         user_id=max_user_id,
         chat_id=None,
-        text=text[:4000] if text else " ",
+        text=text,
+        text_format=text_format,
         attachments=attachments,
     )
 
@@ -1385,6 +1400,7 @@ def _send_alert_with_image_fallback(
     chat_id: int | None,
     text: str,
     attachments: list[dict[str, Any]],
+    text_format: str | None = None,
 ) -> bool:
     """Send; on Max image-upload errors retry without image (keep keyboard)."""
     try:
@@ -1393,6 +1409,7 @@ def _send_alert_with_image_fallback(
             chat_id=chat_id,
             text=text,
             attachments=attachments or None,
+            text_format=text_format,
         )
         return False
     except max_api.MaxApiError as exc:
@@ -1410,6 +1427,7 @@ def _send_alert_with_image_fallback(
             chat_id=chat_id,
             text=text,
             attachments=stripped or None,
+            text_format=text_format,
         )
         return True
 
@@ -1455,6 +1473,183 @@ def _payload_to_plain_text(payload: dict[str, Any]) -> str:
     if fmt == "markdown":
         return _markdown_to_plain(raw).strip()
     return raw.strip()
+
+
+_MAX_TEXT_LIMIT = 4000
+_MAX_KEEP_TAGS = frozenset(
+    {
+        "b",
+        "strong",
+        "i",
+        "em",
+        "u",
+        "ins",
+        "s",
+        "del",
+        "code",
+        "pre",
+        "blockquote",
+        "mark",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+    }
+)
+_MAX_TAG_ALIAS = {"strike": "s"}
+
+
+def _tag_name_and_rest(inner: str) -> tuple[bool, str, str]:
+    s = (inner or "").strip()
+    closing = s.startswith("/")
+    if closing:
+        s = s[1:].lstrip()
+    i = 0
+    while i < len(s) and (s[i].isalnum() or s[i] in "-_"):
+        i += 1
+    return closing, s[:i].lower(), s[i:]
+
+
+def _attr_href(rest: str) -> str:
+    raw = rest or ""
+    lower = raw.lower()
+    pos = 0
+    while True:
+        idx = lower.find("href", pos)
+        if idx == -1:
+            return ""
+        if idx > 0 and raw[idx - 1] not in " \t\n\r/":
+            pos = idx + 1
+            continue
+        j = idx + 4
+        while j < len(raw) and raw[j] in " \t":
+            j += 1
+        if j >= len(raw) or raw[j] != "=":
+            pos = idx + 1
+            continue
+        j += 1
+        while j < len(raw) and raw[j] in " \t":
+            j += 1
+        if j >= len(raw):
+            return ""
+        quote = raw[j]
+        if quote in "\"'":
+            k = raw.find(quote, j + 1)
+            if k == -1:
+                return raw[j + 1 :].strip()
+            return raw[j + 1 : k]
+        k = j
+        while k < len(raw) and raw[k] not in " \t":
+            k += 1
+        return raw[j:k]
+
+
+def _max_href_ok(href: str) -> bool:
+    h = (href or "").strip()
+    if not h or '"' in h:
+        return False
+    low = h.lower()
+    return (
+        low.startswith("https://")
+        or low.startswith("http://")
+        or low.startswith("max://")
+    )
+
+
+def telegram_html_to_max_html(text: str) -> str:
+    """Rewrite Telegram HTML to the MAX HTML subset (linear scan, no ReDoS)."""
+    raw = text or ""
+    out: list[str] = []
+    stack: list[str | None] = []
+    scan = 0
+    n = len(raw)
+    while scan < n:
+        start = raw.find("<", scan)
+        if start == -1:
+            out.append(raw[scan:])
+            break
+        out.append(raw[scan:start])
+        end = raw.find(">", start)
+        if end == -1:
+            out.append(raw[start:])
+            break
+        inner = raw[start + 1 : end]
+        scan = end + 1
+        closing, name, rest = _tag_name_and_rest(inner)
+        if not name:
+            continue
+        if name == "br":
+            if not closing:
+                out.append("\n")
+            continue
+        mapped = _MAX_TAG_ALIAS.get(name, name)
+        emit: str | None = None
+        href = ""
+        if mapped == "a":
+            if closing:
+                emit = "a"
+            else:
+                href = _attr_href(rest)
+                emit = "a" if _max_href_ok(href) else None
+        elif mapped in _MAX_KEEP_TAGS:
+            emit = mapped
+        if closing:
+            if stack:
+                top = stack.pop()
+                if top:
+                    out.append(f"</{top}>")
+            continue
+        self_closing = inner.rstrip().endswith("/")
+        if self_closing:
+            continue
+        stack.append(emit)
+        if emit == "a":
+            out.append(f'<a href="{href}">')
+        elif emit:
+            out.append(f"<{emit}>")
+    while stack:
+        top = stack.pop()
+        if top:
+            out.append(f"</{top}>")
+    return "".join(out)
+
+
+def _limit_max_text(
+    text: str,
+    text_format: str | None,
+    *,
+    fallback_plain: str,
+) -> tuple[str, str | None]:
+    body = (text or "").strip() or " "
+    fmt = (text_format or "").strip().lower() or None
+    if fmt not in ("html", "markdown"):
+        fmt = None
+    if len(body) <= _MAX_TEXT_LIMIT:
+        return body, fmt
+    # Truncating markup can split a tag; oversized posts go out as plain.
+    plain = (fallback_plain or body).strip() or " "
+    return plain[:_MAX_TEXT_LIMIT], None
+
+
+def _payload_to_max_formatted(payload: dict[str, Any]) -> tuple[str, str | None]:
+    raw = str(payload.get("text") or "")
+    fmt = str(payload.get("text_format") or "plain").strip().lower()
+    if fmt == "html":
+        converted = telegram_html_to_max_html(raw).strip()
+        return _limit_max_text(
+            converted,
+            "html",
+            fallback_plain=_payload_to_plain_text(payload),
+        )
+    if fmt == "markdown":
+        return _limit_max_text(
+            raw.strip(),
+            "markdown",
+            fallback_plain=_payload_to_plain_text(payload),
+        )
+    return _limit_max_text(raw.strip(), None, fallback_plain=raw.strip())
 
 
 def _image_attachment(photo_url: str) -> dict[str, Any] | None:
@@ -1513,6 +1708,7 @@ def _throttled_send(
     chat_id: int | None = None,
     text: str,
     attachments: list[dict[str, Any]] | None = None,
+    text_format: str | None = None,
 ) -> dict[str, Any]:
     peer = f"u:{user_id}" if user_id is not None else f"c:{chat_id}"
     # Egress (proxy probe/pick + commands/subscription bootstrap) is
@@ -1529,6 +1725,7 @@ def _throttled_send(
             user_id=user_id,
             chat_id=chat_id,
             attachments=attachments,
+            text_format=text_format,
             # MAX must not fetch URLs from alert text itself (link previews
             # would hand MAX our page URLs + fetch timing; buttons stay
             # click-only for the user).
