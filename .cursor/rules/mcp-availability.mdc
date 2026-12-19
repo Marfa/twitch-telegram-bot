@@ -14,7 +14,7 @@ alwaysApply: true
 | Project `.cursor/mcp.json` → `pingzen-local` | `project-*-pingzen-local` | sync → headers + **absolute** `python3 …/mcp_pingzen_stdio.py` (Grok does not expand `${workspaceFolder}`) | monitors, maintenance windows |
 | Project `.cursor/mcp.json` → `vps-db` | `project-*-vps-db` / `run_sql` | gitignored SSH key | **live VPS Postgres SoR** |
 | Project `.cursor/mcp.json` → `aiven` | `project-*-aiven` | Cursor OAuth | cold DR reads only |
-| Optional → Polylane | Polylane tools | Cursor OAuth / enable when needed | prod Issues, PR impact |
+| Project `.cursor/mcp.json` → `polylane` | `project-*-polylane` | Cursor OAuth (new Polylane account) | prod Issues, PR impact |
 
 Sources of truth: project `.cursor/mcp.json` (git, **no secrets**) + encrypted `.env` (`VIADUCT_MCP_TOKEN`, `PINGZEN_MCP_TOKEN`) → OS env via [`scripts/sync-cursor-mcp-env.sh`](scripts/sync-cursor-mcp-env.sh) / `.ps1`. Personal MCP (Search Console, Cloudflare, …) may live in `~/.cursor/mcp.json` — not required for this bot.
 

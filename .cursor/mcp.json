@@ -19,6 +19,10 @@
       "type": "http",
       "url": "https://mcp.aiven.live/mcp?read_only=true"
     },
+    "polylane": {
+      "type": "http",
+      "url": "https://mcp.polylane.com/mcp"
+    },
     "vps-db": {
       "command": "python3",
       "args": [
