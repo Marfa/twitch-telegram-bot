@@ -5589,6 +5589,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         install_scheduler_visibility,
         leader_job as _leader_job,
         run_job_with_budget,
+        schedule_giveaways_digest_startup,
         sync_optional_jobs,
     )
     from handlers.drops import (
@@ -5722,6 +5723,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         ),
     )
     sync_optional_jobs(app.job_queue, db)
+    schedule_giveaways_digest_startup(app.job_queue, db)
     app.job_queue.run_repeating(
         run_job_with_budget(
             "process_scheduled_broadcasts",

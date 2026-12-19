@@ -837,10 +837,51 @@ def _check_unified_card_dates_after_platforms() -> None:
     assert line == "2024-01-01 (PC), 2024-02-01 (PlayStation 5)"
 
 
+def _check_digest_slot_not_restart() -> None:
+    """Daily slot, not 'send 3 min after every process start'."""
+    import inspect
+    from datetime import datetime, timezone
+
+    from handlers.background_jobs import sync_optional_jobs
+    from handlers.giveaways import (
+        GIVEAWAYS_DIGEST_TIME_UTC,
+        check_giveaways_digest,
+        giveaways_digest_due,
+        latest_giveaways_digest_slot,
+    )
+
+    assert GIVEAWAYS_DIGEST_TIME_UTC.hour == 7
+    morning = datetime(2026, 12, 19, 6, 30, tzinfo=timezone.utc)
+    after_slot = datetime(2026, 12, 19, 9, 22, tzinfo=timezone.utc)
+    slot_today = datetime(2026, 12, 19, 7, 0, tzinfo=timezone.utc)
+    slot_yesterday = datetime(2026, 12, 18, 7, 0, tzinfo=timezone.utc)
+    assert latest_giveaways_digest_slot(morning) == slot_yesterday
+    assert latest_giveaways_digest_slot(after_slot) == slot_today
+
+    yesterday_noon = int(datetime(2026, 12, 18, 9, 22, tzinfo=timezone.utc).timestamp())
+    today_after_slot = int(slot_today.timestamp()) + 60
+    # Restart before today's slot: yesterday's digest still covers the latest slot.
+    assert giveaways_digest_due(yesterday_noon, now=morning) is False
+    # Slot already passed and last send was yesterday → catch-up is due.
+    assert giveaways_digest_due(yesterday_noon, now=after_slot) is True
+    # Already processed after today's slot → deploy must not resend.
+    assert giveaways_digest_due(today_after_slot, now=after_slot) is False
+    assert giveaways_digest_due(0, now=after_slot) is True
+
+    digest_src = inspect.getsource(check_giveaways_digest)
+    assert "giveaways_digest_due" in digest_src
+    assert "_DIGEST_MIN_INTERVAL_SEC" not in digest_src
+    jobs_src = inspect.getsource(sync_optional_jobs)
+    assert "ensure_daily_job" in jobs_src
+    assert "JOB_GIVEAWAYS" in jobs_src
+    assert "first=180" not in jobs_src.split("JOB_GIVEAWAYS", 1)[1][:400]
+
+
 def run() -> None:
     _check_sources_maps()
     _check_keyboard_order()
     _check_prefs_and_seen()
+    _check_digest_slot_not_restart()
     _check_catalog_snapshot()
     _check_rebuild_is_lazy()
     _check_filter_requires_both()

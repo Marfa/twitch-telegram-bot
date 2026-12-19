@@ -127,6 +127,7 @@ JOB_STEAM_SYNC = "steam_library_sync"
 JOB_PREMIUM_TWITCH = "premium_twitch_refresh"
 JOB_DROPS = "drops_check"
 JOB_GIVEAWAYS = "giveaways_digest"
+JOB_GIVEAWAYS_STARTUP = "giveaways_digest_startup"
 JOB_FACEIT = "faceit_matches"
 JOB_CATEGORY_WATCH_DIGEST = "category_watch_digest"
 JOB_SCHEDULE_REMINDERS = "schedule_reminders"
@@ -175,6 +176,60 @@ def install_scheduler_visibility(job_queue: JobQueue | None) -> None:
     )
 
 
+def ensure_daily_job(
+    job_queue: JobQueue | None,
+    *,
+    name: str,
+    callback,
+    when,
+    enabled: bool,
+) -> None:
+    if job_queue is None:
+        return
+    existing = list(job_queue.get_jobs_by_name(name))
+    if enabled and not existing:
+        job_queue.run_daily(
+            run_job_with_budget(
+                name, 24 * 3600, metrics.instrument_job(name, callback)
+            ),
+            time=when,
+            name=name,
+            job_kwargs={
+                "id": name,
+                "replace_existing": True,
+                "max_instances": 1,
+                "coalesce": True,
+                "misfire_grace_time": 24 * 3600,
+            },
+        )
+    elif not enabled:
+        for job in existing:
+            job.schedule_removal()
+
+
+def schedule_giveaways_digest_startup(job_queue: JobQueue | None, db: Database) -> None:
+    """Catch up a missed daily slot after restart; skip if this slot already ran."""
+    if job_queue is None or not db.has_any_giveaways_work():
+        return
+    from handlers.giveaways import check_giveaways_digest
+
+    job_queue.run_once(
+        run_job_with_budget(
+            JOB_GIVEAWAYS_STARTUP,
+            24 * 3600,
+            metrics.instrument_job(JOB_GIVEAWAYS_STARTUP, check_giveaways_digest),
+        ),
+        when=180,
+        name=JOB_GIVEAWAYS_STARTUP,
+        job_kwargs={
+            "id": JOB_GIVEAWAYS_STARTUP,
+            "replace_existing": True,
+            "max_instances": 1,
+            "misfire_grace_time": 600,
+        },
+    )
+
+
 def ensure_repeating_job(
     job_queue: JobQueue | None,
     *,
@@ -215,7 +270,7 @@ def sync_optional_jobs(job_queue: JobQueue | None, db: Database) -> None:
     from handlers.drops import check_drops
     from handlers.channel_stats import SAMPLE_INTERVAL_SEC, poll_channel_stats
     from handlers.follow_monitor import sync_follow_monitors
-    from handlers.giveaways import check_giveaways_digest
+    from handlers.giveaways import GIVEAWAYS_DIGEST_TIME_UTC, check_giveaways_digest
     from handlers.notifications import check_schedule_reminders
     from handlers.stream_schedule import (
         VACATION_AUTO_JOB_NAME,
@@ -277,14 +332,17 @@ def sync_optional_jobs(job_queue: JobQueue | None, db: Database) -> None:
         first=120,
         enabled=db.has_any_drops_work(),
     )
-    ensure_repeating_job(
+    giveaways_on = db.has_any_giveaways_work()
+    ensure_daily_job(
         job_queue,
         name=JOB_GIVEAWAYS,
         callback=check_giveaways_digest,
-        interval=24 * 3600,
-        first=180,
-        enabled=db.has_any_giveaways_work(),
+        when=GIVEAWAYS_DIGEST_TIME_UTC,
+        enabled=giveaways_on,
     )
+    if not giveaways_on and job_queue is not None:
+        for job in job_queue.get_jobs_by_name(JOB_GIVEAWAYS_STARTUP):
+            job.schedule_removal()
     from config import FACEIT_FEATURE_ENABLED
     from handlers.faceit_matches import check_faceit_matches
 

@@ -6,6 +6,8 @@ import html
 import logging
 import time
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from datetime import time as dt_time
 from typing import Any
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -41,9 +43,31 @@ logger = logging.getLogger(__name__)
 GIVEAWAYS_BETA_ID = "giveaways-alerts"
 GIVEAWAYS_DISCOUNT = 1  # ConversationHandler state: await cut %
 _PAGE_SIZE = 5
-_DIGEST_MIN_INTERVAL_SEC = 20 * 3600
+# Daily digest slot: 10:00 Europe/Moscow.
+GIVEAWAYS_DIGEST_TIME_UTC = dt_time(7, 0, tzinfo=timezone.utc)
 _CATALOG_MAX_AGE_SEC = 24 * 3600
 _BROWSE_KEY = "giveaways_browse"
+
+
+def latest_giveaways_digest_slot(now: datetime | None = None) -> datetime:
+    """Most recent daily digest slot at or before ``now`` (UTC)."""
+    instant = now or datetime.now(timezone.utc)
+    if instant.tzinfo is None:
+        instant = instant.replace(tzinfo=timezone.utc)
+    else:
+        instant = instant.astimezone(timezone.utc)
+    slot_today = datetime.combine(instant.date(), GIVEAWAYS_DIGEST_TIME_UTC)
+    if instant >= slot_today:
+        return slot_today
+    return slot_today - timedelta(days=1)
+
+
+def giveaways_digest_due(last_digest_at: int, *, now: datetime | None = None) -> bool:
+    """True when this owner has not been processed since the latest daily slot."""
+    if not last_digest_at:
+        return True
+    slot = latest_giveaways_digest_slot(now)
+    return int(last_digest_at) < int(slot.timestamp())
 
 
 def giveaways_feature_available(db: Database, user_id: int) -> bool:
@@ -1441,7 +1465,7 @@ async def check_giveaways_digest(context: ContextTypes.DEFAULT_TYPE) -> None:
         prefs = _prefs_or_empty(db, owner_id)
         if not prefs.stores or not prefs.platforms or not prefs.digest_enabled:
             continue
-        if prefs.last_digest_at and (now - prefs.last_digest_at) < _DIGEST_MIN_INTERVAL_SEC:
+        if not giveaways_digest_due(prefs.last_digest_at):
             continue
         lang = _user_lang(db, owner_id)
         matched = await _entries_for_prefs(
