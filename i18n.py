@@ -2397,17 +2397,25 @@ def dest_keyboard(
                 t("dest_max", lang), callback_data="dest:max"
             )
         ],
-        [
-            InlineKeyboardButton(
-                t("dest_vk", lang), callback_data="dest:vk"
-            )
-        ],
+    ]
+    # VK is hidden until a community token is configured (VK_BOT_TOKEN).
+    from config import VK_BOT_TOKEN
+
+    if (VK_BOT_TOKEN or "").strip():
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    t("dest_vk", lang), callback_data="dest:vk"
+                )
+            ]
+        )
+    rows.append(
         [
             InlineKeyboardButton(
                 t("dest_webhook", lang), callback_data="dest:webhook"
             )
-        ],
-    ]
+        ]
+    )
     if early:
         if allow_skip:
             rows.append(
