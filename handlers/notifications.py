@@ -856,12 +856,15 @@ def _probe_external_stream(sub: Subscription) -> tuple[str, dict]:
         return "offline", {}
     try:
         online, stream_url = sp.external_live_state(ch)
-    except Exception:
-        logger.exception(
-            "External live probe failed sub=%s platform=%s",
-            sub.id,
-            getattr(ch, "platform", ""),
-        )
+    except Exception as exc:
+        import multistream as ms
+
+        if not isinstance(exc, ms.TikTokRateLimited):
+            logger.exception(
+                "External live probe failed sub=%s platform=%s",
+                sub.id,
+                getattr(ch, "platform", ""),
+            )
         return "error", {}
     if not online:
         return "offline", {}
@@ -2233,7 +2236,11 @@ async def _check_external_live_alerts(
             try:
                 online, stream_url = sp.external_live_state(ch)
             except Exception as exc:
-                _note_external_probe_failure(uid, getattr(ch, "platform", ""), exc)
+                import multistream as ms
+
+                # Backoff skips are the same 429 pause, not a new failed poll.
+                if not isinstance(exc, ms.TikTokRateLimited):
+                    _note_external_probe_failure(uid, getattr(ch, "platform", ""), exc)
                 unknown.add(uid)
                 continue
             _note_external_probe_ok(uid)

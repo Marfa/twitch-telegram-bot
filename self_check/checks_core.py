@@ -321,6 +321,85 @@ def _check_rgg_land() -> None:
     )
     assert "1" not in last
 
+    # A timeout must not blank a previously good page for the full 180 s TTL.
+    import requests as _rgg_requests
+    from unittest.mock import patch as _rgg_patch
+
+    class _RggTimeoutSession:
+        def get(self, *args, **kwargs):
+            raise _rgg_requests.ConnectTimeout("rgg timeout")
+
+    rgg.clear_caches()
+    rgg._page_cache["/games"] = (rgg.time.monotonic() - 1.0, sample_games)
+    rgg._leaderboard_cache = (
+        rgg.time.monotonic() - 1.0,
+        "RGG Land Зима 2026",
+        {"unclebjorn": {"rank": "1", "game": "Pedro", "distance": "1", "points": "0"}},
+    )
+    with _rgg_patch.object(rgg, "_SESSION", _RggTimeoutSession()):
+        kept = rgg._fetch_html("/games")
+        assert kept == sample_games
+        expires_at, cached_html = rgg._page_cache["/games"]
+        assert cached_html == sample_games
+        assert expires_at - rgg.time.monotonic() <= rgg._PAGE_FAIL_TTL_SEC + 1.0
+        event, rows = rgg._get_leaderboard(force=True)
+        assert "unclebjorn" in rows
+        assert event == "RGG Land Зима 2026"
+    rgg.clear_caches()
+    with _rgg_patch.object(rgg, "_SESSION", _RggTimeoutSession()):
+        assert rgg._fetch_html("/games") is None
+        expires_at, cached_html = rgg._page_cache["/games"]
+        assert cached_html is None
+        assert expires_at - rgg.time.monotonic() <= rgg._PAGE_FAIL_TTL_SEC + 1.0
+        assert expires_at - rgg.time.monotonic() < rgg._PAGE_TTL_SEC
+    rgg.clear_caches()
+
+
+def _check_gaugedb_timeout_retry() -> None:
+    """A GaugeDB connect timeout is retried; a later success is returned."""
+    import requests as _gdb_requests
+    from unittest.mock import patch as _gdb_patch
+
+    import gaugedb as gaugedb_mod
+
+    class _Resp:
+        status_code = 200
+        content = b'{"ok": true}'
+        text = '{"ok": true}'
+        headers: dict[str, str] = {}
+
+        def json(self):
+            return {"ok": True}
+
+    class _Session:
+        def __init__(self, failures):
+            self.failures = failures
+            self.calls = 0
+
+        def get(self, *args, **kwargs):
+            self.calls += 1
+            if self.calls <= self.failures:
+                raise _gdb_requests.ConnectTimeout("gaugedb timeout")
+            return _Resp()
+
+    with (
+        _gdb_patch.object(gaugedb_mod, "GAUGEDB_API_KEY", "test"),
+        _gdb_patch.object(gaugedb_mod.time, "sleep", lambda _s: None),
+    ):
+        flaky = _Session(1)
+        with _gdb_patch.object(gaugedb_mod, "_SESSION", flaky):
+            assert gaugedb_mod._request("/apps/prices") == {"ok": True}
+            assert flaky.calls == 2
+        down = _Session(3)
+        with _gdb_patch.object(gaugedb_mod, "_SESSION", down):
+            raised = False
+            try:
+                gaugedb_mod._request("/apps/prices")
+            except gaugedb_mod.GaugeDBError:
+                raised = True
+            assert raised
+            assert down.calls == 3
+
 
 def _check_vod_proxy() -> None:
     import vod_proxy
@@ -630,6 +709,7 @@ def check_core() -> None:
     _check_metrics()
     _check_vod_proxy()
     _check_rgg_land()
+    _check_gaugedb_timeout_retry()
 
     from ai_clips import (
         CHAT_LAG_SEC,
@@ -3338,6 +3418,13 @@ def check_core() -> None:
         assert len(calls) == 2, "keyless failure must not survive to the next poll"
     clear_probe_cache_for_tests()
     calls.clear()
+    with patch.object(probes_mod, "_probe_groq", _failing_probe):
+        assert evaluate_component_health("groq") == (503, b"net")
+        _age_cache_entry("groq", 503, b"net", 36.0)
+        assert evaluate_component_health("groq") == (503, b"net")
+        assert len(calls) == 2, "groq failure must not survive to the next poll"
+    clear_probe_cache_for_tests()
+    calls.clear()
     with patch.object(probes_mod, "_probe_itad", _failing_probe):
         assert evaluate_component_health("itad") == (503, b"net")
         _age_cache_entry("itad", 503, b"net")
@@ -3490,6 +3577,31 @@ def check_core() -> None:
     finally:
         probes_mod.logger.removeHandler(capture)
         probes_mod._bothub_net_failures = 0
+    clear_probe_cache_for_tests()
+
+    class _GroqResp:
+        status_code = 200
+
+    class _GroqSession:
+        def __init__(self, failures):
+            self.failures = failures
+            self.calls = 0
+
+        def get(self, *args, **kwargs):
+            self.calls += 1
+            if self.calls <= self.failures:
+                raise requests.exceptions.ConnectTimeout("connect timeout")
+            return _GroqResp()
+
+    with patch("config.GROQ_API_KEY", "test"):
+        groq_flaky = _GroqSession(1)
+        with patch.object(probes_mod, "_SESSION", groq_flaky):
+            assert probes_mod._probe_groq() == (200, b"ok")
+            assert groq_flaky.calls == 2
+        groq_down = _GroqSession(2)
+        with patch.object(probes_mod, "_SESSION", groq_down):
+            assert probes_mod._probe_groq() == (503, b"net")
+            assert groq_down.calls == 2
     clear_probe_cache_for_tests()
 
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), _HealthHandler)

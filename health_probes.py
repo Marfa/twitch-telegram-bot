@@ -19,11 +19,12 @@ logger = logging.getLogger(__name__)
 # Paid / quota APIs: reuse last result so PingZen @60s does not burn limits.
 _CACHE_TTL_SEC = 300.0
 _CACHE_LOCAL_TTL_SEC = 15.0
-# Keyless probes spend no quota, so re-measure a failure at the next poll
-# instead of reporting one transient error as a 5 minute outage.
+# Cheap-to-retry probes re-measure a failure at the next poll instead of
+# reporting one transient error as a 5 minute outage. Groq uses the same
+# short fail TTL: GET /models is not a paid generation call.
 # An entry is stamped when the probe returns, so at the next 60 s poll its
 # age is 60 s minus the probe duration. The slowest probes are
-# _probe_telegram and _probe_donationalerts: two 12 s attempts, 24 s.
+# _probe_telegram, _probe_donationalerts and _probe_groq: two 12 s attempts, 24 s.
 # Keep this below 36 s so that poll always measures again.
 _CACHE_FAIL_TTL_SEC = 30.0
 _HTTP_TIMEOUT = 12
@@ -53,7 +54,8 @@ COMPONENT_NAMES = frozenset(
     }
 )
 
-# Probes with no API key and no quota: their failures are cheap to re-check.
+# Failures that are cheap to re-measure: keyless probes, plus Groq's models list.
+# A transient connect timeout must not keep /health/c/<name> down for 5 minutes.
 _QUOTA_FREE_COMPONENTS = frozenset(
     {
         "telegram",
@@ -62,6 +64,7 @@ _QUOTA_FREE_COMPONENTS = frozenset(
         "donationalerts",
         "max",
         "webhook_delivery",
+        "groq",
     }
 )
 
@@ -356,15 +359,21 @@ def _probe_groq() -> tuple[int, bytes]:
     key = (GROQ_API_KEY or "").strip()
     if not key:
         return _na()
-    try:
-        r = _SESSION.get(
-            "https://api.groq.com/openai/v1/models",
-            headers={"Authorization": f"Bearer {key}"},
-            timeout=_HTTP_TIMEOUT,
-        )
-    except Exception:
-        logger.exception("health probe groq failed")
-        return _fail(b"net")
+    # api.groq.com connect timeouts are intermittent; one timeout is retried
+    # before the probe reports the dependency down.
+    for attempt in (1, 2):
+        try:
+            r = _SESSION.get(
+                "https://api.groq.com/openai/v1/models",
+                headers={"Authorization": f"Bearer {key}"},
+                timeout=_HTTP_TIMEOUT,
+            )
+            break
+        except Exception:
+            if attempt == 2:
+                logger.exception("health probe groq failed")
+                return _fail(b"net")
+            logger.warning("health probe groq retrying after connect failure")
     if r.status_code == 200:
         return _ok()
     return _fail(b"auth" if r.status_code in (401, 403) else b"http")

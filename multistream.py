@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 import time
 from collections import deque
 from dataclasses import dataclass
@@ -85,6 +86,18 @@ _TT_HOSTS = frozenset(
 )
 # TikTok api-live status: 4 = offline (same convention as Streamlink / TikTok web).
 _TT_STATUS_OFFLINE = 4
+# TikTok 429 is a short rate limit, not a daily quota. Pause grows per
+# consecutive 429 and stays capped so a go-live alert is delayed by minutes,
+# not by the YouTube-style 15 minute quota pause.
+_TIKTOK_429_PAUSE_SEC = float(max(30, CHECK_INTERVAL))
+_TIKTOK_429_PAUSE_CAP_SEC = 300.0
+_tiktok_lock = threading.Lock()
+_tiktok_pause_until = 0.0
+_tiktok_consecutive_429 = 0
+
+
+class TikTokRateLimited(RuntimeError):
+    """TikTok returned 429, or the pause after it is still open."""
 
 
 def error_line_looks_like_youtube(line: str) -> bool:
@@ -1202,6 +1215,29 @@ def youtube_alert_broadcast(
     }
 
 
+def _tiktok_note_ok() -> None:
+    global _tiktok_pause_until, _tiktok_consecutive_429
+    with _tiktok_lock:
+        _tiktok_pause_until = 0.0
+        _tiktok_consecutive_429 = 0
+
+
+def _tiktok_note_429() -> None:
+    global _tiktok_pause_until, _tiktok_consecutive_429
+    with _tiktok_lock:
+        _tiktok_consecutive_429 += 1
+        pause = min(
+            _TIKTOK_429_PAUSE_SEC * (2 ** (_tiktok_consecutive_429 - 1)),
+            _TIKTOK_429_PAUSE_CAP_SEC,
+        )
+        _tiktok_pause_until = time.monotonic() + pause
+    logger.warning("TikTok HTTP 429 — pausing live checks for %.0fs", pause)
+
+
+def reset_tiktok_backoff_for_tests() -> None:
+    _tiktok_note_ok()
+
+
 def _tiktok_online(unique_id: str) -> bool:
     """True if the TikTok account is currently live.
 
@@ -1215,15 +1251,24 @@ def _tiktok_online(unique_id: str) -> bool:
     uid = (unique_id or "").strip().lstrip("@")
     if not uid:
         return False
+    with _tiktok_lock:
+        paused = _tiktok_pause_until > time.monotonic()
+    if paused:
+        raise TikTokRateLimited("TikTok HTTP 429")
     resp = _SESSION.get(
         "https://www.tiktok.com/api-live/user/room/",
         params={"aid": "1988", "sourceType": "54", "uniqueId": uid},
         headers={"Referer": f"https://www.tiktok.com/@{uid}/live"},
         timeout=12,
     )
+    if resp.status_code == 429:
+        logger.warning("TikTok status HTTP 429 for %s", uid)
+        _tiktok_note_429()
+        raise TikTokRateLimited("TikTok HTTP 429")
     if resp.status_code != 200:
         logger.warning("TikTok status HTTP %s for %s", resp.status_code, uid)
         raise RuntimeError(f"TikTok HTTP {resp.status_code}")
+    _tiktok_note_ok()
     payload = resp.json()
     if not isinstance(payload, dict):
         raise RuntimeError("TikTok response is not an object")

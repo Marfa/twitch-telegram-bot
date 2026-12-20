@@ -100,6 +100,16 @@ def _request(
         try:
             resp = _SESSION.get(url, headers=headers, params=params, timeout=timeout)
         except requests.RequestException as exc:
+            # Connect/read timeouts are retried; other transport errors stay fatal.
+            if isinstance(exc, (requests.Timeout, requests.ConnectionError)) and attempt < 2:
+                logger.warning(
+                    "GaugeDB request failed path=%s attempt=%s err=%s",
+                    path,
+                    attempt + 1,
+                    exc,
+                )
+                time.sleep(1.0 + attempt)
+                continue
             logger.warning("GaugeDB request failed path=%s err=%s", path, exc)
             raise GaugeDBError(str(exc)) from exc
         if resp.status_code in (429, 503):

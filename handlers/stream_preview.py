@@ -281,10 +281,15 @@ def _external_preview_streams(db: Database) -> dict[str, dict]:
             continue
         try:
             online, stream_url = sp.external_live_state(ch)
-        except Exception:
-            logger.warning(
-                "external preview probe failed platform=%s", ch.platform, exc_info=True
-            )
+        except Exception as exc:
+            import multistream as ms
+
+            if not isinstance(exc, ms.TikTokRateLimited):
+                logger.warning(
+                    "external preview probe failed platform=%s",
+                    ch.platform,
+                    exc_info=True,
+                )
             continue
         if not online:
             continue

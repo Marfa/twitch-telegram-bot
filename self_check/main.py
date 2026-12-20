@@ -195,11 +195,13 @@ def main() -> None:
         check_multistream_parse_urls,
         check_multistream_prompt_i18n_format,
         check_multistream_status_placeholders,
+        check_tiktok_429_backoff,
         check_youtube_live_probe_quota,
         check_youtube_test_alert_uses_past_broadcast,
     )
 
     check_multistream_parse_urls()
+    check_tiktok_429_backoff()
     check_youtube_live_probe_quota()
     check_youtube_test_alert_uses_past_broadcast()
     from net_ipv4 import install_ipv4_getaddrinfo

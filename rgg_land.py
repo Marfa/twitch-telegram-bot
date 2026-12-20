@@ -76,6 +76,9 @@ _SESSION.headers.update(
 # path → (expires_at, html_or_none)
 _page_cache: dict[str, tuple[float, str | None]] = {}
 _PAGE_TTL_SEC = 180.0
+# After a timeout, retry soon. A 180 s negative cache blanks placeholders
+# for the whole poll window even when the site is already back.
+_PAGE_FAIL_TTL_SEC = 30.0
 
 # leaderboard parse → (expires_at, event, rows_by_login)
 _leaderboard_cache: tuple[float, str, dict[str, dict[str, str]]] | None = None
@@ -200,6 +203,9 @@ def _fetch_html(path: str, *, ttl: float = _PAGE_TTL_SEC) -> str | None:
             )
     except requests.RequestException as exc:
         logger.warning("RGG Land fetch failed path=%s err=%s", path, exc)
+        stale = cached[1] if cached and cached[1] else None
+        _page_cache[path] = (now + _PAGE_FAIL_TTL_SEC, stale)
+        return stale
     _page_cache[path] = (now + ttl, html)
     return html
 
@@ -333,6 +339,10 @@ def _get_leaderboard(
     ):
         return _leaderboard_cache[1], _leaderboard_cache[2]
     html = _fetch_html(GAMES_PATH, ttl=_PAGE_TTL_SEC)
+    if not html and _leaderboard_cache is not None and _leaderboard_cache[2]:
+        event, rows = _leaderboard_cache[1], _leaderboard_cache[2]
+        _leaderboard_cache = (now + _PAGE_FAIL_TTL_SEC, event, rows)
+        return event, rows
     event, rows = (_EMPTY, {})
     if html:
         event, rows = parse_leaderboard(html)
@@ -342,7 +352,8 @@ def _get_leaderboard(
                 "RGG Land leaderboard parse returned 0 rows "
                 "(season layout change?); placeholders will be empty"
             )
-    _leaderboard_cache = (now + _PAGE_TTL_SEC, event, rows)
+    fail_ttl = _PAGE_FAIL_TTL_SEC if not html else _PAGE_TTL_SEC
+    _leaderboard_cache = (now + fail_ttl, event, rows)
     return event, rows
 
 

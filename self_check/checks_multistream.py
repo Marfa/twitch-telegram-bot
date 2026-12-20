@@ -458,6 +458,53 @@ def check_youtube_live_probe_quota() -> None:
         _reset_youtube_probe()
 
 
+def check_tiktok_429_backoff() -> None:
+    """A TikTok 429 pauses further live checks instead of retrying every poll."""
+    from unittest.mock import patch
+
+    import multistream as ms
+
+    class _Resp:
+        def __init__(self, status_code, payload=None):
+            self.status_code = status_code
+            self._payload = payload or {}
+
+        def json(self):
+            return self._payload
+
+    class _Session:
+        def __init__(self, responses):
+            self.responses = list(responses)
+            self.calls = 0
+
+        def get(self, *args, **kwargs):
+            self.calls += 1
+            return self.responses.pop(0)
+
+    live = {"data": {"liveRoom": {"status": 2}}}
+    ms.reset_tiktok_backoff_for_tests()
+    fake = _Session([_Resp(429), _Resp(200, live)])
+    with patch("multistream._SESSION", fake):
+        raised = False
+        try:
+            ms._tiktok_online("someone")
+        except ms.TikTokRateLimited:
+            raised = True
+        assert raised
+        assert fake.calls == 1
+        raised = False
+        try:
+            ms._tiktok_online("someone")
+        except ms.TikTokRateLimited:
+            raised = True
+        assert raised
+        assert fake.calls == 1, "pause must skip the next TikTok request"
+        ms._tiktok_pause_until = 0.0
+        assert ms._tiktok_online("someone") is True
+        assert fake.calls == 2
+    ms.reset_tiktok_backoff_for_tests()
+
+
 def check_youtube_test_alert_uses_past_broadcast() -> None:
     """Offline YouTube test alert uses the newest past broadcast, not a later short."""
     from types import SimpleNamespace
