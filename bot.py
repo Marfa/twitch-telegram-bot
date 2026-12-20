@@ -4869,7 +4869,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 ),
                 CallbackQueryHandler(
                     receive_dest_type,
-                    pattern=r"^dest:(dm|chat|channel|group|discord|max|webhook|skip|continue|silent|silent_back|silent_continue)$",
+                    pattern=r"^dest:(dm|chat|channel|group|discord|max|vk|webhook|skip|continue|silent|silent_back|silent_continue)$",
                 ),
             ],
             DEST_STREAMER_TOPIC: [

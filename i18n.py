@@ -2399,6 +2399,11 @@ def dest_keyboard(
         ],
         [
             InlineKeyboardButton(
+                t("dest_vk", lang), callback_data="dest:vk"
+            )
+        ],
+        [
+            InlineKeyboardButton(
                 t("dest_webhook", lang), callback_data="dest:webhook"
             )
         ],

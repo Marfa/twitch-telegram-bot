@@ -1291,7 +1291,7 @@ async def _format_subs_overview_lines(
     chat_names: dict[int, str] = {}
     unique_tg: dict[int, Subscription] = {}
     for sub in subs:
-        if sub.dest_type in ("discord", "webhook", "max"):
+        if sub.dest_type in ("discord", "webhook", "max", "vk"):
             continue
         if sub.chat_id not in unique_tg:
             unique_tg[sub.chat_id] = sub
@@ -1333,6 +1333,12 @@ async def _format_subs_overview_lines(
                 )
             elif sub.dest_type == "max":
                 chat_display = dest_label("max", lang)
+            elif sub.dest_type == "vk":
+                chat_display = (
+                    f"{dest_label('vk', lang)} ({sub.chat_id})"
+                    if sub.chat_id
+                    else dest_label("vk", lang)
+                )
             else:
                 chat_display = await _resolve_chat_display_name(
                     bot, sub, cache=chat_names
@@ -5634,7 +5640,7 @@ async def _format_cart_overview_lines(
             snap, sub_id=idx, owner_id=owner_id
         )
         numbered.append((idx, item, sub))
-        if sub.dest_type in ("discord", "webhook", "max"):
+        if sub.dest_type in ("discord", "webhook", "max", "vk"):
             continue
         if sub.chat_id and sub.chat_id not in unique_tg:
             unique_tg[sub.chat_id] = sub
@@ -5668,6 +5674,12 @@ async def _format_cart_overview_lines(
                 )
             elif sub.dest_type == "max":
                 chat_display = dest_label("max", lang)
+            elif sub.dest_type == "vk":
+                chat_display = (
+                    f"{dest_label('vk', lang)} ({sub.chat_id})"
+                    if sub.chat_id
+                    else dest_label("vk", lang)
+                )
             else:
                 chat_display = await _resolve_chat_display_name(
                     bot, sub, cache=chat_names

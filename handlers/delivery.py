@@ -2223,6 +2223,169 @@ async def _send_outbound_webhook_notification(
     return True
 
 
+async def _maybe_notify_vk_delivery_failure(
+    bot,
+    db: Database,
+    sub: Subscription,
+    *,
+    reason: str,
+    paused: bool = True,
+) -> None:
+    from handlers.subscriptions import _owner_sub_number
+
+    if db.is_bot_blocked(sub.owner_id):
+        return
+    if not _delivery_fail_notice_due(sub.id):
+        return
+    lang = db.get_user_locale(sub.owner_id) or DEFAULT_LOCALE
+    notice = t(
+        "delivery_fail_notice_vk" if paused else "delivery_fail_notice_vk_soft",
+        lang,
+        sub_id=_owner_sub_number(db, sub.owner_id, sub.id),
+        twitch_username=sub.twitch_username,
+        reason=reason,
+    )
+    try:
+        await bot.send_message(
+            sub.owner_id,
+            notice,
+            reply_markup=delivery_fail_notice_keyboard(sub.id, lang),
+        )
+        _delivery_fail_notified[sub.id] = datetime.now(timezone.utc)
+    except (BadRequest, Forbidden) as notify_exc:
+        if _is_user_blocked_error(notify_exc):
+            apply_user_blocked(
+                db,
+                sub.owner_id,
+                source="delivery_fail_notice",
+                properties=_block_context(sub),
+            )
+        logger.warning(
+            "Cannot notify owner %s about VK delivery failure: %s",
+            sub.owner_id,
+            notify_exc,
+        )
+
+
+async def _send_vk_notification(
+    bot,
+    db: Database,
+    sub: Subscription,
+    text: str,
+    *,
+    alert_type: str = "live",
+    stream: dict | None = None,
+    stream_id: str = "",
+    vod_offset_seconds: int | None = None,
+    twitch: TwitchClient | None = None,
+    parse_mode: str | None = None,
+    bot_data: dict | None = None,
+    job_queue=None,
+    is_scheduled_repeat: bool = False,
+    test_send: bool = False,
+) -> bool:
+    """Send rendered alert text to a VK peer (dest_type=vk)."""
+    import html as _html
+    import re as _re
+
+    import premium as prem
+    import vk_api
+
+    await _maybe_notify_stored_template_typos(bot, db, sub)
+
+    peer = int(sub.chat_id or 0)
+    if peer <= 0 or not vk_api.configured():
+        db.pause_delivery_for_subscription(sub.id)
+        await _maybe_notify_vk_delivery_failure(
+            bot, db, sub, reason="VK peer or VK_BOT_TOKEN missing", paused=True
+        )
+        return False
+
+    # VK messages are plain text: strip template HTML tags.
+    plain = _html.unescape(_re.sub(r"<[^>]+>", "", text or ""))
+
+    try:
+        await asyncio.to_thread(vk_api.send_message, peer, plain)
+    except vk_api.VkApiError as exc:
+        # 5 = auth failed, 901/902 = user hid writes / no access to chat.
+        if exc.code in (5, 901, 902, 903, 943) or exc.status_code in (401, 403):
+            db.pause_delivery_for_subscription(sub.id)
+            await _maybe_notify_vk_delivery_failure(
+                bot, db, sub, reason=str(exc), paused=True
+            )
+        else:
+            await _maybe_notify_vk_delivery_failure(
+                bot, db, sub, reason=str(exc), paused=False
+            )
+        return False
+    except Exception as exc:
+        logger.exception("VK alert delivery failed for sub %s", sub.id)
+        await _maybe_notify_vk_delivery_failure(
+            bot, db, sub, reason=str(exc), paused=False
+        )
+        return False
+
+    if test_send:
+        return True
+    if not is_scheduled_repeat:
+        suppress_m = prem.effective_suppress_repeat_minutes(sub)
+        if suppress_m > 0:
+            db.set_notify_cooldown(sub.id, suppress_m)
+    jq = job_queue
+    if jq is None and bot_data is not None:
+        jq = bot_data.get("job_queue")
+    if (
+        alert_type == "live"
+        and not is_scheduled_repeat
+        and jq is not None
+    ):
+        from handlers.notifications import schedule_repeat_notify_jobs
+
+        schedule_repeat_notify_jobs(
+            jq,
+            db=db,
+            sub=sub,
+            stream_id=stream_id,
+        )
+
+    history_stream_id = (
+        (stream_id or "").strip()
+        or (str(stream.get("id") or "") if stream else "")
+    )
+    stream_uid = str((stream or {}).get("user_id") or "").strip()
+    history_uid = (
+        stream_uid if stream_uid.isdigit() else (sub.twitch_user_id or "")
+    )
+    try:
+        db.add_alert_delivery_log(
+            sub.owner_id,
+            subscription_id=sub.id,
+            dest_type="vk",
+            chat_id=peer,
+            message_id=None,
+            thread_id=None,
+            twitch_username=sub.twitch_username,
+            alert_type=alert_type,
+            twitch_user_id=history_uid,
+            stream_id=history_stream_id,
+        )
+    except Exception:
+        logger.exception(
+            "Failed to record VK alert delivery log for sub %s", sub.id
+        )
+    analytics.capture(
+        sub.owner_id,
+        "alert_sent",
+        {
+            "alert_type": alert_type,
+            "dest_type": "vk",
+            "subscription_id": sub.id,
+            "twitch_username": sub.twitch_username,
+        },
+    )
+    return True
+
+
 async def _maybe_notify_max_delivery_failure(
     bot,
     db: Database,
@@ -2567,11 +2730,11 @@ async def _send_notification(
                 bot, db, sub, alert_type, event_key=stream_id
             )
             return False
-    # Discord / webhook / Max destinations do not use the Telegram circuit.
+    # Discord / webhook / Max / VK destinations do not use the Telegram circuit.
     dest = getattr(sub, "dest_type", "") or ""
     if (
         not test_send
-        and dest not in ("discord", "webhook", "max")
+        and dest not in ("discord", "webhook", "max", "vk")
         and not telegram_circuit.allow_send()
     ):
         _enqueue_transport_retry_for_sub(
@@ -2618,7 +2781,7 @@ async def _send_notification(
             raise
         if (
             not test_send
-            and dest not in ("discord", "webhook", "max")
+            and dest not in ("discord", "webhook", "max", "vk")
             and telegram_circuit.is_transport_failure(exc)
         ):
             _enqueue_transport_retry_for_sub(
@@ -2743,6 +2906,29 @@ async def _send_notification_inner(
         metrics.record_alert_delivery(
             alert_type=alert_type,
             dest_type="max",
+            outcome="sent" if ok else "failed",
+        )
+        return ok
+    if sub.dest_type == "vk":
+        ok = await _send_vk_notification(
+            bot,
+            db,
+            sub,
+            text,
+            alert_type=alert_type,
+            stream=stream,
+            stream_id=stream_id,
+            vod_offset_seconds=vod_offset_seconds,
+            twitch=twitch,
+            parse_mode=parse_mode,
+            bot_data=bot_data,
+            job_queue=job_queue,
+            is_scheduled_repeat=is_scheduled_repeat,
+            test_send=test_send,
+        )
+        metrics.record_alert_delivery(
+            alert_type=alert_type,
+            dest_type="vk",
             outcome="sent" if ok else "failed",
         )
         return ok

@@ -2218,6 +2218,11 @@ class SqliteDatabase:
             pin_message = False
             delete_previous = False
             notify_delete_fail = False
+        elif dest_type == "vk":
+            # chat_id holds the VK peer id; no token stored per subscription.
+            pin_message = False
+            delete_previous = False
+            notify_delete_fail = False
         plat = (stream_platform or "twitch").strip().lower() or "twitch"
         with self._conn() as conn:
             cur = conn.execute(
@@ -2315,7 +2320,7 @@ owner_id, twitch_username, twitch_user_id,
                     str(stream_url or "").strip(),
                     int(
                         bool(disable_notification)
-                        and dest_type not in ("discord", "webhook", "max")
+                        and dest_type not in ("discord", "webhook", "max", "vk")
                     ),
                     int(bool(manual_template)),
                 ),
@@ -2375,7 +2380,7 @@ owner_id, twitch_username, twitch_user_id,
                 SELECT * FROM subscriptions
                 WHERE COALESCE(delete_previous, 0) != 0
                   AND last_message_id IS NOT NULL
-                  AND dest_type NOT IN ('dm', 'discord', 'webhook', 'max')
+                  AND dest_type NOT IN ('dm', 'discord', 'webhook', 'max', 'vk')
                   AND (
                     last_message_at IS NULL
                     OR last_message_at <= ?

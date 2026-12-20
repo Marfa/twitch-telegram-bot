@@ -702,6 +702,8 @@ def _wizard_dest_ready(data: dict) -> bool:
         return bool(str(data.get("webhook_url") or "").strip())
     if dest == "max":
         return int(data.get("pending_chat_id") or 0) != 0
+    if dest == "vk":
+        return int(data.get("pending_chat_id") or 0) != 0
     return False
 
 
@@ -3286,6 +3288,13 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
 
             await update.effective_message.reply_text(
                 t("max_setup", lang, bot=MAX_BOT_USERNAME),
+                reply_markup=_wizard(lang),
+            )
+            _set_wizard_back(context, _wz()["DEST_CHAT"])
+            return _wz()["DEST_CHAT"]
+        if dest_type == "vk":
+            await update.effective_message.reply_text(
+                t("vk_setup", lang),
                 reply_markup=_wizard(lang),
             )
             _set_wizard_back(context, _wz()["DEST_CHAT"])
@@ -5888,6 +5897,23 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         _set_wizard_back(context, _wz()["DEST_CHAT"])
         return _wz()["DEST_CHAT"]
 
+    if dest_type == "vk":
+        context.user_data["pin_message"] = False
+        context.user_data["adv_want_pin"] = False
+        context.user_data["delete_previous"] = False
+        context.user_data["notify_delete_fail"] = False
+        context.user_data["discord_webhook"] = ""
+        context.user_data["webhook_url"] = ""
+        context.user_data["webhook_secret"] = ""
+        await query.edit_message_text("✓")
+        await context.bot.send_message(
+            reply_chat_id(update),
+            t("vk_setup", lang),
+            reply_markup=_wizard(lang),
+        )
+        _set_wizard_back(context, _wz()["DEST_CHAT"])
+        return _wz()["DEST_CHAT"]
+
     if dest_type == "webhook":
         context.user_data["pin_message"] = False
         context.user_data["adv_want_pin"] = False
@@ -6686,6 +6712,8 @@ async def receive_dest_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return await _receive_discord_webhook(update, context)
     if dest_type == "max":
         return await _receive_max_link_code(update, context)
+    if dest_type == "vk":
+        return await _receive_vk_peer(update, context)
     if dest_type == "webhook":
         return await _receive_outbound_webhook(update, context)
 
@@ -6712,6 +6740,41 @@ async def receive_dest_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         thread_id=thread_id,
         expected=dest_type or "chat",
     )
+
+
+async def _receive_vk_peer(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    """Receive a VK peer id, send a test message, and continue the wizard."""
+    import vk_api
+
+    message = update.effective_message
+    lang = _user_lang(context, update.effective_user.id)
+    raw = (message.text or message.caption or "").strip()
+    peer_id = vk_api.normalize_peer_id(raw)
+    if not peer_id or not vk_api.configured():
+        await message.reply_text(t("vk_invalid_peer", lang))
+        return _wz()["DEST_CHAT"]
+    try:
+        await asyncio.to_thread(
+            vk_api.send_message, peer_id, t("vk_setup_sample", lang)
+        )
+    except Exception as exc:
+        logger.warning("VK test send failed peer=%s: %s", peer_id, exc)
+        await message.reply_text(t("vk_test_failed", lang))
+        return _wz()["DEST_CHAT"]
+
+    context.user_data["dest_type"] = "vk"
+    context.user_data["discord_webhook"] = ""
+    context.user_data["webhook_url"] = ""
+    context.user_data["webhook_secret"] = ""
+    context.user_data["pending_chat_id"] = peer_id
+    context.user_data["pending_thread_id"] = None
+    context.user_data["pin_message"] = False
+    context.user_data["adv_want_pin"] = False
+    context.user_data["delete_previous"] = False
+    context.user_data["notify_delete_fail"] = False
+    return await _continue_after_dest_bound(update, context, lang)
 
 
 async def _receive_discord_webhook(
@@ -7130,13 +7193,13 @@ async def _finish_subscription(
         return ConversationHandler.END
     delete_previous = (
         bool(data.get("delete_previous", False))
-        and dest_type not in ("dm", "webhook", "max", "unset")
+        and dest_type not in ("dm", "webhook", "max", "vk", "unset")
     )
     notify_delete_fail = delete_previous
-    # Discord / outbound webhook / Max cannot pin; keep pin off for DM too.
+    # Discord / outbound webhook / Max / VK cannot pin; keep pin off for DM too.
     pin_message = (
         bool(data.get("pin_message", False) or data.get("adv_want_pin", False))
-        and dest_type not in ("dm", "discord", "webhook", "max", "unset")
+        and dest_type not in ("dm", "discord", "webhook", "max", "vk", "unset")
     )
     disable_notification = bool(data.get("disable_notification")) and dest_type in (
         "dm",
@@ -7167,6 +7230,9 @@ async def _finish_subscription(
         # chat_id = Max peer (user_id for dm, chat_id for group/channel).
         # webhook_url holds max_destinations.public_id for kind lookup.
         thread_id = None
+    elif dest_type == "vk":
+        # chat_id = VK peer id; token is global (VK_BOT_TOKEN).
+        thread_id = None
     from alert_repeats import format_repeat_notify_minutes, parse_repeat_notify_minutes
 
     alert_type = str(data.get("alert_type") or "")
@@ -7182,12 +7248,12 @@ async def _finish_subscription(
         repeat_notify_minutes = ""
     block_overlap = (
         bool(data.get("block_overlap"))
-        and dest_type not in ("dm", "discord", "webhook", "max", "unset")
+        and dest_type not in ("dm", "discord", "webhook", "max", "vk", "unset")
         and alert_type in ("", "live")
     )
     block_repeat_when_last = (
         bool(data.get("block_repeat_when_last"))
-        and dest_type not in ("dm", "discord", "webhook", "max", "unset")
+        and dest_type not in ("dm", "discord", "webhook", "max", "vk", "unset")
         and alert_type in ("", "live")
     )
     if alert_type and alert_type != "live":
@@ -7579,6 +7645,7 @@ async def _finish_subscription(
             or (dest_type == "discord" and discord_webhook)
             or (dest_type == "webhook" and outbound_webhook_url)
             or (dest_type == "max" and int(chat_id or 0) != 0)
+            or (dest_type == "vk" and int(chat_id or 0) != 0)
         )
     ):
         # Enable paused create-draft on final save; also re-enable external dests on edit.
@@ -8006,7 +8073,7 @@ async def deliver_test_alert(
             lang,
             twitch_username=sub.twitch_username,
         )
-        if sub.dest_type in ("discord", "webhook", "max"):
+        if sub.dest_type in ("discord", "webhook", "max", "vk"):
             ok = await _send_notification(
                 context.bot,
                 db,

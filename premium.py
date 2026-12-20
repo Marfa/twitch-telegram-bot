@@ -774,7 +774,7 @@ def premium_label_suffix(dest_type: str, *, lang: str = "en") -> str:
     from i18n import t
 
     dest = (dest_type or "").strip().lower()
-    if dest in ("discord", "webhook", "max"):
+    if dest in ("discord", "webhook", "max", "vk"):
         return t("premium_label_mark_web", lang, url=PREMIUM_LABEL_SITE_URL)
     bot = (TELEGRAM_BOT_USERNAME or "twitchbot_game").lstrip("@")
     return t("premium_label_mark_tg", lang, bot=bot)

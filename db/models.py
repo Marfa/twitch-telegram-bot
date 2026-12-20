@@ -662,6 +662,9 @@ class Subscription:
         if dest == "max":
             # chat_id holds Max user_id for DM delivery.
             return int(self.chat_id or 0) != 0
+        if dest == "vk":
+            # chat_id holds the VK peer id (user or chat).
+            return int(self.chat_id or 0) != 0
         return False
 
 
@@ -883,6 +886,17 @@ def migrate_sub_fields_for_alert_type(
         out["block_overlap"] = False
         out["block_repeat_when_last"] = False
         out["discord_webhook"] = ""
+    elif dest == "vk":
+        out["thread_id"] = None
+        out["pin_message"] = False
+        out["delete_previous"] = False
+        out["notify_delete_fail"] = False
+        out["delete_other_alerts"] = False
+        out["block_overlap"] = False
+        out["block_repeat_when_last"] = False
+        out["discord_webhook"] = ""
+        out["webhook_url"] = ""
+        out["webhook_secret"] = ""
     else:
         out["discord_webhook"] = ""
         out["webhook_url"] = ""
