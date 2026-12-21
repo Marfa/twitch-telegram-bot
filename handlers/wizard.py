@@ -4724,6 +4724,32 @@ async def receive_manual_template_toggle(
         pending = context.user_data.pop("pending_manual_edit_template", None)
         if editing and pending is not None:
             return await _save_edit_template(update, context, lang, str(pending))
+        if editing:
+            owner_id = query.from_user.id
+            _persist_manual_template(context, owner_id, True)
+            if context.user_data.get("editing_defaults"):
+                from handlers.stream_defaults import reshow_defaults_after_edit
+
+                return await reshow_defaults_after_edit(update, context, lang)
+            sub_id = context.user_data.get("edit_sub_id")
+            if not sub_id:
+                context.user_data.clear()
+                return ConversationHandler.END
+            db: Database = context.application.bot_data["db"]
+            sub = db.get_subscription(int(sub_id), owner_id)
+            if not sub:
+                await context.bot.send_message(
+                    reply_chat_id(update), t("sub_not_found", lang)
+                )
+            else:
+                sub_num = _owner_sub_number(db, owner_id, int(sub_id))
+                await context.bot.send_message(
+                    reply_chat_id(update),
+                    t("edit_updated", lang, sub_id=sub_num),
+                    reply_markup=edit_updated_keyboard(int(sub_id), lang),
+                )
+            context.user_data.clear()
+            return ConversationHandler.END
         # «Ручной шаблон» включён: текст будет задаваться перед каждым
         # оповещением, поэтому шаг шаблона можно пропустить.
         context.user_data.setdefault("message_template", "")
