@@ -129,6 +129,7 @@ def _check_image_upload_fallback() -> None:
         return {"ok": True}
 
     with (
+        patch.object(max_bot, "ensure_max_ready_for_send", return_value=True),
         patch.object(max_bot.max_api, "send_message", side_effect=_send),
         patch.object(
             max_bot.max_api,
@@ -426,7 +427,10 @@ def _check_crud_and_ingest() -> None:
         sig = sign_body(raw, plain)
         headers = {SIGNATURE_HEADER: sig, DELIVERY_ID_HEADER: "deliv-1"}
 
-        with patch.object(max_bot.max_api, "send_message", return_value={"ok": True}) as send:
+        with (
+            patch.object(max_bot, "ensure_max_ready_for_send", return_value=True),
+            patch.object(max_bot.max_api, "send_message", return_value={"ok": True}) as send,
+        ):
             status, body = max_bot.handle_ingest_post(
                 "pubTestId123456", headers=headers, body=raw
             )
@@ -443,7 +447,10 @@ def _check_crud_and_ingest() -> None:
             assert send.call_args.kwargs.get("disable_link_preview") is True
 
         # Idempotent second delivery
-        with patch.object(max_bot.max_api, "send_message", return_value={"ok": True}) as send2:
+        with (
+            patch.object(max_bot, "ensure_max_ready_for_send", return_value=True),
+            patch.object(max_bot.max_api, "send_message", return_value={"ok": True}) as send2,
+        ):
             status2, _ = max_bot.handle_ingest_post(
                 "pubTestId123456", headers=headers, body=raw
             )

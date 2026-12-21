@@ -12,6 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Need history so Max-suite gate can diff against base / HEAD~1.
+          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -21,4 +24,7 @@ jobs:
         # Vendored agent skills (e.g. Cloudflare security-audit omp-source @tool) are not bot runtime.
         run: ruff check --select F821 --exclude .venv --exclude .agents/skills .
       - name: Run self_check
+        env:
+          # push: before SHA; pull_request: base branch tip. Empty/null → HEAD~1 fallback.
+          SELF_CHECK_GIT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python -m self_check

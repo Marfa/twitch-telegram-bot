@@ -1531,7 +1531,11 @@ async def _smoke_premium_and_menus(db) -> None:
 
     update = _msg_update(_ADMIN_UID)
     ctx = _ctx(application)
-    with patch("handlers.admin_stats._can_use_admin_tools", return_value=True):
+    with (
+        patch("handlers.admin_stats._can_use_admin_tools", return_value=True),
+        # Live Max autopick hangs self_check when laptop .env has MAX_*.
+        patch("max_bot.fetch_official_channel_subscribers", return_value=42),
+    ):
         await admin_show_stats(update, ctx)
     application.bot.send_message.assert_awaited()
 
