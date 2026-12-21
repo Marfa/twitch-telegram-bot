@@ -6235,7 +6235,7 @@ async def _scenario_wizard_save_draft(db) -> None:
     assert created and created[-1].enabled is False
     assert created[-1].dest_type == "unset"
     assert not created[-1].destination_ready()
-    draft_text = t("setup_draft_saved", "ru", sub_id=1, twitch_username="draftchan", dest="x")
+    draft_text = t("setup_draft_saved", "ru", sub_id=1, platform="Twitch", twitch_username="draftchan", dest="x")
     sent = [
         str(c.args[1] if len(c.args) > 1 else c.kwargs.get("text") or "")
         for c in bot.send_message.await_args_list
