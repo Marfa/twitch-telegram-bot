@@ -1674,7 +1674,7 @@
   "dest_label_max": "Max",
   "dest_vk": "🟦 A VK",
   "dest_label_vk": "VK",
-  "vk_setup": "Las alertas de inicio de stream se publicarán en el muro de tu comunidad VK.\n\nCrea un token de acceso de la comunidad. Solo está disponible en ordenador. Abre la comunidad → en el menú de la derecha, «Gestión» → en la lista de la izquierda, «Trabajo con API» (está al mismo nivel que «Configuración», no dentro de ella) → pestaña «Tokens de acceso» → «Crear token». Marca el permiso «Gestión del muro» (wall) y copia el token.\n\nEnvía el token aquí. El bot encuentra tu comunidad por el token y publica una entrada de prueba en su muro.",
+  "vk_setup": "Las alertas de inicio de stream se publicarán en el muro de tu comunidad VK.\n\nCrea un token de acceso de la comunidad. Solo está disponible en ordenador. Abre la comunidad → en el menú de la derecha, «Gestión» → «Avanzado» → «Trabajo con API» → pestaña «Tokens de acceso» → «Crear token». Marca solo el permiso «Permitir que la aplicación acceda al muro de la comunidad» y copia el token; los demás permisos no son necesarios.\n\nEnvía el token aquí. El bot encuentra tu comunidad por el token y publica una entrada de prueba en su muro.",
   "vk_invalid_token": "Envía un token de acceso de la comunidad VK. Empieza por vk1.a. y tiene más de 40 caracteres.",
   "vk_setup_sample": "✅ Configuración de VK completada.\nLas alertas de inicio de stream aparecerán en el muro de esta comunidad.",
   "vk_test_failed": "No se ha podido publicar la entrada. Comprueba que el token pertenece a la comunidad, tiene el permiso «Gestión del muro» (wall) y que la publicación en el muro está activada.",

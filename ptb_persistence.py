@@ -88,9 +88,3 @@ class ScrubbingPicklePersistence(PicklePersistence):
         if not _may_write_persistence():
             return
         await super().flush()
-
-    async def refresh_user_data(self, user_id: int, user_data: dict) -> None:
-        # Drop secrets if an older pickle somehow still has them.
-        for key in USER_DATA_SECRET_KEYS:
-            user_data.pop(key, None)
-        await super().refresh_user_data(user_id, user_data)

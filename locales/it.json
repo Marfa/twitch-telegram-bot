@@ -1642,7 +1642,7 @@
   "dest_label_max": "Max",
   "dest_vk": "🟦 Su VK",
   "dest_label_vk": "VK",
-  "vk_setup": "Gli avvisi di inizio streaming saranno pubblicati sulla bacheca della tua community VK.\n\nCrea un token di accesso della community. Disponibile solo da computer. Apri la community → nel menu a destra, «Gestione» → nell'elenco a sinistra, «Lavoro con API» (è allo stesso livello di «Impostazioni», non al suo interno) → scheda «Token di accesso» → «Crea token». Seleziona il permesso \"Gestione bacheca\" (wall) e copia il token.\n\nInvia qui il token. Il bot trova la tua community dal token e pubblica un post di prova sulla sua bacheca.",
+  "vk_setup": "Gli avvisi di inizio streaming saranno pubblicati sulla bacheca della tua community VK.\n\nCrea un token di accesso della community. Disponibile solo da computer. Apri la community → nel menu a destra, «Gestione» → «Avanzate» → «Lavoro con API» → scheda «Token di accesso» → «Crea token». Seleziona solo il permesso «Consenti all'app di accedere alla bacheca della community» e copia il token; gli altri permessi non sono necessari.\n\nInvia qui il token. Il bot trova la tua community dal token e pubblica un post di prova sulla sua bacheca.",
   "vk_invalid_token": "Invia un token di accesso della community VK. Inizia con vk1.a. e contiene più di 40 caratteri.",
   "vk_setup_sample": "✅ Configurazione VK completata.\nGli avvisi di inizio streaming appariranno sulla bacheca di questa community.",
   "vk_test_failed": "Impossibile pubblicare il post. Controlla che il token appartenga alla community, abbia il permesso \"Gestione bacheca\" (wall) e che la pubblicazione sulla bacheca sia attiva.",

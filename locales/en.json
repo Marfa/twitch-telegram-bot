@@ -1674,7 +1674,7 @@
   "dest_label_max": "Max",
   "dest_vk": "🟦 To VK",
   "dest_label_vk": "VK",
-  "vk_setup": "Live-start alerts will be posted to your VK community wall.\n\nCreate a community access token. Available on a computer only. Open the community → in the menu on the right click «Manage» → in the left list click «API usage» (it is on the same level as «Settings», not inside it) → the «Access tokens» tab → «Create token». Tick the \"Wall\" (wall) permission and copy the key.\n\nSend the key here. The bot finds your community by the key and posts a test record on its wall.",
+  "vk_setup": "Live-start alerts will be posted to your VK community wall.\n\nCreate a community access token. Available on a computer only. Open the community → in the menu on the right click «Manage» → «Advanced» → «API usage» → the «Access tokens» tab → «Create token». Tick only the \"Allow the application to access the community wall\" permission and copy the key — the other permissions are not needed.\n\nSend the key here. The bot finds your community by the key and posts a test record on its wall.",
   "vk_invalid_token": "Send a VK community access token. It starts with vk1.a. and is longer than 40 characters.",
   "vk_setup_sample": "✅ VK setup completed.\nLive-start alerts will appear on this community wall.",
   "vk_test_failed": "Could not publish the post. Check that the access token belongs to the community, has the \"Wall\" (wall) permission, and that wall posting is enabled.",
