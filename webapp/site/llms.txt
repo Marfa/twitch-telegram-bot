@@ -1,0 +1,73 @@
+# Twitch X Telegram
+
+> Twitch X Telegram is a Telegram bot that sends stream alerts for Twitch and other platforms (YouTube Live, TikTok, VK Play Live, GoodGame, Kick) to Telegram DM, channels and groups, Discord, Max, or your own HTTPS webhook. Free plan for stream-start alerts; Premium and à la carte features are paid in Telegram Stars.
+
+The bot is made by Marfa and is not affiliated with Twitch. Users configure alerts in a private chat with the bot. The site is available in Russian, English, Ukrainian, Italian, and Spanish (`?lang=ru|en|uk|it|es`; Russian is the default on the homepage, English is the default on documentation pages).
+
+Bot: [@twitchbot_game](https://t.me/twitchbot_game) (mirror: [@twitch2telegram_bot](https://t.me/twitch2telegram_bot))
+
+## Key pages
+
+- [Home](https://twitchbot.games/): product overview, comparison with alternatives, links to the bot.
+- [Features](https://twitchbot.games/features): alert types, Twitch Drops, destinations, settings and sync, history, schedule, stream chat, AI clips.
+- [Pricing](https://twitchbot.games/pricing): free plan, Premium plans in Telegram Stars, à la carte add-ons, channel advertising.
+- [Guide](https://twitchbot.games/guide): full user manual — first launch, menus, alert wizard, import and sync, subscriptions, history, schedule, chat, AI clips, Proxy VOD, commands, free-plan limits.
+- [Webhook docs](https://twitchbot.games/webhook): outbound webhook contract — HTTPS POST JSON, HMAC-SHA256 signature (`X-Bot-Signature`), delivery id, payload schema, retry and security rules.
+- [Placeholders](https://twitchbot.games/placeholders): template variables by section and platform.
+- [Privacy](https://twitchbot.games/privacy): privacy policy.
+- [Status](https://pingzen.dev/status/twitchbot): bot availability.
+- [GitHub](https://github.com/Marfa/twitch-telegram-bot): source repository.
+
+## Alert types
+
+- Stream start (free)
+- Category change (Premium)
+- Upcoming stream from Twitch schedule (Premium)
+- Stream end (Premium)
+- New Drops campaigns (Premium)
+- Game alert by Twitch category and filters (free)
+- Game release alerts via IGDB (free up to the shared cap of 5 active alerts)
+- Game giveaways and discounts via GamerPower and IsThereAnyDeal (free up to the shared cap of 5 active alerts)
+- Follow / Unfollow monitoring on your Twitch channel (Premium)
+
+## Destinations
+
+Private Telegram chat, Telegram channel or group (with topics), Discord Incoming Webhook, Max DMs, or your own HTTPS JSON webhook with HMAC-SHA256.
+
+## Pricing (Telegram Stars)
+
+- Free: up to 5 active alerts, stream-start type, DM / channel / Discord / Max / webhook destinations, 7-day alert history.
+- Premium à la carte: from 20 Stars per month.
+- Premium full plan: 100 Stars per month, 1000 Stars per year, 2000 Stars lifetime.
+- Channel advertising for streamers: 300 Stars per month.
+- Prices and checkout are in the bot. USD and RUB amounts on the site are approximate guides, not fixed rates.
+
+## Other features
+
+- Twitch follow import and optional auto-sync
+- Templates with placeholders, message buttons, topic support
+- Alert history: 7 days free, 60 days on Premium
+- Twitch schedule tools: weekly schedule as text, day slots, vacation mode, publish to Twitch
+- Stream chat Mini App: read and send Twitch chat from Telegram (free, no daily cap)
+- AI clips from Twitch VODs: up to 5 moments, native Twitch clips, optional auto mode and compilation (Premium / à la carte)
+- Proxy VOD: watch public Twitch VODs through the bot server when Twitch is unavailable in your country (Premium / à la carte)
+- Two-factor-style checks: Twitch OAuth is used for import, follow monitoring, clips, channel stats, and collab features
+
+## Articles (Russian)
+
+- [How to create Twitch clips from VODs with AI](https://twitchbot.games/blog/kak-sozdavat-ai-klipy-iz-vod-twitch?lang=ru)
+- [How to track Twitch Follow and Unfollow](https://twitchbot.games/blog/kak-otsledivat-follow-unfollow-twitch?lang=ru)
+- [How to track game discounts by platform and percent](https://twitchbot.games/blog/kak-otsledivat-skidki-na-igry?lang=ru)
+- [Clipjack: vertical GTA VI clips for Shorts and X](https://twitchbot.games/blog/clipjack-gta6-klipy?lang=ru)
+- [How to track game release dates](https://twitchbot.games/blog/kak-otsledivat-vyhod-relizov-igr?lang=ru)
+- [GTA 6 Life companion app](https://twitchbot.games/blog/gta6-life-prilozhenie-kompanon?lang=ru)
+- [How to learn about Twitch Drops through the bot](https://twitchbot.games/blog/kak-uznat-o-twitch-drops-cherez-bota?lang=ru)
+- [How to manage your Twitch schedule through the bot](https://twitchbot.games/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota?lang=ru)
+- [How viewers can get stream alerts only for chosen games](https://twitchbot.games/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah?lang=ru)
+- [How streamers can notify viewers about upcoming streams](https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru)
+
+## Optional
+
+- [Sitemap](https://twitchbot.games/sitemap.xml)
+- [Robots](https://twitchbot.games/robots.txt)
+- Contact: [@immarfa](https://t.me/immarfa), biz@themarfa.name

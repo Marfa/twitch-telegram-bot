@@ -1923,7 +1923,7 @@ def _try_serve_clip_compilation(handler: BaseHTTPRequestHandler, path: str) -> b
 
 
 def _try_serve_site_static(handler: BaseHTTPRequestHandler, path: str) -> bool:
-    """Serve /site/*, /assets/*, favicon, sitemap, robots. True if handled."""
+    """Serve /site/*, /assets/*, favicon, sitemap, robots, llms.txt. True if handled."""
     import web_site
 
     if path == "/favicon.ico":
@@ -1946,6 +1946,17 @@ def _try_serve_site_static(handler: BaseHTTPRequestHandler, path: str) -> bool:
         return True
     if path == "/robots.txt":
         body = web_site.robots_bytes()
+        if body is None:
+            return False
+        _send_bytes(
+            handler,
+            body,
+            content_type="text/plain; charset=utf-8",
+            cache_control="public, max-age=3600",
+        )
+        return True
+    if path == "/llms.txt":
+        body = web_site.llms_txt_bytes()
         if body is None:
             return False
         _send_bytes(

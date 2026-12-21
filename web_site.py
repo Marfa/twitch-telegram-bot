@@ -1835,6 +1835,11 @@ def robots_bytes() -> bytes | None:
     return None if got is None else got[0]
 
 
+def llms_txt_bytes() -> bytes | None:
+    got = read_site_file("llms.txt")
+    return None if got is None else got[0]
+
+
 _LEADING_H1_RE = re.compile(r"^\s*<h1\b[^>]*>.*?</h1>\s*", re.IGNORECASE | re.DOTALL)
 
 

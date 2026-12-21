@@ -7,3 +7,4 @@ Disallow: /hooks/
 Disallow: /app/
 
 Sitemap: https://twitchbot.games/sitemap.xml
+# LLM context file: https://twitchbot.games/llms.txt
