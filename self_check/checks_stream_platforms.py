@@ -377,7 +377,7 @@ def check_external_alert_caps_and_youtube_fields() -> None:
     from pathlib import Path
     from unittest.mock import patch
 
-    from i18n import SUPPORTED_LOCALES, image_ask_keyboard, t as tr
+    from i18n import SUPPORTED_LOCALES, image_ask_keyboard, image_cover_prompt, t as tr
     import stream_platforms as sp
 
     assert sp.EXTERNAL_PREVIEW_PLATFORMS == frozenset({"youtube", "kick", "vkplay"})
@@ -408,6 +408,45 @@ def check_external_alert_caps_and_youtube_fields() -> None:
     tiktok_kb = image_ask_keyboard("ru", own_only=True)
     tiktok_labels = [btn.text for row in tiktok_kb.inline_keyboard for btn in row]
     assert not any("Превью стрима" in label for label in tiktok_labels), tiktok_labels
+
+    twitch_prompt = image_cover_prompt("ru", platform_label="Twitch")
+    assert "(Twitch)" in twitch_prompt and "IGDB / Twitch" in twitch_prompt, twitch_prompt
+    assert "Gif-превью" in twitch_prompt and "Видео-превью" in twitch_prompt, twitch_prompt
+
+    yt_prompt = image_cover_prompt(
+        "ru",
+        platform_label="YouTube",
+        allow_stream_preview=True,
+        allow_capture_preview=False,
+        allow_game_cover=False,
+    )
+    assert "(YouTube)" in yt_prompt and "Twitch" not in yt_prompt, yt_prompt
+    assert "Превью стрима" in yt_prompt and "Своя обложка" in yt_prompt, yt_prompt
+    assert "Gif-превью" not in yt_prompt and "Обложка игры" not in yt_prompt, yt_prompt
+    assert "ИИ изображение" not in yt_prompt, yt_prompt
+
+    kick_prompt = image_cover_prompt(
+        "ru",
+        platform_label="Kick",
+        allow_stream_preview=True,
+        allow_capture_preview=False,
+        allow_game_cover=True,
+    )
+    assert "(Kick)" in kick_prompt and "IGDB / Kick" in kick_prompt, kick_prompt
+    assert "Twitch" not in kick_prompt, kick_prompt
+    assert "Gif-превью" not in kick_prompt, kick_prompt
+    assert "Обложка игры" in kick_prompt and "ИИ изображение" in kick_prompt, kick_prompt
+
+    tiktok_prompt = image_cover_prompt(
+        "ru",
+        platform_label="TikTok",
+        allow_stream_preview=False,
+        allow_capture_preview=False,
+        allow_game_cover=False,
+    )
+    assert "Своя обложка" in tiktok_prompt, tiktok_prompt
+    assert "Превью стрима" not in tiktok_prompt, tiktok_prompt
+    assert "Twitch" not in tiktok_prompt, tiktok_prompt
 
     for loc in SUPPORTED_LOCALES:
         body = tr("placeholders_page_body", loc)

@@ -4161,6 +4161,33 @@ def collab_notify_mode_keyboard(
     )
 
 
+def image_cover_prompt(
+    lang: str,
+    *,
+    platform_label: str,
+    has_image: bool = False,
+    allow_stream_preview: bool = True,
+    allow_capture_preview: bool = True,
+    allow_game_cover: bool = True,
+) -> str:
+    """Cover-step copy: only options this platform can deliver."""
+    bullets: list[str] = []
+    if allow_stream_preview:
+        bullets.append(t("image_ask_line_preview", lang, platform=platform_label))
+    if allow_capture_preview:
+        bullets.append(t("image_ask_line_gif", lang))
+        bullets.append(t("image_ask_line_video", lang))
+    if allow_game_cover:
+        bullets.append(t("image_ask_line_game", lang, platform=platform_label))
+        bullets.append(t("image_ask_line_ai", lang))
+    bullets.append(t("image_ask_line_own", lang))
+    bullets.append(
+        t("image_ask_line_edit_end" if has_image else "image_ask_line_next", lang)
+    )
+    title = t("edit_image_prompt" if has_image else "image_ask", lang)
+    return title + "\n\n" + "\n".join(bullets)
+
+
 def image_ask_keyboard(
     lang: str,
     *,

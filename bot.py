@@ -565,6 +565,7 @@ from handlers.wizard import (
     _GATE_FEATURE_LABEL,
     _LIVE_ADDON_CLEAR_KEYS,
     _image_step_keyboard,
+    _image_step_prompt,
     _continue_after_delay,
     _delete_old_prompt_text,
     _finish_subscription,
@@ -1538,7 +1539,7 @@ async def start_edit_image(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     await query.edit_message_text("✓")
     await context.bot.send_message(
         query.from_user.id,
-        t("edit_image_prompt", lang) if has_image else t("image_ask", lang),
+        _image_step_prompt(context, lang, has_image=has_image),
         reply_markup=_image_step_keyboard(
             context,
             lang,

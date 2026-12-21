@@ -67,6 +67,7 @@ from i18n import (
     dest_streamer_topic_keyboard,
     advanced_options_keyboard,
     ignore_keywords_keyboard,
+    image_cover_prompt,
     image_edit_keyboard,
     image_position_keyboard,
     is_menu_button,
@@ -1447,7 +1448,7 @@ async def _go_image_ask_prompt(update: Update, context: ContextTypes.DEFAULT_TYP
     has_image = bool(
         context.user_data.get("edit_sub_id") and context.user_data.get("edit_has_image")
     )
-    prompt = t("edit_image_prompt", lang) if has_image else t("image_ask", lang)
+    prompt = _image_step_prompt(context, lang, has_image=has_image)
     fid = context.user_data.get("image_file_id")
     markup = _image_step_keyboard(context, lang, has_image=has_image, fid=fid)
     if update.callback_query:
@@ -2873,6 +2874,34 @@ def _external_image_caps(context: ContextTypes.DEFAULT_TYPE) -> tuple[bool, bool
     return (
         plat in sp.EXTERNAL_PREVIEW_PLATFORMS,
         plat in sp.EXTERNAL_COVER_PLATFORMS,
+    )
+
+
+def _platform_label(platform: str | None, lang: str) -> str:
+    plat = str(platform or "twitch").strip().lower()
+    if plat in ("", "twitch", "twitch_team"):
+        return t("platform_twitch", lang)
+    return t(f"platform_{plat}", lang)
+
+
+def _stream_platform_label(context: ContextTypes.DEFAULT_TYPE, lang: str) -> str:
+    return _platform_label(str(context.user_data.get("stream_platform") or "twitch"), lang)
+
+
+def _image_step_prompt(
+    context: ContextTypes.DEFAULT_TYPE, lang: str, *, has_image: bool
+) -> str:
+    own_only = _is_external_wizard(context)
+    allow_preview, allow_cover = (
+        _external_image_caps(context) if own_only else (True, True)
+    )
+    return image_cover_prompt(
+        lang,
+        platform_label=_stream_platform_label(context, lang),
+        has_image=has_image,
+        allow_stream_preview=allow_preview,
+        allow_capture_preview=not own_only,
+        allow_game_cover=allow_cover,
     )
 
 
@@ -5376,6 +5405,7 @@ async def receive_schedule_live_add(
             "setup_schedule_only_done",
             lang,
             sub_id=user_sub_num,
+            platform=_platform_label(getattr(sub, "stream_platform", None), lang),
             twitch_username=sub.twitch_username,
             schedule_reminder_note=t(
                 "schedule_reminder_yes_note", lang, minutes=remind
@@ -7769,6 +7799,7 @@ async def _finish_subscription(
             "setup_draft_saved",
             lang,
             sub_id=user_sub_num,
+            platform=_platform_label(data.get("stream_platform"), lang),
             twitch_username=data["twitch_username"],
             dest=dest_label(dest_type, lang),
         )
@@ -7852,6 +7883,7 @@ async def _finish_subscription(
             "setup_schedule_only_done",
             lang,
             sub_id=user_sub_num,
+            platform=_platform_label(data.get("stream_platform"), lang),
             twitch_username=data["twitch_username"],
             schedule_reminder_note=t(
                 "schedule_reminder_yes_note", lang, minutes=remind
@@ -7949,6 +7981,7 @@ async def _finish_subscription(
             "setup_done",
             lang,
             sub_id=user_sub_num,
+            platform=_platform_label(data.get("stream_platform"), lang),
             twitch_username=data["twitch_username"],
             dest=dest_label(dest_type, lang),
             thread_note=thread_note,

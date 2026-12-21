@@ -231,6 +231,9 @@ def format_stream_thumbnail_url(
     thumb = str(thumbnail_template or "").strip()
     if not thumb:
         return None
+    has_template = any(
+        tok in thumb for tok in ("%{width}", "%{height}", "{width}", "{height}")
+    )
     w, h = str(int(width)), str(int(height))
     url = (
         thumb.replace("%{width}", w)
@@ -238,7 +241,9 @@ def format_stream_thumbnail_url(
         .replace("{width}", w)
         .replace("{height}", h)
     )
-    if cache_bust:
+    # Only Twitch's fixed URL template needs a query bust. External snapshot URLs
+    # (Kick rejects any query with HTTP 400) must stay exactly as returned.
+    if cache_bust and has_template:
         sep = "&" if "?" in url else "?"
         url = f"{url}{sep}t={int(time.time())}"
     return url

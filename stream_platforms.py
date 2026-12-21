@@ -270,6 +270,44 @@ def _viewer_count(value) -> int | None:
         return None
 
 
+def kick_web_channel_snapshot(slug: str) -> dict:
+    """Public Kick web API v2 channel snapshot (id, livestream, …)."""
+    name = (slug or "").strip()
+    if not name:
+        return {}
+    try:
+        resp = _SESSION.get(
+            f"https://kick.com/api/v2/channels/{name}",
+            headers={
+                "Accept": "application/json",
+                "Referer": f"https://kick.com/{name}",
+            },
+            timeout=12,
+        )
+    except Exception:
+        logger.warning("Kick web channel lookup failed slug=%s", name, exc_info=True)
+        return {}
+    if resp.status_code != 200:
+        return {}
+    data = resp.json()
+    return data if isinstance(data, dict) else {}
+
+
+def kick_web_thumbnail_url(slug: str, snapshot: dict | None = None) -> str:
+    """Live frame that the Kick player uses (stream.thumbnail is null/broken)."""
+    data = snapshot if isinstance(snapshot, dict) and snapshot else kick_web_channel_snapshot(slug)
+    live = data.get("livestream") if isinstance(data, dict) else None
+    channel_id = str((data or {}).get("id") or "").strip()
+    if not isinstance(live, dict) or not channel_id.isdigit():
+        return ""
+    return f"https://web.kick.com/api/v1/channels/{channel_id}/thumbnail.jpeg"
+
+
+def _kick_thumbnail_is_placeholder(url: str) -> bool:
+    raw = (url or "").strip().lower()
+    return not raw or "default-thumbnail-pictures" in raw or "/default" in raw
+
+
 def kick_channel_info(slug: str) -> dict:
     """Official Kick channel snapshot. Empty dict when the slug is unknown."""
     name = (slug or "").strip()
@@ -314,6 +352,10 @@ def kick_channel_info(slug: str) -> dict:
         "thumbnail_url": _http_media_url(stream.get("thumbnail")),
         "language": str(stream.get("language") or "").strip(),
     }
+    if info["online"] and _kick_thumbnail_is_placeholder(info["thumbnail_url"]):
+        web_thumb = kick_web_thumbnail_url(name)
+        if web_thumb:
+            info["thumbnail_url"] = web_thumb
     viewers = _viewer_count(stream.get("viewer_count"))
     if viewers is not None:
         info["viewer_count"] = viewers
@@ -497,6 +539,25 @@ def enrich_external_live_stream(ch: MultistreamChannel, stream: dict) -> dict:
     filled = None
     if ch.platform == "kick":
         filled = kick_stream_payload(ch)
+        if not filled:
+            web = kick_web_channel_snapshot(ch.channel_id)
+            live = web.get("livestream") if isinstance(web, dict) else None
+            if isinstance(live, dict) and live:
+                category = (
+                    live.get("category")
+                    if isinstance(live.get("category"), dict)
+                    else {}
+                )
+                filled = {
+                    "title": str(live.get("session_title") or "").strip(),
+                    "game_name": str(
+                        category.get("name") or live.get("category_name") or ""
+                    ).strip(),
+                    "thumbnail_url": kick_web_thumbnail_url(ch.channel_id, web),
+                }
+                viewers = _viewer_count(live.get("viewer_count"))
+                if viewers is not None:
+                    filled["viewer_count"] = viewers
     elif ch.platform == "vkplay":
         filled = vkplay_stream_payload(ch, allow_past=False)
     if not filled:

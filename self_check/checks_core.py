@@ -1737,6 +1737,14 @@ def check_core() -> None:
         )
         == "https://static-cdn.jtvnw.net/cf_vods/x/thumb/thumb0-1280x720.jpg"
     )
+    # Kick rejects query strings (HTTP 400): literal snapshot URLs stay intact.
+    assert (
+        format_stream_thumbnail_url(
+            "https://web.kick.com/api/v1/channels/123/thumbnail.jpeg",
+            cache_bust=True,
+        )
+        == "https://web.kick.com/api/v1/channels/123/thumbnail.jpeg"
+    )
     assert isinstance(video_preview_ready(), bool)
     assert isinstance(placeholder_preview_ready(), bool)
     assert preview_dir().name == "stream_preview"
@@ -4824,6 +4832,15 @@ def check_core() -> None:
         assert tr("sync_unfollow_yes", loc)
         assert tr("sync_unfollow_no", loc)
         assert tr("image_ask", loc)
+        assert tr("image_ask_line_preview", loc, platform="YouTube")
+        assert tr("image_ask_line_gif", loc)
+        assert tr("image_ask_line_video", loc)
+        assert tr("image_ask_line_game", loc, platform="Kick")
+        assert tr("image_ask_line_ai", loc)
+        assert tr("image_ask_line_own", loc)
+        assert tr("image_ask_line_next", loc)
+        assert tr("image_ask_line_edit_end", loc)
+        assert tr("platform_twitch", loc)
         assert tr("image_add", loc)
         assert tr("image_stream_preview", loc)
         assert tr("image_stream_preview_note", loc)
@@ -4904,7 +4921,8 @@ def check_core() -> None:
         assert all(p >= 0 for p in fb_pos), (loc, fb_pos)
         assert fb_pos == sorted(fb_pos), (loc, fb_pos)
         assert tr("schedule_live_add_prompt", loc)
-        assert tr("setup_schedule_only_done", loc, sub_id=1, twitch_username="x", schedule_reminder_note="r", dest="d", thread_note="")
+        assert tr("setup_schedule_only_done", loc, sub_id=1, platform="Kick", twitch_username="x", schedule_reminder_note="r", dest="d", thread_note="")
+        assert "Kick" in tr("setup_schedule_only_done", loc, sub_id=1, platform="Kick", twitch_username="x", schedule_reminder_note="r", dest="d", thread_note="")
         assert tr("alert_type_prompt", loc)
         assert tr("alert_type_live", loc)
         assert tr("alert_type_category", loc)
@@ -4970,6 +4988,7 @@ def check_core() -> None:
             "setup_done",
             loc,
             sub_id=1,
+            platform="YouTube",
             twitch_username="x",
             image_note="",
             ignore_keywords_note="",
@@ -4988,6 +5007,7 @@ def check_core() -> None:
         )
         assert "ALERT_NOTE_OK" in done
         assert "<b>" in done
+        assert "YouTube" in done
         assert tr("pin_yes", loc)
         assert tr("pin_no", loc)
         assert tr("sub_list_pin_yes", loc)
@@ -5824,6 +5844,7 @@ def _check_streamer_telegram_links() -> None:
             "setup_done",
             "ru",
             sub_id=1,
+            platform="Twitch",
             twitch_username="chelovekgleb",
             image_note="",
             ignore_keywords_note="",
