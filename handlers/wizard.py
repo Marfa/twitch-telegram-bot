@@ -5900,8 +5900,8 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if dest_type == "vk":
         import vk_api
 
-        if not vk_api.configured():
-            # Feature is hidden until VK_BOT_TOKEN is set.
+        if not vk_api.configured() or lang == "uk":
+            # Feature is hidden until VK_BOT_TOKEN is set, and for Ukrainian locale.
             return await _go_dest_prompt(update, context, lang)
         context.user_data["pin_message"] = False
         context.user_data["adv_want_pin"] = False
