@@ -1665,7 +1665,7 @@
   "dest_label_max": "Max",
   "dest_vk": "🟦 A VK",
   "dest_label_vk": "VK",
-  "vk_setup": "Las alertas se enviarán a VK (mensaje privado o chat de la comunidad).\n\nEnvía el peer_id numérico: id de usuario VK (p. ej. 123456789) o id de chat (p. ej. 2000000001).\n\nEl bot enviará un mensaje de prueba. El usuario debe permitir los mensajes de la comunidad VK. Las funciones «Fijar» y «Eliminar anterior» no están disponibles en VK.",
+  "vk_setup": "Las alertas se enviarán a VK (mensaje privado o chat de la comunidad).\n\nEnvía el peer_id numérico: id de usuario VK (p. ej. 123456789) o id de chat (p. ej. 2000000001). Un enlace como vk.com/immarfa no sirve: hace falta un número.\n\nPrimero permite los mensajes de la comunidad VK: escribe un mensaje a la comunidad https://vk.com/twitchxtelegram o pulsa \"Permitir mensajes\" en el diálogo. Si no, VK devuelve un error y el mensaje no llega.\n\nEl bot enviará un mensaje de prueba. Las funciones «Fijar» y «Eliminar anterior» no están disponibles en VK.",
   "vk_invalid_peer": "Se necesita un peer_id numérico de VK (id de usuario o de chat). Comprueba también que VK_BOT_TOKEN esté configurado.",
   "vk_setup_sample": "✅ Configuración de VK completada.\nLas alertas se enviarán a este chat de VK.",
   "vk_test_failed": "No se ha podido enviar un mensaje de prueba a VK. Comprueba el peer_id, los permisos del token y que el destinatario permita mensajes de la comunidad.",

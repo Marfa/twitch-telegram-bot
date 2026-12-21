@@ -3293,12 +3293,8 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
             _set_wizard_back(context, _wz()["DEST_CHAT"])
             return _wz()["DEST_CHAT"]
         if dest_type == "vk":
-            await update.effective_message.reply_text(
-                t("vk_setup", lang),
-                reply_markup=_wizard(lang),
-            )
-            _set_wizard_back(context, _wz()["DEST_CHAT"])
-            return _wz()["DEST_CHAT"]
+            # VK destination is disabled for users.
+            return await _go_dest_prompt(update, context, lang)
         if dest_type == "webhook":
             await update.effective_message.reply_text(
                 webhook_setup_html(lang),
@@ -5898,26 +5894,8 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return _wz()["DEST_CHAT"]
 
     if dest_type == "vk":
-        import vk_api
-
-        if not vk_api.configured() or lang == "uk":
-            # Feature is hidden until VK_BOT_TOKEN is set, and for Ukrainian locale.
-            return await _go_dest_prompt(update, context, lang)
-        context.user_data["pin_message"] = False
-        context.user_data["adv_want_pin"] = False
-        context.user_data["delete_previous"] = False
-        context.user_data["notify_delete_fail"] = False
-        context.user_data["discord_webhook"] = ""
-        context.user_data["webhook_url"] = ""
-        context.user_data["webhook_secret"] = ""
-        await query.edit_message_text("✓")
-        await context.bot.send_message(
-            reply_chat_id(update),
-            t("vk_setup", lang),
-            reply_markup=_wizard(lang),
-        )
-        _set_wizard_back(context, _wz()["DEST_CHAT"])
-        return _wz()["DEST_CHAT"]
+        # VK destination is disabled for users.
+        return await _go_dest_prompt(update, context, lang)
 
     if dest_type == "webhook":
         context.user_data["pin_message"] = False

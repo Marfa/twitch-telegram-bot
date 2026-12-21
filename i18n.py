@@ -2398,18 +2398,7 @@ def dest_keyboard(
             )
         ],
     ]
-    # VK is hidden until a community token is configured (VK_BOT_TOKEN),
-    # and for the Ukrainian locale.
-    from config import VK_BOT_TOKEN
-
-    if (VK_BOT_TOKEN or "").strip() and lang != "uk":
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    t("dest_vk", lang), callback_data="dest:vk"
-                )
-            ]
-        )
+    # VK destination is disabled for users.
     rows.append(
         [
             InlineKeyboardButton(
