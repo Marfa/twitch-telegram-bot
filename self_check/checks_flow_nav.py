@@ -1551,6 +1551,53 @@ async def _scenario_admin_subscription_lookup(db) -> None:
     assert "admin_sub_lookup" not in ctx.user_data
 
 
+async def _scenario_knockads_review(db) -> None:
+    """§12 — new KnockAds creative: admin preview with Approve/Reject and menu."""
+    from knockads import _notify_admins_creative, on_knockads_review
+
+    db.upsert_user(_ADMIN_UID)
+    db.set_user_locale(_ADMIN_UID, "ru")
+    creative = db.ensure_knockads_creative(
+        "h:flow-nav",
+        '{"text_html":"<b>Hi</b>","button_text":"Open","click_url":"https://app.knockads.com/c/x"}',
+    )
+    ad = {
+        "text_html": "<b>Hi</b>",
+        "button_text": "Open",
+        "click_url": "https://app.knockads.com/c/x",
+    }
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    with patch("config.ADMIN_USER_IDS", [_ADMIN_UID]):
+        await _notify_admins_creative(
+            bot, db, creative_id=int(creative["id"]), ad=ad
+        )
+    assert any(t("knockads_review_intro", "ru") in text for text in cap.texts), cap.texts
+    callbacks = [
+        str(getattr(button, "callback_data", "") or "")
+        for markup in cap.markups
+        for row in (getattr(markup, "inline_keyboard", None) or [])
+        for button in row
+    ]
+    assert f"ka:ok:{int(creative['id'])}" in callbacks, callbacks
+    assert f"ka:no:{int(creative['id'])}" in callbacks, callbacks
+    cap.assert_turn("knockads_review")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, query = _cb_update(_ADMIN_UID, f"ka:ok:{int(creative['id'])}", cap)
+    ctx = _ctx(application)
+    with patch("bot_helpers._can_use_admin_tools", return_value=True):
+        await on_knockads_review(update, ctx)
+    query.answer.assert_awaited()
+    cap.assert_turn("knockads_review_approved")
+    stored = db.get_knockads_creative(int(creative["id"]))
+    assert stored is not None and stored["status"] == "approved"
+
+
 async def _scenario_dm_main_menu(db) -> None:
     """§12 admin/status DM: «Вернуться в главное меню» restores Reply menu."""
     from handlers.broadcast import on_dm_main_menu
@@ -9905,6 +9952,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_admin_command(db)
         await _scenario_admin_broadcast(db)
         await _scenario_admin_subscription_lookup(db)
+        await _scenario_knockads_review(db)
         await _scenario_dm_main_menu(db)
         await _scenario_feedback(db)
         await _scenario_wizard_deep(db)

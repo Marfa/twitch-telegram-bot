@@ -42,7 +42,7 @@
 | System alerts | Toggle admin broadcasts (updates / availability / other / **promotions** for non-Premium users / sync / **new betas**, default off, auto-on on first beta opt-in); Twitch outages (status.twitch.com) when availability is on; Cursor (status.cursor.com) — admins with the same toggle; status DMs include a “turn off in Settings” footer |
 | Premium | Trial / Stars month·year·lifetime / à la carte / Twitch sub / premium channel / **gift** — see [Premium](#premium) |
 | Partner program | Referral link, 10% of invitees’ Stars Premium, manual withdrawal requests |
-| Admin | Background broadcast; scheduled sends; stats; DeepL; withdrawals; demo; **daily digest of new Premium payments** (purchase source from analytics) |
+| Admin | Background broadcast; scheduled sends; stats; DeepL; withdrawals; demo; **daily digest of new Premium payments** (purchase source from analytics); a new KnockAds creative is shown to the admin for approval first |
 | Analytics | [PostHog](https://posthog.com): usage events, Error tracking, Logs (WARNING+), daily `daily_bot_stats` (03:00 UTC), ops cron (`ops_job_ok` / `ops_job_failed` / `ops_job_skipped` for pg-backup and Aiven DR) |
 | Commands | Menu: `/start`, `/new`, `/import`, `/list`, `/history`, `/other`, `/settings`, `/help`; also `/cancel`, `/schedule`, `/when`, `/day`, `/week`, `/feedback`, `/chat`, `/etc` |
 | Deploy | VPS (Docker) |

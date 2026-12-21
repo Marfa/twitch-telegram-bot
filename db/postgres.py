@@ -1088,6 +1088,20 @@ class PostgresDatabase:
             )
             cur.execute(
                 """
+                CREATE TABLE IF NOT EXISTS knockads_creatives (
+                    id SERIAL PRIMARY KEY,
+                    fingerprint TEXT NOT NULL UNIQUE,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    payload TEXT NOT NULL,
+                    created_at BIGINT NOT NULL,
+                    notified_at BIGINT NOT NULL DEFAULT 0,
+                    decided_at BIGINT NOT NULL DEFAULT 0,
+                    decided_by BIGINT NOT NULL DEFAULT 0
+                )
+                """
+            )
+            cur.execute(
+                """
                 CREATE TABLE IF NOT EXISTS premium_promo_codes (
                     code TEXT PRIMARY KEY,
                     discount_percent INTEGER NOT NULL,
@@ -5691,6 +5705,116 @@ owner_id, twitch_username, twitch_user_id,
             )
             rows = cur.fetchall()
         return [int(r["user_id"]) for r in rows]
+
+    def ensure_knockads_creative(
+        self, fingerprint: str, payload: str
+    ) -> dict[str, Any]:
+        import time as _time
+
+        fp = str(fingerprint or "").strip()
+        now = int(_time.time())
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                INSERT INTO knockads_creatives
+                    (fingerprint, status, payload, created_at)
+                VALUES (%s, 'pending', %s, %s)
+                ON CONFLICT (fingerprint) DO NOTHING
+                RETURNING id, fingerprint, status, payload, notified_at
+                """,
+                (fp, str(payload), now),
+            )
+            row = cur.fetchone()
+            created = row is not None
+            if row is None:
+                cur.execute(
+                    """
+                    SELECT id, fingerprint, status, payload, notified_at
+                    FROM knockads_creatives WHERE fingerprint = %s
+                    """,
+                    (fp,),
+                )
+                row = cur.fetchone()
+        if row is None:
+            raise RuntimeError("knockads creative missing after upsert")
+        return {
+            "id": int(row["id"]),
+            "fingerprint": str(row["fingerprint"]),
+            "status": str(row["status"]),
+            "payload": str(row["payload"]),
+            "notified_at": int(row["notified_at"] or 0),
+            "created": created,
+        }
+
+    def get_knockads_creative(self, creative_id: int) -> dict[str, Any] | None:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT id, fingerprint, status, payload, notified_at
+                FROM knockads_creatives WHERE id = %s
+                """,
+                (int(creative_id),),
+            )
+            row = cur.fetchone()
+        if row is None:
+            return None
+        return {
+            "id": int(row["id"]),
+            "fingerprint": str(row["fingerprint"]),
+            "status": str(row["status"]),
+            "payload": str(row["payload"]),
+            "notified_at": int(row["notified_at"] or 0),
+        }
+
+    def mark_knockads_creative_notified(
+        self, creative_id: int, notified_at: int | None = None
+    ) -> None:
+        import time as _time
+
+        ts = int(notified_at if notified_at is not None else _time.time())
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                UPDATE knockads_creatives SET notified_at = %s
+                WHERE id = %s AND notified_at = 0
+                """,
+                (ts, int(creative_id)),
+            )
+
+    def decide_knockads_creative(
+        self, creative_id: int, status: str, decided_by: int
+    ) -> str | None:
+        import time as _time
+
+        wanted = str(status or "").strip().lower()
+        if wanted not in ("approved", "rejected"):
+            return None
+        now = int(_time.time())
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                UPDATE knockads_creatives
+                SET status = %s, decided_at = %s, decided_by = %s
+                WHERE id = %s AND status = 'pending'
+                RETURNING status
+                """,
+                (wanted, now, int(decided_by), int(creative_id)),
+            )
+            row = cur.fetchone()
+            if row is not None:
+                return str(row["status"])
+            cur.execute(
+                "SELECT status FROM knockads_creatives WHERE id = %s",
+                (int(creative_id),),
+            )
+            row = cur.fetchone()
+        if row is None:
+            return None
+        return str(row["status"])
 
     def is_topics_enabled(self, user_id: int) -> bool:
         """Private-chat alert topics; on for new users, opt-in for legacy."""

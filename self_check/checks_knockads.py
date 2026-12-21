@@ -121,10 +121,9 @@ def check_knockads_skips_premium_and_already_sent() -> None:
 def check_knockads_privacy_copy() -> None:
     from i18n import t as i18n_t
 
-    # Ads may exist in code but are not promised on the privacy page until live.
     en = i18n_t("privacy_page_body", "en")
     ru = i18n_t("privacy_page_body", "ru")
-    assert "KnockAds" not in en and "KnockAds" not in ru
+    assert "KnockAds" in en and "KnockAds" in ru
     assert "Developer Services Agreement" in en or "Twitch" in en
     assert "Twitch" in ru
 
@@ -137,6 +136,12 @@ def check_knockads_maybe_send_marks_db() -> None:
     db.is_bot_blocked.return_value = False
     db.get_knockads_last_ad_at.return_value = 0
     db.get_user_locale.return_value = "en"
+    db.ensure_knockads_creative.return_value = {
+        "id": 1,
+        "status": "approved",
+        "notified_at": 1,
+        "created": False,
+    }
     bot = MagicMock()
     bot.send_message = AsyncMock()
 
@@ -160,6 +165,82 @@ def check_knockads_maybe_send_marks_db() -> None:
     db.mark_knockads_ad_sent.assert_called_once_with(99)
 
 
+def check_knockads_pending_creative_asks_admin_only() -> None:
+    import asyncio
+    import knockads
+
+    db = MagicMock()
+    db.is_bot_blocked.return_value = False
+    db.get_knockads_last_ad_at.return_value = 0
+    db.get_user_locale.return_value = "ru"
+    db.ensure_knockads_creative.return_value = {
+        "id": 7,
+        "status": "pending",
+        "notified_at": 0,
+        "created": True,
+    }
+    bot = MagicMock()
+    bot.send_message = AsyncMock()
+    ad = {
+        "text_html": "<b>Hi</b>",
+        "button_text": "Open",
+        "click_url": "https://app.knockads.com/c/x",
+        "send_params": {"parse_mode": "HTML"},
+    }
+    with (
+        patch.object(knockads, "KNOCKADS_API_KEY", "kbk_x"),
+        patch.object(knockads, "KNOCKADS_BLOCK_ID", "kb_b"),
+        patch.object(knockads, "KNOCKADS_ENABLED", True),
+        patch("premium.is_premium", return_value=False),
+        patch.object(knockads, "fetch_ad", return_value=ad),
+        patch("config.ADMIN_USER_IDS", [42]),
+    ):
+        ok = asyncio.run(knockads.maybe_send_ad(bot, db, 99, reason="test"))
+    assert ok is False
+    db.mark_knockads_ad_sent.assert_not_called()
+    db.mark_knockads_creative_notified.assert_called_once_with(7)
+    admin_chats = [c.kwargs.get("chat_id") for c in bot.send_message.await_args_list]
+    assert 42 in admin_chats
+    assert 99 not in admin_chats
+
+
+def check_knockads_sqlite_creative_roundtrip() -> None:
+    import tempfile
+    from pathlib import Path
+
+    from db.sqlite import SqliteDatabase
+
+    with tempfile.TemporaryDirectory() as tmp:
+        db = SqliteDatabase(Path(tmp) / "knockads.db")
+        first = db.ensure_knockads_creative("h:abc", '{"text_html":"Hi"}')
+        again = db.ensure_knockads_creative("h:abc", '{"text_html":"Hi"}')
+        assert first["created"] is True
+        assert again["created"] is False
+        assert first["id"] == again["id"]
+        assert first["status"] == "pending"
+        db.mark_knockads_creative_notified(int(first["id"]))
+        stored = db.get_knockads_creative(int(first["id"]))
+        assert stored is not None and stored["notified_at"] > 0
+        assert db.decide_knockads_creative(int(first["id"]), "approved", 42) == "approved"
+        assert db.decide_knockads_creative(int(first["id"]), "rejected", 42) == "approved"
+
+
+def check_knockads_same_copy_is_one_creative() -> None:
+    import knockads
+
+    a = {
+        "text_html": "Sale",
+        "button_text": "Open",
+        "click_url": "https://app.knockads.com/c/aaa",
+        "image_url": "https://cdn.example/a.jpg",
+    }
+    b = dict(a)
+    b["click_url"] = "https://app.knockads.com/c/bbb"
+    assert knockads.creative_fingerprint(a) == knockads.creative_fingerprint(b)
+    b["text_html"] = "Other"
+    assert knockads.creative_fingerprint(a) != knockads.creative_fingerprint(b)
+
+
 def run() -> None:
     check_knockads_request_body_allowlist()
     check_knockads_auth_headers_only_knockads_key()
@@ -169,3 +250,6 @@ def run() -> None:
     check_knockads_skips_premium_and_already_sent()
     check_knockads_privacy_copy()
     check_knockads_maybe_send_marks_db()
+    check_knockads_pending_creative_asks_admin_only()
+    check_knockads_sqlite_creative_roundtrip()
+    check_knockads_same_copy_is_one_creative()

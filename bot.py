@@ -414,7 +414,7 @@ from handlers.settings import (
     sync_stream_chat_menu_button,
     announce_new_beta_features,
 )
-from knockads import run_daily_knockads
+from knockads import on_knockads_review, run_daily_knockads
 from handlers.stream_defaults import (
     on_advopt_locked,
     on_defedit_callback,
@@ -3643,6 +3643,10 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     )
     app.add_handler(
         CallbackQueryHandler(on_dm_main_menu, pattern=r"^dm_menu$"),
+        group=0,
+    )
+    app.add_handler(
+        CallbackQueryHandler(on_knockads_review, pattern=r"^ka:(ok|no):\d+$"),
         group=0,
     )
     app.add_handler(

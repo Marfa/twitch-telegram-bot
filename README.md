@@ -42,7 +42,7 @@ English: [README.en.md](README.en.md)
 | Системные оповещения | Вкл/выкл рассылок об обновлениях, доступности, прочих, **промоакциях** (только без активного Premium), sync и **новых бета** (по умолчанию выкл; авто-вкл при первом opt-in в бету); падения Twitch (status.twitch.com) при включённой доступности; Cursor (status.cursor.com) — админам с тем же тумблером; у статусных DM — footer «можно отключить» |
 | Премиум | Триал / Stars месяц·год·lifetime / à la carte / саб Twitch / премиум-канал / **подарок** — см. [Premium](#premium) |
 | Партнёрка | Реферальная ссылка, 10% от Stars Premium приглашённых, заявки на вывод (вручную) |
-| Админка | Рассылка в фоне; отложенная; статистика; DeepL; выводы; демо; **ежедневный дайджест новых Premium-оплат** (источник из аналитики) |
+| Админка | Рассылка в фоне; отложенная; статистика; DeepL; выводы; демо; **ежедневный дайджест новых Premium-оплат** (источник из аналитики); новый креатив KnockAds сначала приходит админу на одобрение |
 | Аналитика | [PostHog](https://posthog.com): usage-события, Error tracking, Logs (WARNING+), ежедневный `daily_bot_stats` (03:00 UTC), ops cron (`ops_job_ok` / `ops_job_failed` / `ops_job_skipped` для pg-backup и Aiven DR) |
 | Команды | Menu: `/start`, `/new`, `/import`, `/list`, `/history`, `/other`, `/settings`, `/help`; также `/cancel`, `/schedule`, `/when`, `/day`, `/week`, `/feedback`, `/chat`, `/etc` |
 | Deploy | VPS (Docker) |

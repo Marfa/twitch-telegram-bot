@@ -800,6 +800,20 @@ class SqliteDatabase:
         )
         conn.execute(
             """
+            CREATE TABLE IF NOT EXISTS knockads_creatives (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                fingerprint TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL DEFAULT 'pending',
+                payload TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                notified_at INTEGER NOT NULL DEFAULT 0,
+                decided_at INTEGER NOT NULL DEFAULT 0,
+                decided_by INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS premium_promo_codes (
                 code TEXT PRIMARY KEY,
                 discount_percent INTEGER NOT NULL,
@@ -5161,7 +5175,7 @@ owner_id, twitch_username, twitch_user_id,
         return bool(row["message_draft"])
 
     def get_knockads_last_ad_at(self, user_id: int) -> int:
-        with self._connect() as conn:
+        with self._conn() as conn:
             row = conn.execute(
                 "SELECT knockads_last_ad_at FROM users WHERE user_id = ?",
                 (user_id,),
@@ -5174,7 +5188,7 @@ owner_id, twitch_username, twitch_user_id,
         import time as _time
 
         ts = int(sent_at if sent_at is not None else _time.time())
-        with self._connect() as conn:
+        with self._conn() as conn:
             conn.execute(
                 """
                 UPDATE users SET knockads_last_ad_at = ?
@@ -5191,7 +5205,7 @@ owner_id, twitch_username, twitch_user_id,
         limit: int = 150,
     ) -> list[int]:
         lim = max(1, min(int(limit), 500))
-        with self._connect() as conn:
+        with self._conn() as conn:
             rows = conn.execute(
                 """
                 SELECT user_id FROM users
@@ -5204,6 +5218,103 @@ owner_id, twitch_username, twitch_user_id,
                 (int(day_start_unix), int(min_interaction_unix), lim),
             ).fetchall()
         return [int(r["user_id"]) for r in rows]
+
+    def ensure_knockads_creative(
+        self, fingerprint: str, payload: str
+    ) -> dict[str, Any]:
+        import time as _time
+
+        fp = str(fingerprint or "").strip()
+        now = int(_time.time())
+        with self._conn() as conn:
+            cur = conn.execute(
+                """
+                INSERT OR IGNORE INTO knockads_creatives
+                    (fingerprint, status, payload, created_at)
+                VALUES (?, 'pending', ?, ?)
+                """,
+                (fp, str(payload), now),
+            )
+            created = cur.rowcount == 1
+            row = conn.execute(
+                """
+                SELECT id, fingerprint, status, payload, notified_at
+                FROM knockads_creatives WHERE fingerprint = ?
+                """,
+                (fp,),
+            ).fetchone()
+        if row is None:
+            raise RuntimeError("knockads creative missing after upsert")
+        return {
+            "id": int(row["id"]),
+            "fingerprint": str(row["fingerprint"]),
+            "status": str(row["status"]),
+            "payload": str(row["payload"]),
+            "notified_at": int(row["notified_at"] or 0),
+            "created": created,
+        }
+
+    def get_knockads_creative(self, creative_id: int) -> dict[str, Any] | None:
+        with self._conn() as conn:
+            row = conn.execute(
+                """
+                SELECT id, fingerprint, status, payload, notified_at
+                FROM knockads_creatives WHERE id = ?
+                """,
+                (int(creative_id),),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "id": int(row["id"]),
+            "fingerprint": str(row["fingerprint"]),
+            "status": str(row["status"]),
+            "payload": str(row["payload"]),
+            "notified_at": int(row["notified_at"] or 0),
+        }
+
+    def mark_knockads_creative_notified(
+        self, creative_id: int, notified_at: int | None = None
+    ) -> None:
+        import time as _time
+
+        ts = int(notified_at if notified_at is not None else _time.time())
+        with self._conn() as conn:
+            conn.execute(
+                """
+                UPDATE knockads_creatives SET notified_at = ?
+                WHERE id = ? AND notified_at = 0
+                """,
+                (ts, int(creative_id)),
+            )
+
+    def decide_knockads_creative(
+        self, creative_id: int, status: str, decided_by: int
+    ) -> str | None:
+        import time as _time
+
+        wanted = str(status or "").strip().lower()
+        if wanted not in ("approved", "rejected"):
+            return None
+        now = int(_time.time())
+        with self._conn() as conn:
+            cur = conn.execute(
+                """
+                UPDATE knockads_creatives
+                SET status = ?, decided_at = ?, decided_by = ?
+                WHERE id = ? AND status = 'pending'
+                """,
+                (wanted, now, int(decided_by), int(creative_id)),
+            )
+            if cur.rowcount == 1:
+                return wanted
+            row = conn.execute(
+                "SELECT status FROM knockads_creatives WHERE id = ?",
+                (int(creative_id),),
+            ).fetchone()
+        if row is None:
+            return None
+        return str(row["status"])
 
     def set_message_draft_enabled(self, user_id: int, enabled: bool) -> None:
         with self._conn() as conn:

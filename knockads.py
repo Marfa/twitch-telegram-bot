@@ -4,6 +4,9 @@ Placement (at most once per UTC day per user):
 - right after a successful live stream alert in a private DM, or
 - a once-daily standalone DM if no ad was sent yet that day.
 
+Each unique creative is shown to ADMIN_USER_IDS first. Users receive it only
+after an admin approves that creative.
+
 Security invariants (bot secrets must never reach KnockAds):
 - Request body is an allowlisted dict: block_id, tg_user_id, lang, chat_type.
 - Authorization uses only KNOCKADS_API_KEY — never TELEGRAM_BOT_TOKEN or other env.
@@ -13,6 +16,8 @@ Security invariants (bot secrets must never reach KnockAds):
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 import time
 from datetime import datetime, timezone
@@ -20,7 +25,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import requests
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from config import KNOCKADS_API_KEY, KNOCKADS_BLOCK_ID, KNOCKADS_ENABLED
@@ -35,6 +40,7 @@ _DAILY_INTERACTION_DAYS = 30
 _SEND_PAUSE_S = 0.05
 
 _REQUEST_BODY_KEYS = frozenset({"block_id", "tg_user_id", "lang", "chat_type"})
+_CREATIVE_ID_KEYS = ("creative_id", "campaign_id", "ad_id")
 _SEND_PARAM_KEYS = frozenset(
     {
         "parse_mode",
@@ -168,6 +174,38 @@ def _eligible_free_user(db, user_id: int) -> bool:
     return True
 
 
+def creative_fingerprint(ad: dict[str, Any]) -> str:
+    """Stable id for one unique KnockAds creative (tracking URLs ignored)."""
+    for key in _CREATIVE_ID_KEYS:
+        raw = ad.get(key)
+        if isinstance(raw, (str, int)) and str(raw).strip():
+            return f"{key}:{str(raw).strip()}"[:180]
+    blob = "\n".join(
+        (
+            str(ad.get("text_html") or "").strip(),
+            str(ad.get("image_url") or "").strip(),
+            str(ad.get("button_text") or "").strip(),
+        )
+    )
+    return "h:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def _creative_payload(ad: dict[str, Any]) -> str:
+    return json.dumps(
+        {
+            "text_html": ad.get("text_html"),
+            "image_url": ad.get("image_url"),
+            "button_text": ad.get("button_text"),
+            "click_url": ad.get("click_url"),
+            "send_params": ad.get("send_params")
+            if isinstance(ad.get("send_params"), dict)
+            else {},
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+
 def _ad_markup(ad: dict[str, Any], *, lang: str) -> InlineKeyboardMarkup | None:
     from i18n import dm_main_menu_button
 
@@ -182,17 +220,41 @@ def _ad_markup(ad: dict[str, Any], *, lang: str) -> InlineKeyboardMarkup | None:
     return InlineKeyboardMarkup(rows)
 
 
+def _review_markup(
+    ad: dict[str, Any], *, lang: str, creative_id: int
+) -> InlineKeyboardMarkup | None:
+    from i18n import dm_main_menu_button, t
+
+    base = _ad_markup(ad, lang=lang)
+    if base is None:
+        return None
+    rows = [list(row) for row in base.inline_keyboard[:-1]]
+    rows.append(
+        [
+            InlineKeyboardButton(
+                t("knockads_approve", lang), callback_data=f"ka:ok:{int(creative_id)}"
+            ),
+            InlineKeyboardButton(
+                t("knockads_reject", lang), callback_data=f"ka:no:{int(creative_id)}"
+            ),
+        ]
+    )
+    rows.append([dm_main_menu_button(lang)])
+    return InlineKeyboardMarkup(rows)
+
+
 async def _send_ad_creative(
     bot,
     *,
     chat_id: int,
     ad: dict[str, Any],
     lang: str,
+    markup: InlineKeyboardMarkup | None = None,
 ) -> bool:
     text = ad.get("text_html")
     if not isinstance(text, str) or not text.strip():
         return False
-    markup = _ad_markup(ad, lang=lang)
+    markup = markup if markup is not None else _ad_markup(ad, lang=lang)
     if markup is None:
         return False
     send_params = _sanitize_send_params(ad.get("send_params"))
@@ -294,6 +356,22 @@ async def maybe_send_ad(
     if not ad:
         return False
 
+    fingerprint = creative_fingerprint(ad)
+    try:
+        creative = db.ensure_knockads_creative(fingerprint, _creative_payload(ad))
+    except Exception:
+        logger.debug("KnockAds creative store failed", exc_info=True)
+        return False
+    status = str(creative.get("status") or "")
+    if status == "rejected":
+        return False
+    if status != "approved":
+        if int(creative.get("notified_at") or 0) <= 0:
+            await _notify_admins_creative(
+                bot, db, creative_id=int(creative["id"]), ad=ad
+            )
+        return False
+
     ok = await _send_ad_creative(bot, chat_id=uid, ad=ad, lang=lang)
     if ok:
         try:
@@ -307,6 +385,96 @@ async def maybe_send_ad(
 async def maybe_offer_after_live_alert(bot, db, user_id: int) -> bool:
     """Call after a successful live alert delivered to a private DM."""
     return await maybe_send_ad(bot, db, user_id, reason="live_alert")
+
+
+async def _notify_admins_creative(
+    bot, db, *, creative_id: int, ad: dict[str, Any]
+) -> None:
+    from config import ADMIN_USER_IDS
+    from i18n import DEFAULT_LOCALE, t
+
+    sent_any = False
+    for admin_id in ADMIN_USER_IDS:
+        try:
+            lang = db.get_user_locale(int(admin_id)) or DEFAULT_LOCALE
+        except Exception:
+            lang = DEFAULT_LOCALE
+        markup = _review_markup(ad, lang=lang, creative_id=creative_id)
+        if markup is None:
+            continue
+        try:
+            await bot.send_message(
+                chat_id=int(admin_id),
+                text=t("knockads_review_intro", lang),
+                disable_web_page_preview=True,
+            )
+            ok = await _send_ad_creative(
+                bot,
+                chat_id=int(admin_id),
+                ad=ad,
+                lang=lang,
+                markup=markup,
+            )
+            sent_any = sent_any or ok
+        except Exception:
+            logger.debug(
+                "KnockAds admin preview failed admin=%s", admin_id, exc_info=True
+            )
+    if sent_any:
+        try:
+            db.mark_knockads_creative_notified(int(creative_id))
+        except Exception:
+            logger.debug("KnockAds mark notified failed", exc_info=True)
+
+
+async def on_knockads_review(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Admin approve/reject for one unique KnockAds creative."""
+    from bot_helpers import _can_use_admin_tools, _user_lang
+    from i18n import dm_main_menu_keyboard, t
+
+    query = update.callback_query
+    if query is None or query.from_user is None or not query.data:
+        return
+    user_id = int(query.from_user.id)
+    lang = _user_lang(context, user_id)
+    if not _can_use_admin_tools(user_id):
+        await query.answer()
+        return
+    parts = str(query.data).split(":")
+    if len(parts) != 3 or parts[0] != "ka" or parts[1] not in ("ok", "no"):
+        await query.answer()
+        return
+    try:
+        creative_id = int(parts[2])
+    except ValueError:
+        await query.answer()
+        return
+    db = context.application.bot_data.get("db")
+    if db is None:
+        await query.answer()
+        return
+    wanted = "approved" if parts[1] == "ok" else "rejected"
+    status = db.decide_knockads_creative(creative_id, wanted, user_id)
+    if status is None:
+        await query.answer(t("knockads_review_missing", lang), show_alert=True)
+        return
+    if status == wanted:
+        key = (
+            "knockads_review_approved"
+            if status == "approved"
+            else "knockads_review_rejected"
+        )
+    else:
+        key = "knockads_review_already"
+    await query.answer(t(key, lang))
+    try:
+        await query.edit_message_reply_markup(
+            reply_markup=dm_main_menu_keyboard(lang)
+        )
+    except Exception:
+        logger.debug("KnockAds review markup edit failed", exc_info=True)
 
 
 async def run_daily_knockads(context: ContextTypes.DEFAULT_TYPE) -> None:
