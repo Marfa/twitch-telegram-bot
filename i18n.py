@@ -978,7 +978,7 @@ def partner_menu_inline(lang: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(rows)
 
 
-PREMIUM_STARS_CARD_URL = "https://donatov.net/inv/4297816"
+PREMIUM_STARS_CARD_URL = "https://donatov.net/telegram-stars"
 
 
 def premium_buy_stars_card_button(lang: str) -> InlineKeyboardButton | None:
