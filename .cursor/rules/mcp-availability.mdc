@@ -15,8 +15,12 @@ alwaysApply: true
 | Project `.cursor/mcp.json` → `vps-db` | `project-*-vps-db` / `run_sql` | gitignored SSH key | **live VPS Postgres SoR** |
 | Project `.cursor/mcp.json` → `aiven` | `project-*-aiven` | Cursor OAuth | cold DR reads only |
 | Project `.cursor/mcp.json` → `polylane` | `project-*-polylane` | Cursor OAuth (new Polylane account) | prod Issues, PR impact |
+| Project `.cursor/mcp.json` → `infisical-docs` | `project-*-infisical-docs` | none | search Infisical product docs |
+| Project `.cursor/mcp.json` → `infisical` | `project-*-infisical` | Machine Identity Universal Auth (or access token) via dotenvx → `scripts/mcp_infisical_stdio.py` | secrets list/read/manage |
 
 Sources of truth: project `.cursor/mcp.json` (git, **no secrets**) + encrypted `.env` (`VIADUCT_MCP_TOKEN`, `PINGZEN_MCP_TOKEN`) → OS env via [`scripts/sync-cursor-mcp-env.sh`](scripts/sync-cursor-mcp-env.sh) / `.ps1`. Personal MCP (Search Console, Cloudflare, …) may live in `~/.cursor/mcp.json` — not required for this bot.
+
+**Infisical secrets MCP** — Cursor **cannot** use remote `https://app.infisical.com/api/mcp`: Infisical OAuth is Client ID Metadata Document only (`client_id_metadata_document_supported`, no DCR) → Enable fails with «offers no sign-in». Use local `@infisical/mcp` via [`scripts/mcp_infisical_stdio.py`](scripts/mcp_infisical_stdio.py). Put in encrypted `.env`: `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID` + `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET` (preferred), or `INFISICAL_AUTH_METHOD=access-token` + `INFISICAL_TOKEN`. Docs MCP (`infisical-docs`) needs no auth. Do **not** paste Universal Auth secrets into `mcp.json`.
 
 Remote HTTP MCP **cannot** use `envFile`. Cursor resolves `${env:NAME}` only from the GUI process environment (`launchctl setenv` on macOS).
 

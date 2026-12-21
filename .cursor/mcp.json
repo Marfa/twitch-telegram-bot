@@ -23,6 +23,16 @@
       "type": "http",
       "url": "https://mcp.polylane.com/mcp"
     },
+    "infisical-docs": {
+      "type": "http",
+      "url": "https://infisical.com/docs/mcp"
+    },
+    "infisical": {
+      "command": "python3",
+      "args": [
+        "/Users/konstantiedokucaev/IdeaProjects/twitch telegram/scripts/mcp_infisical_stdio.py"
+      ]
+    },
     "vps-db": {
       "command": "python3",
       "args": [
