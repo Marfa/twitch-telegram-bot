@@ -270,9 +270,7 @@ TRACES_SAMPLE_RATIO = _env_float("TRACES_SAMPLE_RATIO", 1.0)
 TRACES_OTLP_ENDPOINT = (
     os.getenv("TRACES_OTLP_ENDPOINT", "").strip() or f"{POSTHOG_HOST}/i/v1/traces"
 )
-# Optional: VK community access token (messages permission) for outbound alerts.
-# Different key from VK Video Live DevAPI (VKVIDEO_*). Empty = VK destination off.
-VK_BOT_TOKEN = os.getenv("VK_BOT_TOKEN", "").strip()
+# VK API version for wall autoposting (the user community token is stored per subscription).
 VK_API_VERSION = os.getenv("VK_API_VERSION", "5.199").strip() or "5.199"
 # Optional: MAX Messenger bot token (platform-api2.max.ru).
 MAX_BOT_TOKEN = os.getenv("MAX_BOT_TOKEN", "").strip()
