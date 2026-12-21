@@ -130,6 +130,50 @@ def check_handlers() -> None:
         )
     )
     assert 'pattern=r"^mtfix:\\d+$"' in bot_src
+    # A stale callback answer must not skip the real conversation entry.
+    import asyncio as _callback_asyncio
+    from telegram.error import BadRequest as _CallbackBadRequest
+    from types import SimpleNamespace as _CallbackNamespace
+    from unittest.mock import AsyncMock as _CallbackAsyncMock
+
+    async def _run_menu_bot_settings_entry(answer):
+        query = _CallbackNamespace(
+            answer=_CallbackAsyncMock(side_effect=answer),
+            edit_message_text=_CallbackAsyncMock(),
+        )
+        handler = _CallbackAsyncMock(return_value=17)
+        update = _CallbackNamespace(callback_query=query)
+        try:
+            result = await bot_mod._ack_menu_bot_settings_then(handler)(update, None)
+        except _CallbackBadRequest as exc:
+            result = exc
+        return result, handler, query
+
+    _stale_answer = _CallbackBadRequest(
+        "Query is too old and response timeout expired or query id is invalid"
+    )
+    _result, _handler, _query = _callback_asyncio.run(
+        _run_menu_bot_settings_entry(_stale_answer)
+    )
+    assert _result == 17
+    _handler.assert_awaited_once()
+    _query.edit_message_text.assert_awaited_once_with("✓")
+
+    _result, _handler, _query = _callback_asyncio.run(
+        _run_menu_bot_settings_entry(_CallbackBadRequest("Chat not found"))
+    )
+    assert isinstance(_result, _CallbackBadRequest)
+    assert str(_result) == "Chat not found"
+    _handler.assert_not_awaited()
+    _query.edit_message_text.assert_not_awaited()
+
+    _result, _handler, _query = _callback_asyncio.run(
+        _run_menu_bot_settings_entry(None)
+    )
+    assert _result == 17
+    _handler.assert_awaited_once()
+    _query.edit_message_text.assert_awaited_once_with("✓")
+
     assert "start_manual_template_setup" in bot_src
     assert "cancel_feat:.+" in bot_src
     assert "cancel_channel:.+" in bot_src
