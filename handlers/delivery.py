@@ -2284,31 +2284,44 @@ async def _send_vk_notification(
     is_scheduled_repeat: bool = False,
     test_send: bool = False,
 ) -> bool:
-    """Send rendered alert text to a VK peer (dest_type=vk)."""
+    """Publish rendered alert text on the user's VK community wall (dest_type=vk)."""
     import html as _html
     import re as _re
 
     import premium as prem
     import vk_api
+    from token_crypto import try_decrypt_secret
 
     await _maybe_notify_stored_template_typos(bot, db, sub)
 
-    peer = int(sub.chat_id or 0)
-    if peer <= 0 or not vk_api.configured():
-        db.pause_delivery_for_subscription(sub.id)
-        await _maybe_notify_vk_delivery_failure(
-            bot, db, sub, reason="VK peer or VK_BOT_TOKEN missing", paused=True
+    if not test_send and alert_type not in ("", "live", "test"):
+        # VK wall autoposting covers live-start alerts only in this version.
+        logger.info(
+            "Skipping non-live VK wall alert sub=%s alert_type=%s",
+            sub.id,
+            alert_type,
         )
         return False
 
-    # VK messages are plain text: strip template HTML tags.
+    group_id = int(sub.chat_id or 0)
+    token = (
+        try_decrypt_secret(str(getattr(sub, "webhook_secret", "") or "")) or ""
+    ).strip()
+    if group_id <= 0 or not token:
+        db.pause_delivery_for_subscription(sub.id)
+        await _maybe_notify_vk_delivery_failure(
+            bot, db, sub, reason="VK community id or token missing", paused=True
+        )
+        return False
+
+    # VK wall posts are plain text: strip template HTML tags.
     plain = _html.unescape(_re.sub(r"<[^>]+>", "", text or ""))
 
     try:
-        await asyncio.to_thread(vk_api.send_message, peer, plain)
+        await asyncio.to_thread(vk_api.post_wall, token, group_id, plain)
     except vk_api.VkApiError as exc:
-        # 5 = auth failed, 901/902 = user hid writes / no access to chat.
-        if exc.code in (5, 901, 902, 903, 943) or exc.status_code in (401, 403):
+        # 5/27 = auth failed, 7/15 = no access, 100/214 = owner or wall closed.
+        if exc.code in (5, 7, 15, 27, 100, 214) or exc.status_code in (401, 403):
             db.pause_delivery_for_subscription(sub.id)
             await _maybe_notify_vk_delivery_failure(
                 bot, db, sub, reason=str(exc), paused=True
@@ -2361,7 +2374,7 @@ async def _send_vk_notification(
             sub.owner_id,
             subscription_id=sub.id,
             dest_type="vk",
-            chat_id=peer,
+            chat_id=group_id,
             message_id=None,
             thread_id=None,
             twitch_username=sub.twitch_username,

@@ -1,25 +1,28 @@
-"""VK (VKontakte) Messages API — outbound-only alert delivery.
+"""VK (VKontakte) Wall API — outbound-only alert autoposting.
 
-Uses a community access token (``VK_BOT_TOKEN``) with the «Сообщения
-сообщества» permission. Sends messages via ``messages.send`` to a peer
-(user id or chat id). Never log the token.
+Each subscription stores the user's own community access token (encrypted)
+with the «Управление стеной» (wall) permission. ``groups.getById`` resolves
+the community that owns the token; ``wall.post`` publishes alerts on that
+community wall with ``from_group=1``. Never log the token.
 """
 from __future__ import annotations
 
 import logging
-import secrets
-import time
 from typing import Any
 
 import requests
 
-from config import VK_API_VERSION, VK_BOT_TOKEN
+from config import VK_API_VERSION
 
 logger = logging.getLogger(__name__)
 
 API_BASE = "https://api.vk.com/method"
-_SESSION = requests.Session()
-_SESSION.headers.update({"User-Agent": "twitch-telegram-bot/vk"})
+SESSION = requests.Session()
+SESSION.headers.update({"User-Agent": "twitch-telegram-bot/vk"})
+
+TOKEN_PREFIX = "vk1.a."
+MIN_TOKEN_LEN = 40
+MAX_POST_CHARS = 16000
 
 
 class VkApiError(Exception):
@@ -37,23 +40,14 @@ class VkApiError(Exception):
         self.status_code = status_code
 
 
-def configured() -> bool:
-    return bool((VK_BOT_TOKEN or "").strip())
-
-
-def normalize_peer_id(raw: object) -> int | None:
-    """Positive numeric VK peer id (user id or chat id), or None."""
+def normalize_token(raw: object) -> str | None:
+    """Community access token string, or None when it does not look valid."""
     text = str(raw or "").strip()
-    if not text or not text.isdigit():
+    if not text.startswith(TOKEN_PREFIX):
         return None
-    try:
-        value = int(text)
-    except ValueError:
+    if len(text) < MIN_TOKEN_LEN or any(ch.isspace() for ch in text):
         return None
-    # VK user ids are positive; chats start at 2_000_000_001.
-    if value <= 0 or value > 2_147_483_647:
-        return None
-    return value
+    return text
 
 
 def _parse_response(resp: requests.Response) -> Any:
@@ -78,36 +72,79 @@ def _parse_response(resp: requests.Response) -> Any:
     return data.get("response")
 
 
-def send_message(
-    peer_id: int,
-    text: str,
+def _call(
+    method: str,
+    token: str,
+    params: dict[str, Any] | None = None,
     *,
-    token: str | None = None,
-    session: requests.Session | None = None,
     timeout: int = 15,
 ) -> Any:
-    """Send one message via messages.send. Raises VkApiError on failure."""
-    auth = (token or VK_BOT_TOKEN or "").strip()
+    auth = (token or "").strip()
     if not auth:
-        raise VkApiError("VK_BOT_TOKEN is not set", code=5)
-    body = (text or "").strip()
-    if not body:
-        raise VkApiError("empty message")
-    if len(body) > 4000:
-        body = body[:3997] + "…"
-    http = session or _SESSION
+        raise VkApiError("VK community token is missing", code=5)
+    payload: dict[str, Any] = {
+        "access_token": auth,
+        "v": VK_API_VERSION,
+    }
+    if params:
+        payload.update(params)
     try:
-        resp = http.post(
-            f"{API_BASE}/messages.send",
-            data={
-                "access_token": auth,
-                "v": VK_API_VERSION,
-                "peer_id": int(peer_id),
-                "message": body,
-                "random_id": secrets.randbelow(2**31 - 1) + 1,
-            },
-            timeout=timeout,
-        )
+        resp = SESSION.post(f"{API_BASE}/{method}", data=payload, timeout=timeout)
     except requests.RequestException as exc:
         raise VkApiError(f"network error ({type(exc).__name__})") from exc
     return _parse_response(resp)
+
+
+def resolve_community(token: str) -> dict[str, Any]:
+    """Return the community that owns the token (``groups.getById``)."""
+    res = _call("groups.getById", token)
+    if isinstance(res, dict):
+        groups = res.get("groups")
+        if isinstance(groups, list) and groups:
+            first = groups[0]
+            if isinstance(first, dict):
+                first = dict(first)
+                if "id" not in first and "group_id" in first:
+                    first["id"] = first["group_id"]
+                return first
+    elif isinstance(res, list) and res and isinstance(res[0], dict):
+        first = dict(res[0])
+        if "id" not in first and "group_id" in first:
+            first["id"] = first["group_id"]
+        return first
+    raise VkApiError("community not found")
+
+
+def post_wall(
+    token: str,
+    group_id: int,
+    text: str,
+    *,
+    timeout: int = 15,
+) -> int:
+    """Publish a post on the community wall. Returns the wall post id."""
+    gid = int(group_id or 0)
+    if gid <= 0:
+        raise VkApiError("community id is missing")
+    body = (text or "").strip()
+    if not body:
+        raise VkApiError("empty message")
+    if len(body) > MAX_POST_CHARS:
+        body = body[: MAX_POST_CHARS - 1] + "…"
+    res = _call(
+        "wall.post",
+        token,
+        {
+            "owner_id": -abs(gid),
+            "from_group": 1,
+            "message": body,
+        },
+        timeout=timeout,
+    )
+    post_id = 0
+    if isinstance(res, dict):
+        try:
+            post_id = int(res.get("post_id") or 0)
+        except (TypeError, ValueError):
+            post_id = 0
+    return post_id

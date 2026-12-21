@@ -663,8 +663,10 @@ class Subscription:
             # chat_id holds Max user_id for DM delivery.
             return int(self.chat_id or 0) != 0
         if dest == "vk":
-            # chat_id holds the VK peer id (user or chat).
-            return int(self.chat_id or 0) != 0
+            # chat_id = VK community id; webhook_secret = encrypted wall token.
+            return int(self.chat_id or 0) != 0 and bool(
+                str(self.webhook_secret or "").strip()
+            )
         return False
 
 
@@ -896,7 +898,7 @@ def migrate_sub_fields_for_alert_type(
         out["block_repeat_when_last"] = False
         out["discord_webhook"] = ""
         out["webhook_url"] = ""
-        out["webhook_secret"] = ""
+        # webhook_secret keeps the encrypted VK community wall token.
     else:
         out["discord_webhook"] = ""
         out["webhook_url"] = ""

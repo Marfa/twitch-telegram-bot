@@ -2374,6 +2374,7 @@ def dest_keyboard(
     show_continue: bool = False,
     allow_skip: bool = True,
     show_draft: bool = True,
+    allow_vk: bool = True,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = [
         [InlineKeyboardButton(t("dest_dm", lang), callback_data="dest:dm")],
@@ -2398,7 +2399,16 @@ def dest_keyboard(
             )
         ],
     ]
-    # VK destination is disabled for users.
+    # VK wall autoposting is hidden for the Ukrainian locale (VK is blocked
+    # in Ukraine) and for non-live alert types.
+    if allow_vk and lang != "uk":
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    t("dest_vk", lang), callback_data="dest:vk"
+                )
+            ]
+        )
     rows.append(
         [
             InlineKeyboardButton(

@@ -2505,7 +2505,8 @@ class PostgresDatabase:
             delete_previous = False
             notify_delete_fail = False
         elif dest_type == "vk":
-            # chat_id holds the VK peer id; no token stored per subscription.
+            # chat_id = VK community id; webhook_secret = encrypted wall token.
+            outbound_secret_store = _enc(webhook_secret)
             pin_message = False
             delete_previous = False
             notify_delete_fail = False

@@ -1335,7 +1335,7 @@ async def _format_subs_overview_lines(
                 chat_display = dest_label("max", lang)
             elif sub.dest_type == "vk":
                 chat_display = (
-                    f"{dest_label('vk', lang)} ({sub.chat_id})"
+                    f"{dest_label('vk', lang)} (vk.com/club{sub.chat_id})"
                     if sub.chat_id
                     else dest_label("vk", lang)
                 )
@@ -5025,7 +5025,11 @@ async def start_edit_dest(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     }
     await query.edit_message_text(
         t("dest_prompt", lang),
-        reply_markup=dest_keyboard(lang, show_draft=False),
+        reply_markup=dest_keyboard(
+            lang,
+            show_draft=False,
+            allow_vk=str(context.user_data.get("alert_type") or "") in ("", "live"),
+        ),
     )
     _set_wizard_back(context, _sub_states()["DEST_TYPE"])
     return _sub_states()["DEST_TYPE"]
@@ -5676,7 +5680,7 @@ async def _format_cart_overview_lines(
                 chat_display = dest_label("max", lang)
             elif sub.dest_type == "vk":
                 chat_display = (
-                    f"{dest_label('vk', lang)} ({sub.chat_id})"
+                    f"{dest_label('vk', lang)} (vk.com/club{sub.chat_id})"
                     if sub.chat_id
                     else dest_label("vk", lang)
                 )

@@ -299,7 +299,11 @@ async def _chat_fields(bot, sub: Subscription) -> dict[str, str]:
         state = "привязан" if int(sub.chat_id or 0) else "не привязан"
         return {"chat_title": state}
     if dest == "vk":
-        state = f"peer {int(sub.chat_id or 0)}" if int(sub.chat_id or 0) else "не привязан"
+        state = (
+            f"сообщество {int(sub.chat_id or 0)}"
+            if int(sub.chat_id or 0)
+            else "не привязано"
+        )
         return {"chat_title": state}
     try:
         chat = await bot.get_chat(sub.chat_id)

@@ -2233,7 +2233,8 @@ class SqliteDatabase:
             delete_previous = False
             notify_delete_fail = False
         elif dest_type == "vk":
-            # chat_id holds the VK peer id; no token stored per subscription.
+            # chat_id = VK community id; webhook_secret = encrypted wall token.
+            outbound_secret_store = _enc(webhook_secret)
             pin_message = False
             delete_previous = False
             notify_delete_fail = False
@@ -2674,6 +2675,19 @@ owner_id, twitch_username, twitch_user_id,
 
                     restore_wh_url = ensure_encrypted(restore_wh_url)
                     restore_wh_secret = ensure_encrypted(restore_wh_secret)
+                elif restore_dest == "vk":
+                    restore_thread = None
+                    restore_pin = 0
+                    restore_delete = 0
+                    restore_webhook = ""
+                    restore_wh_url = ""
+                    from token_crypto import ensure_encrypted
+
+                    restore_wh_secret = (
+                        ensure_encrypted(restore_wh_secret)
+                        if restore_wh_secret
+                        else ""
+                    )
                 else:
                     restore_webhook = ""
                     restore_wh_url = ""

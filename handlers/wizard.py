@@ -703,7 +703,9 @@ def _wizard_dest_ready(data: dict) -> bool:
     if dest == "max":
         return int(data.get("pending_chat_id") or 0) != 0
     if dest == "vk":
-        return int(data.get("pending_chat_id") or 0) != 0
+        return int(data.get("pending_chat_id") or 0) != 0 and bool(
+            str(data.get("webhook_secret") or "").strip()
+        )
     return False
 
 
@@ -796,6 +798,7 @@ async def _prompt_dest_step(
         allow_skip=allow_skip,
         # Draft saving belongs to creation; editing an existing alert has none.
         show_draft=not edit,
+        allow_vk=str(context.user_data.get("alert_type") or "") in ("", "live"),
     )
     # Show the picker first — silent draft autosave can lag on DB write and made
     # «Далее» on Extras feel like a no-op until the second tap.
@@ -3293,8 +3296,12 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
             _set_wizard_back(context, _wz()["DEST_CHAT"])
             return _wz()["DEST_CHAT"]
         if dest_type == "vk":
-            # VK destination is disabled for users.
-            return await _go_dest_prompt(update, context, lang)
+            await update.effective_message.reply_text(
+                t("vk_setup", lang),
+                reply_markup=_wizard(lang),
+            )
+            _set_wizard_back(context, _wz()["DEST_CHAT"])
+            return _wz()["DEST_CHAT"]
         if dest_type == "webhook":
             await update.effective_message.reply_text(
                 webhook_setup_html(lang),
@@ -5894,8 +5901,25 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return _wz()["DEST_CHAT"]
 
     if dest_type == "vk":
-        # VK destination is disabled for users.
-        return await _go_dest_prompt(update, context, lang)
+        alert_type = str(context.user_data.get("alert_type") or "")
+        if lang == "uk" or alert_type not in ("", "live"):
+            # VK wall autoposting: hidden for the Ukrainian locale and non-live alerts.
+            return await _go_dest_prompt(update, context, lang)
+        context.user_data["pin_message"] = False
+        context.user_data["adv_want_pin"] = False
+        context.user_data["delete_previous"] = False
+        context.user_data["notify_delete_fail"] = False
+        context.user_data["discord_webhook"] = ""
+        context.user_data["webhook_url"] = ""
+        context.user_data["webhook_secret"] = ""
+        await query.edit_message_text("✓")
+        await context.bot.send_message(
+            reply_chat_id(update),
+            t("vk_setup", lang),
+            reply_markup=_wizard(lang),
+        )
+        _set_wizard_back(context, _wz()["DEST_CHAT"])
+        return _wz()["DEST_CHAT"]
 
     if dest_type == "webhook":
         context.user_data["pin_message"] = False
@@ -6696,7 +6720,7 @@ async def receive_dest_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if dest_type == "max":
         return await _receive_max_link_code(update, context)
     if dest_type == "vk":
-        return await _receive_vk_peer(update, context)
+        return await _receive_vk_token(update, context)
     if dest_type == "webhook":
         return await _receive_outbound_webhook(update, context)
 
@@ -6725,33 +6749,44 @@ async def receive_dest_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     )
 
 
-async def _receive_vk_peer(
+async def _receive_vk_token(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> int:
-    """Receive a VK peer id, send a test message, and continue the wizard."""
+    """Receive a VK community token, resolve the community, post a test wall record."""
     import vk_api
 
     message = update.effective_message
     lang = _user_lang(context, update.effective_user.id)
     raw = (message.text or message.caption or "").strip()
-    peer_id = vk_api.normalize_peer_id(raw)
-    if not peer_id or not vk_api.configured():
-        await message.reply_text(t("vk_invalid_peer", lang))
+    token = vk_api.normalize_token(raw)
+    if not token:
+        await message.reply_text(t("vk_invalid_token", lang))
         return _wz()["DEST_CHAT"]
     try:
+        community = await asyncio.to_thread(vk_api.resolve_community, token)
+        group_id = int(community.get("id") or 0)
+        if group_id <= 0:
+            raise vk_api.VkApiError("community id missing")
         await asyncio.to_thread(
-            vk_api.send_message, peer_id, t("vk_setup_sample", lang)
+            vk_api.post_wall, token, group_id, t("vk_setup_sample", lang)
         )
     except Exception as exc:
-        logger.warning("VK test send failed peer=%s: %s", peer_id, exc)
+        logger.warning("VK wall setup failed: %s", exc)
         await message.reply_text(t("vk_test_failed", lang))
         return _wz()["DEST_CHAT"]
+
+    # The message contains a secret token; remove it when Telegram allows it.
+    try:
+        await message.delete()
+    except Exception:
+        pass
 
     context.user_data["dest_type"] = "vk"
     context.user_data["discord_webhook"] = ""
     context.user_data["webhook_url"] = ""
-    context.user_data["webhook_secret"] = ""
-    context.user_data["pending_chat_id"] = peer_id
+    context.user_data["webhook_secret"] = token
+    context.user_data["webhook_secret_plain"] = ""
+    context.user_data["pending_chat_id"] = group_id
     context.user_data["pending_thread_id"] = None
     context.user_data["pin_message"] = False
     context.user_data["adv_want_pin"] = False
@@ -7199,7 +7234,9 @@ async def _finish_subscription(
         else ""
     )
     outbound_webhook_secret = (
-        str(data.get("webhook_secret") or "").strip() if dest_type == "webhook" else ""
+        str(data.get("webhook_secret") or "").strip()
+        if dest_type in ("webhook", "vk")
+        else ""
     )
     webhook_secret_plain = (
         str(data.get("webhook_secret_plain") or outbound_webhook_secret).strip()
@@ -7214,7 +7251,7 @@ async def _finish_subscription(
         # webhook_url holds max_destinations.public_id for kind lookup.
         thread_id = None
     elif dest_type == "vk":
-        # chat_id = VK peer id; token is global (VK_BOT_TOKEN).
+        # chat_id = VK community id; webhook_secret holds the encrypted wall token.
         thread_id = None
     from alert_repeats import format_repeat_notify_minutes, parse_repeat_notify_minutes
 
