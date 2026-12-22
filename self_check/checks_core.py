@@ -1012,6 +1012,80 @@ def check_core() -> None:
         else:
             _os.environ["GROQ_API_KEY"] = _prev_groq
 
+    import requests as _rq_stt
+    import tempfile as _stt_tempfile
+    from unittest.mock import patch as _stt_patch
+    from ai_clips import GroqUnavailable as _GroqUnavailable
+
+    class _SttResp:
+        status_code = 200
+        content = b'{"text":"hello"}'
+        text = '{"text":"hello"}'
+
+        def json(self) -> dict[str, str]:
+            return {"text": "hello"}
+
+    _prev_groq = _os.environ.get("GROQ_API_KEY")
+    _os.environ["GROQ_API_KEY"] = "self_check_groq_stt"
+    try:
+        with _stt_tempfile.NamedTemporaryFile(suffix=".mp3") as _stt_fh:
+            _stt_path = Path(_stt_fh.name)
+            _stt_fh.write(b"ID3selfcheck")
+            _stt_fh.flush()
+            _stt_calls: list[object] = []
+
+            def _stt_retry_ok(*_a: object, **kwargs: object) -> _SttResp:
+                _stt_calls.append(kwargs.get("timeout"))
+                if len(_stt_calls) == 1:
+                    raise _rq_stt.exceptions.ConnectTimeout("connect")
+                return _SttResp()
+
+            with _stt_patch("requests.post", side_effect=_stt_retry_ok):
+                assert _ai_clips_mod._groq_transcribe(_stt_path) == "hello"
+            assert _stt_calls == [
+                (
+                    _ai_clips_mod._GROQ_CONNECT_TIMEOUT_SEC,
+                    _ai_clips_mod._GROQ_STT_READ_TIMEOUT_SEC,
+                ),
+                (
+                    _ai_clips_mod._GROQ_CONNECT_TIMEOUT_SEC,
+                    _ai_clips_mod._GROQ_STT_READ_TIMEOUT_SEC,
+                ),
+            ]
+
+            _stt_calls.clear()
+
+            def _stt_connect_down(*_a: object, **kwargs: object) -> _SttResp:
+                _stt_calls.append(kwargs.get("timeout"))
+                raise _rq_stt.exceptions.ConnectTimeout("connect")
+
+            with _stt_patch("requests.post", side_effect=_stt_connect_down):
+                try:
+                    _ai_clips_mod._groq_transcribe(_stt_path)
+                    raise AssertionError("connect timeout must raise GroqUnavailable")
+                except _GroqUnavailable as exc:
+                    assert str(exc) == "network"
+            assert len(_stt_calls) == 2
+
+            _stt_calls.clear()
+
+            def _stt_read_timeout(*_a: object, **kwargs: object) -> _SttResp:
+                _stt_calls.append(kwargs.get("timeout"))
+                raise _rq_stt.exceptions.ReadTimeout("read")
+
+            with _stt_patch("requests.post", side_effect=_stt_read_timeout):
+                try:
+                    _ai_clips_mod._groq_transcribe(_stt_path)
+                    raise AssertionError("read timeout must raise GroqUnavailable")
+                except _GroqUnavailable as exc:
+                    assert str(exc) == "network"
+            assert len(_stt_calls) == 1
+    finally:
+        if _prev_groq is None:
+            _os.environ.pop("GROQ_API_KEY", None)
+        else:
+            _os.environ["GROQ_API_KEY"] = _prev_groq
+
     from ai_subscription_intent import (
         IntentReject,
         SubscriptionIntent,

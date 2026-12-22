@@ -67,6 +67,11 @@ SERIES_POST_SEC = 4
 AUDIO_NEAR_SEC = 45  # chat spike ↔ loud peak alignment
 _GROQ_STT_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 _GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
+# Health probe already treats api.groq.com connect as flaky (12s). Keep STT
+# read long for Whisper; retry once on connect/reset, then skip remaining Groq.
+_GROQ_CONNECT_TIMEOUT_SEC = 12
+_GROQ_STT_READ_TIMEOUT_SEC = 120
+_GROQ_STT_TIMEOUT = (_GROQ_CONNECT_TIMEOUT_SEC, _GROQ_STT_READ_TIMEOUT_SEC)
 _GROQ_WHISPER_MODEL = "whisper-large-v3-turbo"
 # qwen returns plain content; gpt-oss often parks the answer in reasoning.
 _GROQ_CHAT_MODEL = "qwen/qwen3.8-27b"
@@ -1429,18 +1434,41 @@ def _groq_transcribe(audio_path: Path) -> str:
         raise GroqUnavailable("no_key")
     import requests
 
-    with audio_path.open("rb") as fh:
-        resp = requests.post(
-            _GROQ_STT_URL,
-            headers={"Authorization": f"Bearer {key}"},
-            files={"file": (audio_path.name, fh, "audio/mpeg")},
-            data={
-                "model": _GROQ_WHISPER_MODEL,
-                "response_format": "json",
-                "temperature": "0",
-            },
-            timeout=120,
-        )
+    resp = None
+    for attempt in (1, 2):
+        try:
+            with audio_path.open("rb") as fh:
+                resp = requests.post(
+                    _GROQ_STT_URL,
+                    headers={"Authorization": f"Bearer {key}"},
+                    files={"file": (audio_path.name, fh, "audio/mpeg")},
+                    data={
+                        "model": _GROQ_WHISPER_MODEL,
+                        "response_format": "json",
+                        "temperature": "0",
+                    },
+                    timeout=_GROQ_STT_TIMEOUT,
+                )
+            break
+        except requests.exceptions.ConnectionError as exc:
+            if attempt == 2:
+                logger.warning(
+                    "ai_clips groq STT connect failed err=%s",
+                    type(exc).__name__,
+                )
+                raise GroqUnavailable("network") from exc
+            logger.warning(
+                "ai_clips groq STT retrying after %s",
+                type(exc).__name__,
+            )
+        except requests.RequestException as exc:
+            logger.warning(
+                "ai_clips groq STT network failed err=%s",
+                type(exc).__name__,
+            )
+            raise GroqUnavailable("network") from exc
+    if resp is None:
+        raise GroqUnavailable("network")
     if resp.status_code == 429:
         _groq_apply_rate_limit_sticky(resp)
         logger.warning(
