@@ -1645,24 +1645,44 @@ async def _prompt_edit_template(
     sub: Subscription,
     sub_num: int,
     reply_markup=None,
+    edit_query=None,
 ) -> None:
     from twitch import template_uses_html
 
-    tmpl = sub.message_template or ""
-    uses_html = template_uses_html(tmpl)
-    preview = render_template(
-        tmpl,
-        sub.twitch_username,
-        "Just Chatting",
-        t("preview_stream", lang),
-        escape_html=uses_html,
-    )
-    # Both blocks are outside <code> so <tg-emoji> can render (Telegram
-    # ignores custom emoji inside code; escaped tags look "broken").
-    if uses_html:
-        current_s, preview_s = tmpl, preview
+    manual = bool(getattr(sub, "manual_template", False))
+    placeholders_link = placeholders_link_html(lang)
+    # Manual template is written per alert: the stored format is not what goes out.
+    if manual:
+        text = t(
+            "edit_template_prompt_manual",
+            lang,
+            sub_id=sub_num,
+            placeholders_link=placeholders_link,
+        )
     else:
-        current_s, preview_s = html.escape(tmpl), html.escape(preview)
+        tmpl = sub.message_template or ""
+        uses_html = template_uses_html(tmpl)
+        preview = render_template(
+            tmpl,
+            sub.twitch_username,
+            "Just Chatting",
+            t("preview_stream", lang),
+            escape_html=uses_html,
+        )
+        # Both blocks are outside <code> so <tg-emoji> can render (Telegram
+        # ignores custom emoji inside code; escaped tags look "broken").
+        if uses_html:
+            current_s, preview_s = tmpl, preview
+        else:
+            current_s, preview_s = html.escape(tmpl), html.escape(preview)
+        text = t(
+            "edit_template_prompt",
+            lang,
+            sub_id=sub_num,
+            placeholders_link=placeholders_link,
+            current=current_s,
+            preview=preview_s,
+        )
     kb = (
         reply_markup
         if reply_markup is not None
@@ -1670,20 +1690,24 @@ async def _prompt_edit_template(
             lang,
             show_strip=False,
             show_cancel=True,
-            manual=bool(getattr(sub, "manual_template", False)),
+            manual=manual,
         )
     )
+    if edit_query is not None:
+        try:
+            await edit_query.edit_message_text(
+                text,
+                parse_mode=ParseMode.HTML,
+                reply_markup=kb,
+                disable_web_page_preview=True,
+            )
+        except BadRequest:
+            pass
+        return
     await _send_prompt_with_wizard_inline(
         bot,
         user_id,
-        t(
-            "edit_template_prompt",
-            lang,
-            sub_id=sub_num,
-            placeholders_link=placeholders_link_html(lang),
-            current=current_s,
-            preview=preview_s,
-        ),
+        text,
         lang,
         inline_markup=kb,
         back=False,

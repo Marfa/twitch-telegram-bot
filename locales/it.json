@@ -1056,6 +1056,7 @@
   "edit_repeat_current_allow": "consentite",
   "edit_repeat_current_mute": "sopprimi {minutes} min",
   "edit_template_prompt": "Iscrizione #{sub_id}\n\nFormato attuale:\n{current}\n\nCome apparirà:\n{preview}\n\nInvia un nuovo template di messaggio.\n\nEsempi di placeholder:\n• <code>{{username}}</code> — nome del canale\n• <code>{{game}}</code> — categoria dello stream\n• <code>{{name}}</code> — titolo dello stream\n\n{placeholders_link}\n\n<b>Attivando la casella «Template manuale» potrai impostare testo e immagine prima di ogni avviso.</b>",
+  "edit_template_prompt_manual": "Iscrizione #{sub_id}\n\nInvia un nuovo template di messaggio.\n\nEsempi di placeholder:\n• <code>{{username}}</code> — nome del canale\n• <code>{{game}}</code> — categoria dello stream\n• <code>{{name}}</code> — titolo dello stream\n\n{placeholders_link}\n\n<b>Attivando la casella «Template manuale» potrai impostare testo e immagine prima di ogni avviso.</b>",
   "edit_ignore_keywords_prompt": "Iscrizione #{sub_id}\nAttuale: {current}\n\nInvia le parole chiave separate da virgole.\nRegexp supportata (case-insensitive), es. <code>just.?chatting|irl</code>.\nTocca «Usa elenco globale» per applicare Impostazioni → Parole ignorate e terminare.\n{hint}",
   "edit_ignore_keywords_hint_skip": "Salta — disattiva il filtro.",
   "edit_ignore_keywords_hint_empty": "Invia le parole da aggiungere all'elenco. Annulla — lascia invariato.",

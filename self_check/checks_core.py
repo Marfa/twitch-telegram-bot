@@ -5158,6 +5158,35 @@ def check_core() -> None:
             or "Aspecto final" in edit_tpl
         )
         assert "Очистка названия" not in edit_tpl and "Clean title" not in edit_tpl
+        edit_manual = tr(
+            "edit_template_prompt_manual",
+            loc,
+            sub_id=1,
+            placeholders_link="LINK",
+        )
+        assert "LINK" in edit_manual
+        assert "{username}" in edit_manual or "{{username}}" in edit_manual
+        assert (
+            "Current format" not in edit_manual
+            and "Текущий формат" not in edit_manual
+            and "Поточний формат" not in edit_manual
+            and "Formato attuale" not in edit_manual
+            and "Formato actual" not in edit_manual
+        )
+        assert (
+            "How it will look" not in edit_manual
+            and "Как будет выглядеть" not in edit_manual
+            and "Як виглядатиме" not in edit_manual
+            and "Come apparirà" not in edit_manual
+            and "Aspecto final" not in edit_manual
+        )
+        assert (
+            "Send a new message template" in edit_manual
+            or "Отправьте новый шаблон сообщения" in edit_manual
+            or "Надішліть новий шаблон повідомлення" in edit_manual
+            or "Invia un nuovo template di messaggio" in edit_manual
+            or "Envía una nueva plantilla de mensaje" in edit_manual
+        )
         feedback = tr("feedback", loc, user_id=42)
         assert "42" in feedback
         assert "<code>42</code>" in feedback
@@ -5200,6 +5229,47 @@ def check_core() -> None:
         with patch("config.PUBLIC_BASE_URL", ""):
             assert guide_url(loc) == ""
             assert guide_keyboard(loc) is None
+
+    import asyncio
+
+    async def _edit_template_prompt_hides_manual_format() -> None:
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, MagicMock
+
+        from bot import _prompt_edit_template
+
+        stored = "{username} в эфире с игрой {game}. {name}\n{url}"
+        bot = MagicMock()
+        bot.send_message = AsyncMock()
+        manual_sub = SimpleNamespace(
+            message_template=stored,
+            twitch_username="marfapr",
+            manual_template=True,
+        )
+        await _prompt_edit_template(
+            bot=bot, user_id=1, lang="ru", sub=manual_sub, sub_num=4
+        )
+        manual_text = bot.send_message.await_args.kwargs["text"]
+        assert "Текущий формат" not in manual_text
+        assert "Как будет выглядеть" not in manual_text
+        assert stored not in manual_text
+        assert "Отправьте новый шаблон сообщения" in manual_text
+
+        bot.send_message.reset_mock()
+        plain_sub = SimpleNamespace(
+            message_template=stored,
+            twitch_username="marfapr",
+            manual_template=False,
+        )
+        await _prompt_edit_template(
+            bot=bot, user_id=1, lang="ru", sub=plain_sub, sub_num=4
+        )
+        plain_text = bot.send_message.await_args.kwargs["text"]
+        assert "Текущий формат" in plain_text
+        assert "Как будет выглядеть" in plain_text
+        assert stored in plain_text
+
+    asyncio.run(_edit_template_prompt_hides_manual_format())
 
     from health import _guide_page
 

@@ -1091,6 +1091,7 @@
   "edit_repeat_current_allow": "permitido",
   "edit_repeat_current_mute": "silenciar {minutes} min",
   "edit_template_prompt": "Suscripción #{sub_id}\n\nFormato actual:\n{current}\n\nAspecto final:\n{preview}\n\nEnvía una nueva plantilla de mensaje.\n\nEjemplos de marcadores de posición:\n• <code>{{username}}</code> — nombre del canal\n• <code>{{game}}</code> — categoría de la retransmisión\n• <code>{{name}}</code> — título de la retransmisión\n\n{placeholders_link}\n\n<b>Al marcar la casilla «Plantilla manual», puedes configurar el texto y la imagen que aparecerán antes de cada alerta.</b>",
+  "edit_template_prompt_manual": "Suscripción #{sub_id}\n\nEnvía una nueva plantilla de mensaje.\n\nEjemplos de marcadores de posición:\n• <code>{{username}}</code> — nombre del canal\n• <code>{{game}}</code> — categoría de la retransmisión\n• <code>{{name}}</code> — título de la retransmisión\n\n{placeholders_link}\n\n<b>Al marcar la casilla «Plantilla manual», puedes configurar el texto y la imagen que aparecerán antes de cada alerta.</b>",
   "edit_ignore_keywords_prompt": "Suscripción n.º {sub_id}\nActual: {current}\n\nEnvía las palabras clave separadas por comas.\nSe admiten expresiones regulares (sin distinción entre mayúsculas y minúsculas), p. ej., <code>just.?chatting|irl</code>.\nPulsa «Usar lista global» para aplicar Ajustes → Palabras ignoradas y finalizar.\n{hint}",
   "edit_ignore_keywords_hint_skip": "Omitir: desactivar el filtro.",
   "edit_ignore_keywords_hint_empty": "Envía palabras para añadir a la lista. Cancelar: dejar sin cambios.",

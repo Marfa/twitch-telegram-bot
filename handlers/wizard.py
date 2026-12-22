@@ -284,10 +284,19 @@ async def _save_edit_template(update: Update, context: ContextTypes.DEFAULT_TYPE
     return await _impl(update, context, lang, template)
 
 
-async def _prompt_edit_template(*, bot, user_id: int, lang: str, sub, sub_num: int) -> None:
+async def _prompt_edit_template(
+    *, bot, user_id: int, lang: str, sub, sub_num: int, edit_query=None
+) -> None:
     from bot import _prompt_edit_template as _impl
 
-    return await _impl(bot=bot, user_id=user_id, lang=lang, sub=sub, sub_num=sub_num)
+    return await _impl(
+        bot=bot,
+        user_id=user_id,
+        lang=lang,
+        sub=sub,
+        sub_num=sub_num,
+        edit_query=edit_query,
+    )
 
 
 def _membership_check_blocked(exc: BadRequest | Forbidden) -> bool:
@@ -1334,7 +1343,7 @@ async def _go_manual_template_confirm(
 
 
 async def _reshow_edit_template_prompt(
-    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str, query=None
 ) -> int:
     db: Database = context.application.bot_data["db"]
     owner_id = update.effective_user.id
@@ -1361,6 +1370,7 @@ async def _reshow_edit_template_prompt(
         lang=lang,
         sub=sub,
         sub_num=sub_num,
+        edit_query=query,
     )
     return _wz()["EDIT_TEMPLATE"]
 
@@ -4756,6 +4766,10 @@ async def receive_manual_template_toggle(
     _persist_manual_template(context, query.from_user.id, enabled)
     if enabled:
         return await _go_manual_template_confirm(update, context, lang)
+    if editing:
+        return await _reshow_edit_template_prompt(
+            update, context, lang, query=query
+        )
     try:
         await query.edit_message_reply_markup(
             reply_markup=template_strip_keyboard(
