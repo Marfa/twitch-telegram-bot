@@ -1724,7 +1724,7 @@ class Database(Protocol):
 
     def create_ai_clips_job(
         self, owner_id: int, *, vod_id: str, vod_title: str
-    ) -> int: ...
+    ) -> int | None: ...
 
     def update_ai_clips_job(
         self,
@@ -1740,6 +1740,12 @@ class Database(Protocol):
     def get_ai_clips_job(self, job_id: int) -> AiClipsJob | None: ...
 
     def get_active_ai_clips_job(self, owner_id: int) -> AiClipsJob | None: ...
+
+    def get_active_ai_clips_job_for_vod(
+        self, owner_id: int, *, vod_id: str
+    ) -> AiClipsJob | None: ...
+
+    def list_active_ai_clips_jobs(self, owner_id: int) -> list: ...
 
     def get_done_ai_clips_job(
         self, owner_id: int, *, vod_id: str

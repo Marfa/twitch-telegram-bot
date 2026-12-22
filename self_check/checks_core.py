@@ -1133,17 +1133,30 @@ def check_core() -> None:
 
         jdb = SqliteDatabase(Path(tmp) / "ai_clips_jobs.db")
         jid = jdb.create_ai_clips_job(7, vod_id="99", vod_title="t")
-        assert jid > 0
+        assert jid is not None and jid > 0
         assert jdb.count_active_ai_clips_jobs() == 1
+        assert jdb.create_ai_clips_job(7, vod_id="99", vod_title="again") is None
+        assert jdb.count_active_ai_clips_jobs() == 1
+        jid2 = jdb.create_ai_clips_job(7, vod_id="100", vod_title="t2")
+        assert jid2 is not None and jid2 != jid
+        listed = jdb.list_active_ai_clips_jobs(7)
+        assert [j.vod_id for j in listed] == ["99", "100"]
+        same = jdb.get_active_ai_clips_job_for_vod(7, vod_id="99")
+        assert same is not None and same.id == jid
         jdb.update_ai_clips_job(jid, status="analyzing", peaks_json="[]", progress_pct=42)
-        assert len(jdb.list_resumable_ai_clips_jobs()) == 1
+        assert len(jdb.list_resumable_ai_clips_jobs()) == 2
         active = jdb.get_active_ai_clips_job(7)
-        assert active is not None and active.progress_pct == 42
+        assert active is not None and active.vod_id == "100"
         jdb.update_ai_clips_job(jid, status="done", progress_pct=100)
+        jdb.update_ai_clips_job(jid2, status="done", progress_pct=100)
         assert jdb.count_active_ai_clips_jobs() == 0
         assert jdb.get_active_ai_clips_job(7) is None
+        assert jdb.list_active_ai_clips_jobs(7) == []
         assert jdb.get_done_ai_clips_job(7, vod_id="99") is not None
         assert jdb.get_done_ai_clips_job(7, vod_id="nope") is None
+        jid3 = jdb.create_ai_clips_job(7, vod_id="99", vod_title="rerun")
+        assert jid3 is not None and jid3 != jid
+        jdb.update_ai_clips_job(jid3, status="done", progress_pct=100)
 
         jdb.set_ai_clips_auto_enabled(
             7, enabled=True, twitch_user_id="42", last_vod_id="99"

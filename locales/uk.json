@@ -1538,6 +1538,7 @@
   "ai_clips_status_btn": "Статус генерації",
   "ai_clips_status_text": "«{title}»: {pct}% ({status})",
   "ai_clips_status_idle": "Зараз нічого не генерується.",
+  "ai_clips_vod_busy": "Для цього VOD уже триває генерація.",
   "ai_clips_auto_off": "⬜️ Автоматичне створення кліпів",
   "ai_clips_auto_on": "✅ Автоматичне створення кліпів",
   "ai_clips_auto_enabled": "Автокліпи увімкнено — лише нові VOD.",

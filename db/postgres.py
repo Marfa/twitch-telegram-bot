@@ -2304,6 +2304,25 @@ class PostgresDatabase:
             )
             cur.execute(
                 """
+                UPDATE ai_clips_jobs
+                SET status = 'failed', error = 'duplicate', updated_at = NOW()
+                WHERE status IN ('queued', 'analyzing', 'creating')
+                  AND id NOT IN (
+                    SELECT MIN(id) FROM ai_clips_jobs
+                    WHERE status IN ('queued', 'analyzing', 'creating')
+                    GROUP BY owner_id, vod_id
+                  )
+                """
+            )
+            cur.execute(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_ai_clips_jobs_active_owner_vod
+                ON ai_clips_jobs(owner_id, vod_id)
+                WHERE status IN ('queued', 'analyzing', 'creating')
+                """
+            )
+            cur.execute(
+                """
                 CREATE TABLE IF NOT EXISTS ai_clips_auto (
                     owner_id BIGINT PRIMARY KEY,
                     enabled BOOLEAN NOT NULL DEFAULT FALSE,
@@ -12074,19 +12093,22 @@ owner_id, twitch_username, twitch_user_id,
 
     def create_ai_clips_job(
         self, owner_id: int, *, vod_id: str, vod_title: str
-    ) -> int:
-        with self._conn() as conn:
-            cur = self._cursor(conn)
-            cur.execute(
-                """
-                INSERT INTO ai_clips_jobs (owner_id, vod_id, vod_title, status)
-                VALUES (%s, %s, %s, 'queued')
-                RETURNING id
-                """,
-                (int(owner_id), str(vod_id), str(vod_title or "")[:200]),
-            )
-            row = cur.fetchone()
-            return int(row["id"])
+    ) -> int | None:
+        try:
+            with self._conn() as conn:
+                cur = self._cursor(conn)
+                cur.execute(
+                    """
+                    INSERT INTO ai_clips_jobs (owner_id, vod_id, vod_title, status)
+                    VALUES (%s, %s, %s, 'queued')
+                    RETURNING id
+                    """,
+                    (int(owner_id), str(vod_id), str(vod_title or "")[:200]),
+                )
+                row = cur.fetchone()
+                return int(row["id"])
+        except self._psycopg.errors.UniqueViolation:
+            return None
 
     def update_ai_clips_job(
         self,
@@ -12202,6 +12224,48 @@ owner_id, twitch_username, twitch_user_id,
         if not row:
             return None
         return self._ai_clips_job_from_row(row)
+
+    def get_active_ai_clips_job_for_vod(self, owner_id: int, *, vod_id: str):
+        vid = str(vod_id or "").strip()
+        if not vid:
+            return None
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT id, owner_id, vod_id, vod_title, status,
+                       peaks_json, clips_json, error, progress_pct,
+                       created_at, updated_at
+                FROM ai_clips_jobs
+                WHERE owner_id = %s AND vod_id = %s
+                  AND status IN ('queued', 'analyzing', 'creating')
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (int(owner_id), vid),
+            )
+            row = cur.fetchone()
+        if not row:
+            return None
+        return self._ai_clips_job_from_row(row)
+
+    def list_active_ai_clips_jobs(self, owner_id: int) -> list:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT id, owner_id, vod_id, vod_title, status,
+                       peaks_json, clips_json, error, progress_pct,
+                       created_at, updated_at
+                FROM ai_clips_jobs
+                WHERE owner_id = %s
+                  AND status IN ('queued', 'analyzing', 'creating')
+                ORDER BY id
+                """,
+                (int(owner_id),),
+            )
+            rows = cur.fetchall()
+        return [self._ai_clips_job_from_row(r) for r in rows]
 
     def list_resumable_ai_clips_jobs(self) -> list:
         with self._conn() as conn:

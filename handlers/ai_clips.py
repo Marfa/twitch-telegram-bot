@@ -84,6 +84,44 @@ _RUNNING_COMPILATION_IDS: set[int] = set()
 _RUNNING_COMPILATION_LOCK = asyncio.Lock()
 # One VOD / compilation at a time (Twitch/Groq/ffmpeg); extras wait on the lock.
 _WORKER_LOCK = asyncio.Lock()
+_CALLBACK_ALERT_MAX = 200
+
+
+def _callback_alert_text(text: str) -> str:
+    raw = (text or "").strip()
+    if len(raw) <= _CALLBACK_ALERT_MAX:
+        return raw
+    return raw[: _CALLBACK_ALERT_MAX - 1] + "…"
+
+
+def _ai_clips_status_alert(lang: str, db: Database, user_id: int) -> str | None:
+    lines: list[str] = []
+    jobs = db.list_active_ai_clips_jobs(user_id)
+    title_cap = 60 if len(jobs) <= 1 else 36
+    for job in jobs:
+        lines.append(
+            t(
+                "ai_clips_status_text",
+                lang,
+                title=(job.vod_title or job.vod_id)[:title_cap],
+                pct=max(0, min(100, int(job.progress_pct or 0))),
+                status=job.status,
+            )
+        )
+    cjob = db.get_active_clip_compilation_job(user_id)
+    if cjob:
+        lines.append(
+            t(
+                "ai_clips_compile_status_text",
+                lang,
+                period=cjob.period,
+                pct=max(0, min(100, int(cjob.progress_pct or 0))),
+                status=cjob.status,
+            )
+        )
+    if not lines:
+        return None
+    return _callback_alert_text("\n".join(lines))
 
 
 def _acquire_shared_job_lock(kind: str, job_id: int) -> Any:
@@ -601,7 +639,7 @@ async def _show_vod_picker(
         except BadRequest:
             pass
         return
-    active = db.get_active_ai_clips_job(user_id) or db.get_active_clip_compilation_job(
+    active = db.list_active_ai_clips_jobs(user_id) or db.get_active_clip_compilation_job(
         user_id
     )
     try:
@@ -612,7 +650,7 @@ async def _show_vod_picker(
                 lang,
                 videos,
                 page=page,
-                show_status=active is not None,
+                show_status=bool(active),
                 auto_on=_auto_on(db, user_id),
             ),
         )
@@ -699,7 +737,7 @@ async def start_ai_clips(
 
     context.user_data["ai_clips_videos"] = archives
     context.user_data["ai_clips_page"] = 0
-    active = db.get_active_ai_clips_job(user_id) or db.get_active_clip_compilation_job(
+    active = db.list_active_ai_clips_jobs(user_id) or db.get_active_clip_compilation_job(
         user_id
     )
     await context.bot.send_message(
@@ -710,7 +748,7 @@ async def start_ai_clips(
             lang,
             archives,
             page=0,
-            show_status=active is not None,
+            show_status=bool(active),
             auto_on=_auto_on(db, user_id),
         ),
     )
@@ -727,31 +765,9 @@ async def on_ai_clips_callback(
     db: Database = context.application.bot_data["db"]
 
     if data == "ai_clips:status":
-        job = db.get_active_ai_clips_job(user_id)
-        if job:
-            await query.answer(
-                t(
-                    "ai_clips_status_text",
-                    lang,
-                    title=(job.vod_title or job.vod_id)[:60],
-                    pct=max(0, min(100, int(job.progress_pct or 0))),
-                    status=job.status,
-                ),
-                show_alert=True,
-            )
-            return
-        cjob = db.get_active_clip_compilation_job(user_id)
-        if cjob:
-            await query.answer(
-                t(
-                    "ai_clips_compile_status_text",
-                    lang,
-                    period=cjob.period,
-                    pct=max(0, min(100, int(cjob.progress_pct or 0))),
-                    status=cjob.status,
-                ),
-                show_alert=True,
-            )
+        status_text = _ai_clips_status_alert(lang, db, user_id)
+        if status_text:
+            await query.answer(status_text, show_alert=True)
             return
         await query.answer(t("ai_clips_status_idle", lang), show_alert=True)
         return
@@ -825,7 +841,7 @@ async def on_ai_clips_callback(
             await query.answer(t("ai_clips_auto_enabled", lang))
         videos: list[dict[str, Any]] = context.user_data.get("ai_clips_videos") or []
         page = int(context.user_data.get("ai_clips_page") or 0)
-        active = db.get_active_ai_clips_job(user_id) or db.get_active_clip_compilation_job(
+        active = db.list_active_ai_clips_jobs(user_id) or db.get_active_clip_compilation_job(
             user_id
         )
         if videos:
@@ -835,13 +851,19 @@ async def on_ai_clips_callback(
                         lang,
                         videos,
                         page=page,
-                        show_status=active is not None,
+                        show_status=bool(active),
                         auto_on=_auto_on(db, user_id),
                     )
                 )
             except BadRequest:
                 pass
         return
+
+    if data.startswith("ai_clips:vod:") or data.startswith("ai_clips:rerun:"):
+        busy_vod = data.split(":", 2)[-1].strip()
+        if busy_vod and db.get_active_ai_clips_job_for_vod(user_id, vod_id=busy_vod):
+            await query.answer(t("ai_clips_vod_busy", lang), show_alert=True)
+            return
 
     await query.answer()
 
@@ -873,7 +895,7 @@ async def on_ai_clips_callback(
         except ValueError:
             page = 0
         context.user_data["ai_clips_page"] = page
-        active = db.get_active_ai_clips_job(user_id) or db.get_active_clip_compilation_job(
+        active = db.list_active_ai_clips_jobs(user_id) or db.get_active_clip_compilation_job(
             user_id
         )
         try:
@@ -884,7 +906,7 @@ async def on_ai_clips_callback(
                     lang,
                     videos,
                     page=page,
-                    show_status=active is not None,
+                    show_status=bool(active),
                     auto_on=_auto_on(db, user_id),
                 ),
             )
@@ -1040,14 +1062,21 @@ async def _start_vod_job(
     vod_id: str,
     video: dict[str, Any],
 ) -> None:
-    # Always enqueue. If another job (any owner) is already running, this one
-    # waits on _WORKER_LOCK; user still gets the normal "working" notice.
+    # Enqueue a new VOD. The same owner+VOD cannot have two active jobs.
+    # If another job (any owner) is already running, this one waits on
+    # _WORKER_LOCK; user still gets the normal "working" notice.
     title = html_escape(str(video.get("title") or vod_id)[:80])
     job_id = db.create_ai_clips_job(
         user_id,
         vod_id=vod_id,
         vod_title=str(video.get("title") or "Clip"),
     )
+    if not job_id:
+        try:
+            await query.edit_message_text(t("ai_clips_vod_busy", lang))
+        except BadRequest:
+            pass
+        return
     try:
         await query.edit_message_text(
             t("ai_clips_working", lang, title=title),
@@ -1906,6 +1935,8 @@ async def poll_ai_clips_auto(context: ContextTypes.DEFAULT_TYPE) -> None:
             vod_id=vod_id,
             vod_title=str(pick.get("title") or "Clip"),
         )
+        if not job_id:
+            return
         db.update_ai_clips_auto_last_vod(owner_id, last_vod_id=vod_id)
         logger.info(
             "ai_clips auto enqueued owner=%s vod=%s job=%s",

@@ -1578,6 +1578,7 @@
   "ai_clips_status_btn": "Estado de la generación",
   "ai_clips_status_text": "«{title}»: {pct} % ({status})",
   "ai_clips_status_idle": "No hay ninguna generación en curso.",
+  "ai_clips_vod_busy": "Este VOD ya se está generando.",
   "ai_clips_auto_off": "⬜️ Creación automática de clips",
   "ai_clips_auto_on": "✅ Creación automática de clips",
   "ai_clips_auto_enabled": "Reproducción automática activada: solo para nuevos contenidos bajo demanda.",

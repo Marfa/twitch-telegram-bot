@@ -8962,6 +8962,68 @@ async def _scenario_ai_clips(db) -> None:
     )
     assert "Queued VOD" in working
     assert "Подождите" not in working
+
+    # Same VOD cannot start a second generation while the first is active.
+    ctx.user_data["ai_clips_videos"] = [
+        {
+            "id": "3001",
+            "title": "Queued VOD",
+            "duration": "1h0m0s",
+            "stream_id": "sid-3001",
+        },
+        {
+            "id": "3002",
+            "title": "Second VOD",
+            "duration": "1h0m0s",
+            "stream_id": "sid-3002",
+        },
+    ]
+    before_same = db.count_active_ai_clips_jobs()
+    update, query = _cb_update(_FREE_UID, "ai_clips:vod:3001", cap)
+    with patch(
+        "handlers.ai_clips.prem.has_feature",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.ai_clips._run_job",
+        new=AsyncMock(),
+    ):
+        await on_ai_clips_callback(update, ctx)
+    assert db.count_active_ai_clips_jobs() == before_same
+    query.answer.assert_awaited()
+    busy_kwargs = query.answer.await_args.kwargs
+    busy_text = (
+        query.answer.await_args.args[0]
+        if query.answer.await_args.args
+        else busy_kwargs.get("text")
+    )
+    assert busy_kwargs.get("show_alert") is True
+    assert t("ai_clips_vod_busy", "ru") in str(busy_text or "")
+
+    update, query = _cb_update(_FREE_UID, "ai_clips:vod:3002", cap)
+    with patch(
+        "handlers.ai_clips.prem.has_feature",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.ai_clips._run_job",
+        new=AsyncMock(),
+    ):
+        await on_ai_clips_callback(update, ctx)
+    assert db.count_active_ai_clips_jobs() == before_same + 1
+    listed = db.list_active_ai_clips_jobs(_FREE_UID)
+    assert [j.vod_id for j in listed] == ["3001", "3002"]
+
+    update, query = _cb_update(_FREE_UID, "ai_clips:status", cap)
+    await on_ai_clips_callback(update, ctx)
+    query.answer.assert_awaited()
+    status_kwargs = query.answer.await_args.kwargs
+    status_text = (
+        query.answer.await_args.args[0]
+        if query.answer.await_args.args
+        else status_kwargs.get("text")
+    )
+    assert status_kwargs.get("show_alert") is True
+    assert "Queued VOD" in str(status_text or "")
+    assert "Second VOD" in str(status_text or "")
     _ = FEATURE_ID
 
 
