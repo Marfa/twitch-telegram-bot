@@ -21,13 +21,33 @@ Repo: [Marfa/twitch-telegram-bot](https://github.com/Marfa/twitch-telegram-bot).
    - https://github.com/Marfa/twitch-telegram-bot/security/secret-scanning  
    (`gh api` alerts; fix code, bump deps, dismiss with reason, or open fix PR).
 
+3. **Pillow 13.1.0 (CVE-2026-137940)** — see [Pending Pillow bump](#pending-pillow-bump-cve-2026-137940) below. Check PyPI every time; if a patched release is out, bump **now** (do not wait for another chat).
+
 Do not push until open PRs and security alerts are consciously handled (fixed, merged, or explicitly deferred with a note to the user).
+
+## Pending Pillow bump (CVE-2026-137940)
+
+Agreed 2026-12-22: wait for the published fix; do **not** `pip-audit --ignore-vuln`.
+
+| Now | Waiting for |
+|---|---|
+| `Pillow==13.0.0` in `requirements.txt` | PyPI / GitHub release **`13.1.0`** (or later that lists a fix for [GHSA-rr9w-vmjp-9cg9](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9) / **CVE-2026-137940**) |
+
+`pip-audit` on Security stays red until the bump. Bot code does not call `ImageMath`; that is not a reason to ignore the advisory.
+
+**Every GitHub workflow pass** (pre-push, post-push Actions watch, or a session that checks this repo on GitHub):
+
+1. `curl -sS https://pypi.org/pypi/pillow/json` → `info.version` (also `gh api repos/python-pillow/Pillow/releases/latest`).
+2. If latest is still `13.0.0` (or no `fixed_in` for this CVE): leave the pin; tell the user Security is waiting on 13.1.0.
+3. If latest is **`>= 13.1.0`** (check-dep skill first): set `Pillow==<that version>` in `requirements.txt`, run `pip-audit -r requirements.txt`, **delete this whole pending section**, then commit/push when the user has asked or already authorized the bump. Remove the note even if the bump is a separate commit.
+
+Do not pin a version that is not on PyPI. After the bump lands and this section is gone, skip this check.
 
 ## After every `git push`
 
 1. **Чек-лист ручной проверки UI** — сразу после успешного пуша (`git push` exit 0), в том же ответе пользователю, собрать и прислать чек-лист по **всем** запушенным комитам (см. ниже).
 2. Watch https://github.com/Marfa/twitch-telegram-bot/actions (`gh run list` / `gh run watch`).
-3. Drive failed workflows to **green**: read failed logs, fix root cause, push follow-up, re-check until Actions succeed (or report a blocker that needs the user).
+3. Drive failed workflows to **green**: read failed logs, fix root cause, push follow-up, re-check until Actions succeed (or report a blocker that needs the user). If Security fails only on Pillow / CVE-2026-137940, follow [Pending Pillow bump](#pending-pillow-bump-cve-2026-137940) — bump if 13.1.0 is on PyPI; otherwise report the wait, do not ignore the advisory.
 4. If deploy looks half-done (502/503, crash-loop) while Actions is still Running/queued — **do not wait for green Actions**. Check container logs on the VPS immediately and hotfix/rollback via HostKey/SSH. Details: [`github-status-before-push.mdc`](github-status-before-push.mdc) § Half-deploy.
 
 ## Чек-лист ручной проверки UI после пуша
