@@ -428,7 +428,6 @@ async def receive_faceit_events_callback(
     query = update.callback_query
     if not query or not query.data:
         return FACEIT_EVENTS
-    await query.answer()
     db: Database = context.application.bot_data["db"]
     lang = _user_lang(db, query.from_user.id)
     data = query.data
@@ -451,12 +450,14 @@ async def receive_faceit_events_callback(
             lang,
             nickname=context.user_data.get("faceit_nickname") or "",
         )
+        await query.answer()
         try:
             await query.edit_message_text("✓")
         except Exception:
             pass
         return await _go_template_prompt(update, context, lang)
 
+    await query.answer()
     await query.edit_message_reply_markup(
         reply_markup=faceit_events_keyboard(
             lang,

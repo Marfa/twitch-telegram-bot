@@ -109,11 +109,17 @@ async def receive_custom_buttons_callback(
     persist: Callable[[ContextTypes.DEFAULT_TYPE], None] | None = None,
 ) -> int:
     query = update.callback_query
-    await query.answer()
     lang = _user_lang(context, query.from_user.id)
 
     parts = (query.data or "").split(":")
     action = parts[1] if len(parts) > 1 else ""
+    if action == "add" and len(_ud_buttons(context)) >= cbtn.CUSTOM_BUTTONS_MAX:
+        await query.answer(
+            t("custom_buttons_full", lang, max=cbtn.CUSTOM_BUTTONS_MAX),
+            show_alert=True,
+        )
+        return state
+    await query.answer()
     logger.info(
         "custom_buttons callback action=%s user=%s buttons=%s",
         action or "-",
@@ -161,13 +167,6 @@ async def receive_custom_buttons_callback(
             edit_message=True,
         )
     if action == "add":
-        buttons = _ud_buttons(context)
-        if len(buttons) >= cbtn.CUSTOM_BUTTONS_MAX:
-            await query.answer(
-                t("custom_buttons_full", lang, max=cbtn.CUSTOM_BUTTONS_MAX),
-                show_alert=True,
-            )
-            return state
         context.user_data["cbtn_awaiting"] = "add"
         context.user_data.pop("cbtn_edit_index", None)
         return await show_custom_buttons_screen(

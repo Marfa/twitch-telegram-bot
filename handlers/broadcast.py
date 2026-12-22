@@ -1234,14 +1234,22 @@ async def admin_schedule_callback(update: Update, context: ContextTypes.DEFAULT_
     _set_wizard_back = _st["_set_wizard_back"]
 
     query = update.callback_query
-    await query.answer()
     user_id = query.from_user.id
-    if not _is_admin(user_id):
-        return ConversationHandler.END
     lang = _user_lang(context, user_id)
     data = query.data
     schedule = dict(context.user_data.get("schedule") or {})
     db: Database = context.application.bot_data["db"]
+
+    if (
+        _is_admin(user_id)
+        and data == "sched:apply"
+        and (schedule.get("hour") is None or schedule.get("minute") is None)
+    ):
+        await query.answer(t("schedule_pick_minutes", lang), show_alert=True)
+        return ADMIN_MSG_SCHEDULE
+    await query.answer()
+    if not _is_admin(user_id):
+        return ConversationHandler.END
 
     if data == "sched:noop":
         return ADMIN_MSG_SCHEDULE
@@ -1360,9 +1368,6 @@ async def admin_schedule_callback(update: Update, context: ContextTypes.DEFAULT_
         return ConversationHandler.END
 
     if data == "sched:apply":
-        if schedule.get("hour") is None or schedule.get("minute") is None:
-            await query.answer(t("schedule_pick_minutes", lang), show_alert=True)
-            return ADMIN_MSG_SCHEDULE
         hour = int(schedule["hour"])
         minute = int(schedule["minute"])
         db.set_saved_schedule(user_id, hour, minute)
@@ -1724,18 +1729,27 @@ async def admin_sb_schedule_callback(update: Update, context: ContextTypes.DEFAU
     _set_wizard_back = _st["_set_wizard_back"]
 
     query = update.callback_query
-    await query.answer()
     user_id = query.from_user.id
-    if not _is_admin(user_id):
-        return ConversationHandler.END
     lang = _user_lang(context, user_id)
     broadcast_id = context.user_data.get("sb_edit_id")
-    if not broadcast_id:
-        return ConversationHandler.END
-
     data = query.data
     schedule = dict(context.user_data.get("schedule") or {})
     db: Database = context.application.bot_data["db"]
+
+    if (
+        _is_admin(user_id)
+        and broadcast_id
+        and data == "sb_sched:apply"
+        and (schedule.get("hour") is None or schedule.get("minute") is None)
+    ):
+        await query.answer(t("schedule_pick_minutes", lang), show_alert=True)
+        return ADMIN_SB_EDIT_SCHEDULE
+    await query.answer()
+    if not _is_admin(user_id):
+        return ConversationHandler.END
+    if not broadcast_id:
+        return ConversationHandler.END
+
     item = db.get_scheduled_broadcast(int(broadcast_id))
     if not item:
         await query.edit_message_text(t("scheduled_not_found", lang))
@@ -1875,9 +1889,6 @@ async def admin_sb_schedule_callback(update: Update, context: ContextTypes.DEFAU
         return ADMIN_SB_EDIT_SCHEDULE
 
     if data == "sb_sched:apply":
-        if schedule.get("hour") is None or schedule.get("minute") is None:
-            await query.answer(t("schedule_pick_minutes", lang), show_alert=True)
-            return ADMIN_SB_EDIT_SCHEDULE
         hour = int(schedule["hour"])
         minute = int(schedule["minute"])
         db.set_saved_schedule(user_id, hour, minute)

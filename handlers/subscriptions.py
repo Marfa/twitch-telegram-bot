@@ -3566,7 +3566,6 @@ async def start_manual_template_setup(
 
 async def start_edit_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
-    await query.answer()
     lang = _user_lang(context, query.from_user.id)
     sub_id = int(query.data.split(":")[1])
     db: Database = context.application.bot_data["db"]
@@ -3586,6 +3585,7 @@ async def start_edit_template(update: Update, context: ContextTypes.DEFAULT_TYPE
     else:
         sub = db.get_subscription(sub_id, query.from_user.id)
         if not sub:
+            await query.answer()
             await query.edit_message_text(t("sub_not_found", lang))
             return ConversationHandler.END
         if bool(getattr(sub, "use_stream_defaults", False)):
@@ -3598,6 +3598,7 @@ async def start_edit_template(update: Update, context: ContextTypes.DEFAULT_TYPE
     context.user_data["manual_template"] = bool(
         getattr(sub, "manual_template", False)
     )
+    await query.answer()
     await query.edit_message_text("✓")
     await _prompt_edit_template(
         bot=context.bot,
@@ -3718,7 +3719,6 @@ async def start_edit_ignore_keywords(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> int:
     query = update.callback_query
-    await query.answer()
     lang = _user_lang(context, query.from_user.id)
     sub_id = int(query.data.split(":")[1])
     db: Database = context.application.bot_data["db"]
@@ -3737,6 +3737,7 @@ async def start_edit_ignore_keywords(
     else:
         sub = db.get_subscription(sub_id, query.from_user.id)
         if not sub:
+            await query.answer()
             await query.edit_message_text(t("sub_not_found", lang))
             return ConversationHandler.END
         if bool(getattr(sub, "use_stream_defaults", False)):
@@ -3751,6 +3752,7 @@ async def start_edit_ignore_keywords(
     ):
         from premium_handlers import send_premium_screen
 
+        await query.answer()
         await query.edit_message_text(
             t("premium_gate", lang, action=t("premium_gate_action_cancel", lang))
         )
@@ -3786,6 +3788,7 @@ async def start_edit_ignore_keywords(
     from handlers.settings import _igdb_kb_flags
 
     show_igdb, has_igdb = _igdb_kb_flags(db, query.from_user.id)
+    await query.answer()
     await query.edit_message_text("✓")
     # Inline only: Cancel under the prompt (always). No reply keyboard / no junk carrier.
     await context.bot.send_message(
@@ -4835,7 +4838,6 @@ async def start_edit_overlap(update: Update, context: ContextTypes.DEFAULT_TYPE)
     from i18n import overlap_options_keyboard
 
     query = update.callback_query
-    await query.answer()
     lang = _user_lang(context, query.from_user.id)
     sub_id = int(query.data.split(":")[1])
     db: Database = context.application.bot_data["db"]
@@ -4854,6 +4856,7 @@ async def start_edit_overlap(update: Update, context: ContextTypes.DEFAULT_TYPE)
     else:
         sub = db.get_subscription(sub_id, query.from_user.id)
         if not sub:
+            await query.answer()
             await query.edit_message_text(t("sub_not_found", lang))
             return ConversationHandler.END
         if bool(getattr(sub, "use_stream_defaults", False)):
@@ -4866,6 +4869,7 @@ async def start_edit_overlap(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 db, query.from_user.id, alert_reps.BETA_FEATURE_ID
             )
         ):
+            await query.answer()
             await query.edit_message_text(t("sub_not_found", lang))
             return ConversationHandler.END
         has_adv = await prem.has_feature(
@@ -4880,6 +4884,7 @@ async def start_edit_overlap(update: Update, context: ContextTypes.DEFAULT_TYPE)
         ):
             from premium_handlers import send_premium_screen
 
+            await query.answer()
             await query.edit_message_text(
                 t("premium_gate", lang, action=t("premium_gate_action_cancel", lang))
             )
@@ -4907,6 +4912,7 @@ async def start_edit_overlap(update: Update, context: ContextTypes.DEFAULT_TYPE)
         if context.user_data.get("editing_defaults")
         else _owner_sub_number(db, query.from_user.id, sub_id)
     )
+    await query.answer()
     await query.edit_message_text("✓")
     await context.bot.send_message(
         reply_chat_id(update),
@@ -6034,11 +6040,11 @@ async def on_delete_cart_restore_go(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
     query = update.callback_query
-    await query.answer()
     user_id = query.from_user.id
     lang = _user_lang(context, user_id)
     db: Database = context.application.bot_data["db"]
     if not _deleted_subscriptions_cart_enabled(db, user_id):
+        await query.answer()
         return
     selected: set[int] = set(context.user_data.get("delete_cart_selected") or ())
     if not selected:
@@ -6092,6 +6098,7 @@ async def on_delete_cart_restore_go(
             paused=paused_due_active,
             limit=prem.free_active_limit(),
         )
+    await query.answer()
     await _show_delete_cart(
         query,
         context,
@@ -6899,19 +6906,20 @@ async def on_edit_change_type_click(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
     query = update.callback_query
-    await query.answer()
     owner_id = query.from_user.id
     lang = _user_lang(context, owner_id)
     sub_id = int(query.data.split(":")[1])
     db: Database = context.application.bot_data["db"]
     sub = db.get_subscription(sub_id, owner_id)
     if not sub or not _sub_in_current_mode(sub, owner_id):
+        await query.answer()
         await query.edit_message_text(t("sub_not_found", lang))
         return
     current = _alert_type_from_sub(sub)
     if not _other_alert_types(current):
         await query.answer(t("edit_change_type_cancelled", lang), show_alert=True)
         return
+    await query.answer()
     await query.edit_message_text(
         t("edit_change_type_pick", lang),
         reply_markup=_edit_alert_type_pick_keyboard(
@@ -6973,18 +6981,19 @@ async def on_edit_copy_change_click(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
     query = update.callback_query
-    await query.answer()
     owner_id = query.from_user.id
     lang = _user_lang(context, owner_id)
     sub_id = int(query.data.split(":")[1])
     db: Database = context.application.bot_data["db"]
     sub = db.get_subscription(sub_id, owner_id)
     if not sub or not _sub_in_current_mode(sub, owner_id):
+        await query.answer()
         await query.edit_message_text(t("sub_not_found", lang))
         return
     from config import MAX_SUBSCRIPTIONS_PER_OWNER
 
     if len(_subs_for_owner(db, owner_id)) >= MAX_SUBSCRIPTIONS_PER_OWNER:
+        await query.answer()
         await query.edit_message_text(
             t("sub_limit", lang, limit=MAX_SUBSCRIPTIONS_PER_OWNER)
         )
@@ -6993,6 +7002,7 @@ async def on_edit_copy_change_click(
     if not _other_alert_types(current):
         await query.answer(t("edit_copy_cancelled", lang), show_alert=True)
         return
+    await query.answer()
     await query.edit_message_text(
         t("edit_copy_change_pick", lang),
         reply_markup=_edit_alert_type_pick_keyboard(

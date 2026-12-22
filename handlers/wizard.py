@@ -4872,7 +4872,6 @@ async def receive_chat_button_ask(
 
 async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
-    await query.answer()
     lang = _user_lang(context, query.from_user.id)
     action = query.data.split(":", 1)[1]
     from stream_alert_defaults import is_edit_flow
@@ -4880,6 +4879,7 @@ async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     is_edit = is_edit_flow(context.user_data)
 
     if action == "keep":
+        await query.answer()
         await query.edit_message_text("✓")
         if is_edit:
             return await _save_edit_image(update, context, lang)
@@ -4896,6 +4896,7 @@ async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         context.user_data["image_file_id"] = None
         context.user_data["image_position"] = ""
         context.user_data["edit_has_image"] = False
+        await query.answer()
         await query.edit_message_text("✓")
         if is_edit:
             return await _save_edit_image(update, context, lang)
@@ -4906,6 +4907,7 @@ async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         if not is_dynamic_alert_image(context.user_data.get("image_file_id")):
             context.user_data["image_file_id"] = None
             context.user_data["image_position"] = ""
+        await query.answer()
         await query.edit_message_text("✓")
         if is_edit:
             return await _save_edit_image(update, context, lang)
@@ -4926,6 +4928,7 @@ async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             if allow_cover:
                 allowed.update(("game_cover", "ai_image"))
             if action not in allowed:
+                await query.answer()
                 return _wz()["IMAGE_ASK"]
         if action in ("stream_video_preview", "stream_file_video_preview"):
             db: Database = context.application.bot_data["db"]
@@ -4990,6 +4993,7 @@ async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         # Edit: persist on Apply / Skip / Delete — not on each checkbox (avoids DB lag).
         has_image = bool(is_edit and context.user_data.get("image_file_id"))
         fid = context.user_data.get("image_file_id")
+        await query.answer()
         await query.edit_message_reply_markup(
             reply_markup=_image_step_keyboard(
                 context, lang, has_image=has_image, fid=fid
@@ -4998,6 +5002,7 @@ async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return _wz()["IMAGE_ASK"]
 
     # Add own image — leave dynamic checkbox; upload replaces it on success.
+    await query.answer()
     await query.edit_message_text("✓")
     await context.bot.send_message(
         reply_chat_id(update),

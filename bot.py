@@ -1487,7 +1487,6 @@ async def _save_edit_image(
 
 async def start_edit_image(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
-    await query.answer()
     lang = _user_lang(context, query.from_user.id)
     sub_id = int(query.data.split(":")[1])
     db: Database = context.application.bot_data["db"]
@@ -1506,6 +1505,7 @@ async def start_edit_image(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     else:
         sub = db.get_subscription(sub_id, query.from_user.id)
         if not sub:
+            await query.answer()
             await query.edit_message_text(t("sub_not_found", lang))
             return ConversationHandler.END
         if bool(getattr(sub, "use_stream_defaults", False)):
@@ -1516,6 +1516,7 @@ async def start_edit_image(update: Update, context: ContextTypes.DEFAULT_TYPE) -
                 t("manual_template_cover_locked", lang), show_alert=True
             )
             return ConversationHandler.END
+    await query.answer()
     has_image = bool(sub.image_file_id)
     context.user_data["edit_sub_id"] = sub_id
     context.user_data["wizard_edit"] = True
@@ -1692,7 +1693,6 @@ async def _prompt_edit_template(
 
 async def start_edit_delay(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
-    await query.answer()
     lang = _user_lang(context, query.from_user.id)
     sub_id = int(query.data.split(":")[1])
     db: Database = context.application.bot_data["db"]
@@ -1711,6 +1711,7 @@ async def start_edit_delay(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     else:
         sub = db.get_subscription(sub_id, query.from_user.id)
         if not sub:
+            await query.answer()
             await query.edit_message_text(t("sub_not_found", lang))
             return ConversationHandler.END
         if bool(getattr(sub, "use_stream_defaults", False)):
@@ -1725,6 +1726,7 @@ async def start_edit_delay(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     ):
         from premium_handlers import send_premium_screen
 
+        await query.answer()
         await query.edit_message_text(
             t("premium_gate", lang, action=t("premium_gate_action_cancel", lang))
         )
@@ -1747,6 +1749,7 @@ async def start_edit_delay(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         if context.user_data.get("editing_defaults")
         else _owner_sub_number(db, query.from_user.id, sub_id)
     )
+    await query.answer()
     await query.edit_message_text("✓")
     await context.bot.send_message(
         query.from_user.id,

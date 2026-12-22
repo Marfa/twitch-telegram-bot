@@ -683,13 +683,13 @@ async def receive_release_dates_callback(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> int:
     query = update.callback_query
-    await query.answer()
     db: Database = context.application.bot_data["db"]
     user_id = query.from_user.id
     lang = _user_lang(db, user_id)
     chat_id = reply_chat_id(update)
     data = query.data or ""
     if data == "rel:cancel":
+        await query.answer()
         await query.edit_message_text(t("cancelled", lang))
         context.user_data.clear()
         await context.bot.send_message(
@@ -701,6 +701,7 @@ async def receive_release_dates_callback(
     game = context.user_data.get("release_game") or {}
     name = str(game.get("name") or "")
     if data.startswith("rel:toggle:"):
+        await query.answer()
         try:
             idx = int(data.split(":")[-1])
         except ValueError:
@@ -731,11 +732,14 @@ async def receive_release_dates_callback(
         # Editing existing sub platforms
         edit_sid = context.user_data.get("release_edit_sub_id")
         if edit_sid:
+            await query.answer()
             return await _finish_platform_edit(
                 update, context, int(edit_sid), dates, selected
             )
+        await query.answer()
         await query.edit_message_text(t("release_days_prompt", lang))
         return _wz()["RELEASE_DAYS"]
+    await query.answer()
     return _wz()["RELEASE_DATES"]
 
 
