@@ -1788,6 +1788,7 @@
   "collab_notify_mode_next": "Siguiente",
   "edit_collab_notify_mode_prompt": "Suscripción n.º {sub_id}\n\n. Plantilla de alerta guardada. Elige cómo recibir notificaciones sobre colaboraciones.",
   "gaugedb_attribution": "Precios de Steam y estadísticas de jugadores: <a href=\"{url}\">GaugeDB</a>. No está afiliado a Valve ni a Steam.",
+  "gaugedb_price_was": "antes",
   "giveaways_steam_price": "Precio en Steam",
   "giveaway_watch_steam_price": "Steam (GaugeDB): {price}",
   "giveaways_btn_steam_import": "Importar desde Steam",

@@ -1789,6 +1789,7 @@
   "collab_notify_mode_next": "Далее",
   "edit_collab_notify_mode_prompt": "Подписка #{sub_id}\n\nШаблон оповещения успешно задан. Выберите как оповещать о коллаборациях.",
   "gaugedb_attribution": "Цены Steam и онлайн: <a href=\"{url}\">GaugeDB</a>. Не аффилировано с Valve или Steam.",
+  "gaugedb_price_was": "было",
   "giveaways_steam_price": "Цена в Steam",
   "giveaway_watch_steam_price": "Steam (GaugeDB): {price}",
   "giveaways_btn_steam_import": "Импорт из Steam",

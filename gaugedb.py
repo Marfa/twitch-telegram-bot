@@ -194,7 +194,9 @@ def format_price_data(price: dict[str, Any] | None, *, lang: str = "en") -> str:
         initial = price.get("initial")
         if initial is not None:
             was = format_money(int(initial), str(currency) if currency else None, divisor=divisor)
-            return f"{base} (−{disc_n}%, was {was})"
+            from i18n import t as _t
+
+            return f"{base} (−{disc_n}%, {_t('gaugedb_price_was', lang)} {was})"
         return f"{base} (−{disc_n}%)"
     return base
 
