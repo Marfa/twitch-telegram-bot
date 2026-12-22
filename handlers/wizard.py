@@ -113,12 +113,9 @@ from twitch import (
     is_stream_file_video_preview_image,
     merge_ignore_keywords,
     normalize_ignore_keywords,
-    preview_stream_title,
     render_template,
-    resolve_sub_image_photo,
     strip_code_around_links,
     template_has_link,
-    template_uses_html,
 )
 
 logger = logging.getLogger(__name__)
@@ -291,12 +288,6 @@ async def _prompt_edit_template(*, bot, user_id: int, lang: str, sub, sub_num: i
     from bot import _prompt_edit_template as _impl
 
     return await _impl(bot=bot, user_id=user_id, lang=lang, sub=sub, sub_num=sub_num)
-
-
-async def _deliver_alert_content(*args, **kwargs):
-    from handlers.delivery import _deliver_alert_content as _impl
-
-    return await _impl(*args, **kwargs)
 
 
 def _membership_check_blocked(exc: BadRequest | Forbidden) -> bool:
@@ -7918,18 +7909,6 @@ async def _finish_subscription(
             thread_note=thread_note,
         )
     else:
-        tmpl = data["message_template"] or ""
-        uses_html = template_uses_html(tmpl)
-        # External (Kick / YouTube / …) and Twitch-team subs carry their own
-        # page URL; {url} must point there, not at a Twitch profile.
-        preview = render_template(
-            tmpl,
-            data["twitch_username"],
-            "Just Chatting",
-            t("preview_stream", lang),
-            stream={"url": str(data.get("stream_url") or "").strip()},
-            escape_html=uses_html,
-        )
         thread_note = (
             t("thread_note", lang, thread_id=thread_id) if thread_id else ""
         )
@@ -8026,40 +8005,11 @@ async def _finish_subscription(
                 data.get("stream_platform"), lang
             ),
         )
-        # «Ручной шаблон» keeps message_template empty (text is asked per alert),
-        # so the render is empty and Telegram rejects it: "Message text is empty".
-        if preview.strip():
-            try:
-                twitch: TwitchClient = context.application.bot_data["twitch"]
-                preview_stream_payload = {
-                    "game_name": "Just Chatting",
-                }
-                preview_image = resolve_sub_image_photo(
-                    SimpleNamespace(image_file_id=data.get("image_file_id")),
-                    preview_stream_payload,
-                    twitch,
-                )
-                await _deliver_alert_content(
-                    context.bot,
-                    chat_id=owner_id,
-                    text=preview,
-                    image_file_id=preview_image,
-                    image_position=str(data.get("image_position") or ""),
-                    disable_link_preview=preview_disabled,
-                    parse_mode=ParseMode.HTML if uses_html else None,
-                )
-            except (BadRequest, Forbidden) as exc:
-                logger.warning("Cannot send setup preview to %s: %s", owner_id, exc)
 
     if update.callback_query:
         try:
             # Avoid duplicating edit_updated / setup summary on the wizard card.
-            short = (
-                "✓"
-                if wizard_edit
-                else t("sub_created_short", lang, sub_id=user_sub_num)
-            )
-            await update.callback_query.edit_message_text(short)
+            await update.callback_query.edit_message_text("✓")
         except BadRequest:
             pass
 

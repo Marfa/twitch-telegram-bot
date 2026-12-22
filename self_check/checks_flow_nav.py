@@ -3586,8 +3586,6 @@ async def _scenario_wizard_finish(db) -> None:
     ), patch(
         "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=False)
     ), patch(
-        "handlers.wizard._deliver_alert_content", new=AsyncMock()
-    ), patch(
         "streamer_telegram.prepare_streamer_telegram_for_setup",
         new=AsyncMock(return_value=""),
     ):
@@ -3601,6 +3599,84 @@ async def _scenario_wizard_finish(db) -> None:
     subs = db.get_subscriptions_by_owner(_FREE_UID)
     assert any(s.enabled and s.dest_type == "dm" for s in subs), subs
     cap.assert_turn("wizard_finish")
+
+
+async def _scenario_wizard_finish_only_setup_done(db) -> None:
+    """§2 create finish: only «Настройка завершена», no short create line or alert preview."""
+    from handlers.wizard import (
+        receive_alert_type,
+        receive_channel,
+        receive_dest_type,
+        receive_template,
+        receive_advanced_options_next,
+    )
+    from telegram.ext import ConversationHandler
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    twitch = MagicMock()
+    twitch.parse_username.return_value = "streamer"
+    twitch.get_user.return_value = {"id": "100", "login": "streamer", "display_name": "S"}
+    twitch.is_twitch_url.return_value = False
+
+    application, bot = _app(db, twitch=twitch)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    update, _query = _cb_update(_FREE_UID, "alert_type:live", cap)
+    cap.wrap(bot)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        await receive_alert_type(update, ctx)
+    update, _query = _cb_update(_FREE_UID, "dest:skip", cap)
+    cap.wrap(bot)
+    await receive_dest_type(update, ctx)
+    update = _msg_update(_FREE_UID, "streamer", cap)
+    cap.wrap(bot)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        await receive_channel(update, ctx)
+    update = _msg_update(_FREE_UID, "Live {streamer}", cap)
+    cap.wrap(bot)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        await receive_template(update, ctx)
+    update, _query = _cb_update(_FREE_UID, "advopt:next", cap)
+    cap.wrap(bot)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=False)):
+        await receive_advanced_options_next(update, ctx)
+    if not ctx.user_data.get("message_template"):
+        ctx.user_data["message_template"] = (
+            ctx.user_data.get("pending_template") or "Live {streamer}"
+        )
+    ctx.user_data["dest_phase"] = "final"
+    cap.texts.clear()
+    cap.markups.clear()
+    update, query = _cb_update(_FREE_UID, "dest:dm", cap)
+    cap.wrap(bot)
+
+    with patch(
+        "handlers.wizard.prem.can_enable_more_async", new=AsyncMock(return_value=True)
+    ), patch(
+        "handlers.wizard.prem.may_enable_subscription_async",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard.prem.alert_type_entitled",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=False)
+    ), patch(
+        "streamer_telegram.prepare_streamer_telegram_for_setup",
+        new=AsyncMock(return_value=""),
+    ):
+        state = await receive_dest_type(update, ctx)
+    assert state == ConversationHandler.END, state
+    finish_texts = list(cap.texts)
+    query.edit_message_text.assert_awaited()
+    edited = query.edit_message_text.await_args
+    edited_text = edited.kwargs.get("text") or (edited.args[0] if edited.args else "")
+    assert edited_text == "✓", edited
+    assert any("Настройка завершена" in text for text in finish_texts), finish_texts
+    assert not any("Подписка создана" in text for text in finish_texts), finish_texts
+    assert not any(text.strip() == "Live streamer" for text in finish_texts), finish_texts
+    cap.assert_turn("wizard_finish_only_setup_done")
 
 
 async def _scenario_wizard_dest_matrix_finish(db) -> None:
@@ -3648,7 +3724,6 @@ async def _scenario_wizard_dest_matrix_finish(db) -> None:
                 "handlers.wizard.prem.advanced_mode_on",
                 new=AsyncMock(return_value=False),
             ),
-            patch("handlers.wizard._deliver_alert_content", new=AsyncMock()),
             patch(
                 "streamer_telegram.prepare_streamer_telegram_for_setup",
                 new=AsyncMock(return_value=""),
@@ -3866,9 +3941,6 @@ async def _scenario_wizard_finish_after_autosave(db) -> None:
         "handlers.wizard.prem.has_feature",
         new=AsyncMock(return_value=False),
     ), patch(
-        "handlers.wizard._deliver_alert_content",
-        new=AsyncMock(),
-    ), patch(
         "streamer_telegram.prepare_streamer_telegram_for_setup",
         new=AsyncMock(return_value=""),
     ):
@@ -3879,7 +3951,9 @@ async def _scenario_wizard_finish_after_autosave(db) -> None:
     edit_msgs = [m for m in sent if "обновлена" in m]
     assert not edit_msgs, edit_msgs
     assert any("autosavechan" in m for m in sent), sent
-    assert len(edited) == 1 and "создана" in edited[0].lower(), edited
+    assert len(edited) == 1 and edited[0] == "✓", edited
+    assert not any("Подписка создана" in m for m in sent), sent
+    assert any("Настройка завершена" in m for m in sent), sent
     saved = db.get_subscription(draft_id, _FREE_UID)
     assert saved is not None and saved.enabled is True
     assert any(
@@ -4001,9 +4075,6 @@ async def _scenario_wizard_final_dest_manual_template(db) -> None:
         "handlers.wizard.prem.has_feature",
         new=AsyncMock(return_value=False),
     ), patch(
-        "handlers.wizard._deliver_alert_content",
-        new=AsyncMock(),
-    ), patch(
         "streamer_telegram.prepare_streamer_telegram_for_setup",
         new=AsyncMock(return_value=""),
     ):
@@ -4077,9 +4148,6 @@ async def _scenario_setup_test_alert(db) -> None:
             "handlers.wizard.prem.has_feature",
             new=AsyncMock(return_value=False),
         ), patch(
-            "handlers.wizard._deliver_alert_content",
-            new=AsyncMock(),
-        ), patch(
             "streamer_telegram.prepare_streamer_telegram_for_setup",
             new=AsyncMock(return_value=""),
         ):
@@ -4106,6 +4174,7 @@ async def _scenario_setup_test_alert(db) -> None:
     )
     assert state == ConversationHandler.END
     assert any("Настройка завершена" in m for m in sent), sent
+    assert not any("Подписка создана" in m for m in sent), sent
     assert _markup_has_setup_test(cap.markups, live_id), cap.markups
     cap.assert_turn("setup_test_create_live")
 
@@ -9972,6 +10041,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_draft_remind_dm(db)
         await _scenario_wizard_menu_keeps_session(db)
         await _scenario_wizard_finish(db)
+        await _scenario_wizard_finish_only_setup_done(db)
         await _scenario_wizard_dest_matrix_finish(db)
         await _scenario_wizard_finish_after_autosave(db)
         await _scenario_wizard_final_dest_manual_template(db)
