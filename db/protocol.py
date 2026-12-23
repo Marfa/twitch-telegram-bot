@@ -1279,6 +1279,10 @@ class Database(Protocol):
 
     def set_audio_watch_problem(self, owner_id: int, problem: str) -> None: ...
 
+    def get_audio_watch_message_ids(self, owner_id: int) -> list[int]: ...
+
+    def set_audio_watch_message_ids(self, owner_id: int, message_ids: list[int]) -> None: ...
+
     def upsert_chat_auth(
         self,
         owner_id: int,

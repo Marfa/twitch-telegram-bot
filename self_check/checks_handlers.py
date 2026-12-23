@@ -4260,6 +4260,7 @@ def _check_audio_watch() -> None:
     )
     from i18n import btn, new_sub_other_keyboard, other_menu_inline
 
+    assert HOLD_SEC == 60.0
     det = AudioWatchDetector()
     t0 = 1000.0
     assert det.feed(t0, live=True, mic_db=-20, game_db=-5, game_muted=False) is None
@@ -4393,13 +4394,15 @@ def _check_audio_watch() -> None:
 
         app = MagicMock()
         app.bot_data = {"db": db, "twitch": MagicMock()}
-        app.bot.send_message = AsyncMock()
+        app.bot.send_message = AsyncMock(return_value=MagicMock(message_id=501))
+        app.bot.delete_message = AsyncMock()
         ok = asyncio.run(
             deliver_audio_watch(
                 app, owner_id=uid, event="game_louder", dest="chat"
             )
         )
         assert ok
+        assert db.get_audio_watch_message_ids(uid) == [501]
         app.bot.send_message.assert_awaited()
         send_kw = app.bot.send_message.await_args
         markup = send_kw.kwargs.get("reply_markup")
@@ -4415,5 +4418,20 @@ def _check_audio_watch() -> None:
             )
         )
         assert ok
+        watch = db.get_audio_watch(uid)
+        assert watch is not None and watch.last_problem == ""
+        assert db.get_audio_watch_message_ids(uid) == [501]
+        code, payload = process_audio_watch_event(
+            db, token=token, event="stream_ended", status="listening"
+        )
+        assert code == 200 and payload.get("deliver") is True
+        ok = asyncio.run(
+            deliver_audio_watch(
+                app, owner_id=uid, event="stream_ended", dest="telegram"
+            )
+        )
+        assert ok
+        app.bot.delete_message.assert_awaited()
+        assert db.get_audio_watch_message_ids(uid) == []
         watch = db.get_audio_watch(uid)
         assert watch is not None and watch.last_problem == ""

@@ -54,7 +54,7 @@ UI: dict[str, dict[str, str]] = {
         "problem_none": "none",
         "problem_game_louder": "game louder than voice",
         "problem_game_inaudible": "game inaudible",
-        "hint_offline": "A problem shows after ~25 seconds of imbalance. Bot alerts go to Telegram only while streaming.",
+        "hint_offline": "A problem shows after about 1 minute of imbalance. Bot alerts go to Telegram only while streaming and are deleted when the stream ends.",
     },
     "ru": {
         "title": "Мониторинг звука",
@@ -79,7 +79,7 @@ UI: dict[str, dict[str, str]] = {
         "problem_none": "нет",
         "problem_game_louder": "игра громче голоса",
         "problem_game_inaudible": "игру не слышно",
-        "hint_offline": "Проблема появится примерно через 25 секунд дисбаланса. В Telegram предупреждения уходят только во время эфира.",
+        "hint_offline": "Проблема появится примерно через минуту дисбаланса. В Telegram предупреждения уходят только во время эфира и удаляются после его окончания.",
     },
     "uk": {
         "title": "Моніторинг звуку",
@@ -104,7 +104,7 @@ UI: dict[str, dict[str, str]] = {
         "problem_none": "немає",
         "problem_game_louder": "гра гучніша за голос",
         "problem_game_inaudible": "гру не чути",
-        "hint_offline": "Проблема з’явиться приблизно через 25 секунд дисбалансу. У Telegram попередження йдуть лише під час ефіру.",
+        "hint_offline": "Проблема з’явиться приблизно через хвилину дисбалансу. У Telegram попередження йдуть лише під час ефіру і видаляються після його завершення.",
     },
     "it": {
         "title": "Audio watch",
@@ -129,7 +129,7 @@ UI: dict[str, dict[str, str]] = {
         "problem_none": "nessuno",
         "problem_game_louder": "gioco più alto della voce",
         "problem_game_inaudible": "gioco non udibile",
-        "hint_offline": "Il problema compare dopo circa 25 secondi di squilibrio. Gli avvisi Telegram partono solo in diretta.",
+        "hint_offline": "Il problema compare dopo circa un minuto di squilibrio. Gli avvisi Telegram partono solo in diretta e vengono eliminati a fine diretta.",
     },
     "es": {
         "title": "Vigilancia de audio",
@@ -154,7 +154,7 @@ UI: dict[str, dict[str, str]] = {
         "problem_none": "ninguno",
         "problem_game_louder": "juego más alto que la voz",
         "problem_game_inaudible": "no se oye el juego",
-        "hint_offline": "El problema aparece tras unos 25 segundos de desequilibrio. Los avisos a Telegram se envían solo en directo.",
+        "hint_offline": "El problema aparece tras aproximadamente un minuto de desequilibrio. Los avisos a Telegram se envían solo en directo y se borran al terminar el directo.",
     },
 }
 
@@ -232,6 +232,7 @@ class Agent:
         self.game_db = -120.0
         self.preview_problem = ""
         self._was_live = False
+        self._stream_watch_ready = False
 
     def set_status(self, status: str) -> None:
         with self._lock:
@@ -426,11 +427,25 @@ class Agent:
                 if now - last_choice_poll >= 3.0:
                     self.refresh_choices()
                     last_choice_poll = now
+                live = False
+                if self.obs is not None:
+                    live = bool(self.obs.live)
+                elif self.sl is not None:
+                    live = bool(self.sl.live)
+                became_live = live and not self._was_live
+                if not self._stream_watch_ready:
+                    self._stream_watch_ready = True
+                    if not live:
+                        self.post("stream_ended")
+                elif self._was_live and not live:
+                    self.pending_event = ""
+                    self.post("stream_ended")
+                self._was_live = live
                 sampled = self.sample()
                 if sampled is None:
                     self.set_status("listening")
                 else:
-                    live, mic_db, game_db, muted = sampled
+                    _live, mic_db, game_db, muted = sampled
                     self.mic_db = mic_db
                     self.game_db = game_db
                     event = self.detector.feed(
@@ -447,9 +462,8 @@ class Agent:
                         self.set_status("listening")
                     if event and live:
                         self.post(event)
-                    elif live and not self._was_live and self.detector.problem:
+                    elif became_live and self.detector.problem:
                         self.post(self.detector.problem)
-                    self._was_live = live
                 if self.pending_event and now - self.last_post >= 15:
                     self.post(self.pending_event)
                 if now - self.last_beat >= 30:

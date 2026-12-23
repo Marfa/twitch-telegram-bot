@@ -1321,7 +1321,8 @@ class SqliteDatabase:
                 pair_token TEXT NOT NULL DEFAULT '',
                 last_problem TEXT NOT NULL DEFAULT '',
                 last_seen_at INTEGER NOT NULL DEFAULT 0,
-                agent_status TEXT NOT NULL DEFAULT ''
+                agent_status TEXT NOT NULL DEFAULT '',
+                alert_message_ids TEXT NOT NULL DEFAULT ''
             )
             """
         )
@@ -2183,6 +2184,13 @@ class SqliteDatabase:
                 "schedule_cancel_template=?, top_donations_template=?, "
                 "image_file_id=? WHERE id=?",
                 (new_values[0], new_values[1], new_values[2], new_img, sid),
+            )
+        aw_cols = {
+            row[1] for row in conn.execute("PRAGMA table_info(audio_watch)")
+        }
+        if aw_cols and "alert_message_ids" not in aw_cols:
+            conn.execute(
+                "ALTER TABLE audio_watch ADD COLUMN alert_message_ids TEXT NOT NULL DEFAULT ''"
             )
 
     def add_subscription(
@@ -9261,6 +9269,38 @@ owner_id, twitch_username, twitch_user_id,
             conn.execute(
                 "UPDATE audio_watch SET last_problem = ? WHERE owner_id = ?",
                 (str(problem or "")[:32], owner_id),
+            )
+
+    def get_audio_watch_message_ids(self, owner_id: int) -> list[int]:
+        import json
+
+        watch = self.get_audio_watch(owner_id)
+        if watch is None:
+            return []
+        try:
+            raw = json.loads(watch.alert_message_ids or "[]")
+        except json.JSONDecodeError:
+            return []
+        out: list[int] = []
+        if isinstance(raw, list):
+            for item in raw:
+                try:
+                    mid = int(item)
+                except (TypeError, ValueError):
+                    continue
+                if mid > 0:
+                    out.append(mid)
+        return out
+
+    def set_audio_watch_message_ids(self, owner_id: int, message_ids: list[int]) -> None:
+        import json
+
+        clean = [int(mid) for mid in message_ids if int(mid) > 0][-40:]
+        self.ensure_audio_watch(owner_id)
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE audio_watch SET alert_message_ids = ? WHERE owner_id = ?",
+                (json.dumps(clean), owner_id),
             )
 
     def delete_whisper_alert(self, owner_id: int) -> None:

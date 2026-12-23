@@ -1260,6 +1260,7 @@ class AudioWatch:
     last_problem: str
     last_seen_at: int
     agent_status: str
+    alert_message_ids: str = ""
 
 
 @dataclass
@@ -1717,6 +1718,9 @@ def _row_to_audio_watch(row: Any) -> AudioWatch:
         last_problem=str(row["last_problem"] or ""),
         last_seen_at=int(row["last_seen_at"] or 0),
         agent_status=str(row["agent_status"] or ""),
+        alert_message_ids=str(
+            row["alert_message_ids"] if "alert_message_ids" in row.keys() else ""
+        ),
     )
 
 

@@ -9,6 +9,7 @@ from typing import Any
 
 from audio_watch_detect import (
     EVENT_RESOLVED,
+    EVENT_STREAM_ENDED,
     PROBLEM_GAME_INAUDIBLE,
     PROBLEM_GAME_LOUDER,
 )
@@ -18,7 +19,13 @@ logger = logging.getLogger(__name__)
 BETA_ID = "audio-watch"
 AGENT_STALE_SEC = 90
 VALID_EVENTS = frozenset(
-    {PROBLEM_GAME_LOUDER, PROBLEM_GAME_INAUDIBLE, EVENT_RESOLVED, "heartbeat"}
+    {
+        PROBLEM_GAME_LOUDER,
+        PROBLEM_GAME_INAUDIBLE,
+        EVENT_RESOLVED,
+        EVENT_STREAM_ENDED,
+        "heartbeat",
+    }
 )
 VALID_STATUS = frozenset(
     {"offline", "waiting", "listening", "problem", "no_obs"}
@@ -121,6 +128,15 @@ def process_audio_watch_event(
     db.touch_audio_watch_agent(owner_id, seen_at=seen, status=st)
     if kind == "heartbeat":
         return 200, {"ok": True, "deliver": False, "lang": lang}
+    if kind == EVENT_STREAM_ENDED:
+        return 200, {
+            "ok": True,
+            "deliver": True,
+            "owner_id": owner_id,
+            "event": kind,
+            "dest": "telegram",
+            "lang": lang,
+        }
     if not watch.enabled:
         return 200, {"ok": True, "deliver": False, "lang": lang}
     if kind == EVENT_RESOLVED:
@@ -168,11 +184,13 @@ async def deliver_audio_watch(
     from i18n import DEFAULT_LOCALE, dm_main_menu_keyboard, t
 
     db = application.bot_data["db"]
+    if event == EVENT_STREAM_ENDED:
+        return await _purge_audio_watch_alerts(application, owner_id)
     lang = db.get_user_locale(owner_id) or DEFAULT_LOCALE
     text = t(message_key(event), lang)
     _ = dest
     try:
-        await application.bot.send_message(
+        sent = await application.bot.send_message(
             owner_id,
             text,
             reply_markup=dm_main_menu_keyboard(lang),
@@ -184,8 +202,40 @@ async def deliver_audio_watch(
             type(exc).__name__,
         )
         return False
+    mid = int(getattr(sent, "message_id", 0) or 0)
+    if mid > 0:
+        ids = db.get_audio_watch_message_ids(owner_id)
+        if mid not in ids:
+            ids.append(mid)
+        db.set_audio_watch_message_ids(owner_id, ids)
     if event == EVENT_RESOLVED:
         db.set_audio_watch_problem(owner_id, "")
     else:
         db.set_audio_watch_problem(owner_id, event)
     return True
+
+
+async def _purge_audio_watch_alerts(application: Any, owner_id: int) -> bool:
+    from bot_helpers import delete_chat_message
+
+    db = application.bot_data["db"]
+    left: list[int] = []
+    for mid in db.get_audio_watch_message_ids(owner_id):
+        try:
+            await delete_chat_message(
+                application.bot, owner_id, mid, kind="bot_own"
+            )
+        except Exception as exc:
+            text = str(exc).lower()
+            if "not found" in text or "message to delete not found" in text:
+                continue
+            logger.warning(
+                "audio_watch delete failed owner=%s: %s",
+                owner_id,
+                type(exc).__name__,
+            )
+            left.append(mid)
+    db.set_audio_watch_message_ids(owner_id, left)
+    if not left:
+        db.set_audio_watch_problem(owner_id, "")
+    return not left

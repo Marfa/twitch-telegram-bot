@@ -5838,7 +5838,7 @@ async def _scenario_other_channel_stats(db) -> None:
 
 
 async def _scenario_other_audio_watch(db) -> None:
-    """§1.4 Other → Audio watch (beta): setup/OAuth Back; hidden without enrollment."""
+    """§1.4 Other → Audio watch (beta): setup Back; 1 min delay; delete alerts after stream."""
     from handlers.audio_watch import on_audio_watch_callback, open_audio_watch
     from handlers.settings import open_other_menu
     from i18n import other_menu_inline
@@ -5922,6 +5922,9 @@ async def _scenario_other_audio_watch(db) -> None:
         for row in m.inline_keyboard
         for b in row
     )
+    setup_text = "\n".join(cap.texts)
+    assert "около минуты" in setup_text
+    assert "удаляются" in setup_text
     cap.assert_turn("other_audio_watch_setup")
 
     cap = _BotCapture()

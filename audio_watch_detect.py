@@ -7,7 +7,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-HOLD_SEC = 25.0
+HOLD_SEC = 60.0
 CLEAR_SEC = 8.0
 MIC_SPEAKING_DB = -40.0
 GAME_SILENT_DB = -50.0
@@ -16,6 +16,7 @@ GAME_LOUDER_DELTA_DB = 8.0
 PROBLEM_GAME_LOUDER = "game_louder"
 PROBLEM_GAME_INAUDIBLE = "game_inaudible"
 EVENT_RESOLVED = "resolved"
+EVENT_STREAM_ENDED = "stream_ended"
 
 
 def mul_to_db(mul: float) -> float:

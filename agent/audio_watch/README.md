@@ -26,7 +26,7 @@ Paste the pairing code from the bot. The agent UI follows the language set in th
 
 Default sources: microphone = WASAPI input / Aux, game = WASAPI output / Desktop. Pick the mixer sources from the dropdowns if a mixer (GoXLR, Voicemeeter, Wave Link) uses other names.
 
-Levels and the local problem status update even when you are not live, so you can check the balance offline. Telegram / Twitch chat alerts are sent only while the streaming app is live.
+Levels and the local problem status update even when you are not live, so you can check the balance offline. A problem is reported after about 1 minute of imbalance. Telegram alerts are sent only while the streaming app is live and are deleted when the stream ends.
 
 OBS is the reliable meter path (`InputVolumeMeters`). Streamlabs Remote Control is JSON-RPC over SockJS. Current Streamlabs builds do not deliver mixer meter events to that API, so the agent reads the Windows peak of each WASAPI mic/desktop device and applies the Streamlabs mute and fader. Pick those mixer sources (not a browser or game-capture source) as microphone and game.
 
