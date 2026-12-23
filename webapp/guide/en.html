@@ -63,7 +63,7 @@
  <tr><td>⬇️ Import</td><td>Pull follows from Twitch</td></tr>
  <tr><td>📋 Subs</td><td>List, toggle, edit, delete</td></tr>
  <tr><td>📜 History</td><td>What the bot already sent</td></tr>
- <tr><td>📦 Other</td><td>Follow/Unfollow, AI clips (Premium / à la carte), Proxy VOD (Premium / à la carte), whispers, schedule, What to watch (feeling lucky), chat, game info, channel stats (Premium / à la carte)</td></tr>
+ <tr><td>📦 Other</td><td>Follow/Unfollow, AI clips (Premium / à la carte), Proxy VOD (Premium / à la carte), whispers, schedule, What to watch (feeling lucky), chat, game info, channel stats (Premium / à la carte), audio watch (<!--beta:audio-watch-->beta<!--/beta:audio-watch-->)</td></tr>
  <tr><td>⚙️ Settings</td><td>Premium, sync, default settings, language, partner, …</td></tr>
  <tr><td>❓ Help</td><td>Contacts and this guide</td></tr>
  </tbody>
@@ -156,6 +156,8 @@
  <p>In <strong>📦 Other</strong> — search a game in IGDB (same search as Release alerts: local dump, then live API). After you pick a game — a card with genre, publisher, developer, platforms, release dates (out or planned) and summary. If the release is still upcoming or the date is unknown — “Remind about release” (opens the Release alerts wizard for that game); if it is already out — “Find streams for this game”. For <strong>ru</strong> locale the card also has “Buy” (https://gglead.org/go22483). Source: <a href="https://www.igdb.com">IGDB.com</a>.</p>
  <h3>📊 Channel</h3>
  <p>Premium / à la carte. Confirm your Twitch via OAuth — the bot sends a PNG card (average/peak viewers, airtime, games). While the feature is active, Helix polls about every 10 minutes; some figures may be enriched from TwitchTracker. When Premium ends, polling pauses and history is kept.</p>
+ <h3>🔊 Audio watch</h3>
+ <p><!--beta:audio-watch-->Beta.<!--/beta:audio-watch--> Open <strong>📦 Other → 🔊 Audio watch</strong>. You need Windows and OBS Studio 28+ (WebSocket) or Streamlabs Desktop (Remote Control). The agent in <code>agent/audio_watch</code> reads mixer meters only and runs while you are live. Paste the pairing code from the bot. Alerts can go to Telegram or Twitch chat — chat uses the same link as the chat Mini App. Raw audio is not sent to the server.</p>
 
  <h2 id="settings">8. Settings &amp; Premium</h2>
  <p><strong>⚙️ Settings</strong> typically includes:</p>

@@ -16,6 +16,7 @@ from .models import (
     WATCH_MAX_FILTERS,
     AlertHistoryEntry,
     BotStats,
+    AudioWatch,
     ChatAuth,
     CollabAlert,
     DeletedSubscriptionCartItem,
@@ -52,6 +53,7 @@ from .models import (
     _cart_item_from_row,
     _row_to_alert_delivery_log,
     _row_to_alert_history,
+    _row_to_audio_watch,
     _row_to_chat_auth,
     _row_to_channel_stats_sample,
     _row_to_channel_stats_track,
@@ -1307,6 +1309,26 @@ class SqliteDatabase:
                 twitch_login TEXT NOT NULL DEFAULT '',
                 refresh_token TEXT NOT NULL DEFAULT ''
             )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS audio_watch (
+                owner_id INTEGER PRIMARY KEY,
+                enabled INTEGER NOT NULL DEFAULT 0,
+                dest TEXT NOT NULL DEFAULT 'telegram',
+                pair_hash TEXT NOT NULL DEFAULT '',
+                pair_token TEXT NOT NULL DEFAULT '',
+                last_problem TEXT NOT NULL DEFAULT '',
+                last_seen_at INTEGER NOT NULL DEFAULT 0,
+                agent_status TEXT NOT NULL DEFAULT ''
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_audio_watch_pair_hash
+            ON audio_watch(pair_hash) WHERE pair_hash <> ''
             """
         )
         conn.execute(
@@ -4546,6 +4568,7 @@ owner_id, twitch_username, twitch_user_id,
             )
             conn.execute("DELETE FROM channel_stats_track WHERE owner_id = ?", (uid,))
             conn.execute("DELETE FROM chat_auth WHERE owner_id = ?", (uid,))
+            conn.execute("DELETE FROM audio_watch WHERE owner_id = ?", (uid,))
             conn.execute("DELETE FROM chat_send_daily WHERE owner_id = ?", (uid,))
             conn.execute(
                 "DELETE FROM user_beta_enrollments WHERE user_id = ?", (uid,)
@@ -9144,6 +9167,101 @@ owner_id, twitch_username, twitch_user_id,
         else:
             auth.refresh_token = plain
         return auth
+
+    def get_audio_watch(self, owner_id: int) -> AudioWatch | None:
+        from token_crypto import try_decrypt_secret
+
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM audio_watch WHERE owner_id = ?",
+                (owner_id,),
+            ).fetchone()
+        if not row:
+            return None
+        watch = _row_to_audio_watch(row)
+        if watch.pair_token:
+            plain = try_decrypt_secret(watch.pair_token)
+            watch.pair_token = plain or ""
+        return watch
+
+    def get_audio_watch_by_pair_hash(self, pair_hash: str) -> AudioWatch | None:
+        if not pair_hash:
+            return None
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM audio_watch WHERE pair_hash = ?",
+                (pair_hash,),
+            ).fetchone()
+        if not row:
+            return None
+        return _row_to_audio_watch(row)
+
+    def ensure_audio_watch(self, owner_id: int) -> AudioWatch:
+        with self._conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO audio_watch (owner_id) VALUES (?)
+                ON CONFLICT(owner_id) DO NOTHING
+                """,
+                (owner_id,),
+            )
+        watch = self.get_audio_watch(owner_id)
+        assert watch is not None
+        return watch
+
+    def set_audio_watch_enabled(self, owner_id: int, enabled: bool) -> None:
+        self.ensure_audio_watch(owner_id)
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE audio_watch SET enabled = ? WHERE owner_id = ?",
+                (1 if enabled else 0, owner_id),
+            )
+
+    def set_audio_watch_dest(self, owner_id: int, dest: str) -> None:
+        self.ensure_audio_watch(owner_id)
+        value = dest if dest in ("telegram", "chat") else "telegram"
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE audio_watch SET dest = ? WHERE owner_id = ?",
+                (value, owner_id),
+            )
+
+    def set_audio_watch_pair(
+        self, owner_id: int, *, pair_hash: str, pair_token: str
+    ) -> None:
+        from token_crypto import encrypt_secret
+
+        self.ensure_audio_watch(owner_id)
+        enc = encrypt_secret(pair_token) if pair_token else ""
+        with self._conn() as conn:
+            conn.execute(
+                """
+                UPDATE audio_watch
+                SET pair_hash = ?, pair_token = ?
+                WHERE owner_id = ?
+                """,
+                (pair_hash, enc, owner_id),
+            )
+
+    def touch_audio_watch_agent(
+        self, owner_id: int, *, seen_at: int, status: str
+    ) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                """
+                UPDATE audio_watch
+                SET last_seen_at = ?, agent_status = ?
+                WHERE owner_id = ?
+                """,
+                (int(seen_at), str(status or "")[:64], owner_id),
+            )
+
+    def set_audio_watch_problem(self, owner_id: int, problem: str) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE audio_watch SET last_problem = ? WHERE owner_id = ?",
+                (str(problem or "")[:32], owner_id),
+            )
 
     def delete_whisper_alert(self, owner_id: int) -> None:
         with self._conn() as conn:

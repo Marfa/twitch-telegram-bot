@@ -76,6 +76,7 @@ Also: a Twitch sub to `PREMIUM_TWITCH_LOGIN` (default `marfapr`) grants full Pre
 | AI clips from VOD | **📦 Other → 🤖 AI clips** (Premium / à la carte `ai_clips`): up to 5 clips — chat «clip»/«клип» → Groq emotion (ASR+score>3) → Groq game context on chat spikes → remaining audio → remaining spikes; without Groq falls back to peaks; Helix Create Clip From VOD; auto for new VODs; **Make compilation** — top clips from your channel for day/week/month → MP4 download link (3 days) |
 | Channel stats | **📦 Other → 📊 Channel** (Premium / à la carte `channel_stats`): OAuth your channel → PNG card (avg/peak/airtime/games); Helix poll ~10 min; TwitchTracker summary enrich; polling pauses when Premium ends |
 | Proxy VOD | **📦 Other → ▶️ Proxy VOD** (Premium / à la carte `vod_proxy`): send a public VOD link — the bot creates a personal player page for 24 hours; video streams through the bot server (for when Twitch is unavailable in your country), quality up to source with a picker in the player; while a link is active it is also listed on the Proxy VOD screen under “Generated links”; subscriber-only VODs are not shown |
+| Audio watch | <!--beta:audio-watch-->Beta<!--/beta:audio-watch-->: **📦 Other → 🔊 Audio watch**. A Windows agent reads OBS Studio or Streamlabs Desktop meters only while live; the bot writes to Telegram or Twitch chat (chat link required). Raw audio is not sent to the server |
 | Channel advertising for streamers | Free bot interactions for viewers, Game alert priority, welcome recommend; while live — preview on twitchbot.games (Stars subscription) |
 
 Prices from env: `PREMIUM_STARS_AMOUNT`, `PREMIUM_STARS_YEAR`, `PREMIUM_STARS_LIFETIME`, `PREMIUM_STARS_FEATURE`, `PREMIUM_CHANNEL_STARS`, `PREMIUM_TRIAL_DAYS`, `PREMIUM_FREE_ACTIVE_LIMIT`.
@@ -265,7 +266,7 @@ When a subscription is deleted (manually or via Twitch sync) it is saved to the 
 | ⬇️ Import | OAuth → one-time or sync |
 | 📋 Subs | List with enable/disable, edit, delete, share; **🗑 Delete several** (multi-select) / **🧺 Cart** / **⏸ Pause** — last inline on the list |
 | 📜 History | DM: 7 days free / 60 days Premium; 🙄/🫣 viewed marks, “viewed all below”, **To unwatched** |
-| 📦 Other | Follow/Unfollow (settings Premium), AI clips (Premium / à la carte), whisper alerts, schedule, what to watch (feeling lucky), chat, game info (IGDB card; upcoming / unknown date — “Remind about release” → release alerts wizard; already out — “Find streams”; for **ru** — “Buy” → https://gglead.org/go22483), channel stats (Premium / à la carte), Proxy VOD (Premium / à la carte) |
+| 📦 Other | Follow/Unfollow (settings Premium), AI clips (Premium / à la carte), whisper alerts, schedule, what to watch (feeling lucky), chat, game info (IGDB card; upcoming / unknown date — “Remind about release” → release alerts wizard; already out — “Find streams”; for **ru** — “Buy” → https://gglead.org/go22483), channel stats (Premium / à la carte), Proxy VOD (Premium / à la carte), audio watch (<!--beta:audio-watch-->beta<!--/beta:audio-watch-->) |
 | ↳ 📩 Whispers | On after Twitch OAuth; Telegram gets sender, text, conversation link |
 | ↳ 📅 Schedule | Week text free; day / vacation / skip today’s stream / publish — Premium “Twitch schedule tools” |
 | ↳ 🎲 What to watch? | Feeling lucky immediately; suggest again |

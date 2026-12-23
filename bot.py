@@ -1024,6 +1024,7 @@ def _help_text(lang: str) -> str:
         btn_chat=btn("chat", lang),
         btn_game_info=btn("game_info", lang),
         btn_channel_stats=btn("channel_stats", lang),
+        btn_audio_watch=btn("audio_watch", lang),
         btn_vod_proxy=btn("vod_proxy", lang),
         btn_settings=btn("settings", lang),
         btn_feedback=btn("feedback", lang),
@@ -3266,6 +3267,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             register_donationalerts_oauth_bridge,
             register_posthog_issue_bridge,
             register_telegram_webhook_bridge,
+            register_audio_watch_bridge,
         )
         from stream_capture import purge_stale_on_startup
 
@@ -3281,6 +3283,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         resume_ai_clips_jobs(application)
         loop = asyncio.get_running_loop()
         register_telegram_webhook_bridge(loop, application)
+        register_audio_watch_bridge(loop, application)
         register_chat_webapp(db=db, twitch=twitch)
         register_health_probes(db_ping=db.ping, db=db, twitch=twitch)
         register_max_bot(db)
@@ -3877,6 +3880,19 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         MessageHandler(_btn_filter("channel_stats"), start_channel_stats),
         group=0,
     )
+    from handlers.audio_watch import on_audio_watch_callback, open_audio_watch
+
+    app.add_handler(
+        MessageHandler(_btn_filter("audio_watch"), open_audio_watch),
+        group=0,
+    )
+    app.add_handler(
+        CallbackQueryHandler(
+            on_audio_watch_callback,
+            pattern=r"^audio_watch:(toggle|dest|rotate|chat_oauth|back)$",
+        ),
+        group=0,
+    )
     app.add_handler(
         CallbackQueryHandler(
             on_ai_clips_callback,
@@ -3946,7 +3962,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             on_menu_other,
-            pattern=r"^menu_other:(follow_monitor|ai_clips|whisper_alerts|chat|channel_stats)$",
+            pattern=r"^menu_other:(follow_monitor|ai_clips|whisper_alerts|chat|channel_stats|audio_watch)$",
         ),
         group=0,
     )
@@ -4502,7 +4518,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 ),
                 CallbackQueryHandler(
                     receive_new_sub_other,
-                    pattern=r"^new_sub_other:(back|follow_monitor|ai_clips|whisper_alerts|create_schedule|watch|chat|game_info|channel_stats|vod_proxy)$",
+                    pattern=r"^new_sub_other:(back|follow_monitor|ai_clips|whisper_alerts|create_schedule|watch|chat|game_info|channel_stats|vod_proxy|audio_watch)$",
                 ),
                 CallbackQueryHandler(
                     start_ai_subscription, pattern=r"^alert_type:ai$"
@@ -5622,6 +5638,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 | _btn_filter("watch")
                 | _btn_filter("game_info")
                 | _btn_filter("channel_stats")
+                | _btn_filter("audio_watch")
                 | _btn_filter("chat")
                 | _btn_filter("create_schedule")
                 | _btn_filter("back")

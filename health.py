@@ -633,6 +633,18 @@ def register_posthog_issue_bridge(
     _posthog_issue_on_event = on_event
 
 
+_audio_watch_loop: asyncio.AbstractEventLoop | None = None
+_audio_watch_app: Any = None
+
+
+def register_audio_watch_bridge(
+    loop: asyncio.AbstractEventLoop, application: Any
+) -> None:
+    global _audio_watch_loop, _audio_watch_app
+    _audio_watch_loop = loop
+    _audio_watch_app = application
+
+
 def register_hostkey_login_bridge(
     loop: asyncio.AbstractEventLoop,
     on_event: HostkeyLoginHandler,
@@ -797,6 +809,95 @@ def _posthog_webhook_authorized(handler: BaseHTTPRequestHandler) -> bool:
     if token and secrets.compare_digest(token, secret):
         return True
     return False
+
+
+_AUDIO_WATCH_BODY_MAX = 2048
+
+
+def _handle_audio_watch_post(
+    handler: BaseHTTPRequestHandler,
+) -> tuple[int, bytes]:
+    from audio_watch import process_audio_watch_event
+
+    length_raw = handler.headers.get("Content-Length") or "0"
+    try:
+        length = int(length_raw)
+    except ValueError:
+        return 400, b'{"ok":false,"error":"bad_request"}'
+    if length < 0 or length > _AUDIO_WATCH_BODY_MAX:
+        return 413, b'{"ok":false,"error":"payload_too_large"}'
+    try:
+        body = handler.rfile.read(length)
+        raw = json.loads(body.decode("utf-8") or "{}")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return 400, b'{"ok":false,"error":"bad_request"}'
+    if not isinstance(raw, dict):
+        return 400, b'{"ok":false,"error":"bad_request"}'
+    db = _compilation_db
+    if db is None:
+        return 503, b'{"ok":false,"error":"unavailable"}'
+    auth = handler.headers.get("Authorization") or ""
+    token = ""
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+    if not token:
+        token = str(raw.get("token") or "").strip()
+    event = str(raw.get("event") or "").strip()
+    status = str(raw.get("status") or "").strip()
+    code, payload = process_audio_watch_event(
+        db, token=token, event=event, status=status
+    )
+    if code == 409 and payload.get("owner_id"):
+        _schedule_audio_watch_chat_auth(int(payload["owner_id"]))
+    elif payload.get("deliver"):
+        delivered = _run_audio_watch_delivery(
+            int(payload["owner_id"]),
+            str(payload.get("event") or ""),
+            str(payload.get("dest") or "telegram"),
+        )
+        if not delivered:
+            return 502, b'{"ok":false,"error":"delivery_failed"}'
+    out = {k: v for k, v in payload.items() if k not in ("owner_id", "deliver", "dest", "event")}
+    if "ok" not in out:
+        out["ok"] = code < 400
+    return code, json.dumps(out, separators=(",", ":")).encode("utf-8")
+
+
+def _schedule_audio_watch_chat_auth(owner_id: int) -> None:
+    if _audio_watch_loop is None or _audio_watch_app is None:
+        return
+    from handlers.audio_watch import notify_audio_watch_chat_auth
+
+    fut = asyncio.run_coroutine_threadsafe(
+        notify_audio_watch_chat_auth(_audio_watch_app, owner_id),
+        _audio_watch_loop,
+    )
+
+    def _done(f: Any) -> None:
+        try:
+            f.result()
+        except Exception:
+            logger.exception("audio_watch chat-auth notify failed")
+
+    fut.add_done_callback(_done)
+
+
+def _run_audio_watch_delivery(owner_id: int, event: str, dest: str) -> bool:
+    if _audio_watch_loop is None or _audio_watch_app is None:
+        return False
+    from audio_watch import deliver_audio_watch
+
+    fut = asyncio.run_coroutine_threadsafe(
+        deliver_audio_watch(
+            _audio_watch_app, owner_id=owner_id, event=event, dest=dest
+        ),
+        _audio_watch_loop,
+    )
+    try:
+        return bool(fut.result(timeout=20))
+    except Exception:
+        logger.exception("audio_watch delivery failed")
+        return False
 
 
 def _handle_posthog_issue_post(
@@ -2427,6 +2528,19 @@ class _HealthHandler(BaseHTTPRequestHandler):
             status, body = _handle_persistence_flush(self)
             self.send_response(status)
             self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if body:
+                self.wfile.write(body)
+            return
+        if path == "/hooks/audio-watch":
+            try:
+                status, body = _handle_audio_watch_post(self)
+            except Exception:
+                logger.exception("audio-watch webhook handler failed")
+                status, body = 500, b'{"ok":false,"error":"error"}'
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             if body:

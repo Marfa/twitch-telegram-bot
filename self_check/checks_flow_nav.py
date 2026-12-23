@@ -5837,6 +5837,146 @@ async def _scenario_other_channel_stats(db) -> None:
     )
 
 
+async def _scenario_other_audio_watch(db) -> None:
+    """§1.4 Other → Audio watch (beta): setup/OAuth Back; hidden without enrollment."""
+    from handlers.audio_watch import on_audio_watch_callback, open_audio_watch
+    from handlers.settings import open_other_menu
+    from i18n import other_menu_inline
+    import beta as beta_features
+
+    beta_features.load_manifest()
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    db.set_beta_enrollment(_FREE_UID, "audio-watch", False)
+
+    hidden = other_menu("ru")
+    assert btn("audio_watch", "ru") not in [
+        b.text for row in hidden.keyboard for b in row
+    ]
+    assert not any(
+        (b.callback_data or "") == "menu_other:audio_watch"
+        for row in other_menu_inline("ru").inline_keyboard
+        for b in row
+    )
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    await open_audio_watch(
+        _msg_update(_FREE_UID, btn("audio_watch", "ru"), cap), ctx
+    )
+    cap.assert_turn("other_audio_watch_beta_required")
+
+    db.set_beta_enrollment(_FREE_UID, "audio-watch", True)
+
+    shown = other_menu("ru", user_id=_FREE_UID, db=db)
+    labels = [b.text for row in shown.keyboard for b in row]
+    assert btn("audio_watch", "ru") in labels
+    assert markup_has_escape_hatch(shown)
+    assert any(
+        (b.callback_data or "") == "menu_other:audio_watch"
+        for row in other_menu_inline(
+            "ru", user_id=_FREE_UID, db=db
+        ).inline_keyboard
+        for b in row
+    )
+    assert any(
+        (b.callback_data or "") == "new_sub_other:audio_watch"
+        for row in new_sub_other_keyboard(
+            "ru", user_id=_FREE_UID, db=db
+        ).inline_keyboard
+        for b in row
+    )
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    await open_other_menu(_msg_update(_FREE_UID, btn("other", "ru"), cap), ctx)
+    assert any(
+        (b.callback_data or "") == "menu_other:audio_watch"
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    )
+    cap.assert_turn("other_audio_watch_menu")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await open_audio_watch(
+        _msg_update(_FREE_UID, btn("audio_watch", "ru"), cap), ctx
+    )
+    assert any(
+        (b.callback_data or "") == "audio_watch:back"
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    )
+    cap.assert_turn("other_audio_watch_setup")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, _query = _cb_update(_FREE_UID, "audio_watch:toggle", cap)
+    await on_audio_watch_callback(update, ctx)
+    cap.assert_turn("other_audio_watch_toggle")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, _query = _cb_update(_FREE_UID, "audio_watch:dest", cap)
+    await on_audio_watch_callback(update, ctx)
+    assert any(
+        (b.callback_data or "") == "audio_watch:chat_oauth"
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    )
+    cap.assert_turn("other_audio_watch_dest_chat")
+
+    twitch = application.bot_data["twitch"]
+    twitch.build_authorize_url = MagicMock(
+        return_value="https://id.twitch.tv/oauth2/authorize?x=1"
+    )
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, _query = _cb_update(_FREE_UID, "audio_watch:chat_oauth", cap)
+    with patch(
+        "config.twitch_oauth_redirect_uri",
+        return_value="https://example.test/oauth",
+    ), patch(
+        "health.create_pending_login_state",
+        return_value="aw-state",
+    ):
+        await on_audio_watch_callback(update, ctx)
+    assert any(
+        getattr(m, "inline_keyboard", None)
+        and any(
+            urlparse(b.url or "").hostname == "id.twitch.tv"
+            for row in m.inline_keyboard
+            for b in row
+        )
+        for m in cap.markups
+    )
+    cap.assert_turn("other_audio_watch_oauth")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, _query = _cb_update(_FREE_UID, "audio_watch:rotate", cap)
+    await on_audio_watch_callback(update, ctx)
+    cap.assert_turn("other_audio_watch_rotate")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, _query = _cb_update(_FREE_UID, "audio_watch:back", cap)
+    await on_audio_watch_callback(update, ctx)
+    cap.assert_turn("other_audio_watch_back")
+
+    db.set_beta_enrollment(_FREE_UID, "audio-watch", False)
+
+
 async def _scenario_wizard_extras_checkboxes(db) -> None:
     """§2 / §2.12 Extras delete → finish (no fail-notify step); delay/repeat/pin unchanged."""
     from handlers.wizard import (
@@ -10333,6 +10473,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_stream_chat_webapp_and_menu_commands(db)
         await _scenario_other_game_info(db)
         await _scenario_other_channel_stats(db)
+        await _scenario_other_audio_watch(db)
         await _scenario_wizard_extras_checkboxes(db)
         await _scenario_wizard_save_draft(db)
         await _scenario_wizard_repeats_overlap(db)

@@ -496,6 +496,7 @@ def all_menu_buttons() -> set[str]:
         "follow_monitor",
         "ai_clips",
         "channel_stats",
+        "audio_watch",
         "game_info",
         "beta_mode",
         "sync_subs",
@@ -633,7 +634,17 @@ def subscriptions_menu_inline(
     return InlineKeyboardMarkup(rows)
 
 
-def other_menu(lang: str, *, user_id: int | None = None) -> ReplyKeyboardMarkup:
+def _audio_watch_visible(db: object | None, user_id: int | None) -> bool:
+    if db is None or not user_id:
+        return False
+    import beta as beta_features
+
+    return beta_features.is_enabled(db, int(user_id), "audio-watch")
+
+
+def other_menu(
+    lang: str, *, user_id: int | None = None, db: object | None = None
+) -> ReplyKeyboardMarkup:
     """Legacy reply keyboard (feature exits / old clients). Prefer other_menu_inline."""
     from chat_webapp import stream_chat_reply_button
 
@@ -650,8 +661,10 @@ def other_menu(lang: str, *, user_id: int | None = None) -> ReplyKeyboardMarkup:
         [_kb("follow_monitor")],
         [_kb("watch")],
         [_kb("channel_stats")],
-        [_kb("back")],
     ]
+    if _audio_watch_visible(db, user_id):
+        rows.append([_kb("audio_watch")])
+    rows.append([_kb("back")])
     return _reply_keyboard(rows)
 
 
@@ -669,7 +682,7 @@ def _pair_inline_rows(
 
 
 def other_menu_inline(
-    lang: str, *, user_id: int | None = None
+    lang: str, *, user_id: int | None = None, db: object | None = None
 ) -> InlineKeyboardMarkup:
     """Other features as a message — does not replace the main reply keyboard."""
     from chat_webapp import stream_chat_menu_inline_button
@@ -690,6 +703,8 @@ def other_menu_inline(
         [_btn("watch")],
         [_btn("channel_stats")],
     ]
+    if _audio_watch_visible(db, user_id):
+        rows.append([_btn("audio_watch")])
     # No «Главное меню» — main reply keyboard stays; panel is just a picker.
     return InlineKeyboardMarkup(rows)
 
@@ -3560,7 +3575,7 @@ def alert_type_keyboard(
 
 
 def new_sub_other_keyboard(
-    lang: str, *, user_id: int | None = None
+    lang: str, *, user_id: int | None = None, db: object | None = None
 ) -> InlineKeyboardMarkup:
     """Other features from New subscription (§2.1); Back returns to alert type."""
     from chat_webapp import stream_chat_menu_inline_button
@@ -3580,13 +3595,17 @@ def new_sub_other_keyboard(
         [_btn("follow_monitor")],
         [_btn("watch")],
         [_btn("channel_stats")],
+    ]
+    if _audio_watch_visible(db, user_id):
+        rows.append([_btn("audio_watch")])
+    rows.append(
         [
             InlineKeyboardButton(
                 btn("wizard_back", lang),
                 callback_data="new_sub_other:back",
             )
-        ],
-    ]
+        ]
+    )
     return InlineKeyboardMarkup(rows)
 
 

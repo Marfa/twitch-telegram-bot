@@ -1263,8 +1263,11 @@ async def alert_type_open_other(
     query = update.callback_query
     await query.answer()
     lang = _user_lang(context, query.from_user.id)
+    db: Database = context.application.bot_data["db"]
     text = t("new_sub_other_prompt", lang)
-    markup = new_sub_other_keyboard(lang, user_id=query.from_user.id)
+    markup = new_sub_other_keyboard(
+        lang, user_id=query.from_user.id, db=db
+    )
     parse_mode = ParseMode.HTML if "<b>" in text else None
     await query.edit_message_text(text, reply_markup=markup, parse_mode=parse_mode)
     return _wz()["ALERT_TYPE"]
@@ -1320,8 +1323,12 @@ async def receive_new_sub_other(
         "game_info",
         "channel_stats",
         "vod_proxy",
+        "audio_watch",
     ):
-        markup = new_sub_other_keyboard(lang, user_id=query.from_user.id)
+        db_kb: Database = context.application.bot_data["db"]
+        markup = new_sub_other_keyboard(
+            lang, user_id=query.from_user.id, db=db_kb
+        )
         await query.edit_message_reply_markup(reply_markup=markup)
         return _wz()["ALERT_TYPE"]
     await retire_setup_card(context.bot, query, context)
@@ -1347,6 +1354,11 @@ async def receive_new_sub_other(
         return ConversationHandler.END
     if action == "vod_proxy":
         return await start_vod_proxy(update, context)
+    if action == "audio_watch":
+        from handlers.audio_watch import open_audio_watch
+
+        await open_audio_watch(update, context)
+        return ConversationHandler.END
     return await start_stream_schedule(update, context)
 
 def _manual_template_on(context: ContextTypes.DEFAULT_TYPE) -> bool:
@@ -3803,6 +3815,7 @@ _PENDING_MENU_KEYS = (
     "follow_monitor",
     "ai_clips",
     "channel_stats",
+    "audio_watch",
     "chat",
     "watch",
     "game_info",
@@ -3983,6 +3996,11 @@ async def open_pending_menu_after_cancel(
         from handlers.channel_stats import start_channel_stats
 
         await start_channel_stats(update, context)
+        return None
+    if menu_key == "audio_watch":
+        from handlers.audio_watch import open_audio_watch
+
+        await open_audio_watch(update, context)
         return None
     if menu_key == "chat":
         from handlers.settings import open_stream_chat

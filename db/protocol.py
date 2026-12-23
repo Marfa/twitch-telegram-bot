@@ -10,6 +10,7 @@ from .models import (
     AiClipsJob,
     ClipCompilationJob,
     BotStats,
+    AudioWatch,
     ChatAuth,
     CollabAlert,
     DeletedSubscriptionCartItem,
@@ -1257,6 +1258,26 @@ class Database(Protocol):
     ) -> list[dict[str, str]]: ...
 
     def get_chat_auth(self, owner_id: int) -> ChatAuth | None: ...
+
+    def get_audio_watch(self, owner_id: int) -> AudioWatch | None: ...
+
+    def get_audio_watch_by_pair_hash(self, pair_hash: str) -> AudioWatch | None: ...
+
+    def ensure_audio_watch(self, owner_id: int) -> AudioWatch: ...
+
+    def set_audio_watch_enabled(self, owner_id: int, enabled: bool) -> None: ...
+
+    def set_audio_watch_dest(self, owner_id: int, dest: str) -> None: ...
+
+    def set_audio_watch_pair(
+        self, owner_id: int, *, pair_hash: str, pair_token: str
+    ) -> None: ...
+
+    def touch_audio_watch_agent(
+        self, owner_id: int, *, seen_at: int, status: str
+    ) -> None: ...
+
+    def set_audio_watch_problem(self, owner_id: int, problem: str) -> None: ...
 
     def upsert_chat_auth(
         self,

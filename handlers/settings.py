@@ -617,11 +617,12 @@ async def open_other_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     user_id = update.effective_user.id
     lang = _user_lang(context, user_id)
     chat_id = reply_chat_id(update)
+    db: Database = context.application.bot_data["db"]
     # Inline panel — sticky stays main; optional pulse may refresh labels (Android).
     await context.bot.send_message(
         chat_id,
         t("menu_other", lang),
-        reply_markup=other_menu_inline(lang, user_id=user_id),
+        reply_markup=other_menu_inline(lang, user_id=user_id, db=db),
     )
     await _pulse_reply_keyboard(
         context.bot, chat_id, _menu(lang, user_id), user_id=user_id, lang=lang
@@ -672,6 +673,7 @@ async def on_menu_other(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         "whisper_alerts",
         "chat",
         "channel_stats",
+        "audio_watch",
     ):
         return
     try:
@@ -690,6 +692,11 @@ async def on_menu_other(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         return
     if action == "chat":
         await open_stream_chat(update, context)
+        return
+    if action == "audio_watch":
+        from handlers.audio_watch import open_audio_watch
+
+        await open_audio_watch(update, context)
         return
     await start_channel_stats(update, context)
 
@@ -737,7 +744,7 @@ async def open_stream_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     if not beta_features.is_enabled(db, user_id, BETA_FEATURE_ID):
         await update.effective_message.reply_text(
             t("chat_beta_required", lang),
-            reply_markup=other_menu_inline(lang, user_id=user_id),
+            reply_markup=other_menu_inline(lang, user_id=user_id, db=db),
         )
         return
     open_url = chat_webapp_url(
@@ -747,7 +754,7 @@ async def open_stream_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     if not open_url:
         await update.effective_message.reply_text(
             t("chat_beta_required", lang),
-            reply_markup=other_menu_inline(lang, user_id=user_id),
+            reply_markup=other_menu_inline(lang, user_id=user_id, db=db),
         )
         return
     await sync_stream_chat_menu_button(context.bot, db, user_id)
@@ -1625,7 +1632,7 @@ async def complete_whisper_oauth(
         await application.bot.send_message(
             owner_id,
             t("whisper_alerts_failed", lang),
-            reply_markup=other_menu_inline(lang, user_id=owner_id),
+            reply_markup=other_menu_inline(lang, user_id=owner_id, db=db),
         )
         return
     refresh = info.get("refresh_token") or ""
@@ -1650,14 +1657,14 @@ async def complete_whisper_oauth(
         await application.bot.send_message(
             owner_id,
             t("whisper_alerts_failed", lang),
-            reply_markup=other_menu_inline(lang, user_id=owner_id),
+            reply_markup=other_menu_inline(lang, user_id=owner_id, db=db),
         )
         return
     analytics.capture(owner_id, "whisper_alerts_toggled", {"enabled": True})
     await application.bot.send_message(
         owner_id,
         t("whisper_alerts_enabled", lang),
-        reply_markup=other_menu_inline(lang, user_id=owner_id),
+        reply_markup=other_menu_inline(lang, user_id=owner_id, db=db),
     )
 
 async def notify_whisper_received(application: Application, event: Any) -> None:

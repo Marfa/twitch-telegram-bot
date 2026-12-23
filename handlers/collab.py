@@ -162,7 +162,7 @@ async def complete_collab_oauth(
         await application.bot.send_message(
             owner_id,
             t(key, lang),
-            reply_markup=other_menu_inline(lang, user_id=owner_id),
+            reply_markup=other_menu_inline(lang, user_id=owner_id, db=db),
         )
         return
     info = token_info or {}
@@ -170,7 +170,7 @@ async def complete_collab_oauth(
         await application.bot.send_message(
             owner_id,
             t("collab_oauth_failed", lang),
-            reply_markup=other_menu_inline(lang, user_id=owner_id),
+            reply_markup=other_menu_inline(lang, user_id=owner_id, db=db),
         )
         return
     access = info.get("access_token") or ""
@@ -178,7 +178,7 @@ async def complete_collab_oauth(
         await application.bot.send_message(
             owner_id,
             t("collab_oauth_failed", lang),
-            reply_markup=other_menu_inline(lang, user_id=owner_id),
+            reply_markup=other_menu_inline(lang, user_id=owner_id, db=db),
         )
         return
     refresh = info.get("refresh_token") or ""
@@ -200,7 +200,7 @@ async def complete_collab_oauth(
         await application.bot.send_message(
             owner_id,
             t("collab_oauth_failed", lang),
-            reply_markup=other_menu_inline(lang, user_id=owner_id),
+            reply_markup=other_menu_inline(lang, user_id=owner_id, db=db),
         )
         return
     ud = application.user_data[owner_id]
@@ -216,7 +216,7 @@ async def complete_collab_oauth(
         reply_markup=(
             None
             if await_template
-            else other_menu_inline(lang, user_id=owner_id)
+            else other_menu_inline(lang, user_id=owner_id, db=db)
         ),
     )
     if await_template:
