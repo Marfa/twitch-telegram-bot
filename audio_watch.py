@@ -110,40 +110,43 @@ def process_audio_watch_event(
     if watch is None:
         return 401, {"ok": False, "error": "unauthorized"}
     owner_id = int(watch.owner_id)
+    lang = _owner_lang(db, owner_id)
     if not beta_features.is_enabled(db, owner_id, BETA_ID):
-        return 403, {"ok": False, "error": "beta_required"}
+        return 403, {"ok": False, "error": "beta_required", "lang": lang}
     seen = int(time.time() if now is None else now)
     st = (status or "").strip()
     if st not in VALID_STATUS:
         st = str(watch.agent_status or "")
     db.touch_audio_watch_agent(owner_id, seen_at=seen, status=st)
     if kind == "heartbeat":
-        return 200, {"ok": True, "deliver": False}
+        return 200, {"ok": True, "deliver": False, "lang": lang}
     if not watch.enabled:
-        return 200, {"ok": True, "deliver": False}
+        return 200, {"ok": True, "deliver": False, "lang": lang}
     if kind == EVENT_RESOLVED:
         if not watch.last_problem:
-            return 200, {"ok": True, "deliver": False}
+            return 200, {"ok": True, "deliver": False, "lang": lang}
     elif watch.last_problem == kind:
-        return 200, {"ok": True, "deliver": False}
-    dest = watch.dest if watch.dest in ("telegram", "chat") else "telegram"
-    if dest == "chat":
-        auth = db.get_chat_auth(owner_id)
-        if not auth or not auth.refresh_token:
-            return 409, {
-                "ok": False,
-                "error": "chat_auth_required",
-                "owner_id": owner_id,
-                "event": kind,
-                "dest": dest,
-            }
+        return 200, {"ok": True, "deliver": False, "lang": lang}
+    dest = "telegram"
     return 200, {
         "ok": True,
         "deliver": True,
         "owner_id": owner_id,
         "event": kind,
         "dest": dest,
+        "lang": lang,
     }
+
+
+def _owner_lang(db: Any, owner_id: int) -> str:
+    from i18n import DEFAULT_LOCALE, SUPPORTED_LOCALES
+
+    loc = ""
+    try:
+        loc = str(db.get_user_locale(owner_id) or "")
+    except Exception:
+        loc = ""
+    return loc if loc in SUPPORTED_LOCALES else DEFAULT_LOCALE
 
 
 def message_key(event: str) -> str:
@@ -166,51 +169,20 @@ async def deliver_audio_watch(
     db = application.bot_data["db"]
     lang = db.get_user_locale(owner_id) or DEFAULT_LOCALE
     text = t(message_key(event), lang)
-    if dest == "chat":
-        twitch = application.bot_data.get("twitch")
-        auth = db.get_chat_auth(owner_id)
-        if twitch is None or not auth or not auth.refresh_token:
-            return False
-        try:
-            token_data = twitch.refresh_user_token(auth.refresh_token)
-            access = token_data.get("access_token") or ""
-            new_refresh = token_data.get("refresh_token") or auth.refresh_token
-            if new_refresh and new_refresh != auth.refresh_token:
-                db.upsert_chat_auth(
-                    owner_id,
-                    twitch_user_id=auth.twitch_user_id,
-                    twitch_login=auth.twitch_login,
-                    refresh_token=new_refresh,
-                )
-            if not access:
-                return False
-            twitch.send_chat_message(
-                access,
-                broadcaster_id=str(auth.twitch_user_id),
-                sender_id=str(auth.twitch_user_id),
-                message=text[:500],
-            )
-        except Exception as exc:
-            logger.warning(
-                "audio_watch chat send failed owner=%s: %s",
-                owner_id,
-                type(exc).__name__,
-            )
-            return False
-    else:
-        try:
-            await application.bot.send_message(
-                owner_id,
-                text,
-                reply_markup=dm_main_menu_keyboard(lang),
-            )
-        except Exception as exc:
-            logger.warning(
-                "audio_watch telegram send failed owner=%s: %s",
-                owner_id,
-                type(exc).__name__,
-            )
-            return False
+    _ = dest
+    try:
+        await application.bot.send_message(
+            owner_id,
+            text,
+            reply_markup=dm_main_menu_keyboard(lang),
+        )
+    except Exception as exc:
+        logger.warning(
+            "audio_watch telegram send failed owner=%s: %s",
+            owner_id,
+            type(exc).__name__,
+        )
+        return False
     if event == EVENT_RESOLVED:
         db.set_audio_watch_problem(owner_id, "")
     else:

@@ -5929,45 +5929,13 @@ async def _scenario_other_audio_watch(db) -> None:
     update, _query = _cb_update(_FREE_UID, "audio_watch:toggle", cap)
     await on_audio_watch_callback(update, ctx)
     cap.assert_turn("other_audio_watch_toggle")
-
-    cap = _BotCapture()
-    cap.wrap(bot)
-    update, _query = _cb_update(_FREE_UID, "audio_watch:dest", cap)
-    await on_audio_watch_callback(update, ctx)
-    assert any(
-        (b.callback_data or "") == "audio_watch:chat_oauth"
+    assert not any(
+        (b.callback_data or "") in ("audio_watch:dest", "audio_watch:chat_oauth")
         for m in cap.markups
         if getattr(m, "inline_keyboard", None)
         for row in m.inline_keyboard
         for b in row
     )
-    cap.assert_turn("other_audio_watch_dest_chat")
-
-    twitch = application.bot_data["twitch"]
-    twitch.build_authorize_url = MagicMock(
-        return_value="https://id.twitch.tv/oauth2/authorize?x=1"
-    )
-    cap = _BotCapture()
-    cap.wrap(bot)
-    update, _query = _cb_update(_FREE_UID, "audio_watch:chat_oauth", cap)
-    with patch(
-        "config.twitch_oauth_redirect_uri",
-        return_value="https://example.test/oauth",
-    ), patch(
-        "health.create_pending_login_state",
-        return_value="aw-state",
-    ):
-        await on_audio_watch_callback(update, ctx)
-    assert any(
-        getattr(m, "inline_keyboard", None)
-        and any(
-            urlparse(b.url or "").hostname == "id.twitch.tv"
-            for row in m.inline_keyboard
-            for b in row
-        )
-        for m in cap.markups
-    )
-    cap.assert_turn("other_audio_watch_oauth")
 
     cap = _BotCapture()
     cap.wrap(bot)

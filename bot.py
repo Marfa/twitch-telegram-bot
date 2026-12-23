@@ -3889,7 +3889,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             on_audio_watch_callback,
-            pattern=r"^audio_watch:(toggle|dest|rotate|chat_oauth|back)$",
+            pattern=r"^audio_watch:(toggle|rotate|back)$",
         ),
         group=0,
     )

@@ -4365,6 +4365,7 @@ def _check_audio_watch() -> None:
             db, token=token, event="heartbeat", status="waiting"
         )
         assert code == 200 and payload.get("deliver") is False
+        assert payload.get("lang") in ("en", "ru", "uk", "it", "es")
 
         stranger = 88002
         db.upsert_user(stranger)
@@ -4385,17 +4386,17 @@ def _check_audio_watch() -> None:
         code, payload = process_audio_watch_event(
             db, token=token, event="game_inaudible"
         )
-        assert code == 409 and payload.get("error") == "chat_auth_required"
+        assert code == 200 and payload.get("deliver") is True
+        assert payload.get("dest") == "telegram"
 
         from audio_watch import deliver_audio_watch
 
         app = MagicMock()
         app.bot_data = {"db": db, "twitch": MagicMock()}
         app.bot.send_message = AsyncMock()
-        db.set_audio_watch_dest(uid, "telegram")
         ok = asyncio.run(
             deliver_audio_watch(
-                app, owner_id=uid, event="game_louder", dest="telegram"
+                app, owner_id=uid, event="game_louder", dest="chat"
             )
         )
         assert ok
@@ -4408,25 +4409,11 @@ def _check_audio_watch() -> None:
         watch = db.get_audio_watch(uid)
         assert watch is not None and watch.last_problem == "game_louder"
 
-        db.upsert_chat_auth(
-            uid,
-            twitch_user_id="111",
-            twitch_login="streamer",
-            refresh_token="refresh",
-        )
-        twitch = MagicMock()
-        twitch.refresh_user_token.return_value = {
-            "access_token": "access",
-            "refresh_token": "refresh",
-        }
-        twitch.send_chat_message.return_value = {}
-        app.bot_data["twitch"] = twitch
         ok = asyncio.run(
             deliver_audio_watch(
                 app, owner_id=uid, event="resolved", dest="chat"
             )
         )
         assert ok
-        twitch.send_chat_message.assert_called()
         watch = db.get_audio_watch(uid)
         assert watch is not None and watch.last_problem == ""

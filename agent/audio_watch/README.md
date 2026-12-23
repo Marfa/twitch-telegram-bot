@@ -22,11 +22,11 @@ From a repository checkout:
 python agent\audio_watch\run.py
 ```
 
-Paste the pairing code from the bot. Enable OBS WebSocket (and password if set). In Streamlabs Desktop on Windows with Russian UI, Remote Control is **Настройки → Мобильные устройства**; open the QR code and copy the API token from «Показать детали».
+Paste the pairing code from the bot. The agent UI follows the language set in the bot after pairing. Enable OBS WebSocket (and password if set). In Streamlabs Desktop: Settings → Remote Control (Russian UI: **Настройки → Мобильные устройства**), enable **Allow third party connections**, and copy the API token.
 
-Default sources: microphone = WASAPI input / Aux, game = WASAPI output / Desktop. Rename them in the window if a mixer (GoXLR, Voicemeeter, Wave Link) uses other names.
+Default sources: microphone = WASAPI input / Aux, game = WASAPI output / Desktop. Pick the mixer sources from the dropdowns if a mixer (GoXLR, Voicemeeter, Wave Link) uses other names.
 
-Watching runs only while the streaming app is live.
+Levels and the local problem status update even when you are not live, so you can check the balance offline. Telegram / Twitch chat alerts are sent only while the streaming app is live.
 
 OBS is the reliable meter path (`InputVolumeMeters`). Streamlabs Remote Control is JSON-RPC over SockJS; the agent calls `subscribeVolmeter` on each audio source. If a Streamlabs build does not emit those events, pick OBS or wait until meters appear.
 
