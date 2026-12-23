@@ -14,6 +14,7 @@ EVENT_METERS = 1 << 16
 
 
 def _auth(password: str, salt: str, challenge: str) -> str:
+    # obs-websocket 5 Identify: SHA256(password+salt) then SHA256(secret+challenge).
     secret = base64.b64encode(
         hashlib.sha256((password + salt).encode("utf-8")).digest()
     ).decode("ascii")

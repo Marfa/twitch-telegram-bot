@@ -27,6 +27,7 @@ class WsClient:
         raw = socket.create_connection((host, port), timeout=self.timeout)
         if parsed.scheme == "wss":
             ctx = ssl.create_default_context()
+            ctx.minimum_version = ssl.TLSVersion.TLSv1_2
             raw = ctx.wrap_socket(raw, server_hostname=host)
         key = base64.b64encode(os.urandom(16)).decode("ascii")
         headers = [
