@@ -1109,7 +1109,7 @@ async def _smoke_wizard(db) -> None:
     ]
     assert any("dupchan" in str(t) for t in edit_texts)
     assert any(_t("menu_subs", "ru") in str(t) for t in edit_texts)
-    assert query.edit_message_text.await_args.args[0] == "✓"
+    bot.delete_message.assert_awaited()
 
     # Same streamer, different alert type → no CHANNEL_DUP warning.
     uid_diff = _FREE_UID + 22
@@ -1172,7 +1172,7 @@ async def _smoke_wizard(db) -> None:
     sub = db.get_subscription(sub_id, uid)
     assert sub is not None
     assert sub.use_global_ignore is False
-    query.edit_message_text.assert_awaited()
+    bot.delete_message.assert_awaited()
 
 
 async def _smoke_subscriptions(db) -> None:

@@ -841,6 +841,8 @@ def _check_message_delete_policy() -> None:
     assert len(raw_calls) == 1, (
         "bot_helpers.py: only delete_chat_message may call bot.delete_message"
     )
+    assert "async def retire_setup_card" in helpers
+    assert 'kind="bot_own"' in helpers
 
     forbidden = re.compile(
         r"(?:bot\.delete_message\s*\(|effective_message\.delete\s*\(|\bmsg\.delete\s*\()"

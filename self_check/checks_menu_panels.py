@@ -275,3 +275,35 @@ def run() -> None:
                 _wz()["GAME_INFO_SEARCH"],
             )
         )
+
+        from bot import ADMIN_MSG_TEXT, CHANNEL
+        from bot_helpers import _handler_callback_name, _setup_handler_wrapped
+
+        channel_cbs = {_handler_callback_name(h) for h in conv.states[CHANNEL]}
+        assert "receive_channel" in channel_cbs
+        assert all(
+            _setup_handler_wrapped(h)
+            for h in conv.states[CHANNEL]
+            if _handler_callback_name(h) == "receive_channel"
+        )
+        admin_text = [
+            h
+            for h in conv.states[ADMIN_MSG_TEXT]
+            if _handler_callback_name(h) == "admin_receive_text"
+        ]
+        assert admin_text, "admin text handler missing"
+        assert all(not _setup_handler_wrapped(h) for h in admin_text)
+        start_new = [
+            h
+            for h in conv.entry_points
+            if _handler_callback_name(h) == "start_new_subscription"
+        ]
+        assert start_new and all(_setup_handler_wrapped(h) for h in start_new)
+        schedule_entry = [
+            h
+            for h in conv.entry_points
+            if _handler_callback_name(h) == "start_stream_schedule"
+        ]
+        assert schedule_entry and all(
+            not _setup_handler_wrapped(h) for h in schedule_entry
+        )

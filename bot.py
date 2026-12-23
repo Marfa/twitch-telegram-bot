@@ -181,7 +181,11 @@ from bot_helpers import (
     message_text_for_template,
     reply_chat_id,
     reply_setup_private_only,
+    retire_setup_card,
+    retire_setup_ui,
     send_reply_keyboard_menu,
+    wrap_setup_conversation,
+    install_setup_ui_tracking,
 )
 from handlers.admin_stats import admin_reload_locales, admin_show_stats, _format_stats
 from handlers.admin_subscription_lookup import (
@@ -1537,7 +1541,7 @@ async def start_edit_image(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         if not is_dynamic_alert_image(sub.image_file_id):
             context.user_data["image_backup_file_id"] = sub.image_file_id
             context.user_data["image_backup_position"] = sub.image_position or ""
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     await context.bot.send_message(
         query.from_user.id,
         _image_step_prompt(context, lang, has_image=has_image),
@@ -1567,7 +1571,7 @@ async def delete_edit_image(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await query.edit_message_text(t("sub_not_found", lang))
         return ConversationHandler.END
     sub_num = _owner_sub_number(db, owner_id, sub_id)
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     await context.bot.send_message(
         owner_id,
         t("edit_updated", lang, sub_id=sub_num),
@@ -1776,7 +1780,7 @@ async def start_edit_delay(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         else _owner_sub_number(db, query.from_user.id, sub_id)
     )
     await query.answer()
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     await context.bot.send_message(
         query.from_user.id,
         t("edit_delay_prompt", lang, sub_id=sub_num, current=current),
@@ -1856,7 +1860,7 @@ async def start_edit_schedule_reminder(
         current_label = _schedule_reminder_current_label(
             sub.schedule_reminder_minutes, lang
         )
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await context.bot.send_message(
             reply_chat_id(update),
             t(
@@ -1931,7 +1935,7 @@ async def start_edit_schedule_reminder(
     context.user_data["wizard_edit"] = True
     current_label = _schedule_reminder_current_label(sub.schedule_reminder_minutes, lang)
     sub_num = _owner_sub_number(db, query.from_user.id, sub_id)
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     await context.bot.send_message(
         reply_chat_id(update),
         t(
@@ -2019,7 +2023,7 @@ async def start_edit_schedule_cancel(
             and (getattr(sub, "schedule_cancel_template", "") or "").strip()
             else t("edit_schedule_cancel_current_off", lang)
         )
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await context.bot.send_message(
             reply_chat_id(update),
             t(
@@ -2103,7 +2107,7 @@ async def start_edit_schedule_cancel(
         else t("edit_schedule_cancel_current_off", lang)
     )
     sub_num = _owner_sub_number(db, query.from_user.id, sub_id)
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     await context.bot.send_message(
         reply_chat_id(update),
         t(
@@ -2258,7 +2262,7 @@ async def start_edit_collab(
     await query.answer()
     context.user_data["edit_sub_id"] = sub_id
     context.user_data["wizard_edit"] = True
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     from handlers.collab import maybe_prompt_collab_oauth
 
     needs_oauth = await maybe_prompt_collab_oauth(
@@ -2410,7 +2414,7 @@ async def receive_edit_collab_notify(
                 await context.bot.send_message(
                     reply_chat_id(update), t(err_key, lang)
                 )
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await context.bot.send_message(
             reply_chat_id(update),
             t("edit_updated", lang, sub_id=sub_num),
@@ -2711,6 +2715,7 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     dest_snapshot = context.user_data.pop(DEST_EDIT_SNAPSHOT, None)
     # Before clear: mid channel/group bind → PostHog abandon (user_cancelled).
     capture_dest_selection_on_cancel(context, user_id)
+    await retire_setup_ui(context.bot, context)
     context.user_data.clear()
     if dest_snapshot is not None:
         # «Куда слать» was cancelled: keep the previous destination and state.
@@ -2734,7 +2739,7 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     if update.callback_query:
         await update.callback_query.answer()
         try:
-            await update.callback_query.edit_message_text("✓")
+            await retire_setup_card(context.bot, update.callback_query, context)
         except BadRequest:
             pass
     if pending_menu:
@@ -3452,6 +3457,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         app.bot,
         draft_enabled=lambda uid: db.is_message_draft_enabled(uid),
     )
+    install_setup_ui_tracking(app.bot)
     # After message_fx so the hint wrap sees the final General send.
     install_dm_topic_ui_hint(db)
     app.bot_data["db"] = db
@@ -5334,6 +5340,85 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         name="main_conversation",
         persistent=True,
     )
+    wrap_setup_conversation(
+        conv,
+        states=(
+            ALERT_TYPE,
+            AI_SUB_PROMPT,
+            AI_SUB_CONFIRM,
+            PREMIUM_GATE,
+            CHANNEL,
+            CHANNEL_DUP,
+            DRAFT_RESUME,
+            TEMPLATE,
+            MANUAL_TEMPLATE_CONFIRM,
+            TEMPLATE_TYPO_CONFIRM,
+            TEMPLATE_LINK,
+            IMAGE_ASK,
+            IMAGE_UPLOAD,
+            IMAGE_POSITION,
+            ADVANCED_OPTIONS,
+            TOP_DONATIONS_TEMPLATE,
+            COLLAB_TEMPLATE,
+            COLLAB_NOTIFY_MODE,
+            CUSTOM_BUTTONS,
+            MULTISTREAM,
+            CATEGORY_FILTER,
+            IGNORE_KEYWORDS,
+            LINK_PREVIEW,
+            DELAY_SEND,
+            DELAY_MINUTES,
+            REPEAT_ALLOW,
+            REPEAT_MUTE_MINUTES,
+            REPEATS_MINUTES,
+            OVERLAP_OPTIONS,
+            SCHEDULE_REMINDER_ASK,
+            SCHEDULE_REMINDER_MINUTES,
+            SCHEDULE_CANCEL_TEMPLATE,
+            EDIT_TEMPLATE,
+            EDIT_IGNORE_KEYWORDS,
+            EDIT_CATEGORY_FILTER,
+            EDIT_DELAY,
+            EDIT_REPEAT,
+            EDIT_REPEATS,
+            EDIT_OVERLAP,
+            EDIT_SCHEDULE_REMINDER,
+            EDIT_SCHEDULE_CANCEL,
+            EDIT_COLLAB,
+            EDIT_COLLAB_NOTIFY,
+            EDIT_CUSTOM_BUTTONS,
+            EDIT_MULTISTREAM,
+            CHAT_BUTTON_ASK,
+            DEST_TYPE,
+            DEST_STREAMER_TOPIC,
+            DEST_STREAMER_TOPIC_ICON,
+            DEST_CHAT,
+            DELETE_OLD,
+            DELETE_FAIL_NOTIFY,
+            SCHEDULE_LIVE_ASK,
+            WATCH_PICK,
+            WATCH_CATEGORIES,
+            WATCH_DUP,
+            WATCH_FILTERS,
+            WATCH_TAGS,
+            WATCH_VIEWERS,
+            WATCH_LANGUAGE,
+            WATCH_DELIVERY,
+            RELEASE_SEARCH,
+            RELEASE_PICK,
+            RELEASE_DUP,
+            RELEASE_DATES,
+            RELEASE_DAYS,
+            GIVEAWAY_WATCH_SEARCH,
+            GIVEAWAY_WATCH_PICK,
+            GIVEAWAY_WATCH_DUP,
+            GIVEAWAY_WATCH_PLATFORMS,
+            GIVEAWAY_WATCH_DISCOUNT,
+            FACEIT_NICKNAME,
+            FACEIT_EVENTS,
+            FACEIT_TWITCH_LINK,
+        ),
+    )
 
     app.add_handler(conv, group=1)
     app.bot_data["main_conv"] = conv
@@ -5466,11 +5551,12 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 return
         user_id = update.effective_user.id
         lang = _user_lang(context, user_id)
+        await retire_setup_ui(context.bot, context)
         context.user_data.clear()
         if update.callback_query:
             await update.callback_query.answer()
             try:
-                await update.callback_query.edit_message_text("✓")
+                await retire_setup_card(context.bot, update.callback_query, context)
             except BadRequest:
                 pass
             await context.bot.send_message(

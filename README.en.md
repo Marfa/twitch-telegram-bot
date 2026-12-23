@@ -112,7 +112,7 @@ On first `/start` the bot asks for a language (Russian / English / Ukrainian / I
 
 ### New subscription
 
-**➕ New** — pick an alert type first (same wizard starts if you paste a `twitch.tv` link in DM outside a wizard):
+**➕ New** — pick an alert type first (same wizard starts if you paste a `twitch.tv` link in DM outside a wizard). During wizard steps and alert editing the bot deletes its previous card so the chat is not filled with leftover screens:
 
 | Type | What it does |
 |---|---|

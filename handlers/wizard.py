@@ -28,6 +28,8 @@ from bot_helpers import (
     is_private_chat,
     message_text_for_template,
     reply_chat_id,
+    retire_setup_card,
+    retire_setup_ui,
 )
 from db import Database, Subscription
 from db.models import (
@@ -338,6 +340,9 @@ async def _send_prompt_with_wizard_inline(
         kwargs["parse_mode"] = parse_mode
     if disable_web_page_preview:
         kwargs["disable_web_page_preview"] = True
+    if update and update.callback_query:
+        await bot.send_message(chat_id=chat_id, **kwargs)
+        return
     if update and update.effective_message:
         await update.effective_message.reply_text(**kwargs)
         return
@@ -488,10 +493,17 @@ async def _prompt_repeat_step(
         _set_wizard_back(context, _wz()["REPEAT_MUTE_MINUTES"])
         return _wz()["REPEAT_MUTE_MINUTES"]
     if update.callback_query:
-        await update.callback_query.edit_message_text(
-            t("repeat_prompt", lang),
-            reply_markup=repeat_keyboard(lang),
-        )
+        try:
+            await update.callback_query.edit_message_text(
+                t("repeat_prompt", lang),
+                reply_markup=repeat_keyboard(lang),
+            )
+        except BadRequest:
+            await context.bot.send_message(
+                reply_chat_id(update),
+                t("repeat_prompt", lang),
+                reply_markup=repeat_keyboard(lang),
+            )
     else:
         await update.effective_message.reply_text(
             t("repeat_prompt", lang),
@@ -535,7 +547,12 @@ async def _show_premium_gate(
         buy_stars=buy_stars,
     )
     if update.callback_query:
-        await update.callback_query.edit_message_text(text, reply_markup=markup)
+        try:
+            await update.callback_query.edit_message_text(text, reply_markup=markup)
+        except BadRequest:
+            await context.bot.send_message(
+                reply_chat_id(update), text, reply_markup=markup
+            )
     else:
         await update.effective_message.reply_text(text, reply_markup=markup)
     return _wz()["PREMIUM_GATE"]
@@ -584,7 +601,7 @@ async def on_premium_gate(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             {"feature": str(feature or ""), "intent": fid or "", "first_step": bool(first)},
         )
         if not fid:
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
             await open_premium_intent_screen(
                 context.bot,
                 user_id,
@@ -620,7 +637,7 @@ async def on_premium_gate(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             "premium_gate_get",
             {"feature": str(feature or ""), "first_step": bool(first)},
         )
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await open_premium_intent_screen(
             context.bot,
             user_id,
@@ -640,10 +657,10 @@ async def on_premium_gate(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return ConversationHandler.END
 
     if action == "cancel" or (first and action == "skip"):
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         return await cancel(update, context)
 
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     if feature == "ignore_keywords":
         context.user_data["ignore_keywords"] = ""
         context.user_data["use_global_ignore"] = False
@@ -683,7 +700,12 @@ async def _prompt_schedule_reminder_ask(
     text = t("schedule_reminder_prompt", lang)
     markup = schedule_reminder_keyboard(lang)
     if update.callback_query:
-        await update.callback_query.edit_message_text(text, reply_markup=markup)
+        try:
+            await update.callback_query.edit_message_text(text, reply_markup=markup)
+        except BadRequest:
+            await context.bot.send_message(
+                reply_chat_id(update), text, reply_markup=markup
+            )
     else:
         await update.effective_message.reply_text(text, reply_markup=markup)
     context.user_data["schedule_reminder_offered"] = True
@@ -1042,7 +1064,7 @@ async def receive_wizard_multistream_callback(
         context.user_data["multistream_channels"] = "[]"
         context.user_data["multistream_list"] = []
         context.user_data["adv_want_multistream"] = False
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         return await _prompt_dest_step(update, context, lang)
     if action == "clear":
         context.user_data["multistream_channels"] = "[]"
@@ -1056,11 +1078,7 @@ async def receive_wizard_multistream_callback(
         )
         if not channels:
             context.user_data["adv_want_multistream"] = False
-        await query.edit_message_text(
-            t("multistream_saved", lang, count=len(channels))
-            if channels
-            else "✓"
-        )
+        await retire_setup_card(context.bot, query, context)
         return await _prompt_dest_step(update, context, lang)
     return _wz()["MULTISTREAM"]
 
@@ -1158,21 +1176,47 @@ async def _go_channel_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE,
         )
         _set_wizard_back(context, _wz()["CHANNEL"])
         # Lasting Reply Cancel/Back — pulse+delete drops it before Extras (inline-only).
-        await update.effective_message.reply_text(
-            t("twitch_link_using_channel", lang, username=label),
-            reply_markup=_wizard(lang, back=has_alert_type),
+        send = (
+            context.bot.send_message
+            if update.callback_query
+            else None
         )
-        state = await receive_channel(update, context)
-        if state == _wz()["CHANNEL"]:
-            await update.effective_message.reply_text(
-                t("new_sub_prompt", lang),
+        if send is not None:
+            await send(
+                reply_chat_id(update),
+                t("twitch_link_using_channel", lang, username=label),
                 reply_markup=_wizard(lang, back=has_alert_type),
             )
+        else:
+            await update.effective_message.reply_text(
+                t("twitch_link_using_channel", lang, username=label),
+                reply_markup=_wizard(lang, back=has_alert_type),
+            )
+        state = await receive_channel(update, context)
+        if state == _wz()["CHANNEL"]:
+            if update.callback_query:
+                await context.bot.send_message(
+                    reply_chat_id(update),
+                    t("new_sub_prompt", lang),
+                    reply_markup=_wizard(lang, back=has_alert_type),
+                )
+            else:
+                await update.effective_message.reply_text(
+                    t("new_sub_prompt", lang),
+                    reply_markup=_wizard(lang, back=has_alert_type),
+                )
         return state
-    await update.effective_message.reply_text(
-        t("new_sub_prompt", lang),
-        reply_markup=_wizard(lang, back=has_alert_type),
-    )
+    if update.callback_query:
+        await context.bot.send_message(
+            reply_chat_id(update),
+            t("new_sub_prompt", lang),
+            reply_markup=_wizard(lang, back=has_alert_type),
+        )
+    else:
+        await update.effective_message.reply_text(
+            t("new_sub_prompt", lang),
+            reply_markup=_wizard(lang, back=has_alert_type),
+        )
     _set_wizard_back(context, _wz()["CHANNEL"])
     return _wz()["CHANNEL"]
 
@@ -1280,7 +1324,7 @@ async def receive_new_sub_other(
         markup = new_sub_other_keyboard(lang, user_id=query.from_user.id)
         await query.edit_message_reply_markup(reply_markup=markup)
         return _wz()["ALERT_TYPE"]
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     context.user_data.clear()
     if action == "follow_monitor":
         await open_follow_monitor_menu(update, context)
@@ -1492,18 +1536,27 @@ async def _go_ignore_keywords_prompt(update: Update, context: ContextTypes.DEFAU
 
     show_igdb, has_igdb = _igdb_kb_flags(db, user_id)
     # Inline Back/Cancel (like template step). Reply pulse+delete is unreliable here.
-    await update.effective_message.reply_text(
-        t("ignore_keywords_prompt", lang),
-        parse_mode=ParseMode.HTML,
-        reply_markup=ignore_keywords_keyboard(
-            lang,
-            use_global=bool(context.user_data.get("use_global_ignore")),
-            show_back=True,
-            show_cancel=True,
-            show_igdb=show_igdb,
-            has_igdb=has_igdb,
-        ),
+    ignore_markup = ignore_keywords_keyboard(
+        lang,
+        use_global=bool(context.user_data.get("use_global_ignore")),
+        show_back=True,
+        show_cancel=True,
+        show_igdb=show_igdb,
+        has_igdb=has_igdb,
     )
+    if update.callback_query:
+        await context.bot.send_message(
+            reply_chat_id(update),
+            t("ignore_keywords_prompt", lang),
+            parse_mode=ParseMode.HTML,
+            reply_markup=ignore_markup,
+        )
+    else:
+        await update.effective_message.reply_text(
+            t("ignore_keywords_prompt", lang),
+            parse_mode=ParseMode.HTML,
+            reply_markup=ignore_markup,
+        )
     _set_wizard_back(context, _wz()["IGNORE_KEYWORDS"])
     return _wz()["IGNORE_KEYWORDS"]
 
@@ -1571,7 +1624,7 @@ async def receive_overlap_options(
             context.user_data["adv_want_overlap"] = False
         context.user_data["block_overlap"] = block
         context.user_data["block_repeat_when_last"] = reps
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         return await _go_category_filter_prompt(update, context, lang)
     else:
         return _wz()["OVERLAP_OPTIONS"]
@@ -1666,7 +1719,12 @@ async def _go_category_filter_prompt(
                 text, reply_markup=markup, parse_mode=ParseMode.HTML
             )
         except BadRequest:
-            await msg.reply_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+            await context.bot.send_message(
+                reply_chat_id(update),
+                text,
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML,
+            )
     else:
         await msg.reply_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
     _set_wizard_back(context, _wz()["CATEGORY_FILTER"])
@@ -1807,7 +1865,7 @@ async def receive_category_filter_callback(
                 pass
         else:
             try:
-                await query.edit_message_text("✓")
+                await retire_setup_card(context.bot, query, context)
             except BadRequest:
                 pass
         return await _go_ignore_keywords_prompt(update, context, lang)
@@ -2481,7 +2539,7 @@ async def receive_advanced_options_next(
     lang = _user_lang(context, query.from_user.id)
     await _commit_advanced_options_from_checkboxes(context, query.from_user.id)
     try:
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
     except BadRequest:
         pass
     if context.user_data.get("notify_on_collab") and not str(
@@ -2535,7 +2593,7 @@ async def receive_wizard_save_draft(
         context.user_data["dest_chat_id"] = 0
         context.user_data["dest_thread_id"] = None
     try:
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
     except BadRequest:
         pass
     return await _finish_subscription(
@@ -2708,7 +2766,7 @@ async def receive_collab_notify_mode(
     elif action == "next":
         if "collab_edit_previous" not in context.user_data:
             context.user_data["collab_edit_previous"] = False
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         return await _continue_after_collab_notify_mode(update, context, lang)
     else:
         return _wz()["COLLAB_NOTIFY_MODE"]
@@ -3460,6 +3518,7 @@ def _unfinished_drafts(db: Database, user_id: int) -> list:
 
 
 async def start_new_subscription(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    await retire_setup_ui(context.bot, context)
     context.user_data.clear()
     user_id = update.effective_user.id
     lang = _user_lang(context, user_id)
@@ -3476,19 +3535,33 @@ async def start_new_subscription(update: Update, context: ContextTypes.DEFAULT_T
         )
 
     if len(_subs_for_owner(db, user_id)) >= MAX_SUBSCRIPTIONS_PER_OWNER:
-        await update.effective_message.reply_text(
-            t("sub_limit", lang, limit=MAX_SUBSCRIPTIONS_PER_OWNER),
-            reply_markup=_menu(lang, user_id),
-        )
+        if update.callback_query:
+            await context.bot.send_message(
+                reply_chat_id(update),
+                t("sub_limit", lang, limit=MAX_SUBSCRIPTIONS_PER_OWNER),
+                reply_markup=_menu(lang, user_id),
+            )
+        else:
+            await update.effective_message.reply_text(
+                t("sub_limit", lang, limit=MAX_SUBSCRIPTIONS_PER_OWNER),
+                reply_markup=_menu(lang, user_id),
+            )
         return ConversationHandler.END
     drafts = _unfinished_drafts(db, user_id)
     if drafts:
         draft = max(drafts, key=lambda s: int(s.id))
         context.user_data["draft_resume_sub_id"] = draft.id
-        await update.effective_message.reply_text(
-            t("draft_resume_prompt", lang),
-            reply_markup=draft_resume_keyboard(lang, draft.id),
-        )
+        if update.callback_query:
+            await context.bot.send_message(
+                reply_chat_id(update),
+                t("draft_resume_prompt", lang),
+                reply_markup=draft_resume_keyboard(lang, draft.id),
+            )
+        else:
+            await update.effective_message.reply_text(
+                t("draft_resume_prompt", lang),
+                reply_markup=draft_resume_keyboard(lang, draft.id),
+            )
         _set_wizard_back(context, _wz()["DRAFT_RESUME"])
         return _wz()["DRAFT_RESUME"]
     # Active-limit gate is at finish (promo channel marfapr is always enableable).
@@ -3532,13 +3605,13 @@ async def receive_draft_resume(
             parse_mode=ParseMode.HTML,
         )
         try:
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
         except BadRequest:
             pass
         return ConversationHandler.END
     context.user_data.clear()
     try:
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
     except BadRequest:
         pass
     return await _go_alert_type_prompt(update, context, lang)
@@ -4068,7 +4141,7 @@ async def on_twitch_link_start(
         await query.edit_message_text(t("channel_not_parsed", lang))
         return ConversationHandler.END
 
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     analytics.capture(
         query.from_user.id,
         "twitch_link_wizard_started",
@@ -4110,7 +4183,7 @@ async def receive_alert_type(update: Update, context: ContextTypes.DEFAULT_TYPE)
     ):
         return _wz()["ALERT_TYPE"]
     if kind == "game":
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         from handlers.watch import start_what_to_watch
 
         return await start_what_to_watch(update, context)
@@ -4121,12 +4194,12 @@ async def receive_alert_type(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if kind == "giveaways":
         from handlers.giveaways import open_giveaways_hub
 
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         return await open_giveaways_hub(update, context)
     if kind == "faceit":
         from handlers.faceit_matches import open_faceit_hub
 
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         return await open_faceit_hub(update, context)
     if kind == "drops":
         from handlers.drops import drops_feature_available
@@ -4155,7 +4228,7 @@ async def receive_alert_type(update: Update, context: ContextTypes.DEFAULT_TYPE)
         context.user_data.pop("skip_schedule_check", None)
         context.user_data["notify_on_live"] = False
         context.user_data["notify_on_end"] = False
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     if kind == "drops":
         return await _go_drops_catalog_step(update, context, lang)
     if kind in ("live", "end", "category", "upcoming"):
@@ -4286,7 +4359,7 @@ async def receive_drops_game_callback(
         return _wz()["CHANNEL"]
     action = raw[1]
     if action == "cancel":
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         return await cancel(update, context)
     if action == "noop":
         return _wz()["CHANNEL"]
@@ -4334,7 +4407,7 @@ async def receive_drops_game_callback(
     if idx < 0 or idx >= len(cands):
         return _wz()["CHANNEL"]
     camp = cands[idx]
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     return await _apply_drops_game(
         update,
         context,
@@ -4625,12 +4698,12 @@ async def receive_channel_dup(update: Update, context: ContextTypes.DEFAULT_TYPE
             parse_mode=ParseMode.HTML,
         )
         try:
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
         except BadRequest:
             pass
         return ConversationHandler.END
 
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     return await _after_channel_resolved(update, context, lang)
 
 async def receive_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -4704,7 +4777,7 @@ async def receive_template_link(
         template = str(context.user_data.get("message_template") or "").rstrip()
         context.user_data["message_template"] = f"{template}\n{{url}}"
     try:
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
     except BadRequest:
         pass
     return await _go_advanced_options_prompt(update, context, lang)
@@ -4836,7 +4909,7 @@ async def receive_template_typo_confirm(
             is_edit,
             sorted(context.user_data.keys()),
         )
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         if is_edit:
             owner_id = query.from_user.id
             context.user_data.clear()
@@ -4850,7 +4923,7 @@ async def receive_template_typo_confirm(
 
     if fix:
         template = fix_placeholder_typos(template)
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await context.bot.send_message(
             reply_chat_id(update),
             t("template_typo_fixed", lang),
@@ -4863,7 +4936,7 @@ async def receive_template_typo_confirm(
         context.user_data["message_template"] = template
         return await _go_after_template(update, context, lang)
 
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     if is_edit:
         if _manual_template_on(context):
             context.user_data["pending_manual_edit_template"] = template
@@ -4883,7 +4956,7 @@ async def receive_chat_button_ask(
     context.user_data["attach_chat_button"] = yes
     if yes:
         context.user_data["disable_link_preview"] = True
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     return await _prompt_dest_step(update, context, lang)
 
 async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -4896,7 +4969,7 @@ async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     if action == "keep":
         await query.answer()
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         if is_edit:
             return await _save_edit_image(update, context, lang)
         owner_id = query.from_user.id
@@ -4913,7 +4986,7 @@ async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         context.user_data["image_position"] = ""
         context.user_data["edit_has_image"] = False
         await query.answer()
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         if is_edit:
             return await _save_edit_image(update, context, lang)
         return await _go_after_image_step(update, context, lang)
@@ -4924,7 +4997,7 @@ async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             context.user_data["image_file_id"] = None
             context.user_data["image_position"] = ""
         await query.answer()
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         if is_edit:
             return await _save_edit_image(update, context, lang)
         return await _go_after_image_step(update, context, lang)
@@ -5019,7 +5092,7 @@ async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     # Add own image — leave dynamic checkbox; upload replaces it on success.
     await query.answer()
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     await context.bot.send_message(
         reply_chat_id(update),
         t("image_send_prompt", lang),
@@ -5051,7 +5124,7 @@ async def receive_image_position(update: Update, context: ContextTypes.DEFAULT_T
     if position not in ("before", "after"):
         return _wz()["IMAGE_POSITION"]
     context.user_data["image_position"] = position
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     from stream_alert_defaults import is_edit_flow
 
     if is_edit_flow(context.user_data):
@@ -5158,7 +5231,7 @@ async def receive_ignore_keywords_skip(
     await query.answer()
     lang = _user_lang(context, query.from_user.id)
     context.user_data["ignore_keywords"] = ""
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     return await _go_after_ignore_keywords(update, context, lang)
 
 async def receive_ignore_keywords_global_toggle(
@@ -5179,7 +5252,7 @@ async def receive_ignore_keywords_global_toggle(
         owner_id = query.from_user.id
         sub_id = int(context.user_data["edit_sub_id"])
         sub_num = _owner_sub_number(db, owner_id, sub_id)
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         if not db.update_subscription(sub_id, owner_id, use_global_ignore=new_val):
             await context.bot.send_message(
                 reply_chat_id(update), t("sub_not_found", lang)
@@ -5212,7 +5285,7 @@ async def receive_ignore_keywords_global_toggle(
         )
         return _wz()["IGNORE_KEYWORDS"]
 
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     context.user_data.setdefault("ignore_keywords", "")
     return await _go_after_ignore_keywords(update, context, lang)
 
@@ -5221,7 +5294,7 @@ async def receive_link_preview(update: Update, context: ContextTypes.DEFAULT_TYP
     await query.answer()
     lang = _user_lang(context, query.from_user.id)
     context.user_data["disable_link_preview"] = query.data.endswith(":1")
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     return await _go_after_link_preview_step(update, context, lang)
 
 async def receive_delay_send(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -5230,7 +5303,7 @@ async def receive_delay_send(update: Update, context: ContextTypes.DEFAULT_TYPE)
     lang = _user_lang(context, query.from_user.id)
     if query.data.endswith(":1"):
         context.user_data["after_delay_state"] = _wz()["DELAY_MINUTES"]
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await context.bot.send_message(
             reply_chat_id(update),
             t("delay_minutes_prompt", lang),
@@ -5262,7 +5335,7 @@ async def receive_repeat_allow(update: Update, context: ContextTypes.DEFAULT_TYP
     if query.data.endswith(":1"):
         context.user_data["suppress_repeat_minutes"] = 0
         return await _go_after_repeat(update, context, lang)
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     await context.bot.send_message(
         reply_chat_id(update),
         t("repeat_mute_prompt", lang),
@@ -5295,7 +5368,7 @@ async def receive_schedule_reminder_ask(
         context.user_data.pop("notify_on_live", None)
         return await _go_before_dest_step(update, context, lang)
     context.user_data["notify_on_live"] = False
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     await context.bot.send_message(
         reply_chat_id(update),
         t("schedule_reminder_minutes_prompt", lang),
@@ -5433,7 +5506,7 @@ async def receive_schedule_live_add(
         return ConversationHandler.END
 
     if query.data.endswith(":0"):
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         user_sub_num = _owner_sub_number(db, owner_id, sub.id)
         thread_note = (
             t("thread_note", lang, thread_id=sub.thread_id) if sub.thread_id else ""
@@ -5455,7 +5528,7 @@ async def receive_schedule_live_add(
         context.user_data.clear()
         return ConversationHandler.END
 
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     context.user_data["edit_sub_id"] = sub.id
     context.user_data["live_addon_pass"] = True
     context.user_data["skip_schedule_check"] = True
@@ -5853,7 +5926,7 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         context.user_data.pop("dest_early_set", None)
         context.user_data.pop("pending_dest_add", None)
         try:
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
         except BadRequest:
             pass
         return await _go_channel_prompt(update, context, lang)
@@ -5870,7 +5943,7 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         if early or not _wizard_dest_ready(context.user_data):
             return _wz()["DEST_TYPE"]
         try:
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
         except BadRequest:
             pass
         chat_id = int(
@@ -5909,7 +5982,7 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 sorted(context.user_data.keys()),
             )
             try:
-                await query.edit_message_text("✓")
+                await retire_setup_card(context.bot, query, context)
             except BadRequest:
                 pass
             await _notify_wizard_session_lost(
@@ -5927,7 +6000,7 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         context.user_data["webhook_secret"] = ""
         if early:
             try:
-                await query.edit_message_text("✓")
+                await retire_setup_card(context.bot, query, context)
             except BadRequest:
                 pass
             return await _continue_after_dest_bound(update, context, lang)
@@ -5940,7 +6013,7 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         context.user_data["adv_want_pin"] = False
         context.user_data["webhook_url"] = ""
         context.user_data["webhook_secret"] = ""
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await context.bot.send_message(
             reply_chat_id(update),
             t("discord_setup", lang),
@@ -5959,7 +6032,7 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         context.user_data["discord_webhook"] = ""
         context.user_data["webhook_url"] = ""
         context.user_data["webhook_secret"] = ""
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await context.bot.send_message(
             reply_chat_id(update),
             t("max_setup", lang, bot=MAX_BOT_USERNAME),
@@ -5980,7 +6053,7 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         context.user_data["discord_webhook"] = ""
         context.user_data["webhook_url"] = ""
         context.user_data["webhook_secret"] = ""
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await context.bot.send_message(
             reply_chat_id(update),
             t("vk_setup", lang),
@@ -5995,7 +6068,7 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         context.user_data["delete_previous"] = False
         context.user_data["notify_delete_fail"] = False
         context.user_data["discord_webhook"] = ""
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await context.bot.send_message(
             reply_chat_id(update),
             webhook_setup_html(lang),
@@ -6050,7 +6123,7 @@ async def _continue_after_dm_dest(
     context.user_data["streamer_topic_enabled"] = False
     if edit_query is not None:
         try:
-            await edit_query.edit_message_text("✓")
+            await retire_setup_card(context.bot, edit_query, context)
         except BadRequest:
             pass
     user_id = update.effective_user.id
@@ -6194,7 +6267,7 @@ async def receive_dest_streamer_topic(
             delete_topic=(action == "delete_yes"),
         )
         try:
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
         except BadRequest:
             pass
         return await _finish_subscription(
@@ -6234,7 +6307,7 @@ async def receive_dest_streamer_topic(
         if existing:
             db.set_streamer_topic_enabled(user_id, twitch_uid, False)
         try:
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
         except BadRequest:
             pass
         return await _finish_subscription(
@@ -6294,7 +6367,7 @@ async def receive_dest_streamer_topic(
         return _wz()["DEST_STREAMER_TOPIC"]
 
     try:
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
     except BadRequest:
         pass
     return await _finish_subscription(
@@ -8030,7 +8103,7 @@ async def _finish_subscription(
     if update.callback_query:
         try:
             # Avoid duplicating edit_updated / setup summary on the wizard card.
-            await update.callback_query.edit_message_text("✓")
+            await retire_setup_card(context.bot, update.callback_query, context)
         except BadRequest:
             pass
 

@@ -3432,12 +3432,13 @@ async def _scenario_wizard_draft_remind_dm(db) -> None:
 
     update, query = _cb_update(uid, "wizard_draft_remind:go", cap)
     state = await on_wizard_draft_remind_go(update, ctx)
-    query.edit_message_text.assert_awaited()
+    bot.delete_message.assert_awaited()
     assert state == _wz()["DRAFT_RESUME"]
     prompt = tr("draft_resume_prompt", "ru")
     assert any(
-        prompt in str(c.args[0] if c.args else c.kwargs.get("text") or "")
-        for c in update.effective_message.reply_text.await_args_list
+        prompt
+        in str(c.args[1] if len(c.args) > 1 else c.kwargs.get("text") or "")
+        for c in bot.send_message.await_args_list
     )
     cap.note_pulse()
     cap.assert_turn("wizard_draft_remind_go")
@@ -3522,7 +3523,7 @@ async def _scenario_wizard_menu_keeps_session(db) -> None:
     await receive_dest_type(update, ctx)
     assert any(t("wizard_session_lost", lang) in sent for lang in SUPPORTED_LOCALES), sent
     assert not any(t("save_failed", lang) in sent for lang in SUPPORTED_LOCALES), sent
-    query.edit_message_text.assert_awaited()
+    bot.delete_message.assert_awaited()
 
 
 async def _scenario_wizard_finish(db) -> None:
@@ -3601,6 +3602,119 @@ async def _scenario_wizard_finish(db) -> None:
     cap.assert_turn("wizard_finish")
 
 
+async def _scenario_wizard_edit_deletes_previous_card(db) -> None:
+    """§2 / §4 — wizard and edit delete the previous bot card instead of leaving ✓."""
+    from types import SimpleNamespace
+
+    from bot_helpers import install_setup_ui_tracking, wrap_setup_handler
+    from handlers.subscriptions import on_edit_pick, start_edit_template
+    from handlers.wizard import (
+        receive_alert_type,
+        receive_channel,
+        receive_dest_type,
+        receive_template,
+    )
+
+    uid = _FREE_UID + 94
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+    twitch = MagicMock()
+    twitch.parse_username.return_value = "streamer"
+    twitch.get_user.return_value = {
+        "id": "194",
+        "login": "streamer",
+        "display_name": "S",
+    }
+    twitch.is_twitch_url.return_value = False
+    twitch.parse_team_name.return_value = None
+
+    def _wrapped(fn):
+        handler = SimpleNamespace(callback=fn)
+        wrap_setup_handler(handler)
+        return handler.callback
+
+    def _assert_no_check_stub(cap: _BotCapture, step: str) -> None:
+        assert not any(str(text).strip() == "✓" for text in cap.texts), (
+            f"{step}: leftover ✓ stub in {cap.texts!r}"
+        )
+
+    application, bot = _app(db, twitch=twitch)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    install_setup_ui_tracking(bot)
+    ctx = _ctx(application)
+    receive_alert_type_w = _wrapped(receive_alert_type)
+    receive_dest_type_w = _wrapped(receive_dest_type)
+    receive_channel_w = _wrapped(receive_channel)
+    receive_template_w = _wrapped(receive_template)
+
+    update, _query = _cb_update(uid, "alert_type:live", cap)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        await receive_alert_type_w(update, ctx)
+    bot.delete_message.assert_awaited()
+    _assert_no_check_stub(cap, "wizard_alert_type")
+    cap.note_pulse()
+    cap.assert_turn("wizard_setup_deletes_alert_type_card")
+
+    deleted_after_type = bot.delete_message.await_count
+    update, _query = _cb_update(uid, "dest:skip", cap)
+    await receive_dest_type_w(update, ctx)
+    assert bot.delete_message.await_count > deleted_after_type
+    _assert_no_check_stub(cap, "wizard_dest_skip")
+    cap.note_pulse()
+    cap.assert_turn("wizard_setup_deletes_dest_card")
+
+    deleted_after_dest = bot.delete_message.await_count
+    update = _msg_update(uid, "streamer", cap)
+
+    async def _reply_via_bot(*args, **kwargs):
+        text = args[0] if args else kwargs.get("text")
+        send_kwargs = {k: v for k, v in kwargs.items() if k != "text"}
+        return await bot.send_message(uid, text, **send_kwargs)
+
+    update.effective_message.reply_text = AsyncMock(side_effect=_reply_via_bot)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        await receive_channel_w(update, ctx)
+    assert bot.delete_message.await_count > deleted_after_dest
+    _assert_no_check_stub(cap, "wizard_channel_text")
+    cap.note_pulse()
+    cap.assert_turn("wizard_setup_deletes_channel_card")
+
+    deleted_after_channel = bot.delete_message.await_count
+    update = _msg_update(uid, "Live {streamer}", cap)
+    update.effective_message.reply_text = AsyncMock(side_effect=_reply_via_bot)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        await receive_template_w(update, ctx)
+    assert bot.delete_message.await_count > deleted_after_channel
+    _assert_no_check_stub(cap, "wizard_template_text")
+    cap.assert_turn("wizard_setup_deletes_template_card")
+
+    sub_id = _seed_live_sub(db, uid)
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    install_setup_ui_tracking(bot)
+    ctx = _ctx(application)
+    on_edit_pick_w = _wrapped(on_edit_pick)
+    start_edit_template_w = _wrapped(start_edit_template)
+    update, _query = _cb_update(uid, f"edit:{sub_id}", cap)
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ):
+        await on_edit_pick_w(update, ctx)
+    # Inline edit menu; main reply keyboard stays as the escape hatch.
+    cap.note_pulse()
+    cap.assert_turn("subscriptions_edit_menu_before_delete")
+
+    update, _query = _cb_update(uid, f"edit_f:{sub_id}:template", cap)
+    await start_edit_template_w(update, ctx)
+    bot.delete_message.assert_awaited()
+    _assert_no_check_stub(cap, "edit_template")
+    cap.note_pulse()
+    cap.assert_turn("subscriptions_edit_deletes_menu_card")
+
+
 async def _scenario_wizard_finish_only_setup_done(db) -> None:
     """§2 create finish: only «Настройка завершена», no short create line or alert preview."""
     from handlers.wizard import (
@@ -3669,10 +3783,7 @@ async def _scenario_wizard_finish_only_setup_done(db) -> None:
         state = await receive_dest_type(update, ctx)
     assert state == ConversationHandler.END, state
     finish_texts = list(cap.texts)
-    query.edit_message_text.assert_awaited()
-    edited = query.edit_message_text.await_args
-    edited_text = edited.kwargs.get("text") or (edited.args[0] if edited.args else "")
-    assert edited_text == "✓", edited
+    bot.delete_message.assert_awaited()
     assert any("Настройка завершена" in text for text in finish_texts), finish_texts
     assert not any("Подписка создана" in text for text in finish_texts), finish_texts
     assert not any(text.strip() == "Live streamer" for text in finish_texts), finish_texts
@@ -3951,7 +4062,8 @@ async def _scenario_wizard_finish_after_autosave(db) -> None:
     edit_msgs = [m for m in sent if "обновлена" in m]
     assert not edit_msgs, edit_msgs
     assert any("autosavechan" in m for m in sent), sent
-    assert len(edited) == 1 and edited[0] == "✓", edited
+    assert edited == [], edited
+    bot.delete_message.assert_awaited()
     assert not any("Подписка создана" in m for m in sent), sent
     assert any("Настройка завершена" in m for m in sent), sent
     saved = db.get_subscription(draft_id, _FREE_UID)
@@ -7417,7 +7529,7 @@ async def _scenario_share_alert_offer(db) -> None:
         for c in bot.send_message.await_args_list
     ]
     assert any("создано" in str(t) for t in sent)
-    assert query.edit_message_text.await_args.args[0] == "✓"
+    bot.delete_message.assert_awaited()
 
     # Same link again → channel_dup_prompt, no second row.
     update, query = _cb_update(stranger, f"share_accept:{token}", cap)
@@ -10192,6 +10304,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_draft_remind_dm(db)
         await _scenario_wizard_menu_keeps_session(db)
         await _scenario_wizard_finish(db)
+        await _scenario_wizard_edit_deletes_previous_card(db)
         await _scenario_wizard_finish_only_setup_done(db)
         await _scenario_wizard_dest_matrix_finish(db)
         await _scenario_wizard_finish_after_autosave(db)

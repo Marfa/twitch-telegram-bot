@@ -26,7 +26,7 @@ from ai_subscription_intent import (
     need_login_to_dict,
     try_bare_channel_intent,
 )
-from bot_helpers import _user_lang, _wizard, reply_chat_id
+from bot_helpers import _user_lang, _wizard, reply_chat_id, retire_setup_card
 from db import Database
 from i18n import btn, dest_label, t
 from twitch import TwitchClient
@@ -489,7 +489,7 @@ async def receive_ai_subscription_callback(
 
     if action == "cancel":
         try:
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
         except BadRequest:
             pass
         return await cancel(update, context)
@@ -539,7 +539,7 @@ async def receive_ai_subscription_callback(
     context.user_data["ai_sub_flow"] = True
 
     try:
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
     except BadRequest:
         pass
 
