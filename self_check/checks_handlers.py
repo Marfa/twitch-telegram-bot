@@ -4236,3 +4236,197 @@ def _check_category_watch_digest_and_legacy() -> None:
         suggest_ctx.user_data["watch_pending_create_from_suggest"] = True
         asyncio.run(receive_watch_delivery_from_suggest(suggest_update, suggest_ctx))
         cb.assert_awaited_once()
+
+    _check_audio_watch()
+
+
+def _check_audio_watch() -> None:
+    import asyncio
+    from unittest.mock import AsyncMock, MagicMock
+
+    import beta as beta_mod
+    from audio_watch import (
+        BETA_ID,
+        ensure_pair_token,
+        hash_pair_token,
+        process_audio_watch_event,
+    )
+    from audio_watch_detect import (
+        EVENT_RESOLVED,
+        HOLD_SEC,
+        PROBLEM_GAME_INAUDIBLE,
+        PROBLEM_GAME_LOUDER,
+        AudioWatchDetector,
+    )
+    from i18n import btn, new_sub_other_keyboard, other_menu_inline
+
+    det = AudioWatchDetector()
+    t0 = 1000.0
+    assert det.feed(t0, live=True, mic_db=-20, game_db=-5, game_muted=False) is None
+    assert (
+        det.feed(
+            t0 + HOLD_SEC - 1,
+            live=True,
+            mic_db=-20,
+            game_db=-5,
+            game_muted=False,
+        )
+        is None
+    )
+    assert (
+        det.feed(
+            t0 + HOLD_SEC,
+            live=True,
+            mic_db=-20,
+            game_db=-5,
+            game_muted=False,
+        )
+        == PROBLEM_GAME_LOUDER
+    )
+    # Quiet mic: loud game is not a problem.
+    quiet = AudioWatchDetector()
+    assert (
+        quiet.feed(t0, live=True, mic_db=-60, game_db=-5, game_muted=False) is None
+    )
+    assert (
+        quiet.feed(
+            t0 + HOLD_SEC + 1, live=True, mic_db=-60, game_db=-5, game_muted=False
+        )
+        is None
+    )
+    mute = AudioWatchDetector()
+    assert mute.feed(t0, live=True, mic_db=-20, game_db=-10, game_muted=True) is None
+    assert (
+        mute.feed(
+            t0 + HOLD_SEC, live=True, mic_db=-20, game_db=-10, game_muted=True
+        )
+        == PROBLEM_GAME_INAUDIBLE
+    )
+    assert (
+        mute.feed(
+            t0 + HOLD_SEC + 8,
+            live=True,
+            mic_db=-20,
+            game_db=-25,
+            game_muted=False,
+        )
+        is None
+    )
+    assert (
+        mute.feed(
+            t0 + HOLD_SEC + 16,
+            live=True,
+            mic_db=-20,
+            game_db=-25,
+            game_muted=False,
+        )
+        == EVENT_RESOLVED
+    )
+
+    assert not any(
+        (b.callback_data or "") == "menu_other:audio_watch"
+        for row in other_menu_inline("ru").inline_keyboard
+        for b in row
+    )
+
+    beta_mod.load_manifest()
+    with tempfile.TemporaryDirectory() as tmp:
+        db = SqliteDatabase(Path(tmp) / "aw.db")
+        uid = 88001
+        db.upsert_user(uid)
+        db.set_beta_enrollment(uid, BETA_ID, True)
+        token = ensure_pair_token(db, uid)
+        db.set_audio_watch_enabled(uid, True)
+        db.set_audio_watch_dest(uid, "telegram")
+        watch = db.get_audio_watch(uid)
+        assert watch is not None
+        assert watch.pair_hash == hash_pair_token(token)
+        assert watch.pair_token == token
+
+        other = other_menu_inline("ru", user_id=uid, db=db)
+        assert any(
+            (b.callback_data or "") == "menu_other:audio_watch"
+            for row in other.inline_keyboard
+            for b in row
+        )
+        new_other = new_sub_other_keyboard("ru", user_id=uid, db=db)
+        assert any(
+            (b.callback_data or "") == "new_sub_other:audio_watch"
+            for row in new_other.inline_keyboard
+            for b in row
+        )
+        assert btn("audio_watch", "ru")
+
+        code, payload = process_audio_watch_event(
+            db, token="nope", event="heartbeat"
+        )
+        assert code == 401
+        code, payload = process_audio_watch_event(
+            db, token=token, event="heartbeat", status="waiting"
+        )
+        assert code == 200 and payload.get("deliver") is False
+
+        stranger = 88002
+        db.upsert_user(stranger)
+        stoken = ensure_pair_token(db, stranger)
+        db.set_audio_watch_enabled(stranger, True)
+        code, payload = process_audio_watch_event(
+            db, token=stoken, event="game_louder"
+        )
+        assert code == 403
+
+        code, payload = process_audio_watch_event(
+            db, token=token, event="game_louder", status="problem"
+        )
+        assert code == 200 and payload.get("deliver") is True
+        assert payload.get("dest") == "telegram"
+
+        db.set_audio_watch_dest(uid, "chat")
+        code, payload = process_audio_watch_event(
+            db, token=token, event="game_inaudible"
+        )
+        assert code == 409 and payload.get("error") == "chat_auth_required"
+
+        from audio_watch import deliver_audio_watch
+
+        app = MagicMock()
+        app.bot_data = {"db": db, "twitch": MagicMock()}
+        app.bot.send_message = AsyncMock()
+        db.set_audio_watch_dest(uid, "telegram")
+        ok = asyncio.run(
+            deliver_audio_watch(
+                app, owner_id=uid, event="game_louder", dest="telegram"
+            )
+        )
+        assert ok
+        app.bot.send_message.assert_awaited()
+        send_kw = app.bot.send_message.await_args
+        markup = send_kw.kwargs.get("reply_markup")
+        if markup is None and len(send_kw.args) >= 3:
+            markup = send_kw.args[2]
+        assert markup is not None
+        watch = db.get_audio_watch(uid)
+        assert watch is not None and watch.last_problem == "game_louder"
+
+        db.upsert_chat_auth(
+            uid,
+            twitch_user_id="111",
+            twitch_login="streamer",
+            refresh_token="refresh",
+        )
+        twitch = MagicMock()
+        twitch.refresh_user_token.return_value = {
+            "access_token": "access",
+            "refresh_token": "refresh",
+        }
+        twitch.send_chat_message.return_value = {}
+        app.bot_data["twitch"] = twitch
+        ok = asyncio.run(
+            deliver_audio_watch(
+                app, owner_id=uid, event="resolved", dest="chat"
+            )
+        )
+        assert ok
+        twitch.send_chat_message.assert_called()
+        watch = db.get_audio_watch(uid)
+        assert watch is not None and watch.last_problem == ""

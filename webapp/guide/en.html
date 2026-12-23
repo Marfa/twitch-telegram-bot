@@ -63,7 +63,7 @@
  <tr><td>⬇️ Import</td><td>Pull follows from Twitch</td></tr>
  <tr><td>📋 Subs</td><td>List, toggle, edit, delete</td></tr>
  <tr><td>📜 History</td><td>What the bot already sent</td></tr>
- <tr><td>📦 Other</td><td>Follow/Unfollow, AI clips (Premium / à la carte), Proxy VOD (Premium / à la carte), whispers, schedule, What to watch (feeling lucky), chat, game info, channel stats (Premium / à la carte)</td></tr>
+ <tr><td>📦 Other</td><td>Follow/Unfollow, AI clips (Premium / à la carte), Proxy VOD (Premium / à la carte), whispers, schedule, What to watch (feeling lucky), chat, game info, channel stats (Premium / à la carte), audio watch (<!--beta:audio-watch-->beta<!--/beta:audio-watch-->)</td></tr>
  <tr><td>⚙️ Settings</td><td>Premium, sync, default settings, language, partner, …</td></tr>
  <tr><td>❓ Help</td><td>Contacts and this guide</td></tr>
  </tbody>
@@ -75,7 +75,7 @@
  <thead><tr><th>Type</th><th>When you get a message</th></tr></thead>
  <tbody>
  <tr><td>Stream start</td><td>Channel goes live (everyone)</td></tr>
- <tr><td>Create with AI</td><td>Under Stream start: describe the alert in your own words → confirm → basic alert (no open-ended chat)</td></tr>
+ <tr><td>Create with AI</td><td>Under Stream start: describe the alert in your own words → if the channel is missing, the bot asks for the username → confirm → basic alert. Clip requests point to Other → AI clips; you can upload your own cover after creating the alert</td></tr>
  <tr><td>Category change</td><td>Streamer switches game/category on Twitch; if the title contains RGG or РГГ — also when the current game on <a href="https://rgg.land">rgg.land</a> changes (no duplicate if Twitch category change already fired) <span class="star">⭐ Premium</span></td></tr>
  <tr><td>Upcoming stream</td><td>Reminder N minutes before official Twitch schedule <span class="star">⭐</span></td></tr>
  <tr><td>Stream end</td><td>Stream went offline <span class="star">⭐</span></td></tr>
@@ -87,6 +87,7 @@
  </table>
 
  <h3>Wizard steps (short)</h3>
+ <p>While you set up or edit an alert, the bot deletes its previous step card and leaves the current screen.</p>
  <ol>
  <li><strong>Destination</strong> (right after alert type; you can <strong>Skip</strong>) — DM, channel, group, Discord, Max, or Webhook. Channel/group — “Add bot…” (Telegram chat picker) or <code>@</code> / link / ID / forward. The step repeats at the end: <strong>Continue</strong> if already set, or choose again. An unfinished draft when starting New offers finish vs create-new.</li>
  <li><strong>Channel</strong> — login or twitch.tv / m.twitch.tv link; for a team — <code>twitch.tv/team/…</code> (start / category change / end; template placeholders <code>{team_name}</code>, <code>{team_member}</code>). For «Stream start» you can also paste a YouTube Live, TikTok, VK Play Live, GoodGame, or Kick link. If you already have an alert of the same type for that channel, you can edit it or create another.</li>
@@ -155,6 +156,8 @@
  <p>In <strong>📦 Other</strong> — search a game in IGDB (same search as Release alerts: local dump, then live API). After you pick a game — a card with genre, publisher, developer, platforms, release dates (out or planned) and summary. If the release is still upcoming or the date is unknown — “Remind about release” (opens the Release alerts wizard for that game); if it is already out — “Find streams for this game”. For <strong>ru</strong> locale the card also has “Buy” (https://gglead.org/go22483). Source: <a href="https://www.igdb.com">IGDB.com</a>.</p>
  <h3>📊 Channel</h3>
  <p>Premium / à la carte. Confirm your Twitch via OAuth — the bot sends a PNG card (average/peak viewers, airtime, games). While the feature is active, Helix polls about every 10 minutes; some figures may be enriched from TwitchTracker. When Premium ends, polling pauses and history is kept.</p>
+ <h3>🔊 Audio watch</h3>
+ <p><!--beta:audio-watch-->Beta.<!--/beta:audio-watch--> Open <strong>📦 Other → 🔊 Audio watch</strong>. You need Windows and OBS Studio 28+ (WebSocket) or Streamlabs Desktop (Remote Control). The agent in <code>agent/audio_watch</code> reads mixer meters only and runs while you are live. Paste the pairing code from the bot. Alerts can go to Telegram or Twitch chat — chat uses the same link as the chat Mini App. Raw audio is not sent to the server.</p>
 
  <h2 id="settings">8. Settings &amp; Premium</h2>
  <p><strong>⚙️ Settings</strong> typically includes:</p>

@@ -1251,6 +1251,18 @@ class ChatAuth:
 
 
 @dataclass
+class AudioWatch:
+    owner_id: int
+    enabled: bool
+    dest: str
+    pair_hash: str
+    pair_token: str
+    last_problem: str
+    last_seen_at: int
+    agent_status: str
+
+
+@dataclass
 class DropsAuth:
     owner_id: int
     twitch_user_id: str
@@ -1692,6 +1704,19 @@ def _row_to_chat_auth(row: Any) -> ChatAuth:
         twitch_user_id=str(row["twitch_user_id"] or ""),
         twitch_login=str(row["twitch_login"] or ""),
         refresh_token=str(row["refresh_token"] or ""),
+    )
+
+
+def _row_to_audio_watch(row: Any) -> AudioWatch:
+    return AudioWatch(
+        owner_id=int(row["owner_id"]),
+        enabled=bool(row["enabled"]),
+        dest=str(row["dest"] or "telegram"),
+        pair_hash=str(row["pair_hash"] or ""),
+        pair_token=str(row["pair_token"] or ""),
+        last_problem=str(row["last_problem"] or ""),
+        last_seen_at=int(row["last_seen_at"] or 0),
+        agent_status=str(row["agent_status"] or ""),
     )
 
 

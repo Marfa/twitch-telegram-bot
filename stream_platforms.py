@@ -652,10 +652,15 @@ def is_external_online(ch: MultistreamChannel) -> bool:
     try:
         online, _ = external_live_state(ch)
         return online
-    except Exception:
-        logger.exception(
-            "External live check failed platform=%s id=%s", ch.platform, ch.channel_id
-        )
+    except Exception as exc:
+        import multistream as ms
+
+        if not isinstance(exc, ms.TikTokRateLimited):
+            logger.exception(
+                "External live check failed platform=%s id=%s",
+                ch.platform,
+                ch.channel_id,
+            )
         return False
 
 

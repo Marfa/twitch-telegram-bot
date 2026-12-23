@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -56,6 +57,301 @@ async def delete_chat_message(
             f"dm_topic_user, got {kind!r}"
         )
     await bot.delete_message(chat_id=int(chat_id), message_id=int(message_id))
+
+
+_SETUP_UI_IDS_KEY = "_setup_ui_ids"
+_setup_ui_ctx: ContextVar = ContextVar("setup_ui_ctx", default=None)
+_PULSE_SETUP_TEXT = "·"
+
+
+def _setup_card_ids(query) -> tuple[int, int] | None:
+    msg = getattr(query, "message", None) if query is not None else None
+    if msg is None:
+        return None
+    chat_id = getattr(msg, "chat_id", None)
+    if chat_id is None:
+        chat = getattr(msg, "chat", None)
+        chat_id = getattr(chat, "id", None)
+    message_id = getattr(msg, "message_id", None)
+    if chat_id is None or message_id is None:
+        return None
+    return int(chat_id), int(message_id)
+
+
+def remember_setup_ui(context, chat_id, message_id) -> None:
+    """Keep bot setup cards so the next step can delete them."""
+    if context is None or chat_id is None or message_id is None:
+        return
+    data = getattr(context, "user_data", None)
+    if not isinstance(data, dict):
+        return
+    pair = (int(chat_id), int(message_id))
+    ids = data.setdefault(_SETUP_UI_IDS_KEY, [])
+    if pair not in ids:
+        ids.append(pair)
+
+
+def _forget_setup_ui(context, chat_id: int, message_id: int) -> None:
+    data = getattr(context, "user_data", None) if context is not None else None
+    if not isinstance(data, dict):
+        return
+    ids = data.get(_SETUP_UI_IDS_KEY)
+    if not ids:
+        return
+    pair = (int(chat_id), int(message_id))
+    data[_SETUP_UI_IDS_KEY] = [item for item in ids if item != pair]
+    if not data[_SETUP_UI_IDS_KEY]:
+        data.pop(_SETUP_UI_IDS_KEY, None)
+
+
+async def retire_setup_ui(bot, context) -> None:
+    """Delete remembered setup cards (previous wizard / edit prompts)."""
+    data = getattr(context, "user_data", None) if context is not None else None
+    if not isinstance(data, dict):
+        return
+    ids = list(data.pop(_SETUP_UI_IDS_KEY, []) or [])
+    for chat_id, message_id in ids:
+        try:
+            await delete_chat_message(
+                bot, int(chat_id), int(message_id), kind="bot_own"
+            )
+        except (BadRequest, Forbidden, TelegramError):
+            pass
+        except Exception:
+            logger.exception(
+                "setup ui delete failed chat_id=%s message_id=%s",
+                chat_id,
+                message_id,
+            )
+
+
+async def retire_setup_card(bot, query, context=None) -> None:
+    """Delete the previous setup card instead of leaving a ✓ stub.
+
+    If Telegram refuses the delete, fall back to collapsing the card to ✓.
+    """
+    ids = _setup_card_ids(query)
+    deleted = False
+    if ids is not None:
+        chat_id, message_id = ids
+        try:
+            await delete_chat_message(bot, chat_id, message_id, kind="bot_own")
+            deleted = True
+        except (BadRequest, Forbidden, TelegramError):
+            pass
+        except Exception:
+            logger.exception(
+                "setup card delete failed chat_id=%s message_id=%s",
+                chat_id,
+                message_id,
+            )
+        _forget_setup_ui(context, chat_id, message_id)
+    if deleted or query is None:
+        return
+    try:
+        await query.edit_message_text("✓")
+    except (BadRequest, Forbidden):
+        pass
+
+
+_extbot_setup_ui_wrapped = False
+_message_reply_setup_wrapped = False
+# Strong refs so id() cannot be reused after a temporary test handler is GC'd.
+_wrapped_setup_handlers: dict[int, object] = {}
+_tracked_setup_bots: dict[int, object] = {}
+
+
+def _setup_handler_wrapped(handler) -> bool:
+    return _wrapped_setup_handlers.get(id(handler)) is handler
+
+
+def _remember_sent_setup_ui(msg, text) -> None:
+    ctx = _setup_ui_ctx.get()
+    if ctx is None or msg is None:
+        return
+    if str(text or "") == _PULSE_SETUP_TEXT:
+        return
+    remember_setup_ui(
+        ctx,
+        getattr(msg, "chat_id", None),
+        getattr(msg, "message_id", None),
+    )
+
+
+def _sent_text(args, kwargs):
+    text = kwargs.get("text")
+    if text is None and len(args) >= 2:
+        text = args[1]
+    return text
+
+
+def install_setup_ui_tracking(bot) -> None:
+    """Remember bot messages sent while a setup handler is running."""
+    global _extbot_setup_ui_wrapped
+    try:
+        from telegram.ext import ExtBot
+    except Exception:
+        ExtBot = None  # type: ignore[misc,assignment]
+    if ExtBot is not None and isinstance(bot, ExtBot):
+        if _extbot_setup_ui_wrapped:
+            return
+        orig = ExtBot.send_message
+
+        async def send_message(self, *args, **kwargs):
+            msg = await orig(self, *args, **kwargs)
+            _remember_sent_setup_ui(msg, _sent_text(args, kwargs))
+            return msg
+
+        ExtBot.send_message = send_message  # type: ignore[method-assign]
+        _extbot_setup_ui_wrapped = True
+        _wrap_message_reply_text()
+        return
+
+    if _tracked_setup_bots.get(id(bot)) is bot:
+        return
+    orig = bot.send_message
+
+    async def _tracked_send(*args, **kwargs):
+        msg = await orig(*args, **kwargs)
+        _remember_sent_setup_ui(msg, _sent_text(args, kwargs))
+        return msg
+
+    bot.send_message = _tracked_send
+    _tracked_setup_bots[id(bot)] = bot
+    _wrap_message_reply_text()
+
+
+def _wrap_message_reply_text() -> None:
+    """If a setup card was deleted, reply_text falls back to send_message."""
+    global _message_reply_setup_wrapped
+    if _message_reply_setup_wrapped:
+        return
+    from telegram import Message
+
+    orig = Message.reply_text
+
+    async def reply_text(self, *args, **kwargs):
+        try:
+            return await orig(self, *args, **kwargs)
+        except BadRequest:
+            if _setup_ui_ctx.get() is None:
+                raise
+            text = kwargs.get("text")
+            if text is None and args:
+                text = args[0]
+            send_kwargs = {
+                k: v
+                for k, v in kwargs.items()
+                if k
+                not in {
+                    "text",
+                    "reply_parameters",
+                    "reply_to_message_id",
+                    "allow_sending_without_reply",
+                    "do_quote",
+                }
+            }
+            chat_id = getattr(self, "chat_id", None)
+            if chat_id is None:
+                chat = getattr(self, "chat", None)
+                chat_id = getattr(chat, "id", None)
+            return await self.get_bot().send_message(chat_id, text, **send_kwargs)
+
+    Message.reply_text = reply_text  # type: ignore[method-assign]
+    _message_reply_setup_wrapped = True
+
+
+def wrap_setup_handler(handler):
+    """On user input, drop previous setup cards; remember new bot prompts."""
+    if _setup_handler_wrapped(handler):
+        return handler
+    inner = handler.callback
+
+    async def _callback(update, context):
+        token = _setup_ui_ctx.set(context)
+        msg = getattr(update, "effective_message", None)
+        try:
+            if (
+                getattr(update, "callback_query", None) is None
+                and msg is not None
+            ):
+                await retire_setup_ui(context.bot, context)
+            result = await inner(update, context)
+            query = getattr(update, "callback_query", None)
+            ids = _setup_card_ids(query)
+            if ids is not None:
+                remember_setup_ui(context, ids[0], ids[1])
+            return result
+        finally:
+            _setup_ui_ctx.reset(token)
+
+    _callback.__wrapped__ = inner
+    _callback.__name__ = getattr(inner, "__name__", "_callback")
+    handler.callback = _callback
+    _wrapped_setup_handlers[id(handler)] = handler
+    return handler
+
+
+_SETUP_ENTRY_CALLBACKS = frozenset(
+    {
+        "start_new_subscription",
+        "start_watch_lucky",
+        "start_drops_from_digest",
+        "on_twitch_link_start",
+        "on_welcome_demo_offer_new",
+        "on_wizard_draft_remind_go",
+        "on_welcome_start_new",
+        "start_release_from_game_remind",
+        "start_manual_template_setup",
+        "on_edit_pick",
+        "start_edit_template",
+        "start_edit_top_donations",
+        "start_edit_image",
+        "delete_edit_image",
+        "start_edit_ignore_keywords",
+        "start_edit_category_filter",
+        "start_edit_custom_buttons",
+        "start_edit_multistream",
+        "start_edit_faceit",
+        "start_edit_dest",
+        "start_edit_delay",
+        "start_edit_schedule_reminder",
+        "start_edit_schedule_cancel",
+        "start_edit_collab",
+        "start_edit_repeat_mute",
+        "start_edit_repeats",
+        "start_edit_overlap",
+        "start_edit_game_field",
+        "start_edit_release_days",
+        "start_edit_release_platforms",
+        "start_giveaway_watch_wizard",
+        "start_faceit_streamer_wizard",
+        "start_edit_giveaway_watch_platforms",
+        "start_edit_giveaway_watch_discount",
+    }
+)
+
+
+def _handler_callback_name(handler) -> str:
+    cb = getattr(handler, "callback", None)
+    inner = getattr(cb, "__wrapped__", None)
+    target = inner if inner is not None else cb
+    return str(getattr(target, "__name__", "") or "")
+
+
+def wrap_setup_conversation(conv, *, states) -> None:
+    """Apply setup-card cleanup to alert wizard / edit conversation states."""
+    allowed = frozenset(states)
+    for handler in list(getattr(conv, "entry_points", []) or []):
+        if _handler_callback_name(handler) in _SETUP_ENTRY_CALLBACKS:
+            wrap_setup_handler(handler)
+    for state, handlers in (getattr(conv, "states", None) or {}).items():
+        if state not in allowed:
+            continue
+        for handler in handlers:
+            wrap_setup_handler(handler)
+    for handler in list(getattr(conv, "fallbacks", []) or []):
+        wrap_setup_handler(handler)
 
 
 def reply_chat_id(update) -> int:
@@ -299,6 +595,8 @@ def dm_only_conv_entry(handler):
         await handle_group_setup_rejection(update, context)
         return ConversationHandler.END
 
+    wrapped.__wrapped__ = handler
+    wrapped.__name__ = getattr(handler, "__name__", "wrapped")
     return wrapped
 
 
@@ -491,6 +789,7 @@ def group_setup_menu_filter():
             | _btn_filter("watch")
             | _btn_filter("game_info")
             | _btn_filter("channel_stats")
+            | _btn_filter("audio_watch")
             | _btn_filter("create_schedule")
             | _btn_filter("language")
             | _btn_filter("sys_notifications")
@@ -521,7 +820,7 @@ GROUP_SETUP_CALLBACK_PATTERN = (
     r"dup:|dest:|strip_name:|image_ask:|image_pos:|ignore_keywords:|"
     r"template_typo:|stored_typo_fix:|list_type:|list_steam_sync:|delete_|enable_all|toggle:|sub_toggle:|alert_pause:|"
     r"sys_updates:|sys_availability:|sys_other:|sys_promo:|sys_sync:|sys_beta:|"
-    r"whisper_alerts:|follow_monitor:|ai_clips:|vod_proxy:|beta_mode:|premium:|alert_history:|lang:(?!cancel)|"
+    r"whisper_alerts:|follow_monitor:|ai_clips:|audio_watch:|vod_proxy:|beta_mode:|premium:|alert_history:|lang:(?!cancel)|"
     r"sb_edit:|sb_sched:|import_oauth:|twitch_link:|gv:|topics:|setup_test:)"
 )
 
@@ -616,8 +915,12 @@ def message_text_for_template(message) -> str:
         html_text = getattr(message, "text_html", None)
         if not html_text:
             html_text = getattr(message, "caption_html", None)
-        return (html_text or plain).strip()
-    return plain
+        raw = (html_text or plain).strip()
+    else:
+        raw = plain
+    from twitch import normalize_template_html
+
+    return normalize_template_html(raw)
 
 
 def _inline_btn_label(text: str, *, limit: int = 64) -> str:

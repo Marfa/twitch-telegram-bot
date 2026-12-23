@@ -3346,16 +3346,17 @@ def _tidy_stream_title(text: str) -> str:
 
 # Allowed Telegram HTML tags users may put in alert templates (not full rich blocks).
 _TEMPLATE_HTML_RE = re.compile(
-    r"</?(?:b|strong|i|em|u|ins|s|strike|del|code|pre|tg-spoiler)\b"
+    r"</?(?:b|strong|i|em|u|ins|s|strike|del|code|pre|tg-spoiler|blockquote)\b"
     r"|<a\s+href\s*="
-    r"|<tg-emoji\b",
+    r"|<tg-emoji\b"
+    r"|<span\s+class\s*=\s*[\"']?tg-spoiler",
     re.IGNORECASE,
 )
 
 
 def template_uses_html(template: str) -> bool:
     """True when the template includes Telegram HTML formatting tags."""
-    text = template or ""
+    text = normalize_template_html(template or "")
     if _TEMPLATE_HTML_RE.search(text):
         return True
     # These placeholders expand to <a href="…">…</a>.
@@ -3434,13 +3435,14 @@ def render_template(
     When escape_html=True, placeholder values are HTML-escaped so user HTML tags
     in the template skeleton stay intact under ParseMode.HTML.
     """
+    template = normalize_template_html(template or "")
     if strip_name_mentions and "{name}" in template:
         name = strip_name_mentions_and_commands(name, twitch)
     values = _template_values(username, game, name, stream)
     provided_extra = set(extra or ())
     if extra:
         values.update(extra)
-    text = template or ""
+    text = template
     need_description = (
         "{game_description}" in text and "game_description" not in provided_extra
     )
@@ -3518,9 +3520,8 @@ def render_template(
             gaugedb_href,
             label_escaped=escape_html,
         )
-    # Drop <code>/<pre> around placeholders (and links) before substitution so
-    # legacy stored templates still publish without a DB rewrite.
-    out = strip_code_around_links(template)
+    # Template HTML is already normalized (code wrappers + unsupported tags).
+    out = template
     # Longer keys first so {game_id} is not partially eaten by {game}.
     for key in sorted(values, key=len, reverse=True):
         out = out.replace(f"{{{key}}}", values[key])
@@ -3883,6 +3884,174 @@ def strip_code_around_links(text: str) -> str:
         if new == out:
             return out
         out = new
+
+
+# Real or escaped tags users paste into a template. Bare "<" in "A < B" is not a tag.
+_TEMPLATE_HTMLISH_RE = re.compile(
+    r"</?[a-zA-Z]|</?tg-|&lt;/?[a-zA-Z]|&lt;/?tg-",
+    re.IGNORECASE,
+)
+_ESCAPED_TEMPLATE_TAG_RE = re.compile(
+    r"&lt;/?[a-zA-Z]|&lt;/?tg-",
+    re.IGNORECASE,
+)
+_TEMPLATE_TAG_CANON = {
+    "b": "b",
+    "strong": "b",
+    "i": "i",
+    "em": "i",
+    "u": "u",
+    "ins": "u",
+    "s": "s",
+    "strike": "s",
+    "del": "s",
+    "code": "code",
+    "pre": "pre",
+    "a": "a",
+    "tg-spoiler": "tg-spoiler",
+    "tg-emoji": "tg-emoji",
+    "blockquote": "blockquote",
+    "span": "tg-spoiler",
+}
+_TEMPLATE_HREF_RE = re.compile(r"^(?:https?://|tg://)", re.IGNORECASE)
+
+
+def _recover_escaped_template_html(text: str) -> str:
+    """Turn pasted tag source into real tags when the copy escaped them.
+
+    A monospace selection can split ``<a href=…>`` into ``<pre>&lt;a</pre>`` plus
+    the rest of the source. Unwrap those wrappers only when escaped tags are
+    present, so an intentional ``<code>{name}</code>`` stays until the later
+    placeholder pass.
+    """
+    import html as _html
+
+    if not _ESCAPED_TEMPLATE_TAG_RE.search(text):
+        return text
+    if "<pre>" in text.lower() or "<code>" in text.lower():
+        text = re.sub(r"</?(?:pre|code)>", "", text, flags=re.IGNORECASE)
+    return _html.unescape(text)
+
+
+def _template_start_tag(tag: str, attrs: list[tuple[str, str | None]]) -> str | None:
+    """Telegram HTML opener to keep, or None to drop the tag and keep its text."""
+    import html as _html
+
+    canon = _TEMPLATE_TAG_CANON.get(tag)
+    if canon is None:
+        return None
+    attr = {str(k).lower(): (v or "") for k, v in attrs}
+    if tag == "span":
+        classes = attr.get("class", "").lower().split()
+        if "tg-spoiler" not in classes:
+            return None
+        return "<tg-spoiler>"
+    if canon == "a":
+        href = attr.get("href", "").strip()
+        if not _TEMPLATE_HREF_RE.match(href):
+            return None
+        return f'<a href="{_html.escape(href, quote=True)}">'
+    if canon == "tg-emoji":
+        emoji_id = attr.get("emoji-id", "").strip()
+        if not emoji_id.isdigit():
+            return None
+        return f'<tg-emoji emoji-id="{emoji_id}">'
+    if canon == "blockquote" and "expandable" in attr:
+        return "<blockquote expandable>"
+    if canon == "pre":
+        lang = attr.get("language", "").strip() or attr.get("class", "").strip()
+        if lang.lower().startswith("language-"):
+            lang = lang[9:]
+        if lang and re.fullmatch(r"[A-Za-z0-9_+-]+", lang):
+            return f'<pre language="{lang}">'
+        return "<pre>"
+    return f"<{canon}>"
+
+
+class _TelegramTemplateHtmlParser:
+    """Rewrite template HTML to the Telegram subset. Stdlib parser, no new deps."""
+
+    def __init__(self) -> None:
+        from html.parser import HTMLParser
+
+        class _Parser(HTMLParser):
+            def __init__(self) -> None:
+                super().__init__(convert_charrefs=True)
+                self.parts: list[str] = []
+                self.stack: list[str] = []
+
+            def handle_starttag(
+                self, tag: str, attrs: list[tuple[str, str | None]]
+            ) -> None:
+                name = tag.lower()
+                if name == "br":
+                    self.parts.append("\n")
+                    return
+                if name in ("p", "div"):
+                    if self.parts and not str(self.parts[-1]).endswith("\n"):
+                        self.parts.append("\n")
+                    return
+                opened = _template_start_tag(name, attrs)
+                if opened is None:
+                    return
+                self.parts.append(opened)
+                canon = _TEMPLATE_TAG_CANON.get(name)
+                if canon:
+                    self.stack.append(canon)
+
+            def handle_endtag(self, tag: str) -> None:
+                canon = _TEMPLATE_TAG_CANON.get(tag.lower())
+                if not canon or canon not in self.stack:
+                    return
+                while self.stack:
+                    top = self.stack.pop()
+                    self.parts.append(f"</{top}>")
+                    if top == canon:
+                        break
+
+            def handle_startendtag(
+                self, tag: str, attrs: list[tuple[str, str | None]]
+            ) -> None:
+                if tag.lower() == "br":
+                    self.parts.append("\n")
+
+            def handle_data(self, data: str) -> None:
+                import html as _html
+
+                self.parts.append(_html.escape(data, quote=False))
+
+            def close(self) -> None:
+                super().close()
+                while self.stack:
+                    self.parts.append(f"</{self.stack.pop()}>")
+
+        self._parser = _Parser()
+
+    def rewrite(self, text: str) -> str:
+        self._parser.feed(text)
+        self._parser.close()
+        return "".join(self._parser.parts)
+
+
+def normalize_template_html(text: str) -> str:
+    """Keep Telegram HTML that can be applied; strip the rest.
+
+    Escaped paste (``&lt;a href=…&gt;``) is restored first. Unsupported tags
+    drop out and their text stays. Plain templates without tags are unchanged,
+    including a bare ``<`` that is not a tag.
+    """
+    raw = text or ""
+    if not raw or not _TEMPLATE_HTMLISH_RE.search(raw):
+        return raw
+    recovered = _recover_escaped_template_html(raw)
+    cleaned = strip_code_around_links(recovered)
+    if not _TEMPLATE_HTMLISH_RE.search(cleaned):
+        return cleaned
+    try:
+        return _TelegramTemplateHtmlParser().rewrite(cleaned)
+    except Exception:
+        logger.exception("template HTML normalize failed")
+        return cleaned
 
 
 _KNOWN_PLACEHOLDER_TOKENS = frozenset(f"{{{p}}}" for p in _TEMPLATE_PLACEHOLDERS)

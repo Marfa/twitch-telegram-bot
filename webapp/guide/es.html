@@ -63,7 +63,7 @@
  <tr><td>⬇️ Importar</td><td>Importar seguidores desde Twitch</td></tr>
  <tr><td>📋 Suscriptores</td><td>Lista, activar/desactivar, editar, eliminar</td></tr>
  <tr><td>📜 Historial</td><td>Lo que el bot ya ha enviado</td></tr>
- <tr><td>📦 Otros</td><td>Seguir/Dejar de seguir, clips de IA (Premium / a la carta), VOD por proxy (Premium / a la carta), susurros, programación, «Qué ver» (¿te apetece algo al azar?), chat, información sobre juegos, estadísticas del canal (Premium / a la carta)</td></tr>
+ <tr><td>📦 Otros</td><td>Seguir/Dejar de seguir, clips de IA (Premium / a la carta), VOD por proxy (Premium / a la carta), susurros, programación, «Qué ver» (¿te apetece algo al azar?), chat, información sobre juegos, estadísticas del canal (Premium / a la carta), vigilancia de audio (<!--beta:audio-watch-->beta<!--/beta:audio-watch-->)</td></tr>
  <tr><td>⚙️ Ajustes</td><td>Premium, sincronización, configuración predeterminada, idioma, socio, …</td></tr>
  <tr><td>❓ Ayuda</td><td>Contactos y esta guía</td></tr>
  </tbody>
@@ -155,6 +155,8 @@
  <p>En <strong>📦 Otros</strong>: busca un juego en IGDB (la misma búsqueda que en las alertas de lanzamiento: primero en la base de datos local y luego mediante la API en tiempo real). Una vez elegido el juego, aparecerá una ficha con el género, el editor, el desarrollador, las plataformas, las fechas de lanzamiento (ya a la venta o previstas) y un resumen. Si el lanzamiento aún está por llegar o se desconoce la fecha, selecciona «Recordarme el lanzamiento» (abre el asistente de alertas de lanzamiento para ese juego); si ya está disponible, selecciona «Buscar retransmisiones de este juego». Para la configuración regional <strong>de Rusia,</strong> la ficha también incluye «Comprar» (https://gglead.org/go22483). Fuente: <a href="https://www.igdb.com">IGDB.com</a>.</p>
  <h3>📊 Canal</h3>
  <p>Premium / a la carta. Confirma tu cuenta de Twitch mediante OAuth: el bot envía una ficha en formato PNG (espectadores medios/máximos, tiempo de emisión, juegos). Mientras la función está activa, Helix realiza consultas cada 10 minutos aproximadamente; algunas cifras pueden completarse con datos de TwitchTracker. Cuando finaliza la suscripción Premium, las consultas se detienen y se conserva el historial.</p>
+ <h3>🔊 Vigilancia de audio</h3>
+ <p><!--beta:audio-watch-->Beta.<!--/beta:audio-watch--> Abre <strong>📦 Otros → 🔊 Audio</strong>. Hace falta Windows y OBS Studio 28+ (WebSocket) o Streamlabs Desktop (Remote Control). El agente en <code>agent/audio_watch</code> lee solo los medidores del mezclador y funciona mientras estás en directo. Pega el código de emparejamiento del bot. Los avisos pueden ir a Telegram o al chat de Twitch; para el chat hace falta el mismo vínculo que en la miniaplicación. El audio en bruto no se envía al servidor.</p>
 
  <h2 id="settings">8. Ajustes y Premium</h2>
  <p><strong>⚙️ La sección de ajustes</strong> suele incluir:</p>

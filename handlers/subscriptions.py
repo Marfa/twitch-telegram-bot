@@ -33,6 +33,7 @@ from bot_helpers import (
     _user_notifications_paused,
     _wizard,
     reply_chat_id,
+    retire_setup_card,
     send_reply_keyboard_menu,
     with_oauth_legal,
 )
@@ -827,7 +828,7 @@ async def on_menu_subs_cart(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
     await query.answer()
     try:
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
     except BadRequest:
         pass
     await open_cart_menu(update, context)
@@ -842,7 +843,7 @@ async def on_menu_subs_delete(
         return
     await query.answer()
     try:
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
     except BadRequest:
         pass
     await open_delete_menu(update, context)
@@ -856,7 +857,7 @@ async def start_pause_from_menu_subs(
     if query:
         await query.answer()
         try:
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
         except BadRequest:
             pass
     return await start_pause_notifications(update, context)
@@ -2897,7 +2898,7 @@ async def on_edit_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
         context.user_data["edit_sub_id"] = sub_id
         context.user_data["edit_game_cooldown"] = True
         context.user_data["wizard_edit"] = True
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await context.bot.send_message(
             reply_chat_id(update),
             t("edit_game_cooldown_prompt", lang),
@@ -3195,7 +3196,7 @@ async def start_edit_game_field(
     context.user_data["wizard_edit"] = True
     if field == "cooldown":
         context.user_data["edit_game_cooldown"] = True
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await context.bot.send_message(
             reply_chat_id(update),
             t("edit_game_cooldown_prompt", lang),
@@ -3203,7 +3204,7 @@ async def start_edit_game_field(
         )
         return _sub_states()["EDIT_REPEAT"]
     if field == "tags":
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await context.bot.send_message(
             reply_chat_id(update),
             t("watch_tags_prompt", lang),
@@ -3213,7 +3214,7 @@ async def start_edit_game_field(
         await _pulse_wizard_keyboard(context.bot, reply_chat_id(update), lang, back=False, user_id=update.effective_user.id)
         return _sub_states()["EDIT_REPEAT"]
     if field == "viewers":
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await context.bot.send_message(
             reply_chat_id(update),
             t("watch_viewers_prompt", lang),
@@ -3223,7 +3224,7 @@ async def start_edit_game_field(
         await _pulse_wizard_keyboard(context.bot, reply_chat_id(update), lang, back=False, user_id=update.effective_user.id)
         return _sub_states()["EDIT_REPEAT"]
     if field == "language":
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await context.bot.send_message(
             reply_chat_id(update),
             t("watch_lang_prompt", lang),
@@ -3599,7 +3600,7 @@ async def start_edit_template(update: Update, context: ContextTypes.DEFAULT_TYPE
         getattr(sub, "manual_template", False)
     )
     await query.answer()
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     await _prompt_edit_template(
         bot=context.bot,
         user_id=query.from_user.id,
@@ -3634,7 +3635,7 @@ async def start_edit_top_donations(
         context.user_data["edit_sub_id"] = 0
         context.user_data["wizard_edit"] = True
         context.user_data["editing_top_donations_template"] = True
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await context.bot.send_message(
             reply_chat_id(update),
             t("top_donations_template_prompt", lang),
@@ -3706,7 +3707,7 @@ async def start_edit_top_donations(
     context.user_data["edit_sub_id"] = sub_id
     context.user_data["wizard_edit"] = True
     context.user_data["editing_top_donations_template"] = True
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     await context.bot.send_message(
         query.from_user.id,
         t("top_donations_template_prompt", lang),
@@ -3789,7 +3790,7 @@ async def start_edit_ignore_keywords(
 
     show_igdb, has_igdb = _igdb_kb_flags(db, query.from_user.id)
     await query.answer()
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     # Inline only: Cancel under the prompt (always). No reply keyboard / no junk carrier.
     await context.bot.send_message(
         query.from_user.id,
@@ -3875,7 +3876,7 @@ async def start_edit_category_filter(
         else _owner_sub_number(db, query.from_user.id, sub_id)
     )
     current = html.escape(_edit_category_filter_current_label(sub.category_filter, lang))
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     await context.bot.send_message(
         query.from_user.id,
         t(
@@ -4016,7 +4017,7 @@ async def receive_edit_category_filter_callback(
             context.user_data.clear()
             context.user_data.update(kept)
             context.user_data["editing_defaults"] = True
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
             await show_defaults_editor(update, context)
             return ConversationHandler.END
         context.user_data.clear()
@@ -4031,7 +4032,7 @@ async def receive_edit_category_filter_callback(
             context.user_data.clear()
             context.user_data.update(kept)
             context.user_data["editing_defaults"] = True
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
             await show_defaults_editor(update, context)
             return ConversationHandler.END
         context.user_data.clear()
@@ -4194,7 +4195,7 @@ async def start_edit_custom_buttons(
     context.user_data.pop("cbtn_awaiting", None)
     context.user_data.pop("cbtn_edit_index", None)
     _set_ud_buttons(context, cbtn.parse_custom_buttons(sub.custom_buttons))
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     return await show_custom_buttons_screen(
         update,
         context,
@@ -4410,7 +4411,7 @@ async def start_edit_multistream(
     channels = ms.parse_multistream_channels(getattr(sub, "multistream_channels", None))
     context.user_data["multistream_list"] = channels
     context.user_data["multistream_channels"] = ms.dump_multistream_channels(channels)
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     await context.bot.send_message(
         query.from_user.id,
         _multistream_prompt_text(context, lang),
@@ -4649,7 +4650,7 @@ async def receive_edit_ignore_keywords_skip(
             ignore_keywords="",
             use_global_ignore=bool(context.user_data.get("use_global_ignore")),
         )
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         return await reshow_defaults_after_edit(update, context, lang)
     if not sub_id:
         return ConversationHandler.END
@@ -4662,7 +4663,7 @@ async def receive_edit_ignore_keywords_skip(
     ):
         await query.edit_message_text(t("sub_not_found", lang))
     else:
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
         await context.bot.send_message(
             owner_id,
             t("edit_updated", lang, sub_id=sub_num),
@@ -4722,7 +4723,7 @@ async def start_edit_repeat_mute(update: Update, context: ContextTypes.DEFAULT_T
         if context.user_data.get("editing_defaults")
         else _owner_sub_number(db, query.from_user.id, sub_id)
     )
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     await context.bot.send_message(
         reply_chat_id(update),
         t("edit_repeat_mute_prompt", lang, sub_id=sub_num, current=current),
@@ -4788,7 +4789,7 @@ async def start_edit_repeats(update: Update, context: ContextTypes.DEFAULT_TYPE)
     context.user_data["edit_sub_id"] = sub_id
     context.user_data["wizard_edit"] = True
     sub_num = _owner_sub_number(db, query.from_user.id, sub_id)
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     await context.bot.send_message(
         reply_chat_id(update),
         t("edit_repeats_prompt", lang, sub_id=sub_num, current=current),
@@ -4913,7 +4914,7 @@ async def start_edit_overlap(update: Update, context: ContextTypes.DEFAULT_TYPE)
         else _owner_sub_number(db, query.from_user.id, sub_id)
     )
     await query.answer()
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     await context.bot.send_message(
         reply_chat_id(update),
         t("edit_overlap_prompt", lang, sub_id=sub_num),
@@ -4960,7 +4961,7 @@ async def receive_edit_overlap(update: Update, context: ContextTypes.DEFAULT_TYP
                 block_overlap=block,
                 block_repeat_when_last=reps,
             )
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
             return await reshow_defaults_after_edit(update, context, lang)
         sub_num = _owner_sub_number(db, owner_id, int(sub_id))
         if not db.update_subscription(
@@ -4971,7 +4972,7 @@ async def receive_edit_overlap(update: Update, context: ContextTypes.DEFAULT_TYP
         ):
             await query.edit_message_text(t("sub_not_found", lang))
         else:
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
             await context.bot.send_message(
                 reply_chat_id(update),
                 t("edit_updated", lang, sub_id=sub_num),
@@ -6361,7 +6362,7 @@ async def on_welcome_demo_offer_new(
     db: Database = context.application.bot_data["db"]
     db.clear_welcome_demo_due_at(user_id)
     analytics.capture(user_id, "welcome_demo_offer_new_sub")
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     from handlers.wizard import start_new_subscription
 
     return await start_new_subscription(update, context)
@@ -6374,7 +6375,7 @@ async def on_wizard_draft_remind_go(
     query = update.callback_query
     await query.answer()
     analytics.capture(query.from_user.id, "wizard_draft_remind_go")
-    await query.edit_message_text("✓")
+    await retire_setup_card(context.bot, query, context)
     from handlers.wizard import start_new_subscription
 
     return await start_new_subscription(update, context)
@@ -7513,7 +7514,7 @@ async def on_share_accept(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     )
     await context.bot.send_message(user_id, text)
     try:
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
     except BadRequest:
         pass
 
@@ -7563,7 +7564,7 @@ async def on_share_dup_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         context.user_data["edit_game_cooldown"] = True
         context.user_data["wizard_edit"] = True
         try:
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
         except BadRequest:
             pass
         await context.bot.send_message(
@@ -7601,7 +7602,7 @@ async def on_share_dup_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             parse_mode=ParseMode.HTML,
         )
         try:
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
         except BadRequest:
             pass
         return
@@ -7643,7 +7644,7 @@ async def on_share_dup_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             parse_mode=ParseMode.HTML,
         )
         try:
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
         except BadRequest:
             pass
         return
@@ -7665,7 +7666,7 @@ async def on_share_dup_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             parse_mode=ParseMode.HTML,
         )
         try:
-            await query.edit_message_text("✓")
+            await retire_setup_card(context.bot, query, context)
         except BadRequest:
             pass
         return
@@ -7693,7 +7694,7 @@ async def on_share_dup_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         parse_mode=ParseMode.HTML,
     )
     try:
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
     except BadRequest:
         pass
 
@@ -7735,7 +7736,7 @@ async def on_share_dup_continue(
     )
     await context.bot.send_message(user_id, text)
     try:
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
     except BadRequest:
         pass
 
@@ -7779,7 +7780,7 @@ async def on_alert_dup_continue(
     db: Database = context.application.bot_data["db"]
     force = context.user_data.pop("alert_dup_force", None)
     try:
-        await query.edit_message_text("✓")
+        await retire_setup_card(context.bot, query, context)
     except BadRequest:
         pass
     if not isinstance(force, dict):

@@ -3432,12 +3432,13 @@ async def _scenario_wizard_draft_remind_dm(db) -> None:
 
     update, query = _cb_update(uid, "wizard_draft_remind:go", cap)
     state = await on_wizard_draft_remind_go(update, ctx)
-    query.edit_message_text.assert_awaited()
+    bot.delete_message.assert_awaited()
     assert state == _wz()["DRAFT_RESUME"]
     prompt = tr("draft_resume_prompt", "ru")
     assert any(
-        prompt in str(c.args[0] if c.args else c.kwargs.get("text") or "")
-        for c in update.effective_message.reply_text.await_args_list
+        prompt
+        in str(c.args[1] if len(c.args) > 1 else c.kwargs.get("text") or "")
+        for c in bot.send_message.await_args_list
     )
     cap.note_pulse()
     cap.assert_turn("wizard_draft_remind_go")
@@ -3522,7 +3523,7 @@ async def _scenario_wizard_menu_keeps_session(db) -> None:
     await receive_dest_type(update, ctx)
     assert any(t("wizard_session_lost", lang) in sent for lang in SUPPORTED_LOCALES), sent
     assert not any(t("save_failed", lang) in sent for lang in SUPPORTED_LOCALES), sent
-    query.edit_message_text.assert_awaited()
+    bot.delete_message.assert_awaited()
 
 
 async def _scenario_wizard_finish(db) -> None:
@@ -3601,6 +3602,119 @@ async def _scenario_wizard_finish(db) -> None:
     cap.assert_turn("wizard_finish")
 
 
+async def _scenario_wizard_edit_deletes_previous_card(db) -> None:
+    """§2 / §4 — wizard and edit delete the previous bot card instead of leaving ✓."""
+    from types import SimpleNamespace
+
+    from bot_helpers import install_setup_ui_tracking, wrap_setup_handler
+    from handlers.subscriptions import on_edit_pick, start_edit_template
+    from handlers.wizard import (
+        receive_alert_type,
+        receive_channel,
+        receive_dest_type,
+        receive_template,
+    )
+
+    uid = _FREE_UID + 94
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+    twitch = MagicMock()
+    twitch.parse_username.return_value = "streamer"
+    twitch.get_user.return_value = {
+        "id": "194",
+        "login": "streamer",
+        "display_name": "S",
+    }
+    twitch.is_twitch_url.return_value = False
+    twitch.parse_team_name.return_value = None
+
+    def _wrapped(fn):
+        handler = SimpleNamespace(callback=fn)
+        wrap_setup_handler(handler)
+        return handler.callback
+
+    def _assert_no_check_stub(cap: _BotCapture, step: str) -> None:
+        assert not any(str(text).strip() == "✓" for text in cap.texts), (
+            f"{step}: leftover ✓ stub in {cap.texts!r}"
+        )
+
+    application, bot = _app(db, twitch=twitch)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    install_setup_ui_tracking(bot)
+    ctx = _ctx(application)
+    receive_alert_type_w = _wrapped(receive_alert_type)
+    receive_dest_type_w = _wrapped(receive_dest_type)
+    receive_channel_w = _wrapped(receive_channel)
+    receive_template_w = _wrapped(receive_template)
+
+    update, _query = _cb_update(uid, "alert_type:live", cap)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        await receive_alert_type_w(update, ctx)
+    bot.delete_message.assert_awaited()
+    _assert_no_check_stub(cap, "wizard_alert_type")
+    cap.note_pulse()
+    cap.assert_turn("wizard_setup_deletes_alert_type_card")
+
+    deleted_after_type = bot.delete_message.await_count
+    update, _query = _cb_update(uid, "dest:skip", cap)
+    await receive_dest_type_w(update, ctx)
+    assert bot.delete_message.await_count > deleted_after_type
+    _assert_no_check_stub(cap, "wizard_dest_skip")
+    cap.note_pulse()
+    cap.assert_turn("wizard_setup_deletes_dest_card")
+
+    deleted_after_dest = bot.delete_message.await_count
+    update = _msg_update(uid, "streamer", cap)
+
+    async def _reply_via_bot(*args, **kwargs):
+        text = args[0] if args else kwargs.get("text")
+        send_kwargs = {k: v for k, v in kwargs.items() if k != "text"}
+        return await bot.send_message(uid, text, **send_kwargs)
+
+    update.effective_message.reply_text = AsyncMock(side_effect=_reply_via_bot)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        await receive_channel_w(update, ctx)
+    assert bot.delete_message.await_count > deleted_after_dest
+    _assert_no_check_stub(cap, "wizard_channel_text")
+    cap.note_pulse()
+    cap.assert_turn("wizard_setup_deletes_channel_card")
+
+    deleted_after_channel = bot.delete_message.await_count
+    update = _msg_update(uid, "Live {streamer}", cap)
+    update.effective_message.reply_text = AsyncMock(side_effect=_reply_via_bot)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        await receive_template_w(update, ctx)
+    assert bot.delete_message.await_count > deleted_after_channel
+    _assert_no_check_stub(cap, "wizard_template_text")
+    cap.assert_turn("wizard_setup_deletes_template_card")
+
+    sub_id = _seed_live_sub(db, uid)
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    install_setup_ui_tracking(bot)
+    ctx = _ctx(application)
+    on_edit_pick_w = _wrapped(on_edit_pick)
+    start_edit_template_w = _wrapped(start_edit_template)
+    update, _query = _cb_update(uid, f"edit:{sub_id}", cap)
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ):
+        await on_edit_pick_w(update, ctx)
+    # Inline edit menu; main reply keyboard stays as the escape hatch.
+    cap.note_pulse()
+    cap.assert_turn("subscriptions_edit_menu_before_delete")
+
+    update, _query = _cb_update(uid, f"edit_f:{sub_id}:template", cap)
+    await start_edit_template_w(update, ctx)
+    bot.delete_message.assert_awaited()
+    _assert_no_check_stub(cap, "edit_template")
+    cap.note_pulse()
+    cap.assert_turn("subscriptions_edit_deletes_menu_card")
+
+
 async def _scenario_wizard_finish_only_setup_done(db) -> None:
     """§2 create finish: only «Настройка завершена», no short create line or alert preview."""
     from handlers.wizard import (
@@ -3669,10 +3783,7 @@ async def _scenario_wizard_finish_only_setup_done(db) -> None:
         state = await receive_dest_type(update, ctx)
     assert state == ConversationHandler.END, state
     finish_texts = list(cap.texts)
-    query.edit_message_text.assert_awaited()
-    edited = query.edit_message_text.await_args
-    edited_text = edited.kwargs.get("text") or (edited.args[0] if edited.args else "")
-    assert edited_text == "✓", edited
+    bot.delete_message.assert_awaited()
     assert any("Настройка завершена" in text for text in finish_texts), finish_texts
     assert not any("Подписка создана" in text for text in finish_texts), finish_texts
     assert not any(text.strip() == "Live streamer" for text in finish_texts), finish_texts
@@ -3951,7 +4062,8 @@ async def _scenario_wizard_finish_after_autosave(db) -> None:
     edit_msgs = [m for m in sent if "обновлена" in m]
     assert not edit_msgs, edit_msgs
     assert any("autosavechan" in m for m in sent), sent
-    assert len(edited) == 1 and edited[0] == "✓", edited
+    assert edited == [], edited
+    bot.delete_message.assert_awaited()
     assert not any("Подписка создана" in m for m in sent), sent
     assert any("Настройка завершена" in m for m in sent), sent
     saved = db.get_subscription(draft_id, _FREE_UID)
@@ -5051,8 +5163,8 @@ async def _scenario_wizard_alert_type_other(db) -> None:
 
 
 async def _scenario_wizard_ai_subscription(db) -> None:
-    """§2.1c Create with AI — prompt / reject / confirm keep Cancel·Back."""
-    from ai_subscription_intent import IntentReject, SubscriptionIntent
+    """§2.1c Create with AI — prompt / reject / need login / clips / confirm keep Cancel·Back."""
+    from ai_subscription_intent import IntentNeedLogin, IntentReject, SubscriptionIntent
     from bot import AI_SUB_CONFIRM, AI_SUB_PROMPT
     from handlers.ai_subscription import (
         ai_sub_confirm_keyboard,
@@ -5108,6 +5220,95 @@ async def _scenario_wizard_ai_subscription(db) -> None:
         state = await receive_ai_subscription_text(update, ctx)
     assert state == AI_SUB_PROMPT
     cap.assert_turn("wizard_ai_sub_reject")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, "Нарезку интересных моментов", cap)
+    ctx = _ctx(application, user_data=ctx.user_data)
+    with patch(
+        "handlers.ai_subscription.extract_subscription_intent",
+        return_value=IntentReject("ai_clips"),
+    ):
+        state = await receive_ai_subscription_text(update, ctx)
+    assert state == AI_SUB_PROMPT
+    clips_sent = "\n".join(
+        str(call.args[0] if call.args else call.kwargs.get("text") or "")
+        for call in update.effective_message.reply_text.await_args_list
+    )
+    assert t("ai_sub_ai_clips", "ru") in clips_sent, clips_sent
+    cap.assert_turn("wizard_ai_sub_clips")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    cover_prompt = (
+        "С аватаром профиля твич и шаблон 🔴<ник> ведёт трансляцию"
+    )
+    update = _msg_update(_FREE_UID, cover_prompt, cap)
+    ctx = _ctx(application, user_data=ctx.user_data)
+    with patch(
+        "handlers.ai_subscription.extract_subscription_intent",
+        return_value=IntentNeedLogin(
+            alert_type="live",
+            dest="dm",
+            message_template="🔴{username} ведёт трансляцию",
+            cover_requested=True,
+            prompt_text=cover_prompt,
+        ),
+    ):
+        state = await receive_ai_subscription_text(update, ctx)
+    assert state == AI_SUB_PROMPT
+    pending = ctx.user_data.get("ai_sub_pending") or {}
+    assert pending.get("message_template") == "🔴{username} ведёт трансляцию"
+    assert pending.get("cover_requested") is True
+    blob = "\n".join(
+        str(call.args[0] if call.args else call.kwargs.get("text") or "")
+        for call in update.effective_message.reply_text.await_args_list
+    )
+    assert t("ai_sub_need_login", "ru") in blob, blob
+    assert t("ai_sub_cover_upload_hint", "ru") in blob, blob
+    cap.assert_turn("wizard_ai_sub_need_login")
+
+    twitch = application.bot_data["twitch"]
+    twitch.parse_username = MagicMock(return_value="okiaura")
+    twitch.get_user = MagicMock(
+        return_value={
+            "id": "77",
+            "login": "okiaura",
+            "display_name": "okiaura",
+        }
+    )
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, "okiaura", cap)
+    ctx = _ctx(application, user_data=ctx.user_data)
+    with patch(
+        "handlers.ai_subscription.extract_subscription_intent",
+        return_value=IntentNeedLogin(prompt_text=cover_prompt),
+    ), patch(
+        "handlers.ai_subscription.prem.has_feature",
+        new=AsyncMock(return_value=True),
+    ):
+        state = await receive_ai_subscription_text(update, ctx)
+    assert state == AI_SUB_CONFIRM
+    assert not ctx.user_data.get("ai_sub_pending")
+    intent = ctx.user_data.get("ai_sub_intent") or {}
+    assert intent.get("twitch_login") == "okiaura"
+    assert intent.get("message_template") == "🔴{username} ведёт трансляцию"
+    blob = "\n".join(
+        str(call.args[0] if call.args else call.kwargs.get("text") or "")
+        for call in update.effective_message.reply_text.await_args_list
+    )
+    assert t("ai_sub_cover_upload_hint", "ru") in blob, blob
+    assert "🔴{username} ведёт трансляцию" in blob, blob
+    cap.assert_turn("wizard_ai_sub_login_followup")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("wizard_back", "ru"), cap)
+    ctx = _ctx(application, user_data=ctx.user_data)
+    state = await wizard_back(update, ctx)
+    assert state == AI_SUB_PROMPT
+    cap.assert_turn("wizard_ai_sub_followup_back")
 
     twitch = application.bot_data["twitch"]
     twitch.parse_username = MagicMock(return_value="xqcow")
@@ -5634,6 +5835,146 @@ async def _scenario_other_channel_stats(db) -> None:
         )
         for m in oauth_markups
     )
+
+
+async def _scenario_other_audio_watch(db) -> None:
+    """§1.4 Other → Audio watch (beta): setup/OAuth Back; hidden without enrollment."""
+    from handlers.audio_watch import on_audio_watch_callback, open_audio_watch
+    from handlers.settings import open_other_menu
+    from i18n import other_menu_inline
+    import beta as beta_features
+
+    beta_features.load_manifest()
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    db.set_beta_enrollment(_FREE_UID, "audio-watch", False)
+
+    hidden = other_menu("ru")
+    assert btn("audio_watch", "ru") not in [
+        b.text for row in hidden.keyboard for b in row
+    ]
+    assert not any(
+        (b.callback_data or "") == "menu_other:audio_watch"
+        for row in other_menu_inline("ru").inline_keyboard
+        for b in row
+    )
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    await open_audio_watch(
+        _msg_update(_FREE_UID, btn("audio_watch", "ru"), cap), ctx
+    )
+    cap.assert_turn("other_audio_watch_beta_required")
+
+    db.set_beta_enrollment(_FREE_UID, "audio-watch", True)
+
+    shown = other_menu("ru", user_id=_FREE_UID, db=db)
+    labels = [b.text for row in shown.keyboard for b in row]
+    assert btn("audio_watch", "ru") in labels
+    assert markup_has_escape_hatch(shown)
+    assert any(
+        (b.callback_data or "") == "menu_other:audio_watch"
+        for row in other_menu_inline(
+            "ru", user_id=_FREE_UID, db=db
+        ).inline_keyboard
+        for b in row
+    )
+    assert any(
+        (b.callback_data or "") == "new_sub_other:audio_watch"
+        for row in new_sub_other_keyboard(
+            "ru", user_id=_FREE_UID, db=db
+        ).inline_keyboard
+        for b in row
+    )
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    await open_other_menu(_msg_update(_FREE_UID, btn("other", "ru"), cap), ctx)
+    assert any(
+        (b.callback_data or "") == "menu_other:audio_watch"
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    )
+    cap.assert_turn("other_audio_watch_menu")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await open_audio_watch(
+        _msg_update(_FREE_UID, btn("audio_watch", "ru"), cap), ctx
+    )
+    assert any(
+        (b.callback_data or "") == "audio_watch:back"
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    )
+    cap.assert_turn("other_audio_watch_setup")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, _query = _cb_update(_FREE_UID, "audio_watch:toggle", cap)
+    await on_audio_watch_callback(update, ctx)
+    cap.assert_turn("other_audio_watch_toggle")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, _query = _cb_update(_FREE_UID, "audio_watch:dest", cap)
+    await on_audio_watch_callback(update, ctx)
+    assert any(
+        (b.callback_data or "") == "audio_watch:chat_oauth"
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    )
+    cap.assert_turn("other_audio_watch_dest_chat")
+
+    twitch = application.bot_data["twitch"]
+    twitch.build_authorize_url = MagicMock(
+        return_value="https://id.twitch.tv/oauth2/authorize?x=1"
+    )
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, _query = _cb_update(_FREE_UID, "audio_watch:chat_oauth", cap)
+    with patch(
+        "config.twitch_oauth_redirect_uri",
+        return_value="https://example.test/oauth",
+    ), patch(
+        "health.create_pending_login_state",
+        return_value="aw-state",
+    ):
+        await on_audio_watch_callback(update, ctx)
+    assert any(
+        getattr(m, "inline_keyboard", None)
+        and any(
+            urlparse(b.url or "").hostname == "id.twitch.tv"
+            for row in m.inline_keyboard
+            for b in row
+        )
+        for m in cap.markups
+    )
+    cap.assert_turn("other_audio_watch_oauth")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, _query = _cb_update(_FREE_UID, "audio_watch:rotate", cap)
+    await on_audio_watch_callback(update, ctx)
+    cap.assert_turn("other_audio_watch_rotate")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, _query = _cb_update(_FREE_UID, "audio_watch:back", cap)
+    await on_audio_watch_callback(update, ctx)
+    cap.assert_turn("other_audio_watch_back")
+
+    db.set_beta_enrollment(_FREE_UID, "audio-watch", False)
 
 
 async def _scenario_wizard_extras_checkboxes(db) -> None:
@@ -7328,7 +7669,7 @@ async def _scenario_share_alert_offer(db) -> None:
         for c in bot.send_message.await_args_list
     ]
     assert any("создано" in str(t) for t in sent)
-    assert query.edit_message_text.await_args.args[0] == "✓"
+    bot.delete_message.assert_awaited()
 
     # Same link again → channel_dup_prompt, no second row.
     update, query = _cb_update(stranger, f"share_accept:{token}", cap)
@@ -10103,6 +10444,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_draft_remind_dm(db)
         await _scenario_wizard_menu_keeps_session(db)
         await _scenario_wizard_finish(db)
+        await _scenario_wizard_edit_deletes_previous_card(db)
         await _scenario_wizard_finish_only_setup_done(db)
         await _scenario_wizard_dest_matrix_finish(db)
         await _scenario_wizard_finish_after_autosave(db)
@@ -10131,6 +10473,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_stream_chat_webapp_and_menu_commands(db)
         await _scenario_other_game_info(db)
         await _scenario_other_channel_stats(db)
+        await _scenario_other_audio_watch(db)
         await _scenario_wizard_extras_checkboxes(db)
         await _scenario_wizard_save_draft(db)
         await _scenario_wizard_repeats_overlap(db)

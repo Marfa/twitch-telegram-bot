@@ -29,6 +29,7 @@ from twitch import (
     stream_end_snapshot,
     accumulate_viewer_stats,
     strip_code_around_links,
+    normalize_template_html,
     template_uses_html,
     twitch_status_fingerprint,
 )
@@ -1087,8 +1088,12 @@ def check_core() -> None:
             _os.environ["GROQ_API_KEY"] = _prev_groq
 
     from ai_subscription_intent import (
+        IntentNeedLogin,
         IntentReject,
         SubscriptionIntent,
+        extract_subscription_intent,
+        looks_like_ai_clips_request,
+        merge_login_intent,
         parse_intent_payload,
         try_bare_channel_intent,
     )
@@ -1124,6 +1129,36 @@ def check_core() -> None:
     )
     assert try_bare_channel_intent("алерт когда xQc в эфире") is None
     assert try_bare_channel_intent("https://www.twitch.tv/team/livecoders") is None
+    need = parse_intent_payload(
+        '{"ok":false,"reason":"need_login","alert_type":"live",'
+        '"message_template":"🔴<ник> ведёт трансляцию\\n{name}\\n🎮{game}"}',
+        prompt_text="с аватаром профиля",
+    )
+    assert isinstance(need, IntentNeedLogin)
+    assert need.message_template.startswith("🔴{username}")
+    assert need.cover_requested
+    missing_login = parse_intent_payload(
+        '{"ok":true,"alert_type":"live","twitch_login":"","dest":"dm",'
+        '"message_template":"коротко: {username} в эфире"}'
+    )
+    assert isinstance(missing_login, IntentNeedLogin)
+    clips = parse_intent_payload('{"ok":false,"reason":"ai_clips"}')
+    assert isinstance(clips, IntentReject) and clips.reason == "ai_clips"
+    assert looks_like_ai_clips_request("Нарезку интересных моментов")
+    assert isinstance(
+        extract_subscription_intent("Нарезку интересных моментов"), IntentReject
+    )
+    vague = extract_subscription_intent("Давай")
+    assert isinstance(vague, IntentNeedLogin)
+    merged = merge_login_intent(
+        try_bare_channel_intent("okiaura"),
+        IntentNeedLogin(
+            message_template="🔴{username} ведёт трансляцию",
+            cover_requested=True,
+        ),
+    )
+    assert merged.twitch_login == "okiaura"
+    assert merged.message_template == "🔴{username} ведёт трансляцию"
 
     # Durable AI clips job row survives restart (queued → resumable).
     import tempfile as _tempfile
@@ -1916,6 +1951,103 @@ def check_core() -> None:
     assert _sc._REENCODE_PRESET in ("superfast", "ultrafast")
     assert _sc._REENCODE_TIMEOUT_SEC <= 90.0
     assert "_REENCODE_TIMEOUT_SEC" in _renc_src
+    assert "_ENCODE_LOCK" in _renc_src
+    # force=True refresh must join the same in-flight capture as the upgrade path.
+    _cap_src = _inspect.getsource(_sc.capture_live_preview_mp4)
+    assert "including force=True" in _cap_src
+    assert _cap_src.count("_INFLIGHT") >= 2
+    assert "if not force:\n            _finish_inflight" not in _cap_src
+    _inv_src = _inspect.getsource(_sc.invalidate_shared)
+    assert "_INFLIGHT" not in _inv_src
+
+    import threading as _threading
+    from unittest.mock import patch as _patch
+
+    _uid = "selfcheck-preview-uid"
+    _login = "aldonxself"
+    _records = {"n": 0}
+    _started = _threading.Event()
+
+    def _fake_record(_login, path, duration=30.0):
+        _records["n"] += 1
+        _started.set()
+        _time.sleep(0.15)
+        Path(path).write_bytes(b"preview-bytes")
+        return True
+
+    with _sc._LOCK:
+        _sc._SHARED.pop(_uid, None)
+        _sc._INFLIGHT.pop(_uid, None)
+    try:
+        with _patch.object(_sc, "video_preview_ready", return_value=True), _patch.object(
+            _sc, "_record_streamlink_pipe", side_effect=_fake_record
+        ), _patch.object(_sc, "_record_hls_copy", return_value=False), _patch.object(
+            _sc, "_mp4_looks_animated", return_value=True
+        ):
+            _out: list = []
+
+            def _run(force: bool) -> None:
+                _out.append(
+                    _sc.capture_live_preview_mp4(
+                        _login, twitch_user_id=_uid, duration=5.0, force=force
+                    )
+                )
+
+            t1 = _threading.Thread(target=_run, args=(False,))
+            t2 = _threading.Thread(target=_run, args=(True,))
+            t1.start()
+            assert _started.wait(timeout=2.0)
+            t2.start()
+            t1.join(timeout=3.0)
+            t2.join(timeout=3.0)
+        assert _records["n"] == 1, _records
+        assert len(_out) == 2 and _out[0] is not None and _out[1] is not None
+        assert _out[0].data == _out[1].data == b"preview-bytes"
+    finally:
+        _sc.purge_for_streamer(_uid)
+
+    _enc_now = {"n": 0, "max": 0}
+    _enc_lock = _threading.Lock()
+
+    def _fake_ffmpeg(cmd, timeout=90.0):
+        dest = Path(cmd[-1])
+        with _enc_lock:
+            _enc_now["n"] += 1
+            _enc_now["max"] = max(_enc_now["max"], _enc_now["n"])
+        _time.sleep(0.1)
+        dest.write_bytes(b"lite")
+        with _enc_lock:
+            _enc_now["n"] -= 1
+        return type("P", (), {"returncode": 0, "stderr": "", "stdout": ""})()
+
+    _src_a = _prev / "preview_selfcheck_enc_a.mp4"
+    _src_b = _prev / "preview_selfcheck_enc_b.mp4"
+    _dst_a = _prev / "preview_selfcheck_enc_a_lite.mp4"
+    _dst_b = _prev / "preview_selfcheck_enc_b_lite.mp4"
+    _src_a.write_bytes(b"a")
+    _src_b.write_bytes(b"b")
+    try:
+        with _patch.object(_sc, "_run_killable", side_effect=_fake_ffmpeg):
+            ea = _threading.Thread(
+                target=_sc._ffmpeg_reencode_light,
+                args=(_src_a, _dst_a),
+                kwargs={"duration": 5.0},
+            )
+            eb = _threading.Thread(
+                target=_sc._ffmpeg_reencode_light,
+                args=(_src_b, _dst_b),
+                kwargs={"duration": 5.0},
+            )
+            ea.start()
+            eb.start()
+            ea.join(timeout=3.0)
+            eb.join(timeout=3.0)
+        assert _enc_now["max"] == 1, _enc_now
+        assert _dst_a.is_file() and _dst_b.is_file()
+    finally:
+        for _p in (_src_a, _src_b, _dst_a, _dst_b):
+            if _p.exists():
+                _p.unlink()
     # After a refresh capture, shared cache must remain for later first-sends.
     assert _inspect.getsource(refresh_live_stream_previews).count(
         "invalidate_shared"
@@ -2383,7 +2515,38 @@ def check_core() -> None:
     assert template_uses_html(
         '<tg-emoji emoji-id="123">😀</tg-emoji> {username}'
     )
+    assert template_uses_html("<blockquote>{name}</blockquote>")
+    assert template_uses_html('<span class="tg-spoiler">{game}</span>')
+    assert template_uses_html("&lt;b&gt;{username}&lt;/b&gt;")
     assert not template_uses_html("{username} is live")
+    live_link = (
+        '<a href="https://www.twitch.tv/mr_kislenlayn">'
+        "{username} в эфире с игрой {game}. {name}</a>"
+    )
+    assert normalize_template_html(live_link) == live_link
+    assert normalize_template_html("<div><b>Hi</b><br>there</div>") == (
+        "<b>Hi</b>\nthere"
+    )
+    assert normalize_template_html('<span class="tg-spoiler">{game}</span>') == (
+        "<tg-spoiler>{game}</tg-spoiler>"
+    )
+    assert normalize_template_html("A & B < C") == "A & B < C"
+    pasted = (
+        "<pre>&lt;a</pre> href=&quot;https://www.twitch.tv/mr_kislenlayn&quot;&gt; "
+        "{username} <pre>в эфире с игрой</pre> {game}. {name}&lt;/a&gt;"
+    )
+    recovered = normalize_template_html(pasted)
+    assert recovered.startswith(
+        '<a href="https://www.twitch.tv/mr_kislenlayn">'
+    )
+    assert recovered.endswith("</a>")
+    assert "{username}" in recovered and "{game}" in recovered
+    assert "&lt;" not in recovered and "<pre>" not in recovered
+    assert (
+        render_template(live_link, "mr_kislenlayn", "Just Chatting", "Go")
+        == '<a href="https://www.twitch.tv/mr_kislenlayn">'
+        "mr_kislenlayn в эфире с игрой Just Chatting. Go</a>"
+    )
     assert (
         render_template(
             "<b>{username}</b>",
