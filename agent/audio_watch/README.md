@@ -28,6 +28,6 @@ Default sources: microphone = WASAPI input / Aux, game = WASAPI output / Desktop
 
 Levels and the local problem status update even when you are not live, so you can check the balance offline. Telegram / Twitch chat alerts are sent only while the streaming app is live.
 
-OBS is the reliable meter path (`InputVolumeMeters`). Streamlabs Remote Control is JSON-RPC over SockJS; the agent calls `subscribeVolmeter` on each audio source. If a Streamlabs build does not emit those events, pick OBS or wait until meters appear.
+OBS is the reliable meter path (`InputVolumeMeters`). Streamlabs Remote Control is JSON-RPC over SockJS. Current Streamlabs builds do not deliver mixer meter events to that API, so the agent reads the Windows peak of each WASAPI mic/desktop device and applies the Streamlabs mute and fader. Pick those mixer sources (not a browser or game-capture source) as microphone and game.
 
 A signed `.exe` is not built in this version; ship the folder with the repo.

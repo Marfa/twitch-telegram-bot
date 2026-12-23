@@ -79,6 +79,7 @@ def build_agent_zip() -> bytes:
         (agent_dir / "run.py", "TwitchAudioWatch/run.py"),
         (agent_dir / "obs.py", "TwitchAudioWatch/obs.py"),
         (agent_dir / "streamlabs.py", "TwitchAudioWatch/streamlabs.py"),
+        (agent_dir / "wasapi_meter.py", "TwitchAudioWatch/wasapi_meter.py"),
         (agent_dir / "ws.py", "TwitchAudioWatch/ws.py"),
         (agent_dir / "README.md", "TwitchAudioWatch/README.md"),
         (root / "audio_watch_detect.py", "TwitchAudioWatch/audio_watch_detect.py"),

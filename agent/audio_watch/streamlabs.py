@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import json
+import math
 import random
 import string
 import time
 import urllib.request
 from typing import Any
 
+from wasapi_meter import WasapiMeters
 from ws import WsClient, set_timeout
 
 
@@ -33,6 +35,11 @@ class StreamlabsClient:
         self.peaks: dict[str, float] = {}
         self.muted: dict[str, bool] = {}
         self._subs: dict[str, str] = {}
+        self._rpc_peak_at: dict[str, float] = {}
+        self._devices: dict[str, tuple[str, str]] = {}
+        self._fader_db: dict[str, float] = {}
+        self._meters = WasapiMeters()
+        self._model_at = 0.0
 
     def connect(self) -> None:
         self.close()
@@ -61,6 +68,8 @@ class StreamlabsClient:
         if self.ws is not None:
             self.ws.close()
             self.ws = None
+        self._meters.close()
+        self._meters = WasapiMeters()
 
     def refresh_sources(self) -> None:
         raw = self.rpc("getSources", "AudioService", [])
@@ -86,11 +95,19 @@ class StreamlabsClient:
                     pass
             if not sid:
                 continue
-            muted = bool(model.get("muted"))
+            muted = bool(model.get("muted")) or int(model.get("monitoringType") or 0) == 1
             self.muted[sid] = muted
+            self._fader_db[sid] = _fader_db(model.get("fader"))
+            kind, device_id = self._wasapi_device(sid)
+            if kind:
+                self._devices[sid] = (kind, device_id)
+            else:
+                self._devices.pop(sid, None)
             out.append({"id": sid, "name": name, "resource": resource, "muted": muted})
             self._subscribe_volmeter(resource, sid)
         self.sources = out
+        self._model_at = time.time()
+        self.poll_levels()
 
     def subscribe_status(self) -> None:
         try:
@@ -126,28 +143,32 @@ class StreamlabsClient:
         if ws is None:
             return
         set_timeout(ws, timeout)
+        raw = ""
         try:
             raw = ws.recv_text()
         except (TimeoutError, OSError):
-            return
+            raw = ""
         finally:
             set_timeout(ws, 8.0)
-        if raw in ("h", "o"):
-            return
-        if raw.startswith("c"):
-            raise ConnectionError("streamlabs sockjs closed")
-        if not raw.startswith("a"):
-            return
         try:
-            frames = json.loads(raw[1:])
-        except json.JSONDecodeError:
-            return
-        for item in frames:
+            if not raw or raw in ("h", "o"):
+                return
+            if raw.startswith("c"):
+                raise ConnectionError("streamlabs sockjs closed")
+            if not raw.startswith("a"):
+                return
             try:
-                msg = json.loads(item) if isinstance(item, str) else item
+                frames = json.loads(raw[1:])
             except json.JSONDecodeError:
-                continue
-            self._on_rpc(msg)
+                return
+            for item in frames:
+                try:
+                    msg = json.loads(item) if isinstance(item, str) else item
+                except json.JSONDecodeError:
+                    continue
+                self._on_rpc(msg)
+        finally:
+            self.poll_levels()
 
     def _on_rpc(self, msg: dict) -> None:
         result = msg.get("result")
@@ -161,6 +182,7 @@ class StreamlabsClient:
         if sid and isinstance(data, dict):
             peak = data.get("peak")
             self.peaks[sid] = _peak_db(peak)
+            self._rpc_peak_at[sid] = time.time()
             return
         if "streamingStatus" in resource or resource.endswith("streamingStatusChange"):
             status = data if isinstance(data, str) else str((data or {}).get("streamingStatus") or data)
@@ -195,6 +217,81 @@ class StreamlabsClient:
                     return msg.get("result")
                 self._on_rpc(msg)
         raise TimeoutError("streamlabs rpc timeout")
+
+
+    def _wasapi_device(self, sid: str) -> tuple[str, str]:
+        if sid.startswith("wasapi_input_capture"):
+            kind = "capture"
+        elif sid.startswith("wasapi_output_capture"):
+            kind = "render"
+        else:
+            return "", ""
+        device_id = "default"
+        try:
+            src = self.rpc("getSource", "SourcesService", [sid])
+            resource = str(src.get("resourceId") or "") if isinstance(src, dict) else ""
+            if resource:
+                settings = self.rpc("getSettings", resource, [])
+                if isinstance(settings, dict) and settings.get("device_id"):
+                    device_id = str(settings.get("device_id") or "default")
+        except Exception:
+            pass
+        return kind, device_id
+
+    def poll_levels(self) -> None:
+        """Fill peaks from WASAPI when Streamlabs does not emit volmeter events."""
+        now = time.time()
+        if now - self._model_at >= 1.0:
+            self._refresh_audio_models()
+        for sid, (kind, device_id) in self._devices.items():
+            if now - self._rpc_peak_at.get(sid, 0.0) < 1.0:
+                continue
+            if self.muted.get(sid):
+                self.peaks[sid] = -120.0
+                continue
+            mul = self._meters.peak_mul(kind, device_id)
+            if mul is None:
+                continue
+            db = _mul_to_db(mul) + self._fader_db.get(sid, 0.0)
+            self.peaks[sid] = db if db > -120.0 else -120.0
+
+    def _refresh_audio_models(self) -> None:
+        self._model_at = time.time()
+        for row in self.sources:
+            sid = str(row.get("id") or "")
+            resource = str(row.get("resource") or "")
+            if not sid or not resource:
+                continue
+            try:
+                model = self.rpc("getModel", resource, [])
+            except Exception:
+                continue
+            if not isinstance(model, dict):
+                continue
+            self.muted[sid] = bool(model.get("muted")) or int(
+                model.get("monitoringType") or 0
+            ) == 1
+            self._fader_db[sid] = _fader_db(model.get("fader"))
+            row["muted"] = self.muted[sid]
+
+
+def _mul_to_db(mul: float) -> float:
+    if mul <= 1e-8:
+        return -120.0
+    return 20.0 * math.log10(mul)
+
+
+def _fader_db(fader: object) -> float:
+    if isinstance(fader, dict):
+        try:
+            return float(fader.get("db"))
+        except (TypeError, ValueError):
+            pass
+        try:
+            return _mul_to_db(float(fader.get("mul")))
+        except (TypeError, ValueError):
+            return 0.0
+    return 0.0
 
 
 def _peak_db(peak: object) -> float:
