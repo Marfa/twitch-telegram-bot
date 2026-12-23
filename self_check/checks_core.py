@@ -1087,8 +1087,12 @@ def check_core() -> None:
             _os.environ["GROQ_API_KEY"] = _prev_groq
 
     from ai_subscription_intent import (
+        IntentNeedLogin,
         IntentReject,
         SubscriptionIntent,
+        extract_subscription_intent,
+        looks_like_ai_clips_request,
+        merge_login_intent,
         parse_intent_payload,
         try_bare_channel_intent,
     )
@@ -1124,6 +1128,36 @@ def check_core() -> None:
     )
     assert try_bare_channel_intent("алерт когда xQc в эфире") is None
     assert try_bare_channel_intent("https://www.twitch.tv/team/livecoders") is None
+    need = parse_intent_payload(
+        '{"ok":false,"reason":"need_login","alert_type":"live",'
+        '"message_template":"🔴<ник> ведёт трансляцию\\n{name}\\n🎮{game}"}',
+        prompt_text="с аватаром профиля",
+    )
+    assert isinstance(need, IntentNeedLogin)
+    assert need.message_template.startswith("🔴{username}")
+    assert need.cover_requested
+    missing_login = parse_intent_payload(
+        '{"ok":true,"alert_type":"live","twitch_login":"","dest":"dm",'
+        '"message_template":"коротко: {username} в эфире"}'
+    )
+    assert isinstance(missing_login, IntentNeedLogin)
+    clips = parse_intent_payload('{"ok":false,"reason":"ai_clips"}')
+    assert isinstance(clips, IntentReject) and clips.reason == "ai_clips"
+    assert looks_like_ai_clips_request("Нарезку интересных моментов")
+    assert isinstance(
+        extract_subscription_intent("Нарезку интересных моментов"), IntentReject
+    )
+    vague = extract_subscription_intent("Давай")
+    assert isinstance(vague, IntentNeedLogin)
+    merged = merge_login_intent(
+        try_bare_channel_intent("okiaura"),
+        IntentNeedLogin(
+            message_template="🔴{username} ведёт трансляцию",
+            cover_requested=True,
+        ),
+    )
+    assert merged.twitch_login == "okiaura"
+    assert merged.message_template == "🔴{username} ведёт трансляцию"
 
     # Durable AI clips job row survives restart (queued → resumable).
     import tempfile as _tempfile

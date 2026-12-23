@@ -5051,8 +5051,8 @@ async def _scenario_wizard_alert_type_other(db) -> None:
 
 
 async def _scenario_wizard_ai_subscription(db) -> None:
-    """§2.1c Create with AI — prompt / reject / confirm keep Cancel·Back."""
-    from ai_subscription_intent import IntentReject, SubscriptionIntent
+    """§2.1c Create with AI — prompt / reject / need login / clips / confirm keep Cancel·Back."""
+    from ai_subscription_intent import IntentNeedLogin, IntentReject, SubscriptionIntent
     from bot import AI_SUB_CONFIRM, AI_SUB_PROMPT
     from handlers.ai_subscription import (
         ai_sub_confirm_keyboard,
@@ -5108,6 +5108,95 @@ async def _scenario_wizard_ai_subscription(db) -> None:
         state = await receive_ai_subscription_text(update, ctx)
     assert state == AI_SUB_PROMPT
     cap.assert_turn("wizard_ai_sub_reject")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, "Нарезку интересных моментов", cap)
+    ctx = _ctx(application, user_data=ctx.user_data)
+    with patch(
+        "handlers.ai_subscription.extract_subscription_intent",
+        return_value=IntentReject("ai_clips"),
+    ):
+        state = await receive_ai_subscription_text(update, ctx)
+    assert state == AI_SUB_PROMPT
+    clips_sent = "\n".join(
+        str(call.args[0] if call.args else call.kwargs.get("text") or "")
+        for call in update.effective_message.reply_text.await_args_list
+    )
+    assert t("ai_sub_ai_clips", "ru") in clips_sent, clips_sent
+    cap.assert_turn("wizard_ai_sub_clips")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    cover_prompt = (
+        "С аватаром профиля твич и шаблон 🔴<ник> ведёт трансляцию"
+    )
+    update = _msg_update(_FREE_UID, cover_prompt, cap)
+    ctx = _ctx(application, user_data=ctx.user_data)
+    with patch(
+        "handlers.ai_subscription.extract_subscription_intent",
+        return_value=IntentNeedLogin(
+            alert_type="live",
+            dest="dm",
+            message_template="🔴{username} ведёт трансляцию",
+            cover_requested=True,
+            prompt_text=cover_prompt,
+        ),
+    ):
+        state = await receive_ai_subscription_text(update, ctx)
+    assert state == AI_SUB_PROMPT
+    pending = ctx.user_data.get("ai_sub_pending") or {}
+    assert pending.get("message_template") == "🔴{username} ведёт трансляцию"
+    assert pending.get("cover_requested") is True
+    blob = "\n".join(
+        str(call.args[0] if call.args else call.kwargs.get("text") or "")
+        for call in update.effective_message.reply_text.await_args_list
+    )
+    assert t("ai_sub_need_login", "ru") in blob, blob
+    assert t("ai_sub_cover_upload_hint", "ru") in blob, blob
+    cap.assert_turn("wizard_ai_sub_need_login")
+
+    twitch = application.bot_data["twitch"]
+    twitch.parse_username = MagicMock(return_value="okiaura")
+    twitch.get_user = MagicMock(
+        return_value={
+            "id": "77",
+            "login": "okiaura",
+            "display_name": "okiaura",
+        }
+    )
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, "okiaura", cap)
+    ctx = _ctx(application, user_data=ctx.user_data)
+    with patch(
+        "handlers.ai_subscription.extract_subscription_intent",
+        return_value=IntentNeedLogin(prompt_text=cover_prompt),
+    ), patch(
+        "handlers.ai_subscription.prem.has_feature",
+        new=AsyncMock(return_value=True),
+    ):
+        state = await receive_ai_subscription_text(update, ctx)
+    assert state == AI_SUB_CONFIRM
+    assert not ctx.user_data.get("ai_sub_pending")
+    intent = ctx.user_data.get("ai_sub_intent") or {}
+    assert intent.get("twitch_login") == "okiaura"
+    assert intent.get("message_template") == "🔴{username} ведёт трансляцию"
+    blob = "\n".join(
+        str(call.args[0] if call.args else call.kwargs.get("text") or "")
+        for call in update.effective_message.reply_text.await_args_list
+    )
+    assert t("ai_sub_cover_upload_hint", "ru") in blob, blob
+    assert "🔴{username} ведёт трансляцию" in blob, blob
+    cap.assert_turn("wizard_ai_sub_login_followup")
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("wizard_back", "ru"), cap)
+    ctx = _ctx(application, user_data=ctx.user_data)
+    state = await wizard_back(update, ctx)
+    assert state == AI_SUB_PROMPT
+    cap.assert_turn("wizard_ai_sub_followup_back")
 
     twitch = application.bot_data["twitch"]
     twitch.parse_username = MagicMock(return_value="xqcow")

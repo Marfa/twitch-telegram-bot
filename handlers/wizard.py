@@ -3061,6 +3061,8 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
             "ai_sub_advanced_note",
             "ai_sub_editing_description",
             "ai_sub_flow",
+            "ai_sub_pending",
+            "ai_sub_cover_hint",
         ):
             context.user_data.pop(key, None)
         return await _go_alert_type_prompt(update, context, lang)

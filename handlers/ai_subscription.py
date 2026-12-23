@@ -14,11 +14,16 @@ import analytics
 import premium as prem
 from ai_clips import groq_api_ready
 from ai_subscription_intent import (
+    IntentNeedLogin,
     IntentReject,
     SubscriptionIntent,
     extract_subscription_intent,
     intent_from_dict,
     intent_to_dict,
+    looks_like_cover_request,
+    merge_login_intent,
+    need_login_from_dict,
+    need_login_to_dict,
     try_bare_channel_intent,
 )
 from bot_helpers import _user_lang, _wizard, reply_chat_id
@@ -135,6 +140,8 @@ async def start_ai_subscription(
         "ai_sub_twitch_display_name",
         "ai_sub_advanced_note",
         "ai_sub_editing_description",
+        "ai_sub_pending",
+        "ai_sub_cover_hint",
     ):
         context.user_data.pop(key, None)
 
@@ -172,16 +179,95 @@ async def receive_ai_subscription_text(
         return states["AI_SUB_PROMPT"]
 
     db: Database = context.application.bot_data["db"]
+    pending = need_login_from_dict(context.user_data.get("ai_sub_pending"))
+    cover_requested = bool(
+        (pending.cover_requested if pending else False)
+        or looks_like_cover_request(text)
+        or (pending and looks_like_cover_request(pending.prompt_text))
+    )
     # Prefer bare login/URL without Groq; else structured extract.
-    bare = try_bare_channel_intent(text)
-    if bare is not None:
-        result: SubscriptionIntent | IntentReject = bare
-        source = "bare"
-    else:
-        result = await asyncio.to_thread(extract_subscription_intent, text)
+    if pending is not None:
+        combined = (
+            f"{pending.prompt_text}\nFollow-up channel or details: {text}"
+        ).strip()
+        result: SubscriptionIntent | IntentNeedLogin | IntentReject = (
+            await asyncio.to_thread(
+                lambda: extract_subscription_intent(combined, allow_bare=False)
+            )
+        )
         source = "groq"
+        bare_follow = try_bare_channel_intent(text)
+        if isinstance(result, IntentReject) and result.reason == "unavailable":
+            if bare_follow is not None:
+                result = merge_login_intent(bare_follow, pending)
+                source = "bare"
+        elif isinstance(result, IntentNeedLogin) and bare_follow is not None:
+            result = merge_login_intent(bare_follow, pending)
+            source = "bare"
+        elif isinstance(result, SubscriptionIntent) and (
+            pending.message_template or pending.cover_requested
+        ):
+            result = merge_login_intent(result, pending)
+    else:
+        bare = try_bare_channel_intent(text)
+        if bare is not None:
+            result = bare
+            source = "bare"
+        else:
+            result = await asyncio.to_thread(extract_subscription_intent, text)
+            source = "groq"
 
     # Never relay model chatter — only structured intent → our canned copy.
+    if isinstance(result, IntentNeedLogin):
+        draft = result
+        if not draft.prompt_text:
+            draft = IntentNeedLogin(
+                alert_type=draft.alert_type,
+                dest=draft.dest,
+                message_template=draft.message_template,
+                advanced_requested=list(draft.advanced_requested),
+                platform=draft.platform,
+                stream_url=draft.stream_url,
+                cover_requested=draft.cover_requested or cover_requested,
+                prompt_text=text if pending is None else pending.prompt_text,
+            )
+        elif pending is not None:
+            draft = IntentNeedLogin(
+                alert_type=draft.alert_type or pending.alert_type,
+                dest=draft.dest or pending.dest,
+                message_template=draft.message_template or pending.message_template,
+                advanced_requested=list(
+                    draft.advanced_requested or pending.advanced_requested
+                ),
+                platform=draft.platform or pending.platform,
+                stream_url=draft.stream_url or pending.stream_url,
+                cover_requested=draft.cover_requested
+                or pending.cover_requested
+                or cover_requested,
+                prompt_text=pending.prompt_text or draft.prompt_text,
+            )
+        context.user_data["ai_sub_pending"] = need_login_to_dict(draft)
+        _log_ai_sub_prompt(
+            db,
+            user_id,
+            prompt_text=text,
+            outcome="rejected",
+            source=source,
+            reject_reason="need_login",
+            alert_type=draft.alert_type,
+            dest=draft.dest,
+        )
+        reply = t("ai_sub_need_login", lang)
+        if draft.cover_requested or cover_requested:
+            reply = f"{reply}\n\n{t('ai_sub_cover_upload_hint', lang)}"
+            context.user_data["ai_sub_cover_hint"] = True
+        await update.effective_message.reply_text(
+            reply,
+            reply_markup=ai_sub_prompt_keyboard(lang),
+        )
+        analytics.capture(user_id, "ai_sub_rejected", {"reason": "need_login"})
+        return states["AI_SUB_PROMPT"]
+
     if isinstance(result, IntentReject):
         key = {
             "not_subscription": "ai_sub_not_subscription",
@@ -189,6 +275,7 @@ async def receive_ai_subscription_text(
             "unsupported": "ai_sub_unsupported",
             "unavailable": "ai_sub_unavailable",
             "parse_error": "ai_sub_unclear",
+            "ai_clips": "ai_sub_ai_clips",
         }.get(result.reason, "ai_sub_not_subscription")
         _log_ai_sub_prompt(
             db,
@@ -208,6 +295,7 @@ async def receive_ai_subscription_text(
         return states["AI_SUB_PROMPT"]
 
     intent: SubscriptionIntent = result
+    context.user_data.pop("ai_sub_pending", None)
     twitch: TwitchClient = context.application.bot_data["twitch"]
     platform = (intent.platform or "twitch").strip().lower()
 
@@ -307,9 +395,15 @@ async def receive_ai_subscription_text(
             )
             return states["AI_SUB_PROMPT"]
 
-    if intent.advanced_requested:
+    premium_adv = [k for k in intent.advanced_requested if k != "image"]
+    if premium_adv:
         await update.effective_message.reply_text(
             t("ai_sub_advanced_premium_note", lang)
+        )
+    if cover_requested or "image" in intent.advanced_requested:
+        context.user_data["ai_sub_cover_hint"] = True
+        await update.effective_message.reply_text(
+            t("ai_sub_cover_upload_hint", lang)
         )
 
     if intent.message_template:
@@ -533,6 +627,8 @@ async def go_ai_sub_prompt_from_back(
         "ai_sub_twitch_display_name",
         "ai_sub_advanced_note",
         "ai_sub_editing_description",
+        "ai_sub_pending",
+        "ai_sub_cover_hint",
     ):
         context.user_data.pop(key, None)
     await update.effective_message.reply_text(
