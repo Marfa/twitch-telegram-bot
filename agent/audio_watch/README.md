@@ -10,13 +10,19 @@ Tray/window app for the bot feature **Other → Audio watch**. Reads mixer meter
 
 ## Run
 
-From the repository root:
+Download the agent zip from **Other → Audio watch** in the bot, extract it to a folder such as `C:\TwitchAudioWatch`, then:
+
+```bat
+python run.py
+```
+
+From a repository checkout:
 
 ```bat
 python agent\audio_watch\run.py
 ```
 
-Paste the pairing code from the bot. Enable OBS WebSocket (and password if set) or copy the Streamlabs Remote Control token.
+Paste the pairing code from the bot. Enable OBS WebSocket (and password if set). In Streamlabs Desktop on Windows with Russian UI, Remote Control is **Настройки → Мобильные устройства**; open the QR code and copy the API token from «Показать детали».
 
 Default sources: microphone = WASAPI input / Aux, game = WASAPI output / Desktop. Rename them in the window if a mixer (GoXLR, Voicemeeter, Wave Link) uses other names.
 

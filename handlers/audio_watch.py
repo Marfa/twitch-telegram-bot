@@ -12,6 +12,7 @@ from telegram.ext import ContextTypes
 import beta as beta_features
 from audio_watch import (
     BETA_ID,
+    agent_download_url,
     agent_online,
     ensure_pair_token,
     hook_url,
@@ -35,6 +36,12 @@ def _setup_keyboard(lang: str, *, enabled: bool, dest: str, need_chat: bool) -> 
     rows: list[list[InlineKeyboardButton]] = [
         [InlineKeyboardButton(on_off, callback_data="audio_watch:toggle")],
         [InlineKeyboardButton(dest_label, callback_data="audio_watch:dest")],
+        [
+            InlineKeyboardButton(
+                t("audio_watch_download_agent", lang),
+                url=agent_download_url(),
+            )
+        ],
         [
             InlineKeyboardButton(
                 t("audio_watch_new_code", lang), callback_data="audio_watch:rotate"
@@ -73,10 +80,15 @@ def render_setup_text(db: Database, user_id: int, lang: str) -> str:
     )
     now = int(time.time())
     if agent_online(watch, now=now):
+        raw_state = watch.agent_status or "listening"
+        state_key = f"audio_watch_state_{raw_state}"
+        state_label = t(state_key, lang)
+        if state_label == state_key:
+            state_label = raw_state
         status = t(
             "audio_watch_status_online",
             lang,
-            state=watch.agent_status or "listening",
+            state=state_label,
         )
     elif watch.last_seen_at:
         status = t("audio_watch_status_stale", lang)
@@ -94,10 +106,14 @@ def render_setup_text(db: Database, user_id: int, lang: str) -> str:
             chat_note = "\n\n" + t("audio_watch_need_chat", lang)
     problem = ""
     if watch.last_problem:
+        prob_key = f"audio_watch_problem_{watch.last_problem}"
+        prob_label = t(prob_key, lang)
+        if prob_label == prob_key:
+            prob_label = watch.last_problem
         problem = "\n" + t(
             "audio_watch_last_problem",
             lang,
-            problem=watch.last_problem,
+            problem=prob_label,
         )
     return t(
         "audio_watch_setup",

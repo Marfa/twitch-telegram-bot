@@ -60,6 +60,37 @@ def hook_url() -> str:
     return f"{PUBLIC_BASE_URL}/hooks/audio-watch"
 
 
+def agent_download_url() -> str:
+    from config import PUBLIC_BASE_URL
+
+    base = PUBLIC_BASE_URL or "https://twitchbot.games"
+    return f"{base}/download/audio-watch-agent.zip"
+
+
+def build_agent_zip() -> bytes:
+    """Pack standalone Windows audio-watch agent files into an in-memory zip."""
+    import io
+    import zipfile
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent
+    agent_dir = root / "agent" / "audio_watch"
+    files = [
+        (agent_dir / "run.py", "TwitchAudioWatch/run.py"),
+        (agent_dir / "obs.py", "TwitchAudioWatch/obs.py"),
+        (agent_dir / "streamlabs.py", "TwitchAudioWatch/streamlabs.py"),
+        (agent_dir / "ws.py", "TwitchAudioWatch/ws.py"),
+        (agent_dir / "README.md", "TwitchAudioWatch/README.md"),
+        (root / "audio_watch_detect.py", "TwitchAudioWatch/audio_watch_detect.py"),
+    ]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for src, arcname in files:
+            if src.is_file():
+                zf.write(src, arcname=arcname)
+    return buf.getvalue()
+
+
 def process_audio_watch_event(
     db: Any,
     *,

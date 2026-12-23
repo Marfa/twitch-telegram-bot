@@ -5915,6 +5915,13 @@ async def _scenario_other_audio_watch(db) -> None:
         for row in m.inline_keyboard
         for b in row
     )
+    assert any(
+        (b.url or "").endswith("/download/audio-watch-agent.zip")
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    )
     cap.assert_turn("other_audio_watch_setup")
 
     cap = _BotCapture()
