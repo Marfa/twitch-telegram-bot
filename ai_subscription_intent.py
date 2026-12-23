@@ -226,7 +226,9 @@ def normalize_alert_template(raw: str | None) -> str | None:
     for src, dst in _TEMPLATE_ALIASES:
         text = text.replace(src, dst)
         text = text.replace(src.upper(), dst)
-    return text[:1000]
+    from twitch import normalize_template_html
+
+    return normalize_template_html(text)[:1000]
 
 
 def _parse_dest(dest_raw: Any) -> str:

@@ -616,8 +616,12 @@ def message_text_for_template(message) -> str:
         html_text = getattr(message, "text_html", None)
         if not html_text:
             html_text = getattr(message, "caption_html", None)
-        return (html_text or plain).strip()
-    return plain
+        raw = (html_text or plain).strip()
+    else:
+        raw = plain
+    from twitch import normalize_template_html
+
+    return normalize_template_html(raw)
 
 
 def _inline_btn_label(text: str, *, limit: int = 64) -> str:

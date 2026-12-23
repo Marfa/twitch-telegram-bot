@@ -29,6 +29,7 @@ from twitch import (
     stream_end_snapshot,
     accumulate_viewer_stats,
     strip_code_around_links,
+    normalize_template_html,
     template_uses_html,
     twitch_status_fingerprint,
 )
@@ -2514,7 +2515,38 @@ def check_core() -> None:
     assert template_uses_html(
         '<tg-emoji emoji-id="123">😀</tg-emoji> {username}'
     )
+    assert template_uses_html("<blockquote>{name}</blockquote>")
+    assert template_uses_html('<span class="tg-spoiler">{game}</span>')
+    assert template_uses_html("&lt;b&gt;{username}&lt;/b&gt;")
     assert not template_uses_html("{username} is live")
+    live_link = (
+        '<a href="https://www.twitch.tv/mr_kislenlayn">'
+        "{username} в эфире с игрой {game}. {name}</a>"
+    )
+    assert normalize_template_html(live_link) == live_link
+    assert normalize_template_html("<div><b>Hi</b><br>there</div>") == (
+        "<b>Hi</b>\nthere"
+    )
+    assert normalize_template_html('<span class="tg-spoiler">{game}</span>') == (
+        "<tg-spoiler>{game}</tg-spoiler>"
+    )
+    assert normalize_template_html("A & B < C") == "A & B < C"
+    pasted = (
+        "<pre>&lt;a</pre> href=&quot;https://www.twitch.tv/mr_kislenlayn&quot;&gt; "
+        "{username} <pre>в эфире с игрой</pre> {game}. {name}&lt;/a&gt;"
+    )
+    recovered = normalize_template_html(pasted)
+    assert recovered.startswith(
+        '<a href="https://www.twitch.tv/mr_kislenlayn">'
+    )
+    assert recovered.endswith("</a>")
+    assert "{username}" in recovered and "{game}" in recovered
+    assert "&lt;" not in recovered and "<pre>" not in recovered
+    assert (
+        render_template(live_link, "mr_kislenlayn", "Just Chatting", "Go")
+        == '<a href="https://www.twitch.tv/mr_kislenlayn">'
+        "mr_kislenlayn в эфире с игрой Just Chatting. Go</a>"
+    )
     assert (
         render_template(
             "<b>{username}</b>",

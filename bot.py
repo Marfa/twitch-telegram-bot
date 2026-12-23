@@ -1660,7 +1660,9 @@ async def _prompt_edit_template(
             placeholders_link=placeholders_link,
         )
     else:
-        tmpl = sub.message_template or ""
+        from twitch import normalize_template_html
+
+        tmpl = normalize_template_html(sub.message_template or "")
         uses_html = template_uses_html(tmpl)
         preview = render_template(
             tmpl,
