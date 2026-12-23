@@ -91,13 +91,19 @@ _TT_STATUS_OFFLINE = 4
 # not by the YouTube-style 15 minute quota pause.
 _TIKTOK_429_PAUSE_SEC = float(max(30, CHECK_INTERVAL))
 _TIKTOK_429_PAUSE_CAP_SEC = 300.0
+# 403 from this endpoint is an IP block, not a one-minute blip. Pause longer
+# than 429 so go-live checks resume within a quarter hour after the block lifts.
+_TIKTOK_403_PAUSE_SEC = 300.0
+_TIKTOK_403_PAUSE_CAP_SEC = 900.0
 _tiktok_lock = threading.Lock()
 _tiktok_pause_until = 0.0
+_tiktok_pause_label = "429"
 _tiktok_consecutive_429 = 0
+_tiktok_consecutive_403 = 0
 
 
 class TikTokRateLimited(RuntimeError):
-    """TikTok returned 429, or the pause after it is still open."""
+    """TikTok returned 429/403, or the pause after either is still open."""
 
 
 def error_line_looks_like_youtube(line: str) -> bool:
@@ -302,12 +308,13 @@ def multistream_placeholders(
             continue
         try:
             online, stream_url = _live_state(ch, fresh=True)
-        except Exception:
-            logger.exception(
-                "Multistream placeholder failed platform=%s id=%s",
-                ch.platform,
-                ch.channel_id,
-            )
+        except Exception as exc:
+            if not isinstance(exc, TikTokRateLimited):
+                logger.exception(
+                    "Multistream placeholder failed platform=%s id=%s",
+                    ch.platform,
+                    ch.channel_id,
+                )
             online, stream_url = False, _canonical_stream_url(ch)
         if want_status:
             out[status_key] = STATUS_ONLINE if online else STATUS_OFFLINE
@@ -1216,22 +1223,43 @@ def youtube_alert_broadcast(
 
 
 def _tiktok_note_ok() -> None:
-    global _tiktok_pause_until, _tiktok_consecutive_429
+    global _tiktok_pause_until, _tiktok_pause_label
+    global _tiktok_consecutive_429, _tiktok_consecutive_403
     with _tiktok_lock:
         _tiktok_pause_until = 0.0
+        _tiktok_pause_label = "429"
         _tiktok_consecutive_429 = 0
+        _tiktok_consecutive_403 = 0
 
 
 def _tiktok_note_429() -> None:
-    global _tiktok_pause_until, _tiktok_consecutive_429
+    global _tiktok_pause_until, _tiktok_pause_label
+    global _tiktok_consecutive_429, _tiktok_consecutive_403
     with _tiktok_lock:
         _tiktok_consecutive_429 += 1
+        _tiktok_consecutive_403 = 0
         pause = min(
             _TIKTOK_429_PAUSE_SEC * (2 ** (_tiktok_consecutive_429 - 1)),
             _TIKTOK_429_PAUSE_CAP_SEC,
         )
         _tiktok_pause_until = time.monotonic() + pause
+        _tiktok_pause_label = "429"
     logger.warning("TikTok HTTP 429 — pausing live checks for %.0fs", pause)
+
+
+def _tiktok_note_403() -> None:
+    global _tiktok_pause_until, _tiktok_pause_label
+    global _tiktok_consecutive_429, _tiktok_consecutive_403
+    with _tiktok_lock:
+        _tiktok_consecutive_403 += 1
+        _tiktok_consecutive_429 = 0
+        pause = min(
+            _TIKTOK_403_PAUSE_SEC * (2 ** (_tiktok_consecutive_403 - 1)),
+            _TIKTOK_403_PAUSE_CAP_SEC,
+        )
+        _tiktok_pause_until = time.monotonic() + pause
+        _tiktok_pause_label = "403"
+    logger.warning("TikTok HTTP 403 — pausing live checks for %.0fs", pause)
 
 
 def reset_tiktok_backoff_for_tests() -> None:
@@ -1253,8 +1281,9 @@ def _tiktok_online(unique_id: str) -> bool:
         return False
     with _tiktok_lock:
         paused = _tiktok_pause_until > time.monotonic()
+        pause_label = _tiktok_pause_label
     if paused:
-        raise TikTokRateLimited("TikTok HTTP 429")
+        raise TikTokRateLimited(f"TikTok HTTP {pause_label}")
     resp = _SESSION.get(
         "https://www.tiktok.com/api-live/user/room/",
         params={"aid": "1988", "sourceType": "54", "uniqueId": uid},
@@ -1265,6 +1294,10 @@ def _tiktok_online(unique_id: str) -> bool:
         logger.warning("TikTok status HTTP 429 for %s", uid)
         _tiktok_note_429()
         raise TikTokRateLimited("TikTok HTTP 429")
+    if resp.status_code == 403:
+        # One pause covers every TikTok channel: the block is on the VPS IP.
+        _tiktok_note_403()
+        raise TikTokRateLimited("TikTok HTTP 403")
     if resp.status_code != 200:
         logger.warning("TikTok status HTTP %s for %s", resp.status_code, uid)
         raise RuntimeError(f"TikTok HTTP {resp.status_code}")

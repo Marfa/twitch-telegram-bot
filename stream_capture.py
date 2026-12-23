@@ -34,6 +34,8 @@ DEFAULT_DURATION_SEC = 30.0
 _QUALITY = "720p,720p60,480p,360p,worst"
 _LOGIN_RE = re.compile(r"^[a-zA-Z0-9_]{4,25}$")
 _LOCK = threading.Lock()
+# One libx264 job at a time: the bot cgroup is 0.75 CPU, two re-encodes miss the timeout.
+_ENCODE_LOCK = threading.Lock()
 # path_str -> twitch_user_id
 _PENDING: dict[str, str] = {}
 # twitch_user_id -> shared capture (reused until invalidate / purge)
@@ -171,7 +173,8 @@ def build_thumbnail_placeholder_mp4(thumbnail_url: str) -> bytes | None:
             str(out_path),
         ]
         try:
-            proc = _run_killable(cmd, timeout=45.0)
+            with _ENCODE_LOCK:
+                proc = _run_killable(cmd, timeout=45.0)
         except (OSError, subprocess.TimeoutExpired) as exc:
             logger.warning("Thumbnail placeholder ffmpeg failed: %s", exc)
             return None
@@ -204,7 +207,8 @@ def capture_live_preview_mp4(
     """Record ~duration seconds of live stream; one shared file per streamer until offline.
 
     force=True bypasses the shared cache (periodic refresh wants a fresh clip).
-    Concurrent force=False callers for the same uid wait on one in-flight capture.
+    Any concurrent caller for the same uid, including force=True, waits on the
+    in-flight capture and reuses its result instead of starting a second encode.
     """
     if not video_preview_ready():
         return None
@@ -221,24 +225,24 @@ def capture_live_preview_mp4(
             return CapturedPreview(
                 path=hit.path, data=hit.data, twitch_user_id=uid
             )
-        wait_ev: threading.Event | None = None
-        start_capture = False
-        with _LOCK:
-            existing = _INFLIGHT.get(uid)
-            if existing is not None:
-                wait_ev = existing
-            else:
-                wait_ev = threading.Event()
-                _INFLIGHT[uid] = wait_ev
-                start_capture = True
-        if not start_capture and wait_ev is not None:
-            wait_ev.wait(timeout=max(90.0, float(duration) + 60.0))
-            hit = _shared_get(uid)
-            if hit is not None:
-                return CapturedPreview(
-                    path=hit.path, data=hit.data, twitch_user_id=uid
-                )
-            return None
+    wait_ev: threading.Event | None = None
+    start_capture = False
+    with _LOCK:
+        existing = _INFLIGHT.get(uid)
+        if existing is not None:
+            wait_ev = existing
+        else:
+            wait_ev = threading.Event()
+            _INFLIGHT[uid] = wait_ev
+            start_capture = True
+    if not start_capture and wait_ev is not None:
+        wait_ev.wait(timeout=_capture_wait_timeout(duration))
+        hit = _shared_get(uid)
+        if hit is not None:
+            return CapturedPreview(
+                path=hit.path, data=hit.data, twitch_user_id=uid
+            )
+        return None
     dur = max(5.0, min(60.0, float(duration)))
     out_dir = preview_dir()
     try:
@@ -297,8 +301,13 @@ def capture_live_preview_mp4(
         _shared_put(uid, out_path, data)
         return CapturedPreview(path=out_path, data=data, twitch_user_id=uid)
     finally:
-        if not force:
-            _finish_inflight(uid)
+        _finish_inflight(uid)
+
+
+def _capture_wait_timeout(duration: float) -> float:
+    """Cover record + two re-encode passes, plus a wait behind another encode."""
+    dur = max(5.0, min(60.0, float(duration)))
+    return dur + 90.0 + (_REENCODE_TIMEOUT_SEC * 2.0) + 90.0
 
 
 def _finish_inflight(uid: str) -> None:
@@ -329,7 +338,11 @@ def forget_and_unlink(path: Path | str | None) -> None:
 
 
 def invalidate_shared(twitch_user_id: str) -> None:
-    """Drop shared cache for a streamer (next capture is forced fresh)."""
+    """Drop shared cache for a streamer (next capture is forced fresh).
+
+    Leave an in-flight capture registered so a concurrent refresh waits for it
+    instead of starting a second record/encode of the same streamer.
+    """
     uid = str(twitch_user_id or "").strip()
     if not uid:
         return
@@ -337,9 +350,6 @@ def invalidate_shared(twitch_user_id: str) -> None:
         old = _SHARED.pop(uid, None)
         if old is not None:
             _PENDING.pop(str(old.path.resolve()), None)
-        ev = _INFLIGHT.pop(uid, None)
-    if ev is not None:
-        ev.set()
     if old is not None:
         _safe_unlink(old.path)
 
@@ -571,65 +581,66 @@ def _ffmpeg_reencode_light(src: Path, dest: Path, *, duration: float) -> bool:
     # 0.88 leaves room for the VBV burst so a 30 s clip lands under _MAX_BYTES
     # on the first pass instead of falling back to a lower bitrate.
     budget_kbps = max(900, int((_MAX_BYTES * 0.88 * 8) / dur / 1000))
-    for maxrate_kbps in (budget_kbps, max(700, budget_kbps * 6 // 10)):
-        cmd = [
-            "ffmpeg",
-            "-y",
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-i",
-            str(src),
-            "-map",
-            "0:v:0",
-            "-an",
-            "-c:v",
-            "libx264",
-            "-pix_fmt",
-            "yuv420p",
-            "-profile:v",
-            "high",
-            "-level",
-            "3.1",
-            "-preset",
-            _REENCODE_PRESET,
-            "-threads",
-            "1",
-            "-crf",
-            "22",
-            "-maxrate",
-            f"{maxrate_kbps}k",
-            "-bufsize",
-            f"{maxrate_kbps}k",
-            "-vf",
-            f"fps=30,scale=w='min({_ANIM_MAX_WIDTH},iw)':h=-2:flags=lanczos",
-            "-g",
-            "60",
-            "-movflags",
-            "+faststart",
-            str(dest),
-        ]
-        try:
-            proc = _run_killable(cmd, timeout=_REENCODE_TIMEOUT_SEC)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            logger.warning("ffmpeg light re-encode failed: %s", exc)
-            return False
-        if proc.returncode != 0 or not dest.is_file() or dest.stat().st_size <= 0:
-            err = (proc.stderr or "")[:400]
-            logger.warning(
-                "ffmpeg light re-encode failed code=%s: %s", proc.returncode, err
+    with _ENCODE_LOCK:
+        for maxrate_kbps in (budget_kbps, max(700, budget_kbps * 6 // 10)):
+            cmd = [
+                "ffmpeg",
+                "-y",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-i",
+                str(src),
+                "-map",
+                "0:v:0",
+                "-an",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-profile:v",
+                "high",
+                "-level",
+                "3.1",
+                "-preset",
+                _REENCODE_PRESET,
+                "-threads",
+                "1",
+                "-crf",
+                "22",
+                "-maxrate",
+                f"{maxrate_kbps}k",
+                "-bufsize",
+                f"{maxrate_kbps}k",
+                "-vf",
+                f"fps=30,scale=w='min({_ANIM_MAX_WIDTH},iw)':h=-2:flags=lanczos",
+                "-g",
+                "60",
+                "-movflags",
+                "+faststart",
+                str(dest),
+            ]
+            try:
+                proc = _run_killable(cmd, timeout=_REENCODE_TIMEOUT_SEC)
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                logger.warning("ffmpeg light re-encode failed: %s", exc)
+                return False
+            if proc.returncode != 0 or not dest.is_file() or dest.stat().st_size <= 0:
+                err = (proc.stderr or "")[:400]
+                logger.warning(
+                    "ffmpeg light re-encode failed code=%s: %s", proc.returncode, err
+                )
+                return False
+            size = dest.stat().st_size
+            if size <= _MAX_BYTES:
+                return True
+            logger.info(
+                "Stream preview still %s bytes at %sk, retrying lower bitrate",
+                size,
+                maxrate_kbps,
             )
-            return False
-        size = dest.stat().st_size
-        if size <= _MAX_BYTES:
-            return True
-        logger.info(
-            "Stream preview still %s bytes at %sk, retrying lower bitrate",
-            size,
-            maxrate_kbps,
-        )
-        _safe_unlink(dest)
-    return False
+            _safe_unlink(dest)
+        return False
 
 
 def _streamlink_url(login: str) -> str | None:

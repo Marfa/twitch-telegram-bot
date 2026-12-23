@@ -1950,6 +1950,103 @@ def check_core() -> None:
     assert _sc._REENCODE_PRESET in ("superfast", "ultrafast")
     assert _sc._REENCODE_TIMEOUT_SEC <= 90.0
     assert "_REENCODE_TIMEOUT_SEC" in _renc_src
+    assert "_ENCODE_LOCK" in _renc_src
+    # force=True refresh must join the same in-flight capture as the upgrade path.
+    _cap_src = _inspect.getsource(_sc.capture_live_preview_mp4)
+    assert "including force=True" in _cap_src
+    assert _cap_src.count("_INFLIGHT") >= 2
+    assert "if not force:\n            _finish_inflight" not in _cap_src
+    _inv_src = _inspect.getsource(_sc.invalidate_shared)
+    assert "_INFLIGHT" not in _inv_src
+
+    import threading as _threading
+    from unittest.mock import patch as _patch
+
+    _uid = "selfcheck-preview-uid"
+    _login = "aldonxself"
+    _records = {"n": 0}
+    _started = _threading.Event()
+
+    def _fake_record(_login, path, duration=30.0):
+        _records["n"] += 1
+        _started.set()
+        _time.sleep(0.15)
+        Path(path).write_bytes(b"preview-bytes")
+        return True
+
+    with _sc._LOCK:
+        _sc._SHARED.pop(_uid, None)
+        _sc._INFLIGHT.pop(_uid, None)
+    try:
+        with _patch.object(_sc, "video_preview_ready", return_value=True), _patch.object(
+            _sc, "_record_streamlink_pipe", side_effect=_fake_record
+        ), _patch.object(_sc, "_record_hls_copy", return_value=False), _patch.object(
+            _sc, "_mp4_looks_animated", return_value=True
+        ):
+            _out: list = []
+
+            def _run(force: bool) -> None:
+                _out.append(
+                    _sc.capture_live_preview_mp4(
+                        _login, twitch_user_id=_uid, duration=5.0, force=force
+                    )
+                )
+
+            t1 = _threading.Thread(target=_run, args=(False,))
+            t2 = _threading.Thread(target=_run, args=(True,))
+            t1.start()
+            assert _started.wait(timeout=2.0)
+            t2.start()
+            t1.join(timeout=3.0)
+            t2.join(timeout=3.0)
+        assert _records["n"] == 1, _records
+        assert len(_out) == 2 and _out[0] is not None and _out[1] is not None
+        assert _out[0].data == _out[1].data == b"preview-bytes"
+    finally:
+        _sc.purge_for_streamer(_uid)
+
+    _enc_now = {"n": 0, "max": 0}
+    _enc_lock = _threading.Lock()
+
+    def _fake_ffmpeg(cmd, timeout=90.0):
+        dest = Path(cmd[-1])
+        with _enc_lock:
+            _enc_now["n"] += 1
+            _enc_now["max"] = max(_enc_now["max"], _enc_now["n"])
+        _time.sleep(0.1)
+        dest.write_bytes(b"lite")
+        with _enc_lock:
+            _enc_now["n"] -= 1
+        return type("P", (), {"returncode": 0, "stderr": "", "stdout": ""})()
+
+    _src_a = _prev / "preview_selfcheck_enc_a.mp4"
+    _src_b = _prev / "preview_selfcheck_enc_b.mp4"
+    _dst_a = _prev / "preview_selfcheck_enc_a_lite.mp4"
+    _dst_b = _prev / "preview_selfcheck_enc_b_lite.mp4"
+    _src_a.write_bytes(b"a")
+    _src_b.write_bytes(b"b")
+    try:
+        with _patch.object(_sc, "_run_killable", side_effect=_fake_ffmpeg):
+            ea = _threading.Thread(
+                target=_sc._ffmpeg_reencode_light,
+                args=(_src_a, _dst_a),
+                kwargs={"duration": 5.0},
+            )
+            eb = _threading.Thread(
+                target=_sc._ffmpeg_reencode_light,
+                args=(_src_b, _dst_b),
+                kwargs={"duration": 5.0},
+            )
+            ea.start()
+            eb.start()
+            ea.join(timeout=3.0)
+            eb.join(timeout=3.0)
+        assert _enc_now["max"] == 1, _enc_now
+        assert _dst_a.is_file() and _dst_b.is_file()
+    finally:
+        for _p in (_src_a, _src_b, _dst_a, _dst_b):
+            if _p.exists():
+                _p.unlink()
     # After a refresh capture, shared cache must remain for later first-sends.
     assert _inspect.getsource(refresh_live_stream_previews).count(
         "invalidate_shared"

@@ -505,6 +505,74 @@ def check_tiktok_429_backoff() -> None:
     ms.reset_tiktok_backoff_for_tests()
 
 
+def check_tiktok_403_backoff() -> None:
+    """A TikTok 403 pauses every channel and logs one warning per pause."""
+    import logging
+    from unittest.mock import patch
+
+    import multistream as ms
+
+    class _Resp:
+        def __init__(self, status_code, payload=None):
+            self.status_code = status_code
+            self._payload = payload or {}
+
+        def json(self):
+            return self._payload
+
+    class _Session:
+        def __init__(self, responses):
+            self.responses = list(responses)
+            self.calls = 0
+
+        def get(self, *args, **kwargs):
+            self.calls += 1
+            return self.responses.pop(0)
+
+    records: list[logging.LogRecord] = []
+
+    class _Capture(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            records.append(record)
+
+    live = {"data": {"liveRoom": {"status": 2}}}
+    handler = _Capture(level=logging.WARNING)
+    ms.logger.addHandler(handler)
+    ms.reset_tiktok_backoff_for_tests()
+    fake = _Session([_Resp(403), _Resp(200, live)])
+    try:
+        with patch("multistream._SESSION", fake):
+            raised = False
+            try:
+                ms._tiktok_online("lymantiktok")
+            except ms.TikTokRateLimited:
+                raised = True
+            assert raised
+            assert fake.calls == 1
+            raised = False
+            try:
+                ms._tiktok_online("samuraikovlive")
+            except ms.TikTokRateLimited as exc:
+                raised = True
+                assert "403" in str(exc)
+            assert raised
+            assert fake.calls == 1, "403 pause must skip the next TikTok channel"
+            warns = [
+                r
+                for r in records
+                if r.levelno == logging.WARNING and "403" in r.getMessage()
+            ]
+            assert len(warns) == 1, [r.getMessage() for r in warns]
+            assert ms._TIKTOK_403_PAUSE_SEC >= 300.0
+            assert ms._tiktok_pause_until > 0.0
+            ms._tiktok_pause_until = 0.0
+            assert ms._tiktok_online("lymantiktok") is True
+            assert fake.calls == 2
+    finally:
+        ms.logger.removeHandler(handler)
+        ms.reset_tiktok_backoff_for_tests()
+
+
 def check_youtube_test_alert_uses_past_broadcast() -> None:
     """Offline YouTube test alert uses the newest past broadcast, not a later short."""
     from types import SimpleNamespace
