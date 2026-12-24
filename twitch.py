@@ -190,6 +190,32 @@ def is_dynamic_alert_image(image_file_id: str | None) -> bool:
     )
 
 
+# Prefix so a custom GIF/animation file_id is not sent later as send_photo.
+CUSTOM_ANIMATION_IMAGE_PREFIX = "anim:"
+
+
+def custom_animation_image_id(file_id: str) -> str:
+    return f"{CUSTOM_ANIMATION_IMAGE_PREFIX}{file_id}"
+
+
+def is_custom_animation_image(image_file_id: str | None) -> bool:
+    fid = image_file_id or ""
+    return fid.startswith(CUSTOM_ANIMATION_IMAGE_PREFIX) and len(fid) > len(
+        CUSTOM_ANIMATION_IMAGE_PREFIX
+    )
+
+
+def telegram_media_file_id(image_file_id: str | None) -> str | None:
+    """Telegram file_id for get_file / send_*; strips the custom-animation prefix."""
+    fid = (image_file_id or "").strip()
+    if not fid:
+        return None
+    if fid.startswith(CUSTOM_ANIMATION_IMAGE_PREFIX):
+        raw = fid[len(CUSTOM_ANIMATION_IMAGE_PREFIX) :].strip()
+        return raw or None
+    return fid
+
+
 def game_cover_fallback_photo_bytes() -> bytes | None:
     """JPEG bytes for Twitch's empty-category box-art placeholder, or None if missing."""
     global _GAME_COVER_FALLBACK_JPEG
@@ -375,7 +401,7 @@ def resolve_sub_image_photo(
     if is_ai_game_cover_image(fid):
         # Generated at send time via BotHub — not a URL/file_id.
         return None
-    return fid
+    return telegram_media_file_id(fid)
 
 
 _RATE_LIMIT_MAX_RETRIES = 4

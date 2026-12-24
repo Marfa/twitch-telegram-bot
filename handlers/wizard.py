@@ -7,10 +7,11 @@ import re
 import secrets
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from io import BytesIO
 from typing import Any
 
 import requests
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Update
 from telegram.constants import ChatMemberStatus, ChatType, ParseMode
 from telegram.error import BadRequest, Forbidden
 from telegram.ext import ContextTypes, ConversationHandler
@@ -107,6 +108,7 @@ from twitch import (
     TwitchClient,
     find_placeholder_typos,
     fix_placeholder_typos,
+    custom_animation_image_id,
     is_ai_game_cover_image,
     is_dynamic_alert_image,
     is_game_cover_image,
@@ -5252,14 +5254,77 @@ async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     _set_wizard_back(context, _wz()["IMAGE_UPLOAD"])
     return _wz()["IMAGE_UPLOAD"]
 
+def _is_gif_document(document) -> bool:
+    if document is None:
+        return False
+    mime = str(getattr(document, "mime_type", "") or "").lower()
+    name = str(getattr(document, "file_name", "") or "").lower()
+    return mime == "image/gif" or name.endswith(".gif")
+
+
+def stored_cover_file_id_from_message(message) -> str | None:
+    """Photo file_id, or prefixed animation file_id. GIF documents need re-upload."""
+    photo = getattr(message, "photo", None)
+    if photo:
+        return photo[-1].file_id
+    anim = getattr(message, "animation", None)
+    file_id = getattr(anim, "file_id", None) if anim is not None else None
+    if file_id:
+        return custom_animation_image_id(str(file_id))
+    return None
+
+
+async def _animation_file_id_from_gif_document(
+    bot, chat_id: int, document
+) -> str | None:
+    """Re-upload a GIF sent as a file so later alerts can send_animation by file_id."""
+    from bot_helpers import delete_chat_message
+
+    try:
+        tg_file = await bot.get_file(document.file_id)
+        data = bytes(await tg_file.download_as_bytearray())
+    except Exception:
+        logger.exception("custom cover GIF download failed")
+        return None
+    if not data:
+        return None
+    filename = str(getattr(document, "file_name", "") or "cover.gif")
+    try:
+        sent = await bot.send_animation(
+            chat_id,
+            animation=InputFile(BytesIO(data), filename=filename),
+            disable_notification=True,
+        )
+    except Exception:
+        logger.exception("custom cover GIF re-upload failed")
+        return None
+    anim = getattr(sent, "animation", None)
+    file_id = getattr(anim, "file_id", None) if anim is not None else None
+    try:
+        await delete_chat_message(
+            bot, chat_id, sent.message_id, kind="bot_own"
+        )
+    except Exception:
+        logger.warning("custom cover GIF preview delete failed", exc_info=True)
+    return str(file_id) if file_id else None
+
+
 async def receive_image_upload(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     lang = _user_lang(context, update.effective_user.id)
     message = update.effective_message
-    photo = message.photo
-    if not photo:
+    stored = stored_cover_file_id_from_message(message)
+    if not stored:
+        document = getattr(message, "document", None)
+        if _is_gif_document(document):
+            raw = await _animation_file_id_from_gif_document(
+                context.bot, message.chat_id, document
+            )
+            if raw:
+                stored = custom_animation_image_id(raw)
+    if not stored:
         await message.reply_text(t("image_need_photo", lang))
         return _wz()["IMAGE_UPLOAD"]
-    context.user_data["image_file_id"] = photo[-1].file_id
+    context.user_data["image_file_id"] = stored
     await message.reply_text(
         t("image_position_prompt", lang),
         reply_markup=image_position_keyboard(lang),

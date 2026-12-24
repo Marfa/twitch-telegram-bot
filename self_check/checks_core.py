@@ -1622,9 +1622,12 @@ def check_core() -> None:
         box_art_cdn_url,
         format_box_art_url,
         format_stream_thumbnail_url,
+        custom_animation_image_id,
         is_ai_game_cover_image,
+        is_custom_animation_image,
         is_dynamic_alert_image,
         is_game_cover_image,
+        telegram_media_file_id,
         is_stream_preview_image,
         is_stream_video_preview_image,
         is_stream_file_video_preview_image,
@@ -1657,6 +1660,12 @@ def check_core() -> None:
     assert is_dynamic_alert_image(GAME_COVER_IMAGE_ID)
     assert is_dynamic_alert_image(AI_GAME_COVER_IMAGE_ID)
     assert not is_dynamic_alert_image("AgAC_test")
+    gif_id = custom_animation_image_id("CgAC_gif")
+    assert is_custom_animation_image(gif_id)
+    assert not is_custom_animation_image("AgAC_test")
+    assert not is_dynamic_alert_image(gif_id)
+    assert telegram_media_file_id(gif_id) == "CgAC_gif"
+    assert telegram_media_file_id("AgAC_test") == "AgAC_test"
     assert template_has_game_placeholder("{username} {game}")
     assert template_has_game_placeholder("{game_igdb}")
     assert template_has_game_placeholder("{game_steam}")
@@ -2257,6 +2266,8 @@ def check_core() -> None:
     assert "poll_ai_clips_auto" in _bot_build
     assert 'name="purge_expired_clip_compilations"' in _bot_build
     assert "purge_expired_clip_compilations" in _bot_build
+    assert "filters.ANIMATION" in _bot_build
+    assert "filters.Document.GIF" in _bot_build
     # Edit image: checkbox toggles memory only; Apply/Skip/Delete persist.
     from handlers.wizard import receive_image_ask as _recv_image_ask
 
@@ -2504,6 +2515,50 @@ def check_core() -> None:
         )
         == "AgAC_custom"
     )
+    assert (
+        resolve_sub_image_photo(
+            type("S", (), {"image_file_id": gif_id})(),
+            None,
+            None,
+        )
+        == "CgAC_gif"
+    )
+    from handlers.wizard import stored_cover_file_id_from_message
+    from types import SimpleNamespace as _NS
+
+    assert (
+        stored_cover_file_id_from_message(
+            _NS(photo=[_NS(file_id="AgAC_p")], animation=None)
+        )
+        == "AgAC_p"
+    )
+    assert stored_cover_file_id_from_message(
+        _NS(photo=None, animation=_NS(file_id="CgAC_gif"))
+    ) == gif_id
+
+    async def _custom_gif_sends_animation() -> None:
+        from unittest.mock import AsyncMock, MagicMock
+
+        from handlers.delivery import _deliver_alert_content_plain
+
+        bot = AsyncMock()
+        bot.send_animation = AsyncMock(return_value=MagicMock(message_id=7))
+        bot.send_photo = AsyncMock()
+        msg = await _deliver_alert_content_plain(
+            bot,
+            chat_id=1,
+            text="live",
+            image_file_id=gif_id,
+            image_position="before",
+        )
+        assert msg.message_id == 7
+        bot.send_animation.assert_awaited()
+        assert bot.send_animation.await_args.kwargs["animation"] == "CgAC_gif"
+        bot.send_photo.assert_not_awaited()
+
+    import asyncio as _asyncio_gif
+
+    _asyncio_gif.run(_custom_gif_sends_animation())
 
     cleaned = strip_name_mentions_and_commands(
         "hi @shroud !drop @notarealuser123xx", _FakeTwitch()

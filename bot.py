@@ -4664,7 +4664,13 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             IMAGE_UPLOAD: [
                 _wiz_cancel,
                 _wiz_back,
-                MessageHandler(filters.PHOTO, receive_image_upload),
+                MessageHandler(
+                    filters.PHOTO
+                    | filters.ANIMATION
+                    | filters.Document.GIF
+                    | filters.Document.FileExtension("gif"),
+                    receive_image_upload,
+                ),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_image_upload),
             ],
             IMAGE_POSITION: [

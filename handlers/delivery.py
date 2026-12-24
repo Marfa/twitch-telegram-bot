@@ -25,11 +25,13 @@ from twitch import (
     fix_placeholder_typos,
     game_cover_fallback_photo_bytes,
     is_ai_game_cover_image,
+    is_custom_animation_image,
     is_dynamic_alert_image,
     is_game_cover_image,
     is_stream_file_video_preview_image,
     is_stream_capture_preview_image,
     resolve_sub_image_photo,
+    telegram_media_file_id,
     strip_code_around_links,
 )
 
@@ -211,10 +213,20 @@ async def _deliver_alert_content_plain(
     if parse_mode:
         parse_kwargs["parse_mode"] = parse_mode
 
+    animation_file_id = None
     file_id = image_file_id
+    if is_custom_animation_image(file_id):
+        animation_file_id = telegram_media_file_id(file_id)
+        file_id = None
     position = (image_position or "").strip()
     has_media = bool(
-        (file_id or photo_bytes or animation_bytes or video_bytes)
+        (
+            file_id
+            or photo_bytes
+            or animation_bytes
+            or animation_file_id
+            or video_bytes
+        )
         and position in ("before", "after")
     )
     # Image posts always disable link preview (caption has no separate preview toggle).
@@ -247,6 +259,12 @@ async def _deliver_alert_content_plain(
         )
 
     async def _animation(**anim_kwargs):
+        if animation_file_id:
+            return await bot.send_animation(
+                chat_id=chat_id,
+                animation=animation_file_id,
+                **anim_kwargs,
+            )
         # Muted H.264 MP4 as Animation — Telegram autoplays inline (no sound).
         return await bot.send_animation(
             chat_id=chat_id,
@@ -270,7 +288,7 @@ async def _deliver_alert_content_plain(
         )
 
     async def _send_media(**media_kwargs):
-        if animation_bytes:
+        if animation_bytes or animation_file_id:
             return await _animation(**media_kwargs)
         if video_bytes:
             return await _video(**media_kwargs)
@@ -1842,7 +1860,11 @@ async def _send_discord_notification(
         try:
             tg_file = await bot.get_file(image_photo)
             file_bytes = bytes(await tg_file.download_as_bytearray())
-            filename = "image.jpg"
+            filename = (
+                "cover.gif"
+                if is_custom_animation_image(sub.image_file_id)
+                else "image.jpg"
+            )
         except Exception:
             logger.exception(
                 "Failed to download Telegram file for Discord sub %s", sub.id
@@ -3035,6 +3057,7 @@ async def _send_notification_inner(
     captured_preview = None
     need_preview_upgrade = False
     prefer_media_id = False
+    custom_anim = False
     from twitch import template_uses_html
 
     if parse_mode is None:
@@ -3171,11 +3194,16 @@ async def _send_notification_inner(
                 sub.image_file_id,
             )
         prefer_media_id = is_dynamic_alert_image(sub.image_file_id)
+        custom_anim = is_custom_animation_image(sub.image_file_id)
+        if custom_anim and not image_photo:
+            image_photo = telegram_media_file_id(sub.image_file_id)
         _media_kwargs = dict(
             image_file_id=(
                 None
                 if (photo_bytes or animation_bytes or video_bytes)
-                else image_photo
+                else (
+                    sub.image_file_id if custom_anim else image_photo
+                )
             ),
             image_position=image_position,
             photo_bytes=photo_bytes,
@@ -3211,7 +3239,9 @@ async def _send_notification_inner(
                 image_file_id=(
                     None
                     if (photo_bytes or animation_bytes or video_bytes)
-                    else image_photo
+                    else (
+                        sub.image_file_id if custom_anim else image_photo
+                    )
                 ),
                 image_position=image_position,
                 photo_bytes=photo_bytes,
