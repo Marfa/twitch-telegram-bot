@@ -460,6 +460,14 @@ class Database(Protocol):
 
     def clear_manual_alert_request(self, owner_id: int) -> None: ...
 
+    def save_manual_alert_text(
+        self,
+        sub_id: int,
+        owner_id: int,
+        text: str,
+        stream_id: str = "",
+    ) -> None: ...
+
     def pause_delivery_for_chat(self, chat_id: int) -> int: ...
 
     def pause_delivery_for_subscription(self, sub_id: int) -> bool: ...

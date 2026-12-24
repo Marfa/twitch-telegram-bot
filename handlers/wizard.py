@@ -373,6 +373,13 @@ def _render_sub_template(
             except Exception:
                 locale = DEFAULT_LOCALE
     template = sub.message_template or ""
+    from handlers.manual_alerts import active_manual_template
+
+    manual = active_manual_template(
+        sub, str((stream or {}).get("id") or "")
+    )
+    if manual:
+        template = manual
     if bool(getattr(sub, "notify_on_end", False)) and bool(
         getattr(sub, "end_stream_stats", False)
     ):

@@ -61,7 +61,11 @@ def rgg_active_subscriptions(
                 continue
             if not _telegram_dest(sub):
                 continue
-            template = sub.message_template or ""
+            from handlers.manual_alerts import active_manual_template
+
+            template = active_manual_template(
+                sub, str(stream.get("id") or "")
+            ) or (sub.message_template or "")
             if not rgg.template_has_rgg_placeholder(template):
                 continue
             title = str(stream.get("title") or "")
@@ -389,7 +393,12 @@ async def refresh_rgg_alert_message(
     prev = cache.get(int(sub.id))
     if prev == text:
         return False
-    parse_mode = ParseMode.HTML if template_uses_html(sub.message_template or "") else None
+    from handlers.manual_alerts import active_manual_template
+
+    caption_template = active_manual_template(
+        sub, str(stream.get("id") or "")
+    ) or (sub.message_template or "")
+    parse_mode = ParseMode.HTML if template_uses_html(caption_template) else None
     has_media = bool(getattr(sub, "image_file_id", None))
     try:
         if has_media:

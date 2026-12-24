@@ -2293,6 +2293,56 @@ def check_core() -> None:
     )
     assert "Just Chatting" in _cap_text and "Hi" in _cap_text
     assert _cap_above is False
+    from handlers.manual_alerts import (
+        active_manual_template,
+        manual_alert_should_ask,
+    )
+
+    _manual_cap = type(
+        "S",
+        (),
+        {
+            "message_template": "",
+            "manual_template": True,
+            "manual_alert_text": "ручной текст стрима",
+            "manual_alert_stream_id": "3175",
+            "twitch_username": "kawaiiichka",
+            "image_position": "before",
+            "owner_id": 1,
+            "strip_name_mentions": False,
+            "multistream_channels": "[]",
+            "notify_on_live": True,
+            "schedule_reminder_minutes": 0,
+        },
+    )()
+    _manual_text, _manual_pm, _manual_above = _preview_caption(
+        _manual_cap,
+        {
+            "id": "3175",
+            "user_login": "kawaiiichka",
+            "game_name": "Art",
+            "title": "Draw",
+        },
+        twitch=None,
+    )
+    assert _manual_text == "ручной текст стрима"
+    assert _manual_pm is None
+    assert active_manual_template(_manual_cap, "other") == ""
+    assert manual_alert_should_ask(_manual_cap, "live")
+    assert not manual_alert_should_ask(_manual_cap, "category")
+    assert not manual_alert_should_ask(_manual_cap, "live", is_repeat=True)
+    from db import open_database as _open_manual_db
+
+    _from_db = _open_manual_db(Path(tempfile.mkdtemp()) / "manual_keep.db")
+    _from_db.upsert_user(42)
+    _sid = _from_db.add_subscription(
+        42, "kawaiiichka", "1398", "", "dm", 42, None, manual_template=True
+    )
+    _from_db.save_manual_alert_text(_sid, 42, "держится весь стрим", "3175")
+    _kept = _from_db.get_subscription(_sid, 42)
+    assert _kept is not None
+    assert active_manual_template(_kept, "3175") == "держится весь стрим"
+    assert active_manual_template(_kept, "9999") == ""
     _f3 = _prev / "preview_selfcheck_stale.mp4"
     _f3.write_bytes(b"c")
     assert purge_stale_on_startup() >= 1

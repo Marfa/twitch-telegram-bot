@@ -645,6 +645,10 @@ class Subscription:
     # Message text and image were composed by hand ("Ручной шаблон"); the
     # cover-step editor is locked while this is on.
     manual_template: bool = False
+    # Hand-written template for the current stream. Empty until the owner replies.
+    manual_alert_text: str = ""
+    # Stream id that manual_alert_text belongs to. Empty until a live stream binds it.
+    manual_alert_stream_id: str = ""
     # Stream-end recap block is appended to the template / manual alert.
     end_stream_stats: bool = False
     # Row creation time as stored by the DB (UTC).
@@ -973,6 +977,8 @@ def subscription_from_cart_snapshot(
         disable_link_preview=bool(p.get("disable_link_preview")),
         disable_notification=bool(p.get("disable_notification")),
         manual_template=bool(p.get("manual_template")),
+        manual_alert_text=str(p.get("manual_alert_text") or ""),
+        manual_alert_stream_id=str(p.get("manual_alert_stream_id") or ""),
         end_stream_stats=bool(p.get("end_stream_stats")),
         strip_name_mentions=bool(p.get("strip_name_mentions")),
         attach_chat_button=bool(p.get("attach_chat_button")),
@@ -1940,6 +1946,12 @@ def _row_to_sub(row: Any) -> Subscription:
         manual_template=bool(row["manual_template"])
         if "manual_template" in keys
         else False,
+        manual_alert_text=str(row["manual_alert_text"] or "")
+        if "manual_alert_text" in keys
+        else "",
+        manual_alert_stream_id=str(row["manual_alert_stream_id"] or "")
+        if "manual_alert_stream_id" in keys
+        else "",
         end_stream_stats=bool(row["end_stream_stats"])
         if "end_stream_stats" in keys
         else False,

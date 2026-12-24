@@ -311,6 +311,18 @@ class PostgresDatabase:
             cur.execute(
                 """
                 ALTER TABLE subscriptions
+                ADD COLUMN IF NOT EXISTS manual_alert_text TEXT NOT NULL DEFAULT ''
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE subscriptions
+                ADD COLUMN IF NOT EXISTS manual_alert_stream_id TEXT NOT NULL DEFAULT ''
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE subscriptions
                 ADD COLUMN IF NOT EXISTS end_stream_stats BOOLEAN NOT NULL DEFAULT FALSE
                 """
             )
@@ -5212,6 +5224,25 @@ owner_id, twitch_username, twitch_user_id,
             cur.execute(
                 "DELETE FROM manual_alert_requests WHERE owner_id = %s",
                 (int(owner_id),),
+            )
+
+    def save_manual_alert_text(
+        self,
+        sub_id: int,
+        owner_id: int,
+        text: str,
+        stream_id: str = "",
+    ) -> None:
+        """Keep the hand-written template for this stream until a new stream id replaces it."""
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                UPDATE subscriptions
+                SET manual_alert_text = %s, manual_alert_stream_id = %s
+                WHERE id = %s AND owner_id = %s
+                """,
+                (str(text or ""), str(stream_id or ""), int(sub_id), int(owner_id)),
             )
 
     def pause_delivery_for_chat(self, chat_id: int) -> int:

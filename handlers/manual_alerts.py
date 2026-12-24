@@ -1,9 +1,10 @@
-"""«Ручной шаблон»: ask the owner for the alert text right before publishing.
+"""«Ручной шаблон»: ask the owner for the alert text before the stream starts.
 
-When a subscription has the checkbox on, every final alert pauses: the bot DMs
-the owner asking for the message text (placeholders, optional photo) and only
-then delivers the alert with exactly that text. The setup "send test alert"
-button follows the same path.
+When a subscription has the checkbox on, the bot DMs the owner once before the
+stream-start alert (or the schedule reminder, when that fires first). The reply
+stays the alert text for the whole stream: preview refresh, repeats, and later
+alerts of the same stream reuse it and do not ask again. The setup "send test
+alert" button still asks every time and does not replace the stream text.
 """
 from __future__ import annotations
 
@@ -29,12 +30,62 @@ from twitch import render_template, template_uses_html
 logger = logging.getLogger(__name__)
 
 # Alert kinds that stream subscriptions can use with a hand-written template.
-MANUAL_ALERT_TYPES = frozenset({"live", "end", "category", "upcoming"})
+# ``schedule`` is the pre-stream reminder; it is the ask that happens before start.
+MANUAL_ALERT_TYPES = frozenset({"live", "end", "category", "upcoming", "schedule"})
 
 
 def manual_alert_applies(sub: Subscription, alert_type: str | None) -> bool:
     key = (alert_type or "live").strip().lower() or "live"
     return bool(getattr(sub, "manual_template", False)) and key in MANUAL_ALERT_TYPES
+
+
+def active_manual_template(sub: Subscription, stream_id: str = "") -> str:
+    """Hand-written template that is still active for this stream, else ``""``."""
+    if not bool(getattr(sub, "manual_template", False)):
+        return ""
+    text = str(getattr(sub, "manual_alert_text", "") or "")
+    if not text.strip():
+        return ""
+    saved = str(getattr(sub, "manual_alert_stream_id", "") or "").strip()
+    sid = str(stream_id or "").strip()
+    if saved and sid and saved != sid:
+        return ""
+    return text
+
+
+def bind_manual_alert_stream(db: Database, sub: Subscription, stream_id: str) -> None:
+    """Attach a pre-stream manual template to the stream that just started."""
+    sid = str(stream_id or "").strip()
+    if not sid or not active_manual_template(sub, ""):
+        return
+    if str(getattr(sub, "manual_alert_stream_id", "") or "").strip():
+        return
+    db.save_manual_alert_text(
+        sub.id,
+        sub.owner_id,
+        str(getattr(sub, "manual_alert_text", "") or ""),
+        sid,
+    )
+
+
+def manual_alert_should_ask(
+    sub: Subscription,
+    alert_type: str | None,
+    *,
+    is_repeat: bool = False,
+) -> bool:
+    """Ask only before the stream starts, or once for category/end-only alerts."""
+    if is_repeat or not manual_alert_applies(sub, alert_type):
+        return False
+    key = (alert_type or "live").strip().lower() or "live"
+    if key in ("live", "upcoming", "schedule"):
+        return True
+    # Category / end ask here only when this subscription has no start alert.
+    if bool(getattr(sub, "notify_on_live", False)):
+        return False
+    if int(getattr(sub, "schedule_reminder_minutes", 0) or 0) > 0:
+        return False
+    return key in ("category", "end")
 
 
 async def request_manual_alert_text(
@@ -108,6 +159,13 @@ async def receive_manual_alert_text(
 
     template = message_text_for_template(message)
     alert_kind = str(pending.get("alert_type") or "live")
+    if not pending.get("is_test"):
+        db.save_manual_alert_text(
+            sub.id,
+            owner_id,
+            template,
+            str(pending.get("event_key") or ""),
+        )
     if alert_kind == "end" and bool(getattr(sub, "end_stream_stats", False)):
         from end_stream_stats import with_end_stream_stats
 

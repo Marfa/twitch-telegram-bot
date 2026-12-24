@@ -1762,6 +1762,11 @@ async def check_streams(context: ContextTypes.DEFAULT_TYPE) -> None:
                 game = stream.get("game_name", "")
                 title = stream.get("title", "")
                 stream_id = str(stream.get("id") or "")
+                from handlers.manual_alerts import bind_manual_alert_stream
+
+                for sub in db.get_enabled_by_twitch_user_id(uid):
+                    if bool(getattr(sub, "manual_template", False)):
+                        bind_manual_alert_stream(db, sub, stream_id)
                 for sub in db.get_enabled_by_twitch_user_id(uid):
                     sub = _sub_for_delivery(db, sub)
                     if is_category_watch_sub(sub):
@@ -2293,6 +2298,11 @@ async def _check_external_live_alerts(
         title = stream.get("title") or ""
         stream_id = str(stream.get("id") or "")
         twitch = context.application.bot_data.get("twitch")
+        from handlers.manual_alerts import bind_manual_alert_stream
+
+        for sub in by_uid.get(uid, []):
+            if bool(getattr(sub, "manual_template", False)):
+                bind_manual_alert_stream(db, sub, stream_id)
         for sub in by_uid.get(uid, []):
             sub = _sub_for_delivery(db, sub)
             if not sub.notify_on_live:

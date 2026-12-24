@@ -194,6 +194,14 @@ class SqliteDatabase:
             conn.execute(
                 "ALTER TABLE subscriptions ADD COLUMN manual_template INTEGER NOT NULL DEFAULT 0"
             )
+        if "manual_alert_text" not in cols:
+            conn.execute(
+                "ALTER TABLE subscriptions ADD COLUMN manual_alert_text TEXT NOT NULL DEFAULT ''"
+            )
+        if "manual_alert_stream_id" not in cols:
+            conn.execute(
+                "ALTER TABLE subscriptions ADD COLUMN manual_alert_stream_id TEXT NOT NULL DEFAULT ''"
+            )
         if "end_stream_stats" not in cols:
             conn.execute(
                 "ALTER TABLE subscriptions ADD COLUMN end_stream_stats INTEGER NOT NULL DEFAULT 0"
@@ -4799,6 +4807,24 @@ owner_id, twitch_username, twitch_user_id,
             conn.execute(
                 "DELETE FROM manual_alert_requests WHERE owner_id = ?",
                 (int(owner_id),),
+            )
+
+    def save_manual_alert_text(
+        self,
+        sub_id: int,
+        owner_id: int,
+        text: str,
+        stream_id: str = "",
+    ) -> None:
+        """Keep the hand-written template for this stream until a new stream id replaces it."""
+        with self._conn() as conn:
+            conn.execute(
+                """
+                UPDATE subscriptions
+                SET manual_alert_text = ?, manual_alert_stream_id = ?
+                WHERE id = ? AND owner_id = ?
+                """,
+                (str(text or ""), str(stream_id or ""), int(sub_id), int(owner_id)),
             )
 
     def pause_delivery_for_chat(self, chat_id: int) -> int:

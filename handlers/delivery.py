@@ -2730,19 +2730,47 @@ async def _send_notification(
     alert_type = str(kwargs.get("alert_type") or "live")
     stream_id = _notification_stream_id(**kwargs)
     test_send = bool(kwargs.get("test_send"))
-    # «Ручной шаблон»: pause the alert and ask the owner for the text in DM.
-    # Resumed sends carry manual_resume=True (their text is already hand-written).
+    # «Ручной шаблон»: ask once before the stream starts. The reply stays
+    # active for the rest of that stream; later sends reuse it.
     if not kwargs.get("manual_resume"):
         from handlers.manual_alerts import (
+            active_manual_template,
             manual_alert_applies,
+            manual_alert_should_ask,
             request_manual_alert_text,
         )
+        from twitch import template_uses_html as _manual_html
 
         if manual_alert_applies(sub, alert_type) and sub.destination_ready():
-            await request_manual_alert_text(
-                bot, db, sub, alert_type, event_key=stream_id
-            )
-            return False
+            saved = "" if test_send else active_manual_template(sub, stream_id)
+            if saved:
+                if kwargs.get("parse_mode") is None:
+                    kwargs["parse_mode"] = (
+                        ParseMode.HTML if _manual_html(saved) else ""
+                    )
+                saved_sid = str(
+                    getattr(sub, "manual_alert_stream_id", "") or ""
+                ).strip()
+                if stream_id and not saved_sid:
+                    db.save_manual_alert_text(
+                        sub.id, sub.owner_id, saved, stream_id
+                    )
+            elif manual_alert_should_ask(
+                sub,
+                alert_type,
+                is_repeat=bool(kwargs.get("is_scheduled_repeat")),
+            ) or test_send:
+                await request_manual_alert_text(
+                    bot,
+                    db,
+                    sub,
+                    alert_type,
+                    is_test=test_send,
+                    event_key=stream_id,
+                )
+                return False
+            else:
+                return False
     # Discord / webhook / Max / VK destinations do not use the Telegram circuit.
     dest = getattr(sub, "dest_type", "") or ""
     if (

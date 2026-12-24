@@ -126,6 +126,11 @@ async def upgrade_placeholder_preview(
         return False
     if not is_stream_capture_preview_image(fresh.image_file_id):
         return False
+    if bool(getattr(fresh, "manual_template", False)):
+        from handlers.manual_alerts import active_manual_template
+
+        if not active_manual_template(fresh, str((stream or {}).get("id") or "")):
+            return False
     login = preview_login_from_stream(stream, fresh)
     uid = str(
         (stream or {}).get("user_id") or getattr(fresh, "twitch_user_id", None) or ""
@@ -453,6 +458,13 @@ async def refresh_live_stream_previews(
                 continue
             if int(sub.id) in skip:
                 continue
+            # A manual alert with no saved text yet must keep the published caption.
+            # editMessageMedia clears the caption when the rebuilt text is empty.
+            if bool(getattr(sub, "manual_template", False)):
+                from handlers.manual_alerts import active_manual_template
+
+                if not active_manual_template(sub, str(stream.get("id") or "")):
+                    continue
             if is_stream_capture_preview_image(sub.image_file_id):
                 if not prem.has_feature_sync(
                     db,
@@ -647,9 +659,12 @@ def _preview_caption(
     )
     if len(text) > 1024:
         text = text[:1020] + "…"
-    parse_mode = (
-        ParseMode.HTML if template_uses_html(sub.message_template or "") else None
-    )
+    from handlers.manual_alerts import active_manual_template
+
+    caption_template = active_manual_template(
+        sub, str(stream.get("id") or "")
+    ) or (sub.message_template or "")
+    parse_mode = ParseMode.HTML if template_uses_html(caption_template) else None
     position = (sub.image_position or "").strip()
     if position not in ("before", "after"):
         position = "before"
