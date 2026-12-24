@@ -53,7 +53,8 @@ if (-not [string]::IsNullOrWhiteSpace($pz)) {
     Write-Host "ok wrote .cursor/mcp-pingzen.headers"
 }
 
-# Grok agent-host does not expand ${workspaceFolder} — use absolute script paths.
+# Grok agent-host does not expand ${workspaceFolder}. Git mcp.json stays
+# repo-relative; rewrite absolute paths for this clone only — do not commit.
 $mcpJson = Join-Path $localDir "mcp.json"
 if (Test-Path $mcpJson) {
     $data = Get-Content -Raw -Path $mcpJson | ConvertFrom-Json

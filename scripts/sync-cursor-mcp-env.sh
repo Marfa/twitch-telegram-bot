@@ -80,7 +80,8 @@ if [[ -n "$pz" && "$pz" != *"missing"* ]]; then
 fi
 
 # Grok agent-host does NOT expand ${workspaceFolder} (literal path → -32000).
-# Rewrite stdio script paths / VPS_SSH_KEY to absolute paths for this clone.
+# Git mcp.json stays repo-relative (scripts/…, .ssh/artalk_vps). Rewrite to
+# absolute paths for this clone only — do not commit the rewritten file.
 if [[ -f .cursor/mcp.json ]] && command -v python3 >/dev/null 2>&1; then
   ROOT_JSON="$ROOT" python3 <<'PY'
 import json, os

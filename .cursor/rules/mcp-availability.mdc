@@ -11,7 +11,7 @@ alwaysApply: true
 |--------|---------------------|------|------|
 | Project `.cursor/mcp.json` → `posthog` | `project-*-posthog` | Cursor OAuth | analytics, errors, insights |
 | Project `.cursor/mcp.json` → `viaduct` | `project-*-viaduct` / `c4_*` | `VIADUCT_MCP_TOKEN` via sync | C4 architecture model |
-| Project `.cursor/mcp.json` → `pingzen-local` | `project-*-pingzen-local` | sync → headers + **absolute** `python3 …/mcp_pingzen_stdio.py` (Grok does not expand `${workspaceFolder}`) | monitors, maintenance windows |
+| Project `.cursor/mcp.json` → `pingzen-local` | `project-*-pingzen-local` | git: repo-relative `scripts/mcp_pingzen_stdio.py`; sync writes **absolute** path for this clone (Grok does not expand `${workspaceFolder}`) | monitors, maintenance windows |
 | Project `.cursor/mcp.json` → `vps-db` | `project-*-vps-db` / `run_sql` | gitignored SSH key | **live VPS Postgres SoR** |
 | Project `.cursor/mcp.json` → `aiven` | `project-*-aiven` | Cursor OAuth | cold DR reads only |
 | Project `.cursor/mcp.json` → `polylane` | `project-*-polylane` | Cursor OAuth (new Polylane account) | prod Issues, PR impact |
@@ -37,7 +37,7 @@ Login LaunchAgent (`com.themarfa.cursor-mcp-env`) re-runs sync at login so Dock-
 ## Do not (multi-device pain)
 
 - Paste `pz_…` / Viaduct tokens into `~/.cursor/mcp.json` or vendor «Add to Cursor» when that writes **plaintext** per machine.
-- Put PingZen on Cursor **HTTP** or leave `${workspaceFolder}` in stdio `args` — Grok agent-host does **not** expand it (`daemon-cwd/${workspaceFolder}/…` → **-32000 Connection closed**). Use **absolute** script paths (sync rewrites them).
+- Put PingZen on Cursor **HTTP** or leave `${workspaceFolder}` in stdio `args` — Grok agent-host does **not** expand it (`daemon-cwd/${workspaceFolder}/…` → **-32000 Connection closed**). Git keeps repo-relative `scripts/…`; sync rewrites **absolute** paths on each PC. Do **not** commit clone-specific `/Users/…` or `C:\…` paths.
 - Click PingZen **OAuth / Authenticate / mcp_auth** — `/register` **405**. Skip Auth.
 - Put `?include_tags=…` on a PingZen URL — drops tools / confuses discovery.
 - Use **stdio mcp-remote** for PingZen — hangs on OAuth discovery (**-32000**).

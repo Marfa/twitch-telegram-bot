@@ -12,7 +12,7 @@
     "pingzen-local": {
       "command": "python3",
       "args": [
-        "/Users/konstantiedokucaev/IdeaProjects/twitch telegram/scripts/mcp_pingzen_stdio.py"
+        "scripts/mcp_pingzen_stdio.py"
       ]
     },
     "aiven": {
@@ -30,16 +30,16 @@
     "infisical": {
       "command": "python3",
       "args": [
-        "/Users/konstantiedokucaev/IdeaProjects/twitch telegram/scripts/mcp_infisical_stdio.py"
+        "scripts/mcp_infisical_stdio.py"
       ]
     },
     "vps-db": {
       "command": "python3",
       "args": [
-        "/Users/konstantiedokucaev/IdeaProjects/twitch telegram/scripts/mcp_vps_db.py"
+        "scripts/mcp_vps_db.py"
       ],
       "env": {
-        "VPS_SSH_KEY": "/Users/konstantiedokucaev/IdeaProjects/twitch telegram/.ssh/artalk_vps"
+        "VPS_SSH_KEY": ".ssh/artalk_vps"
       }
     }
   }

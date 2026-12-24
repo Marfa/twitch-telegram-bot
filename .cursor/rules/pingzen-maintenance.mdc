@@ -6,7 +6,7 @@ alwaysApply: true
 # PingZen Maintenance Windows
 
 Status page: https://pingzen.dev/status/twitchbot 
-MCP: project server **`pingzen-local`** — stdio `python3` + **absolute** path to `scripts/mcp_pingzen_stdio.py` (Grok agent-host does **not** expand `${workspaceFolder}` → `-32000 Connection closed`). Headers via sync. No HTTP/OAuth/`mcp-remote`.
+MCP: project server **`pingzen-local`** — git uses repo-relative `scripts/mcp_pingzen_stdio.py`; sync writes the **absolute** path for this clone (Grok agent-host does **not** expand `${workspaceFolder}` → `-32000 Connection closed`). Headers via sync. No HTTP/OAuth/`mcp-remote`. Do not commit machine-specific paths.
 
 New Mac (same as Viaduct):
 1. `git pull` → Bitwarden unlock / `.env.keys`
