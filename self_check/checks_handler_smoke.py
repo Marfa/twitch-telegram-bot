@@ -2316,6 +2316,84 @@ async def _smoke_delivery_and_helpers(db) -> None:
     plain_kwargs = await _manual_send(html_sub_id, "plain live", "plain live")
     assert not plain_kwargs.get("parse_mode")
 
+    # End-only manual reply fills the recap from the stored end poll snapshot.
+    from handlers.delivery import _stream_dict_from_vod
+    from handlers.manual_alerts import request_manual_alert_text
+    from i18n import format_duration_hm
+
+    end_sub_id = db.add_subscription(
+        man_uid,
+        "marfapr",
+        "tw_manual_end",
+        "{username} ended",
+        "dm",
+        man_uid,
+        None,
+        manual_template=True,
+        end_stream_stats=True,
+        notify_on_live=False,
+        notify_on_end=True,
+    )
+    end_sub = db.get_subscription(end_sub_id, man_uid)
+    vod_standin = _stream_dict_from_vod(
+        {"stream_id": "vod_sid", "created_at": "2026-12-20T10:00:00Z"},
+        login="marfapr",
+    )
+    assert vod_standin.get("viewer_count") == 0
+    application.bot_data["twitch"] = MagicMock()
+
+    async def _manual_end_reply(typed: str) -> str:
+        update = _msg_update(man_uid, typed)
+        update.effective_message.entities = []
+        update.effective_message.caption = None
+        update.effective_message.caption_entities = []
+        update.effective_message.photo = None
+        bot.send_message.reset_mock()
+        with patch(
+            "handlers.delivery.resolve_setup_test_stream",
+            AsyncMock(return_value=dict(vod_standin)),
+        ):
+            try:
+                await receive_manual_alert_text(update, _ctx(application))
+            except ApplicationHandlerStop:
+                pass
+        alert_calls = [
+            str(c.kwargs.get("text") or "")
+            for c in bot.send_message.await_args_list
+            if c.kwargs.get("chat_id") == man_uid
+            and typed in str(c.kwargs.get("text") or "")
+        ]
+        assert alert_calls, bot.send_message.await_args_list
+        return alert_calls[0]
+
+    end_stream = {
+        "id": "end_sid_1",
+        "user_login": "marfapr",
+        "user_name": "marfapr",
+        "game_name": "Chess",
+        "title": "Ended",
+        "started_at": "2026-12-24T10:00:00Z",
+        "ended_at": "2026-12-24T12:05:00Z",
+        "viewer_count": 40,
+        "viewer_peak": 80,
+        "viewer_avg": 25,
+        "access_token": "secret",
+    }
+    await request_manual_alert_text(
+        bot, db, end_sub, "end", event_key="end_sid_1", stream=end_stream
+    )
+    pending_end = db.get_manual_alert_request(man_uid)
+    assert pending_end and "access_token" not in pending_end["stream_snapshot"]
+    end_text = await _manual_end_reply("stream over")
+    for num in ("40", "80", "25", "125", format_duration_hm(125, "ru")):
+        assert num in end_text, end_text
+    assert ": 0" not in end_text, end_text
+
+    # No snapshot: the archive stand-in must not publish viewers 0.
+    db.save_manual_alert_request(man_uid, end_sub_id, "end", event_key="end_sid_2")
+    no_snap_text = await _manual_end_reply("no snapshot end")
+    assert ": 0" not in no_snap_text, no_snap_text
+
 
 async def _smoke_group_chat_replies(db) -> None:
     from bot import cancel

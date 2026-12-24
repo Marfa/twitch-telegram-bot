@@ -2319,6 +2319,7 @@ class PostgresDatabase:
                     alert_type TEXT NOT NULL DEFAULT 'live',
                     is_test BOOLEAN NOT NULL DEFAULT FALSE,
                     event_key TEXT NOT NULL DEFAULT '',
+                    stream_snapshot TEXT NOT NULL DEFAULT '',
                     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 )
                 """
@@ -2327,6 +2328,12 @@ class PostgresDatabase:
                 """
                 ALTER TABLE manual_alert_requests
                 ADD COLUMN IF NOT EXISTS event_key TEXT NOT NULL DEFAULT ''
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE manual_alert_requests
+                ADD COLUMN IF NOT EXISTS stream_snapshot TEXT NOT NULL DEFAULT ''
                 """
             )
             cur.execute(
@@ -5176,6 +5183,7 @@ owner_id, twitch_username, twitch_user_id,
         alert_type: str,
         is_test: bool = False,
         event_key: str = "",
+        stream_snapshot: str = "",
     ) -> bool:
         key = (
             int(owner_id),
@@ -5202,10 +5210,11 @@ owner_id, twitch_username, twitch_user_id,
             cur.execute(
                 """
                 INSERT INTO manual_alert_requests
-                    (owner_id, sub_id, alert_type, is_test, event_key)
-                VALUES (%s, %s, %s, %s, %s)
+                    (owner_id, sub_id, alert_type, is_test, event_key,
+                     stream_snapshot)
+                VALUES (%s, %s, %s, %s, %s, %s)
                 """,
-                key,
+                (*key, str(stream_snapshot or "")),
             )
             return True
 
@@ -5230,6 +5239,9 @@ owner_id, twitch_username, twitch_user_id,
             "alert_type": str(row["alert_type"] or "live"),
             "is_test": bool(row["is_test"]) if "is_test" in keys else False,
             "event_key": str(row["event_key"]) if "event_key" in keys else "",
+            "stream_snapshot": str(row["stream_snapshot"] or "")
+            if "stream_snapshot" in keys
+            else "",
         }
 
     def clear_manual_alert_request(self, owner_id: int) -> None:
