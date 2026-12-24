@@ -2767,6 +2767,7 @@ async def _send_notification(
                     alert_type,
                     is_test=test_send,
                     event_key=stream_id,
+                    stream=kwargs.get("stream"),
                 )
                 return False
             else:
@@ -3446,6 +3447,9 @@ async def _send_notification_inner(
     return True
 
 
+VOD_STANDIN_KEY = "_vod_standin"
+
+
 def _stream_dict_from_vod(
     vod: dict[str, Any],
     *,
@@ -3466,6 +3470,8 @@ def _stream_dict_from_vod(
         "started_at": str(vod.get("created_at") or ""),
         "type": "live",
         "viewer_count": 0,
+        # Archive stand-in: viewer_count is not a real live count.
+        VOD_STANDIN_KEY: True,
     }
 
 

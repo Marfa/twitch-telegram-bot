@@ -9,6 +9,7 @@ alert" button still asks every time and does not replace the stream text.
 from __future__ import annotations
 
 import html
+import json
 import logging
 
 from telegram import Update
@@ -32,6 +33,47 @@ logger = logging.getLogger(__name__)
 # Alert kinds that stream subscriptions can use with a hand-written template.
 # ``schedule`` is the pre-stream reminder; it is the ask that happens before start.
 MANUAL_ALERT_TYPES = frozenset({"live", "end", "category", "upcoming", "schedule"})
+
+# Poll fields kept on a pending end request so the reply renders the real recap.
+_END_SNAPSHOT_KEYS = (
+    "id",
+    "user_login",
+    "user_name",
+    "game_name",
+    "title",
+    "url",
+    "started_at",
+    "ended_at",
+    "viewer_count",
+    "viewer_peak",
+    "viewer_avg",
+)
+
+
+def end_stream_snapshot_json(stream: dict | None) -> str:
+    """Short JSON of the end poll snapshot, or ``""`` when it has no poll fields."""
+    if not isinstance(stream, dict):
+        return ""
+    snap = {
+        k: stream[k]
+        for k in _END_SNAPSHOT_KEYS
+        if stream.get(k) is not None and stream.get(k) != ""
+    }
+    if not snap.get("started_at") and not any(
+        k in snap for k in ("viewer_count", "viewer_peak", "viewer_avg")
+    ):
+        return ""
+    return json.dumps(snap, ensure_ascii=False, default=str)
+
+
+def _load_end_stream_snapshot(raw: str) -> dict | None:
+    if not raw:
+        return None
+    try:
+        snap = json.loads(raw)
+    except ValueError:
+        return None
+    return snap if isinstance(snap, dict) and snap else None
 
 
 def manual_alert_applies(sub: Subscription, alert_type: str | None) -> bool:
@@ -97,14 +139,18 @@ async def request_manual_alert_text(
     is_test: bool = False,
     force: bool = False,
     event_key: str = "",
+    stream: dict | None = None,
 ) -> bool:
     """Store the pending alert and DM the owner asking for the template."""
+    key = (alert_type or "live").strip().lower() or "live"
+    snapshot = end_stream_snapshot_json(stream) if key == "end" and not is_test else ""
     created = db.save_manual_alert_request(
         sub.owner_id,
         sub.id,
         alert_type or "live",
         is_test,
         event_key=str(event_key or ""),
+        stream_snapshot=snapshot,
     )
     if not created and not force:
         # The owner already has this prompt unanswered — do not spam every tick.
@@ -183,23 +229,60 @@ async def receive_manual_alert_text(
         setup_test_alert_type,
     )
 
+    from handlers.delivery import VOD_STANDIN_KEY
+
     twitch = context.application.bot_data.get("twitch")
-    stream = await resolve_setup_test_stream(twitch, sub) if twitch is not None else None
-    username = str(
-        (stream or {}).get("user_login")
-        or (stream or {}).get("user_name")
-        or sub.twitch_username
-        or ""
+    snapshot = (
+        _load_end_stream_snapshot(str(pending.get("stream_snapshot") or ""))
+        if alert_kind == "end" and not pending.get("is_test")
+        else None
     )
-    extra = {
-        "url": str((stream or {}).get("url") or getattr(sub, "stream_url", "") or "")
-    }
+    if snapshot is not None:
+        # End recap comes from the poll snapshot taken when the stream ended.
+        from handlers.notifications import _end_alert_template_args
+
+        stream = snapshot
+        username, game, title, end_extra = _end_alert_template_args(
+            sub, snapshot, lang
+        )
+        extra = dict(end_extra or {})
+        url = str(snapshot.get("url") or getattr(sub, "stream_url", "") or "")
+        if not url and twitch is not None:
+            standin = await resolve_setup_test_stream(twitch, sub)
+            url = str((standin or {}).get("url") or "")
+        extra["url"] = url
+    else:
+        stream = (
+            await resolve_setup_test_stream(twitch, sub) if twitch is not None else None
+        )
+        if (
+            stream
+            and stream.get(VOD_STANDIN_KEY)
+            and alert_kind == "end"
+            and bool(getattr(sub, "end_stream_stats", False))
+        ):
+            # Archive stand-in has no live count; keep «—» in the recap.
+            stream = dict(stream)
+            stream.pop("viewer_count", None)
+        username = str(
+            (stream or {}).get("user_login")
+            or (stream or {}).get("user_name")
+            or sub.twitch_username
+            or ""
+        )
+        game = str((stream or {}).get("game_name") or "—")
+        title = str((stream or {}).get("title") or "—")
+        extra = {
+            "url": str(
+                (stream or {}).get("url") or getattr(sub, "stream_url", "") or ""
+            )
+        }
     html_on = template_uses_html(template)
     rendered = render_template(
         template,
         username,
-        str((stream or {}).get("game_name") or "—"),
-        str((stream or {}).get("title") or "—"),
+        game,
+        title,
         stream=stream,
         extra=extra,
         strip_name_mentions=bool(getattr(sub, "strip_name_mentions", False)),

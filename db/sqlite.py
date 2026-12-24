@@ -1979,6 +1979,7 @@ class SqliteDatabase:
                 alert_type TEXT NOT NULL DEFAULT 'live',
                 is_test INTEGER NOT NULL DEFAULT 0,
                 event_key TEXT NOT NULL DEFAULT '',
+                stream_snapshot TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             )
             """
@@ -1991,6 +1992,11 @@ class SqliteDatabase:
             conn.execute(
                 "ALTER TABLE manual_alert_requests"
                 " ADD COLUMN event_key TEXT NOT NULL DEFAULT ''"
+            )
+        if "stream_snapshot" not in ma_cols:
+            conn.execute(
+                "ALTER TABLE manual_alert_requests"
+                " ADD COLUMN stream_snapshot TEXT NOT NULL DEFAULT ''"
             )
         conn.execute(
             """
@@ -4743,6 +4749,7 @@ owner_id, twitch_username, twitch_user_id,
         alert_type: str,
         is_test: bool = False,
         event_key: str = "",
+        stream_snapshot: str = "",
     ) -> bool:
         """Remember that an alert waits for a hand-written template.
 
@@ -4774,10 +4781,11 @@ owner_id, twitch_username, twitch_user_id,
             conn.execute(
                 """
                 INSERT INTO manual_alert_requests
-                    (owner_id, sub_id, alert_type, is_test, event_key)
-                VALUES (?, ?, ?, ?, ?)
+                    (owner_id, sub_id, alert_type, is_test, event_key,
+                     stream_snapshot)
+                VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                key,
+                (*key, str(stream_snapshot or "")),
             )
             return True
 
@@ -4800,6 +4808,9 @@ owner_id, twitch_username, twitch_user_id,
             "alert_type": str(row["alert_type"] or "live"),
             "is_test": bool(row["is_test"]) if "is_test" in keys else False,
             "event_key": str(row["event_key"]) if "event_key" in keys else "",
+            "stream_snapshot": str(row["stream_snapshot"] or "")
+            if "stream_snapshot" in keys
+            else "",
         }
 
     def clear_manual_alert_request(self, owner_id: int) -> None:

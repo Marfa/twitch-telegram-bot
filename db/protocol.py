@@ -454,6 +454,7 @@ class Database(Protocol):
         alert_type: str,
         is_test: bool = False,
         event_key: str = "",
+        stream_snapshot: str = "",
     ) -> bool: ...
 
     def get_manual_alert_request(self, owner_id: int) -> dict | None: ...
