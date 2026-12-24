@@ -4068,6 +4068,8 @@ def template_strip_keyboard(
     show_cancel: bool = False,
     manual: bool = False,
     show_manual: bool = True,
+    show_stats: bool = False,
+    stats: bool = False,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     if show_manual:
@@ -4080,6 +4082,16 @@ def template_strip_keyboard(
                 )
             ]
         )
+        if show_stats:
+            stats_mark = "✅ " if stats else "⬜️ "
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        stats_mark + t("end_stream_stats_label", lang),
+                        callback_data="end_stats:toggle",
+                    )
+                ]
+            )
         if manual:
             rows.append(
                 [

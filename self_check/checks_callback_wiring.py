@@ -642,7 +642,12 @@ def _keyboard_samples() -> list[tuple[str, InlineKeyboardMarkup]]:
         (
             "template_strip",
             template_strip_keyboard,
-            {"lang": loc, "show_back": True, "show_cancel": True},
+            {
+                "lang": loc,
+                "show_back": True,
+                "show_cancel": True,
+                "show_stats": True,
+            },
         ),
         (
             "manual_template_confirm",

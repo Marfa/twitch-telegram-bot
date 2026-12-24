@@ -645,6 +645,8 @@ class Subscription:
     # Message text and image were composed by hand ("Ручной шаблон"); the
     # cover-step editor is locked while this is on.
     manual_template: bool = False
+    # Stream-end recap block is appended to the template / manual alert.
+    end_stream_stats: bool = False
     # Row creation time as stored by the DB (UTC).
     created_at: str = ""
 
@@ -971,6 +973,7 @@ def subscription_from_cart_snapshot(
         disable_link_preview=bool(p.get("disable_link_preview")),
         disable_notification=bool(p.get("disable_notification")),
         manual_template=bool(p.get("manual_template")),
+        end_stream_stats=bool(p.get("end_stream_stats")),
         strip_name_mentions=bool(p.get("strip_name_mentions")),
         attach_chat_button=bool(p.get("attach_chat_button")),
         attach_live_remind_button=bool(p.get("attach_live_remind_button")),
@@ -1065,6 +1068,7 @@ def _subscription_cart_snapshot(sub: Subscription) -> dict[str, Any]:
         "disable_link_preview": bool(sub.disable_link_preview),
         "disable_notification": bool(getattr(sub, "disable_notification", False)),
         "manual_template": bool(getattr(sub, "manual_template", False)),
+        "end_stream_stats": bool(getattr(sub, "end_stream_stats", False)),
         "strip_name_mentions": bool(sub.strip_name_mentions),
         "attach_chat_button": bool(sub.attach_chat_button),
         "attach_live_remind_button": bool(sub.attach_live_remind_button),
@@ -1935,6 +1939,9 @@ def _row_to_sub(row: Any) -> Subscription:
         else False,
         manual_template=bool(row["manual_template"])
         if "manual_template" in keys
+        else False,
+        end_stream_stats=bool(row["end_stream_stats"])
+        if "end_stream_stats" in keys
         else False,
         discord_webhook=str(row["discord_webhook"] or "")
         if "discord_webhook" in keys

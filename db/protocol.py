@@ -61,6 +61,7 @@ class Database(Protocol):
         disable_link_preview: bool = False,
         disable_notification: bool = False,
         manual_template: bool = False,
+        end_stream_stats: bool = False,
         strip_name_mentions: bool = False,
         attach_chat_button: bool = False,
         attach_live_remind_button: bool = False,

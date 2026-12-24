@@ -194,6 +194,10 @@ class SqliteDatabase:
             conn.execute(
                 "ALTER TABLE subscriptions ADD COLUMN manual_template INTEGER NOT NULL DEFAULT 0"
             )
+        if "end_stream_stats" not in cols:
+            conn.execute(
+                "ALTER TABLE subscriptions ADD COLUMN end_stream_stats INTEGER NOT NULL DEFAULT 0"
+            )
         if "delay_minutes" not in cols:
             conn.execute(
                 "ALTER TABLE subscriptions ADD COLUMN delay_minutes INTEGER NOT NULL DEFAULT 0"
@@ -2207,6 +2211,7 @@ class SqliteDatabase:
         disable_link_preview: bool = False,
         disable_notification: bool = False,
         manual_template: bool = False,
+        end_stream_stats: bool = False,
         strip_name_mentions: bool = False,
         attach_chat_button: bool = False,
         attach_live_remind_button: bool = False,
@@ -2390,6 +2395,10 @@ owner_id, twitch_username, twitch_user_id,
                 ),
             )
             sub_id = int(cur.lastrowid)
+            conn.execute(
+                "UPDATE subscriptions SET end_stream_stats = ? WHERE id = ?",
+                (int(bool(end_stream_stats)), sub_id),
+            )
         self.clear_welcome_demo_due_at(owner_id)
         return sub_id
 
@@ -2840,6 +2849,10 @@ owner_id, twitch_username, twitch_user_id,
                 sub_id = int(
                     conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
                 )
+                conn.execute(
+                    "UPDATE subscriptions SET end_stream_stats = ? WHERE id = ?",
+                    (int(bool(payload.get("end_stream_stats"))), sub_id),
+                )
                 # Materialize `subscriptions` row through existing invariants:
                 # restore snapshots only (not sync caches).
                 conn.execute("DELETE FROM deleted_subscriptions_cart WHERE id = ? AND owner_id = ?",
@@ -2883,6 +2896,7 @@ owner_id, twitch_username, twitch_user_id,
             "disable_link_preview",
             "disable_notification",
             "manual_template",
+            "end_stream_stats",
             "strip_name_mentions",
             "attach_chat_button",
             "attach_live_remind_button",
@@ -2947,6 +2961,7 @@ owner_id, twitch_username, twitch_user_id,
                 "disable_link_preview",
                 "disable_notification",
                 "manual_template",
+                "end_stream_stats",
                 "strip_name_mentions",
                 "attach_chat_button",
                 "attach_live_remind_button",

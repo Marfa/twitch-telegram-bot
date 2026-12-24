@@ -373,6 +373,16 @@ def _render_sub_template(
             except Exception:
                 locale = DEFAULT_LOCALE
     template = sub.message_template or ""
+    if bool(getattr(sub, "notify_on_end", False)) and bool(
+        getattr(sub, "end_stream_stats", False)
+    ):
+        from end_stream_stats import with_end_stream_stats
+
+        template = with_end_stream_stats(
+            template,
+            locale or DEFAULT_LOCALE,
+            getattr(sub, "stream_platform", None),
+        )
     merged = dict(extra or {})
     import stream_platforms as sp
 
@@ -1386,6 +1396,56 @@ def _manual_template_on(context: ContextTypes.DEFAULT_TYPE) -> bool:
     return bool(context.user_data.get("manual_template"))
 
 
+def _end_stream_stats_available(context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if context.user_data.get("editing_defaults"):
+        return False
+    return context.user_data.get("alert_type") == "end" or bool(
+        context.user_data.get("notify_on_end")
+    )
+
+
+def _end_stream_stats_on(context: ContextTypes.DEFAULT_TYPE) -> bool:
+    return bool(context.user_data.get("end_stream_stats"))
+
+
+def _template_step_keyboard(
+    context: ContextTypes.DEFAULT_TYPE,
+    lang: str,
+    *,
+    show_back: bool,
+    editing: bool = False,
+    strip_enabled: bool | None = None,
+):
+    manual = _manual_template_on(context)
+    kwargs = {
+        "show_strip": strip_enabled is not None,
+        "show_back": show_back,
+        "show_cancel": True,
+        "manual": manual,
+        "show_stats": _end_stream_stats_available(context),
+        "stats": _end_stream_stats_on(context),
+    }
+    if strip_enabled is not None:
+        kwargs["enabled"] = strip_enabled
+    _ = editing
+    return template_strip_keyboard(lang, **kwargs)
+
+
+def _apply_end_stream_stats_to_template(
+    context: ContextTypes.DEFAULT_TYPE, lang: str, template: str
+) -> str:
+    if not _end_stream_stats_available(context):
+        return template
+    from end_stream_stats import with_end_stream_stats
+
+    return with_end_stream_stats(
+        template,
+        lang,
+        str(context.user_data.get("stream_platform") or "twitch"),
+        enabled=_end_stream_stats_on(context),
+    )
+
+
 def _persist_manual_template(
     context: ContextTypes.DEFAULT_TYPE, owner_id: int, enabled: bool
 ) -> None:
@@ -1503,17 +1563,15 @@ async def _go_template_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE
             display_name=html.escape(display),
             placeholders_link=placeholders_link_html(lang),
         )
+    if _end_stream_stats_available(context):
+        text = f"{text}\n\n{t('end_stream_stats_hint', lang)}"
     await _send_prompt_with_wizard_inline(
         context.bot,
         chat_id,
         text,
         lang,
-        inline_markup=template_strip_keyboard(
-            lang,
-            show_strip=False,
-            show_back=True,
-            show_cancel=True,
-            manual=manual,
+        inline_markup=_template_step_keyboard(
+            context, lang, show_back=True
         ),
         update=update,
         back=True,
@@ -4774,6 +4832,9 @@ async def _go_after_template(
     """Post-template step: warn when the template has no stream link."""
     context.user_data.pop("template_link_add", None)
     template = str(context.user_data.get("message_template") or "")
+    if _end_stream_stats_available(context):
+        template = _apply_end_stream_stats_to_template(context, lang, template)
+        context.user_data["message_template"] = template
     if _manual_template_on(context):
         return await _go_manual_template_confirm(update, context, lang)
     if template_has_link(template):
@@ -4888,17 +4949,59 @@ async def receive_manual_template_toggle(
         )
     try:
         await query.edit_message_reply_markup(
-            reply_markup=template_strip_keyboard(
-                lang,
-                show_strip=False,
-                show_back=not editing,
-                show_cancel=True,
-                manual=False,
+            reply_markup=_template_step_keyboard(
+                context, lang, show_back=not editing, editing=editing
             )
         )
     except BadRequest:
         pass
     return _wz()["EDIT_TEMPLATE"] if editing else _wz()["TEMPLATE"]
+
+
+async def receive_end_stream_stats_toggle(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    """⬜️/✅ Статистика стрима under «Ручной шаблон» on stream-end templates."""
+    query = update.callback_query
+    await query.answer()
+    lang = _user_lang(context, query.from_user.id)
+    from stream_alert_defaults import is_edit_flow
+
+    editing = is_edit_flow(context.user_data)
+    if not _end_stream_stats_available(context):
+        return _wz()["EDIT_TEMPLATE"] if editing else _wz()["TEMPLATE"]
+    enabled = not _end_stream_stats_on(context)
+    context.user_data["end_stream_stats"] = enabled
+    current = str(context.user_data.get("message_template") or "")
+    if current:
+        context.user_data["message_template"] = _apply_end_stream_stats_to_template(
+            context, lang, current
+        )
+    if editing:
+        owner_id = query.from_user.id
+        sub_id = context.user_data.get("edit_sub_id")
+        if sub_id:
+            db: Database = context.application.bot_data["db"]
+            fields: dict = {"end_stream_stats": enabled}
+            sub = db.get_subscription(int(sub_id), owner_id)
+            if sub is not None:
+                fields["message_template"] = _apply_end_stream_stats_to_template(
+                    context, lang, sub.message_template or ""
+                )
+                context.user_data["message_template"] = fields["message_template"]
+            db.update_subscription(int(sub_id), owner_id, **fields)
+        return await _reshow_edit_template_prompt(
+            update, context, lang, query=query
+        )
+    try:
+        await query.edit_message_reply_markup(
+            reply_markup=_template_step_keyboard(
+                context, lang, show_back=True
+            )
+        )
+    except BadRequest:
+        pass
+    return _wz()["TEMPLATE"]
 
 
 async def _offer_template_typo_fix(
@@ -5196,12 +5299,12 @@ async def receive_strip_name_toggle(
         db.update_subscription(sub_id, owner_id, strip_name_mentions=enabled)
     try:
         await query.edit_message_reply_markup(
-            reply_markup=template_strip_keyboard(
+            reply_markup=_template_step_keyboard(
+                context,
                 lang,
-                enabled=enabled,
                 show_back=not editing,
-                show_cancel=True,
-                manual=_manual_template_on(context),
+                editing=editing,
+                strip_enabled=enabled,
             )
         )
     except BadRequest:
@@ -7462,6 +7565,17 @@ async def _finish_subscription(
         block_overlap = False
         block_repeat_when_last = False
     notify_on_end = bool(data.get("notify_on_end", False)) or alert_type == "end"
+    if alert_type == "end" and bool(data.get("end_stream_stats")):
+        data["message_template"] = _apply_end_stream_stats_to_template(
+            context, lang, str(data.get("message_template") or "")
+        )
+    elif alert_type == "end":
+        from end_stream_stats import strip_end_stream_stats
+
+        data["message_template"] = strip_end_stream_stats(
+            str(data.get("message_template") or ""),
+            str(data.get("stream_platform") or "twitch"),
+        )
     notify_on_category_change = (
         bool(data.get("notify_on_category_change", False)) or alert_type == "category"
     )
@@ -7539,6 +7653,9 @@ async def _finish_subscription(
                 or bool(data.get("attach_chat_button")),
                 disable_notification=disable_notification,
                 manual_template=bool(data.get("manual_template")),
+                end_stream_stats=(
+                    bool(data.get("end_stream_stats")) if alert_type == "end" else False
+                ),
                 strip_name_mentions=bool(data.get("strip_name_mentions")),
                 attach_chat_button=bool(data.get("attach_chat_button")),
                 attach_live_remind_button=False,
@@ -7603,6 +7720,9 @@ async def _finish_subscription(
                 pin_message=pin_message,
                 disable_notification=disable_notification,
                 manual_template=bool(data.get("manual_template")),
+                end_stream_stats=(
+                    bool(data.get("end_stream_stats")) if alert_type == "end" else False
+                ),
                 discord_webhook=discord_webhook,
                 webhook_url=outbound_webhook_url,
                 webhook_secret=outbound_webhook_secret,
@@ -7669,6 +7789,9 @@ async def _finish_subscription(
                 or bool(data.get("attach_chat_button")),
                 disable_notification=disable_notification,
                 manual_template=bool(data.get("manual_template")),
+                end_stream_stats=(
+                    bool(data.get("end_stream_stats")) if alert_type == "end" else False
+                ),
                 strip_name_mentions=bool(data.get("strip_name_mentions")),
                 attach_chat_button=bool(data.get("attach_chat_button")),
                 attach_live_remind_button=(

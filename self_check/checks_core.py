@@ -4424,6 +4424,28 @@ def check_core() -> None:
         )
         == "ended after 2 часа 5 минут (125)"
     )
+    from end_stream_stats import (
+        end_stream_stats_block,
+        strip_end_stream_stats,
+        with_end_stream_stats,
+    )
+
+    twitch_block = end_stream_stats_block("ru", "twitch")
+    assert "{duration}" in twitch_block and "{minutes}" in twitch_block
+    assert "{viewer_peak}" in twitch_block and "{viewer_avg}" in twitch_block
+    assert "{viewer_count}" in twitch_block
+    yt_block = end_stream_stats_block("en", "youtube")
+    assert "{viewer_count}" in yt_block
+    assert "{viewer_peak}" not in yt_block and "{viewer_avg}" not in yt_block
+    tiktok_block = end_stream_stats_block("en", "tiktok")
+    assert "{duration}" in tiktok_block and "{viewer_count}" not in tiktok_block
+    merged = with_end_stream_stats("bye {username}", "ru", "twitch")
+    assert merged.startswith("bye {username}") and twitch_block in merged
+    assert with_end_stream_stats(merged, "ru", "twitch") == merged
+    assert strip_end_stream_stats(merged, "twitch") == "bye {username}"
+    for loc in SUPPORTED_LOCALES:
+        assert tr("end_stream_stats_label", loc)
+        assert tr("end_stream_stats_hint", loc)
     assert format_duration_hm(1, "ru") == "1 минута"
     assert format_duration_hm(2, "ru") == "2 минуты"
     assert format_duration_hm(5, "ru") == "5 минут"

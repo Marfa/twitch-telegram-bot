@@ -659,6 +659,7 @@ from handlers.wizard import (
     receive_schedule_cancel_template,
     receive_strip_name_toggle,
     receive_manual_template_toggle,
+    receive_end_stream_stats_toggle,
     receive_template,
     receive_template_link,
     receive_template_typo_confirm,
@@ -1595,6 +1596,25 @@ async def _save_edit_template(
     db: Database = context.application.bot_data["db"]
     owner_id = update.effective_user.id
     template = strip_code_around_links(template)
+    if bool(context.user_data.get("end_stream_stats")) and (
+        context.user_data.get("alert_type") == "end"
+        or context.user_data.get("notify_on_end")
+    ):
+        from end_stream_stats import with_end_stream_stats
+
+        template = with_end_stream_stats(
+            template,
+            lang,
+            str(context.user_data.get("stream_platform") or "twitch"),
+        )
+    elif context.user_data.get("alert_type") == "end" or context.user_data.get(
+        "notify_on_end"
+    ):
+        from end_stream_stats import strip_end_stream_stats
+
+        template = strip_end_stream_stats(
+            template, str(context.user_data.get("stream_platform") or "twitch")
+        )
     preview_disabled = context.user_data.pop("pending_template_preview_disabled", None)
     if preview_disabled is None and update.effective_message:
         preview_disabled = _is_link_preview_disabled(update.effective_message)
@@ -1656,6 +1676,9 @@ async def _prompt_edit_template(
 
     manual = bool(getattr(sub, "manual_template", False))
     placeholders_link = placeholders_link_html(lang)
+    stats_hint = ""
+    if bool(getattr(sub, "notify_on_end", False)):
+        stats_hint = "\n\n" + t("end_stream_stats_hint", lang)
     # Manual template is written per alert: the stored format is not what goes out.
     if manual:
         text = t(
@@ -1663,11 +1686,19 @@ async def _prompt_edit_template(
             lang,
             sub_id=sub_num,
             placeholders_link=placeholders_link,
-        )
+        ) + stats_hint
     else:
         from twitch import normalize_template_html
 
         tmpl = normalize_template_html(sub.message_template or "")
+        if bool(getattr(sub, "notify_on_end", False)) and bool(
+            getattr(sub, "end_stream_stats", False)
+        ):
+            from end_stream_stats import with_end_stream_stats
+
+            tmpl = with_end_stream_stats(
+                tmpl, lang, getattr(sub, "stream_platform", None)
+            )
         uses_html = template_uses_html(tmpl)
         preview = render_template(
             tmpl,
@@ -1689,7 +1720,8 @@ async def _prompt_edit_template(
             placeholders_link=placeholders_link,
             current=current_s,
             preview=preview_s,
-        )
+        ) + stats_hint
+    show_stats = bool(getattr(sub, "notify_on_end", False))
     kb = (
         reply_markup
         if reply_markup is not None
@@ -1698,6 +1730,8 @@ async def _prompt_edit_template(
             show_strip=False,
             show_cancel=True,
             manual=manual,
+            show_stats=show_stats,
+            stats=bool(getattr(sub, "end_stream_stats", False)),
         )
     )
     if edit_query is not None:
@@ -4586,6 +4620,10 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                     receive_manual_template_toggle,
                     pattern=r"^manual_tpl:(toggle|next|go|back)$",
                 ),
+                CallbackQueryHandler(
+                    receive_end_stream_stats_toggle,
+                    pattern=r"^end_stats:toggle$",
+                ),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_template),
             ],
             MANUAL_TEMPLATE_CONFIRM: [
@@ -4814,6 +4852,10 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 CallbackQueryHandler(
                     receive_manual_template_toggle,
                     pattern=r"^manual_tpl:(toggle|next|go|back)$",
+                ),
+                CallbackQueryHandler(
+                    receive_end_stream_stats_toggle,
+                    pattern=r"^end_stats:toggle$",
                 ),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_edit_template),
             ],

@@ -3599,6 +3599,15 @@ async def start_edit_template(update: Update, context: ContextTypes.DEFAULT_TYPE
     context.user_data["manual_template"] = bool(
         getattr(sub, "manual_template", False)
     )
+    context.user_data["end_stream_stats"] = bool(
+        getattr(sub, "end_stream_stats", False)
+    )
+    context.user_data["notify_on_end"] = bool(getattr(sub, "notify_on_end", False))
+    if context.user_data["notify_on_end"]:
+        context.user_data["alert_type"] = "end"
+    context.user_data["stream_platform"] = str(
+        getattr(sub, "stream_platform", "") or "twitch"
+    )
     await query.answer()
     await retire_setup_card(context.bot, query, context)
     await _prompt_edit_template(
@@ -6900,6 +6909,8 @@ def _add_subscription_from_snapshot(
         notify_on_schedule_cancel=bool(snapshot.get("notify_on_schedule_cancel")),
         schedule_cancel_template=str(snapshot.get("schedule_cancel_template") or ""),
         use_stream_defaults=bool(snapshot.get("use_stream_defaults")),
+        end_stream_stats=bool(snapshot.get("end_stream_stats")),
+        manual_template=bool(snapshot.get("manual_template")),
     )
 
 

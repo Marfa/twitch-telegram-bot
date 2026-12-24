@@ -2314,6 +2314,68 @@ async def _scenario_wizard_manual_template_confirm(db) -> None:
     assert _markup_has_callback(cap.markups, "advopt:next")
 
 
+async def _scenario_wizard_end_stream_stats(db) -> None:
+    """§2.4 stream-end template: stats checkbox under manual template, Cancel/Back stay."""
+    from end_stream_stats import end_stream_stats_block
+    from handlers.wizard import (
+        _wz,
+        receive_alert_type,
+        receive_channel,
+        receive_dest_type,
+        receive_end_stream_stats_toggle,
+        receive_template,
+    )
+
+    twitch = MagicMock()
+    twitch.parse_username.return_value = "streamer"
+    twitch.get_user.return_value = {"id": "100", "login": "streamer", "display_name": "S"}
+    twitch.is_twitch_url.return_value = False
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    application, bot = _app(db, twitch=twitch)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+
+    update, _query = _cb_update(_FREE_UID, "alert_type:end", cap)
+    cap.wrap(bot)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        await receive_alert_type(update, ctx)
+    update, _query = _cb_update(_FREE_UID, "dest:skip", cap)
+    cap.wrap(bot)
+    await receive_dest_type(update, ctx)
+    update = _msg_update(_FREE_UID, "streamer", cap)
+    cap.wrap(bot)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        state = await receive_channel(update, ctx)
+    assert state == _wz()["TEMPLATE"], state
+    assert "end_stats:toggle" in _inline_callbacks(cap), _inline_callbacks(cap)
+    assert "manual_tpl:toggle" in _inline_callbacks(cap)
+    assert any(t("end_stream_stats_hint", "ru") in text for text in cap.texts), cap.texts
+    cap.assert_turn("wizard_end_stream_stats_prompt")
+
+    cap.markups.clear()
+    cap.texts.clear()
+    update, query = _cb_update(_FREE_UID, "end_stats:toggle", cap)
+    update.effective_message = query.message
+    cap.wrap(bot)
+    state = await receive_end_stream_stats_toggle(update, ctx)
+    assert state == _wz()["TEMPLATE"], state
+    assert ctx.user_data.get("end_stream_stats") is True
+    labels = _inline_labels(cap)
+    assert any(t("end_stream_stats_label", "ru") in label and label.startswith("✅") for label in labels), labels
+    cap.assert_turn("wizard_end_stream_stats_on")
+
+    update = _msg_update(_FREE_UID, "{username} закончил стрим", cap)
+    cap.wrap(bot)
+    state = await receive_template(update, ctx)
+    assert state in (_wz()["TEMPLATE_LINK"], _wz()["ADVANCED_OPTIONS"]), state
+    stored = str(ctx.user_data.get("message_template") or "")
+    assert end_stream_stats_block("ru", "twitch") in stored, stored
+    cap.assert_turn("wizard_end_stream_stats_template")
+
+
 async def _scenario_wizard_template_typo(db) -> None:
     """§2 wizard — template typo prompt; Yes auto-fixes, No keeps original."""
     from handlers.wizard import (
@@ -10407,6 +10469,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_feedback(db)
         await _scenario_wizard_deep(db)
         await _scenario_wizard_manual_template_confirm(db)
+        await _scenario_wizard_end_stream_stats(db)
         await _scenario_wizard_template_typo(db)
         await _scenario_wizard_dest_test_skip_early(db)
         await _scenario_wizard_dest_early_only(db)

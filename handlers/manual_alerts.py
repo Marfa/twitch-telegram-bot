@@ -107,6 +107,15 @@ async def receive_manual_alert_text(
         raise ApplicationHandlerStop
 
     template = message_text_for_template(message)
+    alert_kind = str(pending.get("alert_type") or "live")
+    if alert_kind == "end" and bool(getattr(sub, "end_stream_stats", False)):
+        from end_stream_stats import with_end_stream_stats
+
+        template = with_end_stream_stats(
+            template,
+            lang,
+            getattr(sub, "stream_platform", None),
+        )
     photo = getattr(message, "photo", None)
     image_file_id = photo[-1].file_id if photo else None
 
