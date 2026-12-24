@@ -456,12 +456,16 @@ def check_db_premium() -> None:
         hits = db.search_follow_monitor(21, "ali")
         assert any(h["login"] == "alice" for h in hits)
         assert db.has_any_enabled_follow_monitor() is True
-        db.set_follow_monitor_notify(21, notify_follow=True, notify_unfollow=True)
+        db.set_follow_monitor_notify(
+            21, notify_follow=True, notify_unfollow=True, notify_live=True
+        )
+        db.set_follow_monitor_eventsub_id(21, "es-fm")
         db.set_follow_monitor_enabled(21, False)
         fm_off = db.get_follow_monitor(21)
         assert fm_off is not None and fm_off.enabled is False
         # Disable must preserve alert toggles (premium-beta-pause).
         assert fm_off.notify_follow is True and fm_off.notify_unfollow is True
+        assert fm_off.notify_live is True
         db.set_follow_monitor_enabled(21, True)
         from oauth_tokens import revoke_twitch_oauth_tokens
 

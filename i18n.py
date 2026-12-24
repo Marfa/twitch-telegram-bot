@@ -3329,6 +3329,7 @@ def follow_monitor_keyboard(
     enabled: bool,
     notify_follow: bool = False,
     notify_unfollow: bool = False,
+    notify_live: bool = False,
 ) -> InlineKeyboardMarkup:
     mark = "✅ " if enabled else "⬜️ "
     rows: list[list[InlineKeyboardButton]] = [
@@ -3340,8 +3341,17 @@ def follow_monitor_keyboard(
         ]
     ]
     if enabled:
+        nl = "✅ " if notify_live else "⬜️ "
         nf = "✅ " if notify_follow else "⬜️ "
         nu = "✅ " if notify_unfollow else "⬜️ "
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    nl + t("follow_monitor_notify_live", lang),
+                    callback_data="follow_monitor:notify:live",
+                )
+            ]
+        )
         rows.append(
             [
                 InlineKeyboardButton(

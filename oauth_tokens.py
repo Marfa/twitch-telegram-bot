@@ -103,12 +103,33 @@ async def restore_after_twitch_oauth(
 
     sync_optional_jobs(application.job_queue, db)
 
+    mon = db.get_follow_monitor(owner_id)
+    if (
+        mon
+        and mon.enabled
+        and mon.notify_live
+        and mon.refresh_token
+        and not mon.needs_reauth
+        and mon.twitch_user_id
+    ):
+        from handlers.follow_monitor import enable_follow_live_eventsub
+
+        try:
+            enable_follow_live_eventsub(
+                db, twitch, owner_id, twitch_user_id=mon.twitch_user_id
+            )
+        except Exception as exc:
+            logger.warning(
+                "follow_monitor live EventSub restore after reauth failed owner=%s: %s",
+                owner_id,
+                type(exc).__name__,
+            )
+
     # Schedule publish/vacation reuse this restore but must not force an early
     # Follow/Unfollow sync — that stays on the daily job (next_sync_at).
     if not sync_follow_monitor:
         return
 
-    mon = db.get_follow_monitor(owner_id)
     if mon and mon.enabled and mon.refresh_token and not mon.needs_reauth:
         from handlers.follow_monitor import _sync_owner
 

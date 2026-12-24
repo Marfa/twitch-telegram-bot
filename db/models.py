@@ -1459,6 +1459,8 @@ class FollowMonitor:
     baseline_done: bool = False
     notify_follow: bool = False
     notify_unfollow: bool = False
+    notify_live: bool = False
+    eventsub_id: str = ""
 
 
 @dataclass
@@ -1754,6 +1756,10 @@ def _row_to_follow_monitor(row: Any) -> FollowMonitor:
         notify_follow=bool(row["notify_follow"]) if "notify_follow" in row.keys() else False,
         notify_unfollow=(
             bool(row["notify_unfollow"]) if "notify_unfollow" in row.keys() else False
+        ),
+        notify_live=bool(row["notify_live"]) if "notify_live" in row.keys() else False,
+        eventsub_id=(
+            str(row["eventsub_id"] or "") if "eventsub_id" in row.keys() else ""
         ),
     )
 

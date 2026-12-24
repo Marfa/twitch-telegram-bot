@@ -2673,6 +2673,7 @@ def check_core() -> None:
         collab_template_extra,
         format_whisper_alert,
         handle_eventsub_post,
+        parse_channel_follow_event,
         parse_guest_star_guest_event,
         parse_whisper_event,
         remember_message_id,
@@ -2862,6 +2863,38 @@ def check_core() -> None:
     )
     assert gs_result.status == 204 and gs_result.guest_star is not None
     assert gs_result.guest_star.session_id == "sess-1"
+    follow_payload = {
+        "subscription": {"id": "sub-follow-1", "type": "channel.follow"},
+        "event": {
+            "user_id": "9",
+            "user_login": "newbie",
+            "user_name": "Newbie",
+            "broadcaster_user_id": "1337",
+            "followed_at": "2026-12-24T10:00:00Z",
+        },
+    }
+    follow_parsed = parse_channel_follow_event(follow_payload)
+    assert follow_parsed is not None
+    assert follow_parsed.user_login == "newbie"
+    assert follow_parsed.subscription_id == "sub-follow-1"
+    fbody = json.dumps(follow_payload).encode()
+    fid = "msg-follow-1"
+    fts = dt.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    fsig = "sha256=" + hmac_mod.new(
+        secret.encode(), (fid + fts).encode() + fbody, hashlib.sha256
+    ).hexdigest()
+    follow_result = handle_eventsub_post(
+        headers={
+            "Twitch-Eventsub-Message-Id": fid,
+            "Twitch-Eventsub-Message-Timestamp": fts,
+            "Twitch-Eventsub-Message-Signature": fsig,
+            "Twitch-Eventsub-Message-Type": "notification",
+        },
+        body=fbody,
+        secret=secret,
+    )
+    assert follow_result.status == 204 and follow_result.channel_follow is not None
+    assert follow_result.channel_follow.broadcaster_user_id == "1337"
     assert remember_message_id(nid) is False
     assert i18n_t("whisper_alerts_enable", "ru") == "Включить"
     assert "личных сообщениях" in i18n_t("whisper_alerts_screen", "ru")

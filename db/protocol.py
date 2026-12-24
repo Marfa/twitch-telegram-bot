@@ -1025,7 +1025,16 @@ class Database(Protocol):
         *,
         notify_follow: bool | None = None,
         notify_unfollow: bool | None = None,
+        notify_live: bool | None = None,
     ) -> None: ...
+
+    def set_follow_monitor_eventsub_id(self, owner_id: int, eventsub_id: str) -> None: ...
+
+    def get_follow_monitor_by_eventsub_id(
+        self, eventsub_id: str
+    ) -> FollowMonitor | None: ...
+
+    def list_follow_monitors_live_eventsub(self) -> list[FollowMonitor]: ...
 
     def update_follow_monitor_sync(
         self,
@@ -1235,6 +1244,17 @@ class Database(Protocol):
         owner_id: int,
         followers: list[tuple[str, str, str, str]],
     ) -> None: ...
+
+    def follow_monitor_has_follower(self, owner_id: int, twitch_user_id: str) -> bool: ...
+
+    def add_follow_monitor_follower(
+        self,
+        owner_id: int,
+        twitch_user_id: str,
+        login: str,
+        display_name: str,
+        followed_at: str,
+    ) -> bool: ...
 
     def list_follow_monitor_events(
         self,

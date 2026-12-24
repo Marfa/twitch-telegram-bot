@@ -1111,7 +1111,9 @@ class SqliteDatabase:
                 needs_reauth INTEGER NOT NULL DEFAULT 0,
                 baseline_done INTEGER NOT NULL DEFAULT 0,
                 notify_follow INTEGER NOT NULL DEFAULT 0,
-                notify_unfollow INTEGER NOT NULL DEFAULT 0
+                notify_unfollow INTEGER NOT NULL DEFAULT 0,
+                notify_live INTEGER NOT NULL DEFAULT 0,
+                eventsub_id TEXT NOT NULL DEFAULT ''
             )
             """
         )
@@ -1127,6 +1129,16 @@ class SqliteDatabase:
             conn.execute(
                 "ALTER TABLE follow_monitor ADD COLUMN notify_unfollow "
                 "INTEGER NOT NULL DEFAULT 0"
+            )
+        if "notify_live" not in fm_cols:
+            conn.execute(
+                "ALTER TABLE follow_monitor ADD COLUMN notify_live "
+                "INTEGER NOT NULL DEFAULT 0"
+            )
+        if "eventsub_id" not in fm_cols:
+            conn.execute(
+                "ALTER TABLE follow_monitor ADD COLUMN eventsub_id "
+                "TEXT NOT NULL DEFAULT ''"
             )
         conn.execute(
             """
@@ -8049,6 +8061,7 @@ owner_id, twitch_username, twitch_user_id,
         *,
         notify_follow: bool | None = None,
         notify_unfollow: bool | None = None,
+        notify_live: bool | None = None,
     ) -> None:
         with self._conn() as conn:
             if notify_follow is not None:
@@ -8061,6 +8074,68 @@ owner_id, twitch_username, twitch_user_id,
                     "UPDATE follow_monitor SET notify_unfollow = ? WHERE owner_id = ?",
                     (1 if notify_unfollow else 0, owner_id),
                 )
+            if notify_live is not None:
+                conn.execute(
+                    "UPDATE follow_monitor SET notify_live = ? WHERE owner_id = ?",
+                    (1 if notify_live else 0, owner_id),
+                )
+
+    def set_follow_monitor_eventsub_id(self, owner_id: int, eventsub_id: str) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE follow_monitor SET eventsub_id = ? WHERE owner_id = ?",
+                (eventsub_id or "", owner_id),
+            )
+
+    def _follow_monitor_from_row(self, row: Any) -> FollowMonitor | None:
+        from token_crypto import try_decrypt_secret
+
+        if not row:
+            return None
+        mon = _row_to_follow_monitor(row)
+        plain = try_decrypt_secret(mon.refresh_token)
+        if plain is None:
+            self.set_follow_monitor_needs_reauth(mon.owner_id, True)
+            with self._conn() as conn:
+                conn.execute(
+                    "UPDATE follow_monitor SET refresh_token = '' WHERE owner_id = ?",
+                    (mon.owner_id,),
+                )
+            mon.refresh_token = ""
+            mon.needs_reauth = True
+        else:
+            mon.refresh_token = plain
+        return mon
+
+    def get_follow_monitor_by_eventsub_id(
+        self, eventsub_id: str
+    ) -> FollowMonitor | None:
+        eid = (eventsub_id or "").strip()
+        if not eid:
+            return None
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM follow_monitor WHERE eventsub_id = ?",
+                (eid,),
+            ).fetchone()
+        return self._follow_monitor_from_row(row)
+
+    def list_follow_monitors_live_eventsub(self) -> list[FollowMonitor]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM follow_monitor
+                WHERE enabled = 1
+                  AND COALESCE(notify_live, 0) = 1
+                  AND COALESCE(needs_reauth, 0) = 0
+                """
+            ).fetchall()
+        out: list[FollowMonitor] = []
+        for row in rows:
+            mon = self._follow_monitor_from_row(row)
+            if mon is not None:
+                out.append(mon)
+        return out
 
     def update_follow_monitor_sync(
         self,
@@ -8241,7 +8316,7 @@ owner_id, twitch_username, twitch_user_id,
             conn.execute(
                 """
                 UPDATE follow_monitor
-                SET refresh_token = '', needs_reauth = 1
+                SET refresh_token = '', needs_reauth = 1, eventsub_id = ''
                 WHERE owner_id = ?
                 """,
                 (owner_id,),
@@ -9052,6 +9127,44 @@ owner_id, twitch_username, twitch_user_id,
                 (owner_id,),
             ).fetchone()
         return int(row["c"] if row else 0)
+
+    def follow_monitor_has_follower(self, owner_id: int, twitch_user_id: str) -> bool:
+        tid = (twitch_user_id or "").strip()
+        if not tid:
+            return False
+        with self._conn() as conn:
+            row = conn.execute(
+                """
+                SELECT 1 FROM follow_monitor_followers
+                WHERE owner_id = ? AND twitch_user_id = ?
+                LIMIT 1
+                """,
+                (owner_id, tid),
+            ).fetchone()
+        return row is not None
+
+    def add_follow_monitor_follower(
+        self,
+        owner_id: int,
+        twitch_user_id: str,
+        login: str,
+        display_name: str,
+        followed_at: str,
+    ) -> bool:
+        tid = (twitch_user_id or "").strip()
+        if not tid:
+            return False
+        with self._conn() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO follow_monitor_followers (
+                    owner_id, twitch_user_id, login, display_name, followed_at
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(owner_id, twitch_user_id) DO NOTHING
+                """,
+                (owner_id, tid, login or "", display_name or "", followed_at or ""),
+            )
+            return int(cur.rowcount or 0) > 0
 
     def replace_follow_monitor_followers(
         self,

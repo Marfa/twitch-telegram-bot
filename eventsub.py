@@ -1,4 +1,4 @@
-"""Twitch EventSub webhook helpers (whisper + Guest Star collab)."""
+"""Twitch EventSub webhook helpers (whisper + Guest Star collab + channel follow)."""
 from __future__ import annotations
 
 import hashlib
@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 WHISPER_TYPE = "user.whisper.message"
 GUEST_STAR_GUEST_UPDATE = "channel.guest_star_guest.update"
+CHANNEL_FOLLOW_TYPE = "channel.follow"
 _MAX_AGE = timedelta(minutes=10)
 _FUTURE_SKEW = timedelta(minutes=1)
 _SEEN_MAX = 500
@@ -53,12 +54,23 @@ class GuestStarGuestEvent:
 
 
 @dataclass(frozen=True)
+class ChannelFollowEvent:
+    user_id: str
+    user_login: str
+    user_name: str
+    broadcaster_user_id: str
+    followed_at: str
+    subscription_id: str
+
+
+@dataclass(frozen=True)
 class EventSubResult:
     status: int
     body: bytes
     content_type: str
     whisper: WhisperEvent | None = None
     guest_star: GuestStarGuestEvent | None = None
+    channel_follow: ChannelFollowEvent | None = None
     revoked_user_id: str = ""
 
 
@@ -185,6 +197,29 @@ def parse_whisper_event(payload: dict[str, Any]) -> WhisperEvent | None:
         to_user_login=str(event.get("to_user_login") or "").strip(),
         text=text,
         whisper_id=str(event.get("whisper_id") or ""),
+        subscription_id=sub_id,
+    )
+
+
+def parse_channel_follow_event(payload: dict[str, Any]) -> ChannelFollowEvent | None:
+    event = payload.get("event")
+    if not isinstance(event, dict):
+        return None
+    user_id = str(event.get("user_id") or "").strip()
+    broadcaster_id = str(event.get("broadcaster_user_id") or "").strip()
+    if not user_id or not broadcaster_id:
+        return None
+    login = str(event.get("user_login") or "").strip()
+    sub = payload.get("subscription")
+    sub_id = ""
+    if isinstance(sub, dict):
+        sub_id = str(sub.get("id") or "")
+    return ChannelFollowEvent(
+        user_id=user_id,
+        user_login=login,
+        user_name=str(event.get("user_name") or login).strip(),
+        broadcaster_user_id=broadcaster_id,
+        followed_at=str(event.get("followed_at") or "").strip(),
         subscription_id=sub_id,
     )
 
@@ -322,4 +357,9 @@ def handle_eventsub_post(
         if gs is None:
             return EventSubResult(204, b"", "text/plain")
         return EventSubResult(204, b"", "text/plain", guest_star=gs)
+    if sub_type == CHANNEL_FOLLOW_TYPE:
+        follow = parse_channel_follow_event(payload)
+        if follow is None:
+            return EventSubResult(204, b"", "text/plain")
+        return EventSubResult(204, b"", "text/plain", channel_follow=follow)
     return EventSubResult(204, b"", "text/plain")

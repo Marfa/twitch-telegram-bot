@@ -8781,6 +8781,7 @@ async def _scenario_follow_monitor(db) -> None:
         for row in m.inline_keyboard
         for b in row
     ]
+    assert any("Live оповещения" in (x or "") for x in labels_on)
     assert any("Оповещать о новых Follow" in (x or "") for x in labels_on)
     assert any("Оповещать о новых Unfollow" in (x or "") for x in labels_on)
     callbacks_on = [
@@ -8796,6 +8797,91 @@ async def _scenario_follow_monitor(db) -> None:
     assert any("новых Unfollow" in (x or "") for x in labels_on)
     cap.assert_turn("other_follow_monitor_enabled")
     _ = FEATURE_ID
+
+
+async def _scenario_follow_monitor_live(db) -> None:
+    """§1.4 Follow/Unfollow: Live alerts checkbox under Enable monitoring."""
+    from handlers.follow_monitor import (
+        BETA_FEATURE_ID,
+        on_follow_monitor_notify_toggle,
+        open_follow_monitor_menu,
+    )
+    from handlers.settings import open_other_menu
+
+    db.set_beta_enrollment(_FREE_UID, BETA_FEATURE_ID, True)
+    db.upsert_follow_monitor(
+        _FREE_UID,
+        enabled=True,
+        twitch_user_id="tw",
+        twitch_login="streamer",
+        refresh_token="rt",
+        next_sync_at="2026-01-01T00:00:00+00:00",
+    )
+    db.set_follow_monitor_notify(_FREE_UID, notify_live=False)
+
+    def _enable_live(db_, twitch, owner_id, *, twitch_user_id):
+        db_.set_follow_monitor_eventsub_id(owner_id, "es-live")
+        return "es-live"
+
+    def _drop_live(db_, twitch, owner_id):
+        db_.set_follow_monitor_eventsub_id(owner_id, "")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    update = _msg_update(_FREE_UID, btn("other", "ru"), cap)
+    await open_other_menu(update, ctx)
+    update = _msg_update(_FREE_UID, btn("follow_monitor", "ru"), cap)
+    with patch(
+        "handlers.follow_monitor.prem.has_feature",
+        new=AsyncMock(return_value=True),
+    ):
+        await open_follow_monitor_menu(update, ctx)
+    rows = []
+    for m in cap.markups:
+        kb = getattr(m, "inline_keyboard", None)
+        if kb:
+            rows = kb
+    assert rows, "follow monitor keyboard missing"
+    assert "мониторинг" in (rows[0][0].text or "").lower()
+    assert rows[1][0].callback_data == "follow_monitor:notify:live"
+    assert "Live оповещения" in (rows[1][0].text or "")
+    assert "⬜️" in (rows[1][0].text or "")
+    cap.assert_turn("other_follow_monitor_live_off")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    update = _msg_update(_FREE_UID, btn("other", "ru"), cap)
+    await open_other_menu(update, ctx)
+    update, _query = _cb_update(_FREE_UID, "follow_monitor:notify:live", cap)
+    with (
+        patch(
+            "handlers.follow_monitor.prem.has_feature",
+            new=AsyncMock(return_value=True),
+        ),
+        patch("handlers.follow_monitor._eventsub_ready", return_value=True),
+        patch(
+            "handlers.follow_monitor.enable_follow_live_eventsub",
+            side_effect=_enable_live,
+        ),
+        patch(
+            "handlers.follow_monitor.drop_follow_live_eventsub",
+            side_effect=_drop_live,
+        ),
+    ):
+        await on_follow_monitor_notify_toggle(update, ctx)
+    assert db.get_follow_monitor(_FREE_UID).notify_live is True
+    toggled = []
+    for m in cap.markups:
+        kb = getattr(m, "inline_keyboard", None)
+        if kb:
+            toggled = kb
+    assert toggled[1][0].callback_data == "follow_monitor:notify:live"
+    assert "✅" in (toggled[1][0].text or "")
+    cap.assert_turn("other_follow_monitor_live_on")
 
 
 async def _scenario_vod_proxy(db) -> None:
@@ -10550,6 +10636,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_settings_stream_defaults(db)
         await _scenario_settings_stream_defaults_template(db)
         await _scenario_follow_monitor(db)
+        await _scenario_follow_monitor_live(db)
         await _scenario_ai_clips(db)
         await _scenario_vod_proxy(db)
 

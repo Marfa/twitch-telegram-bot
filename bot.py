@@ -431,10 +431,13 @@ from handlers.follow_monitor import (
     on_follow_monitor_back,
     on_follow_monitor_list,
     on_follow_monitor_noop,
+    on_follow_monitor_eventsub_revoked,
     on_follow_monitor_notify_toggle,
     on_follow_monitor_page,
     on_follow_monitor_toggle,
+    notify_follow_monitor_live,
     open_follow_monitor_menu,
+    restore_follow_live_eventsubs,
     receive_follow_monitor_search,
     start_follow_monitor_search,
 )
@@ -3384,17 +3387,22 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
 
             await notify_collab_guest_live(application, event)
 
+        async def on_eventsub_channel_follow(event: Any) -> None:
+            await notify_follow_monitor_live(application, event)
+
         async def on_eventsub_revoke(twitch_user_id: str) -> None:
             from handlers.collab import on_collab_eventsub_revoked
 
             await on_whisper_eventsub_revoked(application, twitch_user_id)
             await on_collab_eventsub_revoked(application, twitch_user_id)
+            await on_follow_monitor_eventsub_revoked(application, twitch_user_id)
 
         register_eventsub_bridge(
             loop,
             on_whisper=on_eventsub_whisper,
             on_revoke=on_eventsub_revoke,
             on_guest_star=on_eventsub_guest_star,
+            on_channel_follow=on_eventsub_channel_follow,
         )
 
         if is_telegram_webhook_mode():
@@ -3949,7 +3957,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             on_follow_monitor_notify_toggle,
-            pattern=r"^follow_monitor:notify:(follow|unfollow)$",
+            pattern=r"^follow_monitor:notify:(follow|unfollow|live)$",
         ),
         group=0,
     )
@@ -5918,6 +5926,10 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         ),
     )
     sync_optional_jobs(app.job_queue, db)
+    try:
+        restore_follow_live_eventsubs(db, twitch)
+    except Exception:
+        logger.exception("follow_monitor live EventSub restore failed")
     schedule_giveaways_digest_startup(app.job_queue, db)
     app.job_queue.run_repeating(
         run_job_with_budget(

@@ -72,7 +72,7 @@ Also: a Twitch sub to `PREMIUM_TWITCH_LOGIN` (default `marfapr`) grants full Pre
 | Twitch schedule tools | Publish slots, fix a day, vacation mode, skip today’s stream on Twitch |
 | Alert history for 60 days | Free plan keeps 7 days |
 | Deleted subscriptions cart for 30 days | Free plan keeps 10 days |
-| Channel Follow/Unfollow | Monitoring and alerts — Premium; Follow / new Follow & Unfollow lists (last 30 days) available without Premium |
+| Channel Follow/Unfollow | Monitoring and alerts — Premium; Live alerts notify new Follows immediately during a stream (off-stream only the digest); Follow / new Follow & Unfollow lists (last 30 days) available without Premium |
 | AI clips from VOD | **📦 Other → 🤖 AI clips** (Premium / à la carte `ai_clips`): up to 5 clips — chat «clip»/«клип» → Groq emotion (ASR+score>3) → Groq game context on chat spikes → remaining audio → remaining spikes; without Groq falls back to peaks; Helix Create Clip From VOD; auto for new VODs; **Make compilation** — top clips from your channel for day/week/month → MP4 download link (3 days) |
 | Channel stats | **📦 Other → 📊 Channel** (Premium / à la carte `channel_stats`): OAuth your channel → PNG card (avg/peak/airtime/games); Helix poll ~10 min; TwitchTracker summary enrich; polling pauses when Premium ends |
 | Proxy VOD | **📦 Other → ▶️ Proxy VOD** (Premium / à la carte `vod_proxy`): send a public VOD link — the bot creates a personal player page for 24 hours; video streams through the bot server (for when Twitch is unavailable in your country), quality up to source with a picker in the player; while a link is active it is also listed on the Proxy VOD screen under “Generated links”; subscriber-only VODs are not shown |

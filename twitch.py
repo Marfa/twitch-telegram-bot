@@ -2158,6 +2158,108 @@ class TwitchClient:
             if not cursor:
                 return ""
 
+    def create_channel_follow_eventsub(
+        self,
+        *,
+        broadcaster_id: str,
+        moderator_id: str,
+        callback: str,
+        secret: str,
+    ) -> str:
+        """Subscribe to channel.follow v2; returns subscription id.
+
+        Webhook transport uses an app access token. moderator_id must already
+        have authorized moderator:read:followers (broadcaster is enough).
+        """
+        body = {
+            "type": "channel.follow",
+            "version": "2",
+            "condition": {
+                "broadcaster_user_id": str(broadcaster_id),
+                "moderator_user_id": str(moderator_id),
+            },
+            "transport": {
+                "method": "webhook",
+                "callback": callback,
+                "secret": secret,
+            },
+        }
+        headers = {**self._headers(), "Content-Type": "application/json"}
+        resp = self._session.post(
+            "https://api.twitch.tv/helix/eventsub/subscriptions",
+            headers=headers,
+            json=body,
+            timeout=20,
+        )
+        if resp.status_code == 409:
+            existing = self.find_channel_follow_eventsub_id(
+                str(broadcaster_id),
+                moderator_id=str(moderator_id),
+            )
+            if existing:
+                return existing
+            try:
+                eid = str((resp.json() or {}).get("id") or "")
+            except Exception:
+                eid = ""
+            if eid:
+                return eid
+        if not resp.ok:
+            logger.warning(
+                "Create channel.follow EventSub failed: %s %s",
+                resp.status_code,
+                (resp.text or "")[:300],
+            )
+        resp.raise_for_status()
+        rows = resp.json().get("data") or []
+        if not rows:
+            raise RuntimeError("eventsub_empty")
+        return str(rows[0]["id"])
+
+    def find_channel_follow_eventsub_id(
+        self,
+        broadcaster_id: str,
+        *,
+        moderator_id: str = "",
+    ) -> str:
+        cursor: str | None = None
+        target_b = str(broadcaster_id)
+        target_m = str(moderator_id or "")
+        while True:
+            params: dict[str, str] = {
+                "type": "channel.follow",
+                "first": "100",
+            }
+            if cursor:
+                params["after"] = cursor
+            resp = self._session.get(
+                "https://api.twitch.tv/helix/eventsub/subscriptions",
+                headers=self._headers(),
+                params=params,
+                timeout=15,
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+            for row in payload.get("data") or []:
+                if not isinstance(row, dict):
+                    continue
+                cond = row.get("condition") or {}
+                if not isinstance(cond, dict):
+                    continue
+                if str(cond.get("broadcaster_user_id") or "") != target_b:
+                    continue
+                if target_m and str(cond.get("moderator_user_id") or "") != target_m:
+                    continue
+                status = str(row.get("status") or "")
+                if status in (
+                    "enabled",
+                    "webhook_callback_verification_pending",
+                ):
+                    return str(row.get("id") or "")
+            cursor = (payload.get("pagination") or {}).get("cursor") or None
+            if not cursor:
+                return ""
+
     def delete_eventsub_subscription(self, subscription_id: str) -> None:
         if not subscription_id:
             return

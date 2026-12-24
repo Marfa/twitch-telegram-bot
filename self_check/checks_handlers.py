@@ -2324,6 +2324,19 @@ def check_handlers() -> None:
             for row in fm_kb("ru", enabled=True).inline_keyboard
             for b in row
         )
+        kb_on = fm_kb("ru", enabled=True, notify_live=True)
+        live_row = kb_on.inline_keyboard[1]
+        assert live_row[0].callback_data == "follow_monitor:notify:live"
+        assert "Live оповещения" in (live_row[0].text or "")
+        assert "✅" in (live_row[0].text or "")
+        kb_off = fm_kb("ru", enabled=False)
+        assert not any(
+            (b.callback_data or "") == "follow_monitor:notify:live"
+            for row in kb_off.inline_keyboard
+            for b in row
+        )
+        assert tr("follow_monitor_notify_live", "ru") == "Live оповещения"
+        assert tr("follow_monitor_notify_live", "en")
         assert tr("follow_monitor_btn_list_new_unfollow", "ru")
         old_iso = (
             datetime.now(timezone.utc) - timedelta(days=45)
@@ -2362,6 +2375,51 @@ def check_handlers() -> None:
         all_unf_text = "\n".join(all_unf)
         assert "gone" in all_unf_text.lower()
         assert _format_event_date(recent_iso) in all_unf_text
+        import asyncio as _fm_asyncio
+        from types import SimpleNamespace
+        from handlers.follow_monitor import notify_follow_monitor_live
+
+        fmdb.set_premium_permanent(31, True)
+        fmdb.set_user_locale(31, "ru")
+        fmdb.set_follow_monitor_notify(31, notify_live=True)
+        fmdb.set_follow_monitor_eventsub_id(31, "es-live")
+        sent: list[str] = []
+
+        class _LiveTwitch:
+            def __init__(self, live: bool) -> None:
+                self.live = live
+
+            def get_live_streams(self, user_ids, **_kw):
+                if not self.live:
+                    return {}
+                return {uid: {"user_id": uid} for uid in user_ids}
+
+        class _LiveBot:
+            async def send_message(self, chat_id, text, **_kw):
+                sent.append(text)
+
+        live_app = SimpleNamespace(
+            bot_data={"db": fmdb, "twitch": _LiveTwitch(False)},
+            bot=_LiveBot(),
+        )
+        ev = SimpleNamespace(
+            subscription_id="es-live",
+            broadcaster_user_id="b",
+            user_id="77",
+            user_login="raidfan",
+            user_name="RaidFan",
+            followed_at=_now,
+        )
+        _fm_asyncio.run(notify_follow_monitor_live(live_app, ev))
+        assert sent == []
+        assert not fmdb.follow_monitor_has_follower(31, "77")
+        live_app.bot_data["twitch"] = _LiveTwitch(True)
+        _fm_asyncio.run(notify_follow_monitor_live(live_app, ev))
+        assert sent and "raidfan" in sent[0].lower()
+        assert fmdb.follow_monitor_has_follower(31, "77")
+        sent.clear()
+        _fm_asyncio.run(notify_follow_monitor_live(live_app, ev))
+        assert sent == []
     # Schedule publish/vacation must not kick Follow/Unfollow sync early.
     _sched_src = (
         Path(__file__).resolve().parents[1] / "handlers" / "stream_schedule.py"

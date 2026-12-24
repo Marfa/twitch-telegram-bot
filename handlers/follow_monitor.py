@@ -65,7 +65,70 @@ def _kb_from_row(lang: str, row: Any | None) -> InlineKeyboardMarkup:
         enabled=enabled,
         notify_follow=bool(row and row.notify_follow) if enabled else False,
         notify_unfollow=bool(row and row.notify_unfollow) if enabled else False,
+        notify_live=bool(row and row.notify_live) if enabled else False,
     )
+
+
+def _eventsub_ready() -> bool:
+    from eventsub import eventsub_callback_url
+
+    return bool(eventsub_callback_url())
+
+
+def drop_follow_live_eventsub(db: Database, twitch: TwitchClient, owner_id: int) -> None:
+    row = db.get_follow_monitor(owner_id)
+    eid = (row.eventsub_id if row else "") or ""
+    if eid:
+        try:
+            twitch.delete_eventsub_subscription(eid)
+        except Exception as exc:
+            logger.warning(
+                "follow_monitor EventSub delete failed owner=%s: %s",
+                owner_id,
+                type(exc).__name__,
+            )
+    db.set_follow_monitor_eventsub_id(owner_id, "")
+
+
+def enable_follow_live_eventsub(
+    db: Database,
+    twitch: TwitchClient,
+    owner_id: int,
+    *,
+    twitch_user_id: str,
+) -> str:
+    from eventsub import eventsub_callback_url, eventsub_secret
+
+    callback = eventsub_callback_url()
+    if not callback:
+        raise RuntimeError("no_callback")
+    uid = str(twitch_user_id)
+    sub_id = twitch.create_channel_follow_eventsub(
+        broadcaster_id=uid,
+        moderator_id=uid,
+        callback=callback,
+        secret=eventsub_secret(),
+    )
+    db.set_follow_monitor_eventsub_id(owner_id, sub_id)
+    return sub_id
+
+
+def restore_follow_live_eventsubs(db: Database, twitch: TwitchClient) -> None:
+    if not _eventsub_ready():
+        return
+    for mon in db.list_follow_monitors_live_eventsub():
+        if not mon.twitch_user_id:
+            continue
+        try:
+            enable_follow_live_eventsub(
+                db, twitch, mon.owner_id, twitch_user_id=mon.twitch_user_id
+            )
+        except Exception as exc:
+            logger.warning(
+                "follow_monitor live EventSub restore failed owner=%s: %s",
+                mon.owner_id,
+                type(exc).__name__,
+            )
 
 
 async def _entitled(bot: Any, db: Database, user_id: int) -> tuple[bool, bool]:
@@ -87,6 +150,7 @@ async def maybe_stop_follow_monitor_after_beta_exit(
     if not row or not row.enabled:
         return
     db.set_follow_monitor_enabled(user_id, False)
+    db.set_follow_monitor_eventsub_id(user_id, "")
     if job_queue is not None:
         from handlers.background_jobs import sync_optional_jobs
 
@@ -293,6 +357,7 @@ async def on_follow_monitor_toggle(
     currently_on = bool(row and row.enabled)
     if currently_on:
         await query.answer()
+        drop_follow_live_eventsub(db, twitch, user_id)
         db.set_follow_monitor_enabled(user_id, False)
         analytics.capture(user_id, "follow_monitor_toggled", {"enabled": False})
         from handlers.background_jobs import sync_optional_jobs
@@ -355,6 +420,17 @@ async def on_follow_monitor_toggle(
     from handlers.background_jobs import sync_optional_jobs
 
     sync_optional_jobs(context.application.job_queue, db)
+    row_on = db.get_follow_monitor(user_id)
+    if row_on and row_on.notify_live and row_on.twitch_user_id:
+        try:
+            enable_follow_live_eventsub(
+                db, twitch, user_id, twitch_user_id=row_on.twitch_user_id
+            )
+        except Exception as exc:
+            logger.warning(
+                "follow_monitor live EventSub enable failed: %s",
+                type(exc).__name__,
+            )
     await query.edit_message_reply_markup(
         reply_markup=_kb_from_row(lang, db.get_follow_monitor(user_id))
     )
@@ -376,17 +452,48 @@ async def on_follow_monitor_notify_toggle(
         await query.answer()
         return
     parts = (query.data or "").split(":")
-    # follow_monitor:notify:follow|unfollow
+    # follow_monitor:notify:follow|unfollow|live
     kind = parts[2] if len(parts) >= 3 else ""
     row = db.get_follow_monitor(user_id)
     if not row or not row.enabled:
         await query.answer()
         await query.edit_message_reply_markup(reply_markup=_kb_from_row(lang, row))
         return
+    twitch: TwitchClient = context.application.bot_data["twitch"]
     if kind == "follow":
         db.set_follow_monitor_notify(user_id, notify_follow=not row.notify_follow)
     elif kind == "unfollow":
         db.set_follow_monitor_notify(user_id, notify_unfollow=not row.notify_unfollow)
+    elif kind == "live":
+        turning_on = not row.notify_live
+        if turning_on:
+            if not _eventsub_ready():
+                await query.answer()
+                await context.bot.send_message(
+                    reply_chat_id(update), t("follow_monitor_live_unavailable", lang)
+                )
+                return
+            try:
+                enable_follow_live_eventsub(
+                    db, twitch, user_id, twitch_user_id=row.twitch_user_id
+                )
+            except Exception as exc:
+                logger.warning(
+                    "follow_monitor live EventSub enable failed: %s",
+                    type(exc).__name__,
+                )
+                await query.answer()
+                await context.bot.send_message(
+                    reply_chat_id(update), t("follow_monitor_live_failed", lang)
+                )
+                return
+            db.set_follow_monitor_notify(user_id, notify_live=True)
+        else:
+            drop_follow_live_eventsub(db, twitch, user_id)
+            db.set_follow_monitor_notify(user_id, notify_live=False)
+        analytics.capture(
+            user_id, "follow_monitor_live_toggled", {"enabled": turning_on}
+        )
     else:
         await query.answer()
         return
@@ -457,6 +564,17 @@ async def complete_follow_monitor_oauth(
         needs_reauth=False,
     )
     analytics.capture(owner_id, "follow_monitor_toggled", {"enabled": True})
+    row_on = db.get_follow_monitor(owner_id)
+    if row_on and row_on.notify_live and row_on.twitch_user_id:
+        try:
+            enable_follow_live_eventsub(
+                db, twitch, owner_id, twitch_user_id=row_on.twitch_user_id
+            )
+        except Exception as exc:
+            logger.warning(
+                "follow_monitor live EventSub enable failed: %s",
+                type(exc).__name__,
+            )
     from handlers.background_jobs import sync_optional_jobs
 
     sync_optional_jobs(application.job_queue, db)
@@ -597,9 +715,11 @@ async def _sync_owner(application: Application, owner_id: int) -> None:
         )
         return
     if not beta_features.is_enabled(db, owner_id, BETA_FEATURE_ID):
+        drop_follow_live_eventsub(db, twitch, owner_id)
         db.set_follow_monitor_enabled(owner_id, False)
         return
     if not prem.has_feature_sync(db, owner_id, FEATURE_ID):
+        drop_follow_live_eventsub(db, twitch, owner_id)
         db.set_follow_monitor_enabled(owner_id, False)
         return
     try:
@@ -655,6 +775,95 @@ async def _sync_owner(application: Application, owner_id: int) -> None:
             owner_id,
             type(exc).__name__,
         )
+
+
+def _build_live_follow_text(lang: str, login: str, display_name: str) -> str:
+    return (
+        t("follow_monitor_live_title", lang)
+        + "\n"
+        + _format_follower_line(login, display_name)
+    )
+
+
+async def notify_follow_monitor_live(application: Application, event: Any) -> None:
+    """EventSub channel.follow: notify immediately only while the channel is live."""
+    db: Database = application.bot_data["db"]
+    twitch: TwitchClient = application.bot_data["twitch"]
+    sub_id = str(getattr(event, "subscription_id", "") or "")
+    broadcaster_id = str(getattr(event, "broadcaster_user_id", "") or "")
+    follower_id = str(getattr(event, "user_id", "") or "")
+    login = str(getattr(event, "user_login", "") or "")
+    display = str(getattr(event, "user_name", "") or login)
+    followed_at = str(getattr(event, "followed_at", "") or "") or _now_iso()
+    if not follower_id or not broadcaster_id:
+        return
+    mon = db.get_follow_monitor_by_eventsub_id(sub_id) if sub_id else None
+    if mon is None:
+        return
+    if str(mon.twitch_user_id) != broadcaster_id:
+        return
+    owner_id = mon.owner_id
+    if not mon.enabled or not mon.notify_live or mon.needs_reauth:
+        return
+    if not mon.baseline_done:
+        return
+    if not beta_features.is_enabled(db, owner_id, BETA_FEATURE_ID):
+        return
+    if not prem.has_feature_sync(db, owner_id, FEATURE_ID):
+        return
+    try:
+        live = await asyncio.to_thread(twitch.get_live_streams, [broadcaster_id])
+    except Exception as exc:
+        logger.warning(
+            "follow_monitor live check failed owner=%s: %s",
+            owner_id,
+            type(exc).__name__,
+        )
+        return
+    if broadcaster_id not in live:
+        # Off-stream: daily digest covers the follow.
+        return
+    if db.follow_monitor_has_follower(owner_id, follower_id):
+        return
+    inserted = db.add_follow_monitor_follower(
+        owner_id, follower_id, login, display, followed_at
+    )
+    if not inserted:
+        return
+    db.add_follow_monitor_events(
+        owner_id,
+        [("follow", follower_id, login, display)],
+        detected_at=_now_iso(),
+    )
+    analytics.capture(owner_id, "follow_monitor_live_follow", {})
+    if db.is_bot_blocked(owner_id) or _user_notifications_paused(db, owner_id):
+        return
+    lang = db.get_user_locale(owner_id) or DEFAULT_LOCALE
+    try:
+        await application.bot.send_message(
+            owner_id,
+            _build_live_follow_text(lang, login, display),
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
+        )
+    except Exception as exc:
+        logger.warning(
+            "follow_monitor live send failed owner=%s: %s",
+            owner_id,
+            type(exc).__name__,
+        )
+
+
+async def on_follow_monitor_eventsub_revoked(
+    application: Application, twitch_user_id: str
+) -> None:
+    db: Database = application.bot_data["db"]
+    twitch: TwitchClient = application.bot_data["twitch"]
+    for mon in db.list_follow_monitors_live_eventsub():
+        if str(mon.twitch_user_id) != str(twitch_user_id):
+            continue
+        drop_follow_live_eventsub(db, twitch, mon.owner_id)
+        db.set_follow_monitor_notify(mon.owner_id, notify_live=False)
 
 
 async def sync_follow_monitors(context: ContextTypes.DEFAULT_TYPE) -> None:
