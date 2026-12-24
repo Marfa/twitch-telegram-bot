@@ -17,6 +17,7 @@ import requests
 from config import (
     CHECK_INTERVAL,
     DATABASE_PATH,
+    TIKTOK_PROXY_URL,
     YOUTUBE_API_KEY,
     YOUTUBE_DATA_UNITS_PER_DAY,
     YOUTUBE_SEARCH_CALLS_PER_DAY,
@@ -121,6 +122,11 @@ _SESSION.headers.update(
         "User-Agent": "Mozilla/5.0 (compatible; MarfaTwitchTelegramBot/1.0)",
         "Accept": "application/json,text/html,*/*",
     }
+)
+_TIKTOK_PROXIES = (
+    {"http": TIKTOK_PROXY_URL, "https": TIKTOK_PROXY_URL}
+    if TIKTOK_PROXY_URL
+    else None
 )
 
 
@@ -1284,12 +1290,19 @@ def _tiktok_online(unique_id: str) -> bool:
         pause_label = _tiktok_pause_label
     if paused:
         raise TikTokRateLimited(f"TikTok HTTP {pause_label}")
-    resp = _SESSION.get(
-        "https://www.tiktok.com/api-live/user/room/",
-        params={"aid": "1988", "sourceType": "54", "uniqueId": uid},
-        headers={"Referer": f"https://www.tiktok.com/@{uid}/live"},
-        timeout=12,
-    )
+    try:
+        resp = _SESSION.get(
+            "https://www.tiktok.com/api-live/user/room/",
+            params={"aid": "1988", "sourceType": "54", "uniqueId": uid},
+            headers={"Referer": f"https://www.tiktok.com/@{uid}/live"},
+            timeout=12,
+            proxies=_TIKTOK_PROXIES,
+        )
+    except requests.RequestException as exc:
+        # The proxy URL may carry credentials — keep it out of logs/PostHog.
+        raise RuntimeError(
+            f"TikTok request failed ({exc.__class__.__name__})"
+        ) from None
     if resp.status_code == 429:
         logger.warning("TikTok status HTTP 429 for %s", uid)
         _tiktok_note_429()

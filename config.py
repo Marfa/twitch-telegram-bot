@@ -309,6 +309,10 @@ except ValueError:
 TELEGRAM_BOT_USERNAME = (
     os.getenv("TELEGRAM_BOT_USERNAME", "").strip().lstrip("@") or "twitchbot_game"
 )
+# Optional egress proxy for TikTok live checks, e.g. http://user:pass@host:port.
+# TikTok 403-blocks datacenter VPS IPs; only this one API call goes through the
+# proxy. Empty = direct connection (fine from residential IPs).
+TIKTOK_PROXY_URL = os.getenv("TIKTOK_PROXY_URL", "").strip()
 
 
 def validate() -> None:
