@@ -386,6 +386,27 @@ def _render_sub_template(
             ext_url = str(getattr(sub, "stream_url", "") or "").strip()
         if ext_url:
             merged.setdefault("url", ext_url)
+        ch = sp.channel_from_subscription(
+            stream_platform=str(getattr(sub, "stream_platform", "") or ""),
+            twitch_username=str(getattr(sub, "twitch_username", "") or ""),
+            twitch_user_id=str(getattr(sub, "twitch_user_id", "") or ""),
+            stream_url=str(getattr(sub, "stream_url", "") or ""),
+        )
+        card: dict[str, str] = {}
+        if ch is not None and ch.platform in ("youtube", "tiktok"):
+            try:
+                card = sp.external_channel_card(ch)
+            except Exception:
+                card = {}
+        display = str(card.get("display_name") or "").strip()
+        if display:
+            merged.setdefault("display_name", display)
+            username = display
+        elif username:
+            merged.setdefault("display_name", username)
+        followers = str(card.get("followers") or "").strip()
+        if followers:
+            merged.setdefault("followers", followers)
     if any(f"{{{key}}}" in template for key in ms.MULTISTREAM_PLACEHOLDERS):
         for key, val in ms.multistream_placeholders(
             getattr(sub, "multistream_channels", None), template
@@ -1467,6 +1488,8 @@ async def _go_template_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE
             prompt_key = "channel_found_external_vkplay"
         elif plat == "youtube":
             prompt_key = "channel_found_external_youtube"
+        elif plat == "tiktok":
+            prompt_key = "channel_found_external_tiktok"
         text = t(
             prompt_key,
             lang,

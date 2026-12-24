@@ -580,6 +580,7 @@ def check_youtube_test_alert_uses_past_broadcast() -> None:
 
     import multistream as ms
     from handlers.wizard import _render_sub_template
+    import stream_platforms as sp
     from stream_platforms import youtube_stream_payload
     from multistream import MultistreamChannel
 
@@ -682,14 +683,15 @@ def check_youtube_test_alert_uses_past_broadcast() -> None:
         strip_name_mentions=False,
         faceit_player_id="",
     )
-    text = _render_sub_template(
-        sub,
-        stream["user_name"],
-        "",
-        stream["title"],
-        stream=stream,
-        lang="ru",
-    )
+    with patch.object(sp, "external_channel_card", return_value={}):
+        text = _render_sub_template(
+            sub,
+            stream["user_name"],
+            "",
+            stream["title"],
+            stream=stream,
+            lang="ru",
+        )
     assert "Herbert West - RE-ANIMATOR" in text, text
     assert "https://www.youtube.com/watch?v=livepast" in text, text
     assert "/channel/" not in text, text

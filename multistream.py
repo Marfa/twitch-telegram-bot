@@ -1228,6 +1228,45 @@ def youtube_alert_broadcast(
     }
 
 
+_youtube_channel_card_cache: dict[str, tuple[float, dict[str, str]]] = {}
+_YOUTUBE_CHANNEL_CARD_TTL_SEC = 60 * 60
+
+
+def youtube_channel_card(channel_id: str) -> dict[str, str]:
+    """Official channel title and subscriber count. Empty on miss."""
+    cid = (channel_id or "").strip()
+    if not cid:
+        return {}
+    now = time.time()
+    cached = _youtube_channel_card_cache.get(cid)
+    if cached and now - cached[0] < _YOUTUBE_CHANNEL_CARD_TTL_SEC:
+        return dict(cached[1])
+    data = _youtube_api_get(
+        "channels", {"part": "snippet,statistics", "id": cid}
+    )
+    if data is None:
+        return {}
+    items = data.get("items") or []
+    if not items or not isinstance(items[0], dict):
+        return {}
+    item = items[0]
+    snippet = item.get("snippet") if isinstance(item.get("snippet"), dict) else {}
+    stats = (
+        item.get("statistics") if isinstance(item.get("statistics"), dict) else {}
+    )
+    card: dict[str, str] = {}
+    title = str(snippet.get("title") or "").strip()
+    if title:
+        card["display_name"] = title
+    if not stats.get("hiddenSubscriberCount"):
+        raw = str(stats.get("subscriberCount") or "").strip()
+        if raw.isdigit():
+            card["followers"] = raw
+    if card:
+        _youtube_channel_card_cache[cid] = (now, dict(card))
+    return card
+
+
 def _tiktok_note_ok() -> None:
     global _tiktok_pause_until, _tiktok_pause_label
     global _tiktok_consecutive_429, _tiktok_consecutive_403

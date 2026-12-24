@@ -27,6 +27,7 @@ from multistream import (
     _live_state as _multistream_live_state,
     parse_multistream_url,
     youtube_alert_broadcast,
+    youtube_channel_card,
     youtube_video_id_from_url,
     _youtube_video_snippet,
 )
@@ -662,6 +663,27 @@ def is_external_online(ch: MultistreamChannel) -> bool:
                 ch.channel_id,
             )
         return False
+
+
+def external_channel_card(ch: MultistreamChannel | None) -> dict[str, str]:
+    """Profile card for YouTube / TikTok alerts: display name and followers.
+
+    YouTube prefers the official Data API. TikTok uses Oriane. Fetch only when
+    an alert is rendered or sent — never from the live poll loop.
+    """
+    if ch is None or ch.platform not in ("youtube", "tiktok"):
+        return {}
+    if ch.platform == "youtube":
+        card = youtube_channel_card(ch.channel_id)
+        if card.get("display_name") or card.get("followers"):
+            return card
+    import oriane as oriane_mod
+
+    if not oriane_mod.api_configured():
+        return {}
+    if ch.platform == "youtube":
+        return oriane_mod.profile_card("youtube", platform_id=ch.channel_id)
+    return oriane_mod.profile_card("tiktok", handle=ch.channel_id)
 
 
 def channel_from_subscription(

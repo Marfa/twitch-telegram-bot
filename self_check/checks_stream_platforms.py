@@ -459,6 +459,18 @@ def check_external_alert_caps_and_youtube_fields() -> None:
             platform="YouTube",
         )
         assert "{name}" in prompt and "{language}" in prompt, prompt
+        assert "{display_name}" in prompt and "{followers}" in prompt, prompt
+        assert "{avatar}" not in prompt, prompt
+        tiktok_prompt = tr(
+            "channel_found_external_tiktok",
+            loc,
+            display_name="Demo",
+            platform="TikTok",
+        )
+        assert "{display_name}" in tiktok_prompt and "{followers}" in tiktok_prompt
+        assert "{url}" in tiktok_prompt and "{avatar}" not in tiktok_prompt
+        assert "{display_name}" in body and "{followers}" in body
+        assert "{avatar}" not in body
 
     ch = sp.MultistreamChannel(
         platform="youtube",
@@ -490,3 +502,49 @@ def check_external_alert_caps_and_youtube_fields() -> None:
 
     # Locale files stay valid JSON after the section rewrite.
     json.loads(Path("locales/ru.json").read_text(encoding="utf-8"))
+
+
+def check_external_channel_card_placeholders() -> None:
+    """YouTube/TikTok alert templates fill display name and followers."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    import oriane
+    import stream_platforms as sp
+    from handlers.wizard import _render_sub_template
+
+    card = {
+        "display_name": "Samurai Kov",
+        "followers": "1200",
+    }
+    row = oriane._card_from_row(
+        {
+            "displayName": "Samurai Kov",
+            "handle": "samuraikovlive",
+            "followersCount": 1200,
+            "profilePictureUrl": "https://cdn.example/avatar.jpg",
+        }
+    )
+    assert row == card, row
+
+    sub = SimpleNamespace(
+        message_template="{username} {display_name} {followers}",
+        stream_platform="tiktok",
+        twitch_username="@samuraikovlive",
+        twitch_user_id="ext:tiktok:samuraikovlive",
+        stream_url="https://www.tiktok.com/@samuraikovlive/live",
+        image_file_id=None,
+        multistream_channels="",
+        owner_id=1,
+        strip_name_mentions=False,
+        faceit_player_id="",
+    )
+    stream = {
+        "user_name": "samuraikovlive",
+        "url": "https://www.tiktok.com/@samuraikovlive/live",
+    }
+    with patch.object(sp, "external_channel_card", return_value=card):
+        text = _render_sub_template(
+            sub, "samuraikovlive", "", "", stream=stream, lang="en"
+        )
+    assert text == "Samurai Kov Samurai Kov 1200", text

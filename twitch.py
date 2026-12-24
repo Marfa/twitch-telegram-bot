@@ -3536,6 +3536,8 @@ def _template_values(
 ) -> dict[str, str]:
     values: dict[str, str] = {
         "username": username or "",
+        "display_name": "—",
+        "followers": "—",
         "url": "",
         "game": game or "—",
         "name": name or "—",
@@ -3613,6 +3615,12 @@ def _template_values(
             values["name"] = str(stream.get("title"))
         if stream.get("user_login") and not username:
             values["username"] = str(stream.get("user_login"))
+        display = str(stream.get("display_name") or "").strip()
+        if display:
+            values["display_name"] = display
+        followers = stream.get("followers")
+        if followers is not None and str(followers).strip() != "":
+            values["followers"] = str(followers).strip()
     stream_url = str((stream or {}).get("url") or "").strip()
     values["url"] = stream_url or twitch_profile_url(values["username"])
     return values
@@ -3620,6 +3628,8 @@ def _template_values(
 
 _TEMPLATE_PLACEHOLDERS = (
     "username",
+    "display_name",
+    "followers",
     "url",
     "game",
     "name",
@@ -3698,6 +3708,13 @@ _PLACEHOLDER_ALIASES: dict[str, str] = {
     "stream_name": "name",
     "streamer": "username",
     "channel": "username",
+    "displayname": "display_name",
+    "display": "display_name",
+    "channel_name": "display_name",
+    "subs": "followers",
+    "subscribers": "followers",
+    "follower_count": "followers",
+    "subscriber_count": "followers",
     "login": "username",
     "user": "username",
     "link": "url",

@@ -212,6 +212,9 @@ GAUGEDB_DEFAULT_COUNTRY = os.getenv("GAUGEDB_DEFAULT_COUNTRY", "").strip().upper
 # Optional: YouTube Data API v3 key — multistream live checks for YouTube channels.
 # Create at https://console.cloud.google.com/ (enable YouTube Data API v3 → API key).
 YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY", "").strip()
+# Optional: Oriane profile cards for TikTok alerts (and YouTube fallback).
+# https://www.oriane.xyz/api — Bearer key from the Oriane billing API tab.
+ORIANE_API_KEY = os.getenv("ORIANE_API_KEY", "").strip()
 # Optional: Kick Public API app. Server uses client_credentials.
 # https://docs.kick.com/getting-started/kick-apps-setup
 KICK_CLIENT_ID = os.getenv("KICK_CLIENT_ID", "").strip()

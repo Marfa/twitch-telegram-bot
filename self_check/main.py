@@ -61,6 +61,19 @@ def _disable_live_max() -> None:
         pass
 
 
+def _disable_live_oriane() -> None:
+    """Keep self_check off the Oriane wallet when a laptop .env is decrypted."""
+    os.environ["ORIANE_API_KEY"] = ""
+    _cfg.ORIANE_API_KEY = ""
+    try:
+        import oriane
+
+        oriane.ORIANE_API_KEY = ""
+        oriane.reset_cache_for_tests()
+    except Exception:
+        pass
+
+
 def _git_name_only(args: list[str]) -> set[str]:
     try:
         proc = subprocess.run(
@@ -259,6 +272,7 @@ def check_dotenv_loader() -> None:
 
 def main() -> None:
     _disable_live_max()
+    _disable_live_oriane()
     check_undefined_names()
     check_product_flags()
     check_dotenv_loader()
@@ -327,6 +341,7 @@ def main() -> None:
         check_external_subscription_db,
         check_kick_vk_test_alert_payloads,
         check_external_alert_caps_and_youtube_fields,
+        check_external_channel_card_placeholders,
     )
 
     check_external_stream_parse_urls()
@@ -336,6 +351,7 @@ def main() -> None:
     check_external_subscription_db()
     check_kick_vk_test_alert_payloads()
     check_external_alert_caps_and_youtube_fields()
+    check_external_channel_card_placeholders()
     from .checks_twitch_teams import (
         check_twitch_team_db_roundtrip,
         check_twitch_team_not_external,

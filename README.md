@@ -146,7 +146,7 @@ python main.py
 
 На каждом шаге доступны **« Назад** и **Отмена** (inline); **Главное меню** остаётся на нижней reply-клавиатуре. При редактировании подписки — те же Назад/Отмена.
 
-**Шаблон сообщения** — в мастере показаны примеры `{username}`, `{game}`, `{name}`. Полный список плейсхолдеров (в т.ч. `started_at`, `viewer_count`, `viewer_avg`, `viewer_peak`, `tags`, `{game_description}`, …): [`PUBLIC_BASE_URL/placeholders`](https://twitchbot.games/placeholders?lang=ru) (прод: `https://twitchbot.games`). **Очистка названия**: при создании — на экране **Дополнительно**; при правке — в меню редактора (те же подписи, что в «Дополнительно»). Включает очистку `{name}` — убираются `@username`, если такой стример есть на Twitch, и команды вида `!команда`. По умолчанию снято.
+**Шаблон сообщения** — в мастере показаны примеры `{username}`, `{game}`, `{name}`. Полный список плейсхолдеров (в т.ч. `started_at`, `viewer_count`, `viewer_avg`, `viewer_peak`, `tags`, `{game_description}`, для YouTube и TikTok также `{display_name}`, `{followers}`, …): [`PUBLIC_BASE_URL/placeholders`](https://twitchbot.games/placeholders?lang=ru) (прод: `https://twitchbot.games`). **Очистка названия**: при создании — на экране **Дополнительно**; при правке — в меню редактора (те же подписи, что в «Дополнительно»). Включает очистку `{name}` — убираются `@username`, если такой стример есть на Twitch, и команды вида `!команда`. По умолчанию снято.
 
 
 **Группа или сообщество** — отправьте:
@@ -368,7 +368,8 @@ python main.py
 | `ISTHEREANYDEAL_API_KEY` | (опц.) IsThereAnyDeal — раздачи игр; без ключа работает только GamerPower |
 | `GAUGEDB_API_KEY` | (опц.) GaugeDB — `{steam_price}` / `{steam_players}` / … и цена Steam на карточках раздач; Bearer `gdb_…` |
 | `GAUGEDB_DEFAULT_COUNTRY` | (опц.) fallback-страна Steam, если язык пользователя неизвестен; иначе ru→RU, uk→UA, it→IT, en→US |
-| `YOUTUBE_API_KEY` | (опц.) YouTube Data API v3 — проверка онлайн для Мультистрима (Google Cloud → API key) |
+| `YOUTUBE_API_KEY` | (опц.) YouTube Data API v3 — проверка онлайн для Мультистрима (Google Cloud → API key); имя и подписчики YouTube-оповещений |
+| `ORIANE_API_KEY` | (опц.) карточка TikTok-оповещений: имя и подписчики ([Oriane](https://www.oriane.xyz/api)); запасной путь для YouTube, если нет Data API |
 | `KICK_CLIENT_ID` / `KICK_CLIENT_SECRET` | (опц.) Kick Public API — онлайн, название и категория Kick-оповещений (Account Settings → Developer, нужен 2FA) |
 | `VKVIDEO_CLIENT_ID` / `VKVIDEO_CLIENT_SECRET` | (опц.) VK Video Live DevAPI — онлайн, название, категория и превью прошлого эфира для VK Play (кабинет на dev.live.vkvideo.ru) |
 | `YOUTUBE_SEARCH_CALLS_PER_DAY` | Бюджет `search.list` в сутки, по умолчанию 90. Живой эфир бот смотрит через uploads и `videos.list`; поиск нужен для своего URL и для эфира, которого ещё нет среди последних загрузок |

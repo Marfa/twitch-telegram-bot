@@ -146,7 +146,7 @@ For **upcoming stream**, after the channel and schedule check — template and s
 
 Each step has **Back** and **Cancel** (inline); the **Main menu** stays on the bottom reply keyboard. When editing a subscription — the same Back/Cancel.
 
-**Message template** — the wizard shows examples `{username}`, `{game}`, `{name}`. Full placeholder list (including `started_at`, `viewer_count`, `viewer_avg`, `viewer_peak`, `tags`, `{game_description}`, …): [`PUBLIC_BASE_URL/placeholders`](https://twitchbot.games/placeholders?lang=en) (prod: `https://twitchbot.games`). **Clean title**: on create — **Extras**; on edit — edit menu (same labels as Extras). Strips streamer mentions and commands from `{name}`: removes `@username` when that streamer exists on Twitch, and `!command`-style tokens. Off by default.
+**Message template** — the wizard shows examples `{username}`, `{game}`, `{name}`. Full placeholder list (including `started_at`, `viewer_count`, `viewer_avg`, `viewer_peak`, `tags`, `{game_description}`, and for YouTube and TikTok also `{display_name}`, `{followers}`, …): [`PUBLIC_BASE_URL/placeholders`](https://twitchbot.games/placeholders?lang=en) (prod: `https://twitchbot.games`). **Clean title**: on create — **Extras**; on edit — edit menu (same labels as Extras). Strips streamer mentions and commands from `{name}`: removes `@username` when that streamer exists on Twitch, and `!command`-style tokens. Off by default.
 
 
 **Group or community** — send:
@@ -368,7 +368,8 @@ Leave `DATABASE_URL` unset — SQLite is used (`DATABASE_PATH`, volume in `compo
 | `ISTHEREANYDEAL_API_KEY` | (opt.) IsThereAnyDeal game giveaways; without it only GamerPower is used |
 | `GAUGEDB_API_KEY` | (opt.) GaugeDB — `{steam_price}` / `{steam_players}` / … and Steam price on giveaway cards; Bearer `gdb_…` |
 | `GAUGEDB_DEFAULT_COUNTRY` | (opt.) fallback Steam country when user lang is unknown; else ru→RU, uk→UA, it→IT, en→US |
-| `YOUTUBE_API_KEY` | (opt.) YouTube Data API v3 — Multistream live checks (Google Cloud → API key) |
+| `YOUTUBE_API_KEY` | (opt.) YouTube Data API v3 — Multistream live checks (Google Cloud → API key); YouTube alert display name and followers |
+| `ORIANE_API_KEY` | (opt.) TikTok alert cards: display name and followers ([Oriane](https://www.oriane.xyz/api)); YouTube fallback when the Data API key is missing |
 | `KICK_CLIENT_ID` / `KICK_CLIENT_SECRET` | (opt.) Kick Public API — live state, title, and category for Kick alerts (Account Settings → Developer, 2FA required) |
 | `VKVIDEO_CLIENT_ID` / `VKVIDEO_CLIENT_SECRET` | (opt.) VK Video Live DevAPI — live state, title, category, and past-broadcast preview for VK Play (app at dev.live.vkvideo.ru) |
 | `YOUTUBE_SEARCH_CALLS_PER_DAY` | Daily `search.list` budget, default 90. Live polls use uploads and `videos.list`; search is for a custom URL and for a live that is not among the latest uploads |
