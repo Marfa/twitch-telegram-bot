@@ -78,6 +78,9 @@ _YT_HOSTS = frozenset(
         "www.youtu.be",
     }
 )
+# YouTube video ids are 11 chars of [A-Za-z0-9_-].
+_YT_VIDEO_ID_RE = re.compile(r"^[\w-]{11}$")
+_YT_VIDEO_PATH_HEADS = frozenset({"live", "embed", "shorts", "v"})
 _TT_HOSTS = frozenset(
     {
         "tiktok.com",
@@ -431,11 +434,7 @@ def _parse_youtube(parsed, raw: str) -> MultistreamChannel | None:
     channel_id = ""
     label = ""
 
-    if host in ("youtu.be", "www.youtu.be"):
-        # Short links are videos, not channels — reject.
-        return None
-
-    if parts:
+    if host not in ("youtu.be", "www.youtu.be") and parts:
         head = parts[0].lower()
         if head == "channel" and len(parts) >= 2:
             channel_id = parts[1]
@@ -461,8 +460,15 @@ def _parse_youtube(parsed, raw: str) -> MultistreamChannel | None:
             label = channel_id
 
     if not channel_id:
-        qs = parse_qs(parsed.query or "")
-        # /watch?v= is a video — not accepted as a channel link.
+        # Share links like /live/{id}, /watch?v=, and youtu.be/{id} name a
+        # video; resolve it to the channel the live alert actually tracks.
+        vid = _youtube_video_id_from_parsed(parsed)
+        if vid:
+            resolved = _youtube_resolve_video(vid)
+            if resolved:
+                channel_id, label = resolved
+
+    if not channel_id:
         return None
 
     if not re.fullmatch(r"UC[\w-]{20,}", channel_id):
@@ -782,6 +788,28 @@ def _youtube_resolve_username(username: str) -> str | None:
     return None
 
 
+def _youtube_resolve_video(video_id: str) -> tuple[str, str] | None:
+    """Map a video id to (channel_id, channel_title) via videos.list (1 unit)."""
+    vid = (video_id or "").strip()
+    if not _YT_VIDEO_ID_RE.fullmatch(vid):
+        return None
+    data = _youtube_api_get("videos", {"part": "snippet", "id": vid})
+    for item in (data or {}).get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("id") or "").strip() != vid:
+            continue
+        snippet = item.get("snippet") or {}
+        if not isinstance(snippet, dict):
+            snippet = {}
+        cid = str(snippet.get("channelId") or "").strip()
+        if not cid:
+            return None
+        title = str(snippet.get("channelTitle") or "").strip()
+        return cid, title or cid
+    return None
+
+
 def _youtube_resolve_for_custom(custom: str) -> str | None:
     # Best-effort: search channels by exact custom URL name.
     try:
@@ -1062,13 +1090,22 @@ def youtube_video_id_from_url(url: str) -> str:
         parsed = urlparse(raw if "://" in raw else f"https://{raw}")
     except Exception:
         return ""
+    return _youtube_video_id_from_parsed(parsed)
+
+
+def _youtube_video_id_from_parsed(parsed) -> str:
     host = (parsed.hostname or "").lower()
+    parts = [unquote(p) for p in (parsed.path or "").split("/") if p]
+    vid = ""
     if host in ("youtu.be", "www.youtu.be"):
-        vid = (parsed.path or "").strip("/").split("/")[0]
-        return vid
-    qs = parse_qs(parsed.query or "")
-    vid = str((qs.get("v") or [""])[0] or "").strip()
-    return vid
+        vid = parts[0] if parts else ""
+    elif parts and parts[0].lower() in _YT_VIDEO_PATH_HEADS and len(parts) >= 2:
+        vid = parts[1]
+    else:
+        qs = parse_qs(parsed.query or "")
+        vid = str((qs.get("v") or [""])[0] or "").strip()
+    vid = (vid or "").strip()
+    return vid if _YT_VIDEO_ID_RE.fullmatch(vid) else ""
 
 
 def _youtube_thumbnail_url(snippet: dict) -> str:

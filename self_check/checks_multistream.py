@@ -38,7 +38,35 @@ def check_multistream_parse_urls() -> None:
     assert parse_multistream_url("https://www.tiktok.com/@streamer").platform == "tiktok"
 
     assert parse_multistream_url("https://example.com/nope") is None
-    assert parse_multistream_url("https://youtu.be/dQw4w9WgXcQ") is None
+
+    from unittest.mock import patch
+
+    demo_cid = "UCXuqSBlHAE6Xw-yeJA0Tunw"
+    with patch(
+        "multistream._youtube_resolve_video",
+        return_value=(demo_cid, "Demo Channel"),
+    ) as resolve_video:
+        live = parse_multistream_url(
+            "https://www.youtube.com/live/exJzZNFnmYs?pp=0AUB"
+        )
+        assert live is not None
+        assert live.platform == "youtube"
+        assert live.channel_id == demo_cid
+        assert live.label == "Demo Channel"
+        assert live.url == f"https://www.youtube.com/channel/{demo_cid}"
+        resolve_video.assert_called_with("exJzZNFnmYs")
+
+        watch = parse_multistream_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        assert watch is not None and watch.channel_id == demo_cid
+        short = parse_multistream_url("https://youtu.be/dQw4w9WgXcQ")
+        assert short is not None and short.channel_id == demo_cid
+
+    with patch("multistream._youtube_resolve_video", return_value=None):
+        assert parse_multistream_url("https://youtu.be/dQw4w9WgXcQ") is None
+        assert (
+            parse_multistream_url("https://www.youtube.com/live/not-a-valid-id")
+            is None
+        )
 
     assert error_line_looks_like_youtube("https://www.youtube.com/@someone")
     assert error_line_looks_like_youtube("youtu.be/dQw4w9WgXcQ")

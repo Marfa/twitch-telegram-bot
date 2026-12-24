@@ -26,6 +26,21 @@ def check_external_stream_parse_urls() -> None:
     )
     assert yt is not None and yt.platform == "youtube"
 
+    from unittest.mock import patch
+
+    demo_cid = "UCXuqSBlHAE6Xw-yeJA0Tunw"
+    with patch(
+        "multistream._youtube_resolve_video",
+        return_value=(demo_cid, "Demo Channel"),
+    ):
+        live = parse_external_stream_url(
+            "https://www.youtube.com/live/exJzZNFnmYs?pp=0AUB"
+        )
+        assert live is not None
+        assert live.platform == "youtube"
+        assert live.channel_id == demo_cid
+        assert live.url == f"https://www.youtube.com/channel/{demo_cid}"
+
     tt = parse_external_stream_url("https://www.tiktok.com/@someone/live")
     assert tt is not None and tt.platform == "tiktok" and tt.channel_id == "someone"
 
