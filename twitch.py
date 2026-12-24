@@ -3482,6 +3482,46 @@ _TEMPLATE_HTML_RE = re.compile(
 )
 
 
+TELEGRAM_CAPTION_LIMIT = 1024
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def telegram_utf16_length(text: str) -> int:
+    """Telegram counts caption/text limits in UTF-16 code units."""
+    return len((text or "").encode("utf-16-le")) // 2
+
+
+def telegram_visible_text(text: str, *, html_mode: bool) -> str:
+    """Text Telegram measures after entity parsing."""
+    raw = text or ""
+    if not html_mode:
+        return raw
+    import html as _html
+
+    return _html.unescape(_HTML_TAG_RE.sub("", raw))
+
+
+def telegram_caption_length(text: str, *, html_mode: bool) -> int:
+    """Caption length as Bot API counts it: after entities parsing."""
+    return telegram_utf16_length(telegram_visible_text(text, html_mode=html_mode))
+
+
+def telegram_truncate_utf16(text: str, limit: int) -> str:
+    """Cut text so Telegram's UTF-16 length stays within ``limit``."""
+    raw = text or ""
+    if telegram_utf16_length(raw) <= limit:
+        return raw
+    out: list[str] = []
+    used = 0
+    for ch in raw:
+        width = 2 if ord(ch) > 0xFFFF else 1
+        if used + width > limit:
+            break
+        out.append(ch)
+        used += width
+    return "".join(out)
+
+
 def template_uses_html(template: str) -> bool:
     """True when the template includes Telegram HTML formatting tags."""
     text = normalize_template_html(template or "")

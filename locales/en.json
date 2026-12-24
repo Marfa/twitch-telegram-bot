@@ -654,6 +654,7 @@
   "image_send_prompt": "Send a cover photo or GIF to the bot.",
   "image_need_photo": "Please send a cover photo or GIF.",
   "image_position_prompt": "Show the image at the beginning or at the end of the post?",
+  "image_position_caption_too_long": "Your alert template is {length} characters. Because of that, the image can only be added after the text.",
   "image_position_before": "⬆️ At the beginning",
   "image_position_after": "⬇️ At the end",
   "template_empty": "Template cannot be empty.",

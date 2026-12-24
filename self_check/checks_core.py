@@ -2338,6 +2338,51 @@ def check_core() -> None:
     )
     assert _manual_text == "ручной текст стрима"
     assert _manual_pm is None
+    from twitch import telegram_caption_length
+    from handlers.delivery import caption_fits_telegram, image_position_for_send
+
+    _html_caption = (
+        '<tg-emoji emoji-id="1">✨</tg-emoji> '
+        + ('<a href="https://example.com/very/long/path">link</a> ' * 40)
+    )
+    assert len(_html_caption) > 1024
+    assert telegram_caption_length(_html_caption, html_mode=True) <= 1024
+    assert caption_fits_telegram(_html_caption, html_mode=True)
+    assert image_position_for_send(
+        "before", _html_caption, html_mode=True
+    ) == "before"
+    _long_visible = "я" * 1100
+    assert not caption_fits_telegram(_long_visible, html_mode=False)
+    assert image_position_for_send(
+        "before", _long_visible, html_mode=False
+    ) == "after"
+    assert image_position_for_send(
+        "after", _long_visible, html_mode=False
+    ) == "after"
+    from twitch import telegram_truncate_utf16, telegram_utf16_length
+
+    assert telegram_utf16_length("😀") == 2
+    assert telegram_truncate_utf16("😀" * 10, 5) == "😀😀"
+    _html_sub = type(
+        "S",
+        (),
+        {
+            "message_template": _html_caption + " {name}",
+            "twitch_username": "chelovekgleb",
+            "image_position": "before",
+            "owner_id": 1,
+            "strip_name_mentions": False,
+            "multistream_channels": "[]",
+        },
+    )()
+    _html_cap, _html_pm, _html_above = _preview_caption(
+        _html_sub,
+        {"user_login": "chelovekgleb", "game_name": "Just Chatting", "title": "Hi"},
+        twitch=None,
+    )
+    assert "<tg-emoji" in _html_cap
+    assert not _html_cap.endswith("…")
+    assert _html_above is False
     assert active_manual_template(_manual_cap, "other") == ""
     assert manual_alert_should_ask(_manual_cap, "live")
     assert not manual_alert_should_ask(_manual_cap, "category")

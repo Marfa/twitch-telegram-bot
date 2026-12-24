@@ -1899,7 +1899,7 @@ async def _smoke_delivery_and_helpers(db) -> None:
         delete_other_alerts=False,
     )
     db.set_last_message_id(marfa_a, 501)
-    db.set_last_message_id(marfa_b, 502)
+    db.set_last_message_id(marfa_b, 502, companion_message_id=503)
     db.set_last_message_id(stop_b, 601)
     marfa_b_sub = next(s for s in db.get_subscriptions_by_owner(_FREE_UID) if s.id == marfa_b)
     stop_b_sub = next(s for s in db.get_subscriptions_by_owner(_FREE_UID) if s.id == stop_b)
@@ -1915,7 +1915,7 @@ async def _smoke_delivery_and_helpers(db) -> None:
     bot = AsyncMock()
     bot.delete_message = AsyncMock(return_value=True)
     await _delete_previous_before_send(bot, db, marfa_b_sub)
-    assert sorted(_deleted_message_ids(bot)) == [501, 502]
+    assert sorted(_deleted_message_ids(bot)) == [501, 502, 503]
     marfa_a_sub = next(s for s in db.get_subscriptions_by_owner(_FREE_UID) if s.id == marfa_a)
     assert marfa_a_sub.last_message_id is None
     stop_still = next(s for s in db.get_subscriptions_by_owner(_FREE_UID) if s.id == stop_b)

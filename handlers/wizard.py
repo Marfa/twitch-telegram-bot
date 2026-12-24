@@ -5326,11 +5326,48 @@ async def receive_image_upload(update: Update, context: ContextTypes.DEFAULT_TYP
         return _wz()["IMAGE_UPLOAD"]
     context.user_data["image_file_id"] = stored
     await message.reply_text(
-        t("image_position_prompt", lang),
-        reply_markup=image_position_keyboard(lang),
+        _image_position_prompt(context, lang),
+        reply_markup=_image_position_markup(context, lang),
     )
     _set_wizard_back(context, _wz()["IMAGE_POSITION"])
     return _wz()["IMAGE_POSITION"]
+
+
+def _template_caption_length(context: ContextTypes.DEFAULT_TYPE) -> int:
+    from twitch import telegram_caption_length, template_uses_html
+
+    template = str(context.user_data.get("message_template") or "")
+    return telegram_caption_length(
+        template, html_mode=template_uses_html(template)
+    )
+
+
+def _image_position_allows_before(context: ContextTypes.DEFAULT_TYPE) -> bool:
+    from twitch import TELEGRAM_CAPTION_LIMIT
+
+    return _template_caption_length(context) <= TELEGRAM_CAPTION_LIMIT
+
+
+def _image_position_prompt(context: ContextTypes.DEFAULT_TYPE, lang: str) -> str:
+    prompt = t("image_position_prompt", lang)
+    if _image_position_allows_before(context):
+        return prompt
+    return (
+        prompt
+        + "\n\n"
+        + t(
+            "image_position_caption_too_long",
+            lang,
+            length=_template_caption_length(context),
+        )
+    )
+
+
+def _image_position_markup(context: ContextTypes.DEFAULT_TYPE, lang: str):
+    return image_position_keyboard(
+        lang, allow_before=_image_position_allows_before(context)
+    )
+
 
 async def receive_image_position(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
@@ -5338,6 +5375,12 @@ async def receive_image_position(update: Update, context: ContextTypes.DEFAULT_T
     lang = _user_lang(context, query.from_user.id)
     position = query.data.split(":", 1)[1]
     if position not in ("before", "after"):
+        return _wz()["IMAGE_POSITION"]
+    if position == "before" and not _image_position_allows_before(context):
+        await query.edit_message_text(
+            _image_position_prompt(context, lang),
+            reply_markup=_image_position_markup(context, lang),
+        )
         return _wz()["IMAGE_POSITION"]
     context.user_data["image_position"] = position
     await retire_setup_card(context.bot, query, context)

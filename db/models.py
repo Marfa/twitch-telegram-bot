@@ -595,6 +595,7 @@ class Subscription:
     image_position: str = ""
     notify_cooldown_until: str | None = None
     last_message_id: int | None = None
+    last_companion_message_id: int | None = None
     pinned_message_id: int | None = None
     last_schedule_reminder_segment_id: str | None = None
     last_schedule_reminder_day: str | None = None
@@ -2035,6 +2036,12 @@ def _row_to_sub(row: Any) -> Subscription:
             else row["notify_cooldown_until"]
         ),
         last_message_id=row["last_message_id"],
+        last_companion_message_id=(
+            int(row["last_companion_message_id"])
+            if "last_companion_message_id" in keys
+            and row["last_companion_message_id"] is not None
+            else None
+        ),
         pinned_message_id=(
             int(row["pinned_message_id"])
             if "pinned_message_id" in keys and row["pinned_message_id"] is not None

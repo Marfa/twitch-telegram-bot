@@ -588,6 +588,12 @@ class PostgresDatabase:
             cur.execute(
                 """
                 ALTER TABLE subscriptions
+                ADD COLUMN IF NOT EXISTS last_companion_message_id BIGINT
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE subscriptions
                 ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE
                 """
             )
@@ -2782,14 +2788,22 @@ owner_id, twitch_username, twitch_user_id,
             row = cur.fetchone()
         return _row_to_sub(row) if row else None
 
-    def set_last_message_id(self, sub_id: int, message_id: int | None) -> None:
+    def set_last_message_id(
+        self,
+        sub_id: int,
+        message_id: int | None,
+        *,
+        companion_message_id: int | None = None,
+    ) -> None:
         with self._conn() as conn:
             cur = self._cursor(conn)
             if message_id is None:
                 cur.execute(
                     """
                     UPDATE subscriptions
-                    SET last_message_id = NULL, last_message_at = NULL
+                    SET last_message_id = NULL,
+                        last_companion_message_id = NULL,
+                        last_message_at = NULL
                     WHERE id = %s
                     """,
                     (sub_id,),
@@ -2798,10 +2812,12 @@ owner_id, twitch_username, twitch_user_id,
                 cur.execute(
                     """
                     UPDATE subscriptions
-                    SET last_message_id = %s, last_message_at = NOW()
+                    SET last_message_id = %s,
+                        last_companion_message_id = %s,
+                        last_message_at = NOW()
                     WHERE id = %s
                     """,
-                    (message_id, sub_id),
+                    (message_id, companion_message_id, sub_id),
                 )
 
     def set_pinned_message_id(self, sub_id: int, message_id: int | None) -> None:

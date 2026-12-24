@@ -4501,23 +4501,35 @@ def image_edit_keyboard(
     )
 
 
-def image_position_keyboard(lang: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        [
+def image_position_keyboard(
+    lang: str, *, allow_before: bool = True
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    if allow_before:
+        rows.append(
             [
                 InlineKeyboardButton(
                     t("image_position_before", lang),
                     callback_data="image_pos:before",
                 )
-            ],
-            [
-                InlineKeyboardButton(
-                    t("image_position_after", lang),
-                    callback_data="image_pos:after",
-                )
-            ],
+            ]
+        )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                t("image_position_after", lang),
+                callback_data="image_pos:after",
+            )
         ]
     )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                btn("wizard_back", lang), callback_data="wizard_nav:back"
+            )
+        ]
+    )
+    return InlineKeyboardMarkup(rows)
 
 
 def stream_schedule_day_keyboard(

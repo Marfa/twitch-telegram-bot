@@ -33,11 +33,47 @@ from twitch import (
     resolve_sub_image_photo,
     telegram_media_file_id,
     strip_code_around_links,
+    telegram_caption_length,
+    TELEGRAM_CAPTION_LIMIT,
 )
 
 logger = logging.getLogger(__name__)
 
-_TELEGRAM_CAPTION_LIMIT = 1024
+_TELEGRAM_CAPTION_LIMIT = TELEGRAM_CAPTION_LIMIT
+
+
+def caption_fits_telegram(text: str, *, html_mode: bool) -> bool:
+    return telegram_caption_length(text, html_mode=html_mode) <= _TELEGRAM_CAPTION_LIMIT
+
+
+def image_position_for_send(
+    preferred: str,
+    text: str,
+    *,
+    html_mode: bool,
+) -> str:
+    """Honor the saved cover position while the caption still fits one message.
+
+    If placeholders push the visible caption over Telegram's limit, put the
+    cover after the text so buttons stay on the text. The saved preference is
+    left unchanged. Preview edits still track the media message id.
+    """
+    position = preferred if preferred in ("before", "after") else "before"
+    if caption_fits_telegram(text, html_mode=html_mode):
+        return position
+    if position == "before":
+        return "after"
+    return position
+
+
+def _note_split_companion(companion_ids: list[int] | None, message) -> None:
+    if companion_ids is None or message is None:
+        return
+    mid = getattr(message, "message_id", None)
+    if mid is not None:
+        companion_ids.append(int(mid))
+
+
 # Telegram refuses delete_message after ~48h; purge slightly earlier so it still works.
 _DELETE_PREVIOUS_PURGE_AFTER = timedelta(hours=47)
 
@@ -137,6 +173,7 @@ async def _deliver_alert_content(
     prefer_media_message_id: bool = False,
     on_media_fallback=None,
     db: Database | None = None,
+    companion_ids: list[int] | None = None,
 ):
     """Send alert text, optionally with image above/below. Returns the primary message."""
     from dm_topics import flush_pending_dm_topic_user_messages
@@ -164,6 +201,7 @@ async def _deliver_alert_content(
             parse_mode=parse_mode,
             prefer_media_message_id=prefer_media_message_id,
             on_media_fallback=on_media_fallback,
+            companion_ids=companion_ids,
         )
 
     with message_fx_disabled():
@@ -189,6 +227,7 @@ async def _deliver_alert_content_plain(
     parse_mode: str | None = None,
     prefer_media_message_id: bool = False,
     on_media_fallback=None,
+    companion_ids: list[int] | None = None,
 ):
     """Send alert text, optionally with image/animation/video above/below. Returns the primary message."""
     thread_kwargs: dict = {}
@@ -316,7 +355,7 @@ async def _deliver_alert_content_plain(
                 return await bot.send_message(**text_kwargs)
             raise
 
-    if has_media and len(text) <= _TELEGRAM_CAPTION_LIMIT:
+    if has_media and caption_fits_telegram(text, html_mode=bool(parse_mode)):
         try:
             return await _send_media(
                 caption=text,
@@ -372,7 +411,10 @@ async def _deliver_alert_content_plain(
             else:
                 text_msg = await _send_text()
                 # Dynamic previews need the media message id for editMessageMedia.
-                return media_msg if prefer_media_message_id else text_msg
+                primary = media_msg if prefer_media_message_id else text_msg
+                other = text_msg if primary is media_msg else media_msg
+                _note_split_companion(companion_ids, other)
+                return primary
         else:
             msg = await _send_text()
             try:
@@ -387,7 +429,10 @@ async def _deliver_alert_content_plain(
                 )
                 await _note_media_fallback(exc)
                 return msg
-            return media_msg if prefer_media_message_id else msg
+            primary = media_msg if prefer_media_message_id else msg
+            other = msg if primary is media_msg else media_msg
+            _note_split_companion(companion_ids, other)
+            return primary
 
     return await _send_text()
 
@@ -1335,9 +1380,15 @@ async def _delete_previous_before_send(bot, db: Database, sub: Subscription) -> 
     """
     to_delete: list[tuple[int, int]] = []
     seen_msg: set[int] = set()
-    if sub.last_message_id and sub.last_message_id not in seen_msg:
-        to_delete.append((sub.id, sub.last_message_id))
-        seen_msg.add(sub.last_message_id)
+
+    def _queue(owner_sub_id: int, message_id: int | None) -> None:
+        if not message_id or message_id in seen_msg:
+            return
+        to_delete.append((owner_sub_id, int(message_id)))
+        seen_msg.add(int(message_id))
+
+    _queue(sub.id, sub.last_message_id)
+    _queue(sub.id, getattr(sub, "last_companion_message_id", None))
     for sibling in db.get_subscriptions_by_owner(sub.owner_id):
         if sibling.id == sub.id:
             continue
@@ -1347,10 +1398,8 @@ async def _delete_previous_before_send(bot, db: Database, sub: Subscription) -> 
             continue
         if (sibling.thread_id or None) != (sub.thread_id or None):
             continue
-        if not sibling.last_message_id or sibling.last_message_id in seen_msg:
-            continue
-        to_delete.append((sibling.id, sibling.last_message_id))
-        seen_msg.add(sibling.last_message_id)
+        _queue(sibling.id, sibling.last_message_id)
+        _queue(sibling.id, getattr(sibling, "last_companion_message_id", None))
     for owner_sub_id, message_id in to_delete:
         ok = await _delete_one_previous_message(
             bot,
@@ -1533,6 +1582,16 @@ async def purge_stale_previous_messages(context) -> None:
             thread_id=sub.thread_id,
             owner_id=sub.owner_id,
         )
+        companion_id = getattr(sub, "last_companion_message_id", None)
+        if companion_id and int(companion_id) != int(sub.last_message_id):
+            await _delete_one_previous_message(
+                bot,
+                db,
+                chat_id=sub.chat_id,
+                message_id=int(companion_id),
+                thread_id=sub.thread_id,
+                owner_id=sub.owner_id,
+            )
         # Clear either way — undeletable/gone messages must not be retried forever.
         db.set_last_message_id(sub.id, None)
         purged += 1
@@ -3048,6 +3107,7 @@ async def _send_notification_inner(
         await _delete_previous_before_send(bot, db, sub)
 
     image_photo = None
+    companion_ids: list[int] = []
     image_position = _effective_image_position(sub)
     preview_off = False
     chat_markup = None
@@ -3197,6 +3257,12 @@ async def _send_notification_inner(
         custom_anim = is_custom_animation_image(sub.image_file_id)
         if custom_anim and not image_photo:
             image_photo = telegram_media_file_id(sub.image_file_id)
+        image_position = image_position_for_send(
+            image_position,
+            text,
+            html_mode=bool(alert_parse_mode),
+        )
+        companion_ids.clear()
         _media_kwargs = dict(
             image_file_id=(
                 None
@@ -3215,6 +3281,7 @@ async def _send_notification_inner(
             parse_mode=alert_parse_mode,
             prefer_media_message_id=prefer_media_id,
             on_media_fallback=_on_media_fallback,
+            companion_ids=companion_ids,
         )
         msg = await _deliver_alert_content(
             bot,
@@ -3231,6 +3298,7 @@ async def _send_notification_inner(
             async def _on_media_fallback_retry(exc2: BaseException) -> None:
                 await _maybe_notify_media_fallback(bot, db, sub, exc2)
 
+            companion_ids.clear()
             msg = await _deliver_alert_content(
                 bot,
                 chat_id=sub.chat_id,
@@ -3256,6 +3324,7 @@ async def _send_notification_inner(
                 prefer_media_message_id=prefer_media_id,
                 on_media_fallback=_on_media_fallback_retry,
                 db=db,
+                companion_ids=companion_ids,
             )
         except (BadRequest, Forbidden, RetryAfter) as retry_exc:
             logger.warning(
@@ -3352,7 +3421,10 @@ async def _send_notification_inner(
     # also drives live preview refresh when the image is dynamic.
     track_preview = bool(msg) and is_dynamic_alert_image(sub.image_file_id)
     if msg:
-        db.set_last_message_id(sub.id, msg.message_id)
+        companion_id = companion_ids[0] if companion_ids else None
+        db.set_last_message_id(
+            sub.id, msg.message_id, companion_message_id=companion_id
+        )
         if track_preview:
             from handlers.stream_preview import (
                 mark_preview_refresh,

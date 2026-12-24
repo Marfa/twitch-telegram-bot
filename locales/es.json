@@ -654,6 +654,7 @@
   "image_send_prompt": "Envía una foto o un GIF de portada al bot.",
   "image_need_photo": "Por favor, envía una foto o un GIF de portada.",
   "image_position_prompt": "¿Mostrar la imagen al principio o al final de la entrada?",
+  "image_position_caption_too_long": "Tu plantilla de aviso tiene {length} caracteres. Por eso la imagen solo se puede añadir después del texto.",
   "image_position_before": "⬆️ Al principio",
   "image_position_after": "⬇️ Al final",
   "template_empty": "La plantilla no puede estar vacía.",

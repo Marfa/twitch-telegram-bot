@@ -655,6 +655,7 @@
   "image_send_prompt": "Отправьте фото или GIF обложки боту",
   "image_need_photo": "Пожалуйста, отправьте фото или GIF обложки.",
   "image_position_prompt": "Отображать картинку в начале или конце поста?",
+  "image_position_caption_too_long": "В вашем шаблоне оповещения {length} символов. Из-за этого доступно добавление только после текста.",
   "image_position_before": "⬆️ В начале",
   "image_position_after": "⬇️ В конце",
   "template_empty": "Шаблон не может быть пустым.",

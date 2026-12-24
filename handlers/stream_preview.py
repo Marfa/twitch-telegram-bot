@@ -657,17 +657,26 @@ def _preview_caption(
         twitch=twitch,
         stream=stream,
     )
-    if len(text) > 1024:
-        text = text[:1020] + "…"
     from handlers.manual_alerts import active_manual_template
+    from twitch import TELEGRAM_CAPTION_LIMIT, telegram_caption_length
 
     caption_template = active_manual_template(
         sub, str(stream.get("id") or "")
     ) or (sub.message_template or "")
     parse_mode = ParseMode.HTML if template_uses_html(caption_template) else None
+    # Telegram counts the caption after entities parsing, not the raw HTML.
+    # Over the limit the alert was sent as text plus a separate cover, so the
+    # media refresh must not attach a caption Telegram would reject.
+    if telegram_caption_length(text, html_mode=bool(parse_mode)) > TELEGRAM_CAPTION_LIMIT:
+        return "", None, False
     position = (sub.image_position or "").strip()
     if position not in ("before", "after"):
         position = "before"
+    from handlers.delivery import image_position_for_send
+
+    position = image_position_for_send(
+        position, text, html_mode=bool(parse_mode)
+    )
     return text, parse_mode, position == "after"
 
 

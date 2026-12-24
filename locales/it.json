@@ -638,6 +638,7 @@
   "image_send_prompt": "Invia una foto o una GIF di copertina al bot.",
   "image_need_photo": "Per favore invia una foto o una GIF di copertina.",
   "image_position_prompt": "Mostrare l'immagine all'inizio o alla fine del post?",
+  "image_position_caption_too_long": "Il modello dell'avviso ha {length} caratteri. Per questo l'immagine si può aggiungere solo dopo il testo.",
   "image_position_before": "⬆️ All'inizio",
   "image_position_after": "⬇️ Alla fine",
   "template_empty": "Il template non può essere vuoto.",

@@ -638,6 +638,7 @@
   "image_send_prompt": "Надішліть фото або GIF обкладинки боту",
   "image_need_photo": "Надішліть, будь ласка, фото або GIF обкладинки.",
   "image_position_prompt": "Показувати картинку на початку чи в кінці допису?",
+  "image_position_caption_too_long": "У вашому шаблоні сповіщення {length} символів. Через це картинку можна додати лише після тексту.",
   "image_position_before": "⬆️ На початку",
   "image_position_after": "⬇️ В кінці",
   "template_empty": "Шаблон не може бути порожнім.",

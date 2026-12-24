@@ -430,6 +430,7 @@ def _check_inline_wizard_keyboards() -> None:
         broadcast_feedback_keyboard,
         dm_main_menu_keyboard,
         drops_catalog_keyboard,
+        image_position_keyboard,
         topics_intro_keyboard,
     )
 
@@ -559,6 +560,11 @@ def _check_inline_wizard_keyboards() -> None:
             ("watch_mature", watch_mature_keyboard(loc)),
             ("watch_tags", watch_tags_keyboard(loc)),
             ("watch_delivery", watch_delivery_keyboard(loc)),
+            ("image_position", image_position_keyboard(loc)),
+            (
+                "image_position_after_only",
+                image_position_keyboard(loc, allow_before=False),
+            ),
             ("watch_delivery_suggest", watch_delivery_keyboard(loc, show_nav=False)),
             ("twitch_link_offer", _twitch_link_offer_keyboard(loc, "shroud")),
             ("premium_gift_plans", premium_gift_keyboard(loc, user_id=_FREE_UID)),
@@ -856,6 +862,70 @@ async def _scenario_wizard_external_extras_and_cover(db) -> None:
     assert not any("Превью стрима" in lab for lab in labels), labels
     assert not any("Использовать обложку" in lab for lab in labels), labels
     cap.assert_turn("wizard_external_tiktok_cover")
+
+
+async def _scenario_wizard_image_position(db) -> None:
+    """§2.6 cover position: Before/After/Back, and Before hidden over the caption limit."""
+    from handlers.wizard import (
+        _image_position_prompt,
+        _wz,
+        receive_image_position,
+        receive_image_upload,
+        wizard_back,
+    )
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+
+    def _photo_update():
+        update = _msg_update(_FREE_UID, "", cap)
+        update.effective_message.photo = [SimpleNamespace(file_id="cover-file")]
+        update.effective_message.animation = None
+        update.effective_message.document = None
+        return update
+
+    ctx = _ctx(application)
+    ctx.user_data.update(
+        {
+            "alert_type": "live",
+            "message_template": "Эфир {username}",
+            "image_file_id": "",
+        }
+    )
+    state = await receive_image_upload(_photo_update(), ctx)
+    assert state == _wz()["IMAGE_POSITION"]
+    cbs = _inline_callbacks(cap)
+    assert "image_pos:before" in cbs
+    assert "image_pos:after" in cbs
+    assert "wizard_nav:back" in cbs
+    cap.assert_turn("wizard_image_position")
+
+    update, _query = _cb_update(_FREE_UID, "wizard_nav:back", cap)
+    update.effective_message = update.callback_query.message
+    cap.wrap(bot)
+    state = await wizard_back(update, ctx)
+    assert state == _wz()["IMAGE_UPLOAD"]
+    cap.assert_turn("wizard_image_position_back")
+
+    ctx.user_data["message_template"] = "я" * 1100
+    state = await receive_image_upload(_photo_update(), ctx)
+    assert state == _wz()["IMAGE_POSITION"]
+    cbs = _inline_callbacks(cap)
+    assert "image_pos:before" not in cbs
+    assert "image_pos:after" in cbs
+    assert "wizard_nav:back" in cbs
+    assert "1100" in _image_position_prompt(ctx, "ru")
+    cap.assert_turn("wizard_image_position_long")
+
+    update, _query = _cb_update(_FREE_UID, "image_pos:before", cap)
+    cap.wrap(bot)
+    state = await receive_image_position(update, ctx)
+    assert state == _wz()["IMAGE_POSITION"]
+    assert ctx.user_data.get("image_position") in ("", None)
+    cap.assert_turn("wizard_image_position_reject_before")
 
 
 async def _scenario_wizard_team_channel(db) -> None:
@@ -10542,6 +10612,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_channel_step(db)
         await _scenario_wizard_external_channel(db)
         await _scenario_wizard_external_extras_and_cover(db)
+        await _scenario_wizard_image_position(db)
         await _scenario_wizard_team_channel(db)
         await _scenario_wizard_channel_dup_by_type(db)
         await _scenario_subscriptions(db)

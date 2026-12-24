@@ -110,7 +110,13 @@ class Database(Protocol):
         stream_url: str = "",
     ) -> int: ...
 
-    def set_last_message_id(self, sub_id: int, message_id: int | None) -> None: ...
+    def set_last_message_id(
+        self,
+        sub_id: int,
+        message_id: int | None,
+        *,
+        companion_message_id: int | None = None,
+    ) -> None: ...
 
     def set_pinned_message_id(self, sub_id: int, message_id: int | None) -> None: ...
 
