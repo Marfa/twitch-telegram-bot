@@ -37,9 +37,13 @@ MANUAL_ALERT_TYPES = frozenset({"live", "end", "category", "upcoming", "schedule
 # Poll fields kept on a pending end request so the reply renders the real recap.
 _END_SNAPSHOT_KEYS = (
     "id",
+    "user_id",
     "user_login",
     "user_name",
+    "game_id",
     "game_name",
+    "thumbnail_url",
+    "type",
     "title",
     "url",
     "started_at",
