@@ -2846,7 +2846,12 @@ async def _send_notification_inner(
         from dataclasses import replace
 
         sub = replace(sub, image_file_id=manual_image_file_id, image_position="before")
-    _ = manual_resume
+    if manual_resume and parse_mode is None:
+        from twitch import template_uses_html as _manual_html
+
+        # Hand-written text can differ from the stored template. Callers that
+        # already know the mode pass it; this covers a resume that omitted it.
+        parse_mode = ParseMode.HTML if _manual_html(text) else ""
     # Strip unentitled advanced_mode options for this send (settings stay in DB).
     sub = prem.subscription_for_delivery(db, sub)
     if not test_send and _user_notifications_paused(db, sub.owner_id):
@@ -3008,7 +3013,8 @@ async def _send_notification_inner(
             ParseMode.HTML if template_uses_html(sub.message_template or "") else None
         )
     else:
-        alert_parse_mode = parse_mode
+        # Empty string is explicit plain mode (manual alert with no HTML).
+        alert_parse_mode = parse_mode or None
     try:
         lang = db.get_user_locale(sub.owner_id) or DEFAULT_LOCALE
 

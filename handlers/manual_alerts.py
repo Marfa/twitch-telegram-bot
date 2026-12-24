@@ -136,6 +136,7 @@ async def receive_manual_alert_text(
     extra = {
         "url": str((stream or {}).get("url") or getattr(sub, "stream_url", "") or "")
     }
+    html_on = template_uses_html(template)
     rendered = render_template(
         template,
         username,
@@ -144,7 +145,7 @@ async def receive_manual_alert_text(
         stream=stream,
         extra=extra,
         strip_name_mentions=bool(getattr(sub, "strip_name_mentions", False)),
-        escape_html=template_uses_html(template),
+        escape_html=html_on,
     )
     db.clear_manual_alert_request(owner_id)
     ok = await _send_notification(
@@ -163,6 +164,8 @@ async def receive_manual_alert_text(
         test_send=bool(pending.get("is_test")),
         manual_resume=True,
         manual_image_file_id=image_file_id,
+        # Explicit plain mode: None would fall back to the stored subscription template.
+        parse_mode=ParseMode.HTML if html_on else "",
     )
     try:
         await context.bot.send_message(

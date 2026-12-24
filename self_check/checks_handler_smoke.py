@@ -14,8 +14,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from telegram.error import Forbidden
-from telegram.constants import ChatType
-from telegram.ext import ConversationHandler
+from telegram.constants import ChatType, ParseMode
+from telegram.ext import ApplicationHandlerStop, ConversationHandler
 
 from db import open_database
 from links import TelegramTopicLink
@@ -2258,6 +2258,63 @@ async def _smoke_delivery_and_helpers(db) -> None:
     with patch("bot.analytics.capture_exception") as capture_exc:
         await error_handler(update, ctx)
     capture_exc.assert_called_once()
+
+    # Manual alert HTML mode follows the text just sent, not the stored template.
+    from handlers.manual_alerts import receive_manual_alert_text
+
+    man_uid = _FREE_UID + 70
+    db.upsert_user(man_uid)
+    db.set_user_locale(man_uid, "ru")
+    plain_sub_id = db.add_subscription(
+        man_uid,
+        "marfapr",
+        "tw_manual_plain",
+        "{username} live",
+        "dm",
+        man_uid,
+        None,
+        manual_template=True,
+    )
+    html_sub_id = db.add_subscription(
+        man_uid,
+        "marfapr",
+        "tw_manual_html",
+        "<b>{username}</b> live",
+        "dm",
+        man_uid,
+        None,
+        manual_template=True,
+    )
+    application, bot = _app(db)
+    application.bot_data["twitch"] = None
+    bot.get_me = AsyncMock(return_value=SimpleNamespace(username="testbot"))
+
+    async def _manual_send(sub_id: int, typed: str, marker: str):
+        db.save_manual_alert_request(man_uid, sub_id, "live")
+        update = _msg_update(man_uid, typed)
+        update.effective_message.entities = []
+        update.effective_message.caption = None
+        update.effective_message.caption_entities = []
+        update.effective_message.photo = None
+        bot.send_message.reset_mock()
+        try:
+            await receive_manual_alert_text(update, _ctx(application))
+        except ApplicationHandlerStop:
+            pass
+        alert_calls = [
+            c
+            for c in bot.send_message.await_args_list
+            if c.kwargs.get("chat_id") == man_uid
+            and marker in str(c.kwargs.get("text") or "")
+        ]
+        assert alert_calls, bot.send_message.await_args_list
+        return alert_calls[0].kwargs
+
+    html_kwargs = await _manual_send(plain_sub_id, "<b>live now</b>", "<b>live now</b>")
+    assert html_kwargs.get("parse_mode") == ParseMode.HTML
+
+    plain_kwargs = await _manual_send(html_sub_id, "plain live", "plain live")
+    assert not plain_kwargs.get("parse_mode")
 
 
 async def _smoke_group_chat_replies(db) -> None:
