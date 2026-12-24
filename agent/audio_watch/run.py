@@ -33,6 +33,9 @@ SUPPORTED_LANGS = ("en", "ru", "uk", "it", "es")
 UI: dict[str, dict[str, str]] = {
     "en": {
         "title": "Twitch audio watch",
+        "sec_connection": "Connection",
+        "sec_sources": "Sources",
+        "sec_levels": "Levels",
         "status": "Status",
         "token": "Pairing code",
         "hook": "Bot URL",
@@ -58,6 +61,9 @@ UI: dict[str, dict[str, str]] = {
     },
     "ru": {
         "title": "Мониторинг звука",
+        "sec_connection": "Подключение",
+        "sec_sources": "Источники",
+        "sec_levels": "Уровни",
         "status": "Состояние",
         "token": "Код привязки",
         "hook": "Адрес бота",
@@ -83,6 +89,9 @@ UI: dict[str, dict[str, str]] = {
     },
     "uk": {
         "title": "Моніторинг звуку",
+        "sec_connection": "Підключення",
+        "sec_sources": "Джерела",
+        "sec_levels": "Рівні",
         "status": "Стан",
         "token": "Код прив’язки",
         "hook": "Адреса бота",
@@ -108,6 +117,9 @@ UI: dict[str, dict[str, str]] = {
     },
     "it": {
         "title": "Audio watch",
+        "sec_connection": "Connessione",
+        "sec_sources": "Sorgenti",
+        "sec_levels": "Livelli",
         "status": "Stato",
         "token": "Codice di pairing",
         "hook": "URL bot",
@@ -133,6 +145,9 @@ UI: dict[str, dict[str, str]] = {
     },
     "es": {
         "title": "Vigilancia de audio",
+        "sec_connection": "Conexión",
+        "sec_sources": "Fuentes",
+        "sec_levels": "Niveles",
         "status": "Estado",
         "token": "Código de emparejamiento",
         "hook": "URL del bot",
@@ -514,9 +529,123 @@ def run_ui(agent: Agent) -> None:
     import tkinter as tk
     from tkinter import ttk
 
+    bg = "#F3F4F8"
+    card_bg = "#FFFFFF"
+    border = "#E3E5EC"
+    text = "#1C1E2B"
+    muted = "#70748A"
+    accent = "#7C4DFF"
+    accent_hover = "#6A3DE8"
+    field = "#FFFFFF"
+    field_border = "#D7DAE4"
+    track = "#E9EAF1"
+    ok = "#16A34A"
+    warn = "#DC2626"
+    wait = "#D97706"
+    idle = "#8A8FA3"
+    family = "Segoe UI" if sys.platform == "win32" else "Helvetica"
+
     root = tk.Tk()
-    root.geometry("540x460")
-    status_var = tk.StringVar(value="")
+    root.configure(bg=bg)
+    root.resizable(False, False)
+
+    style = ttk.Style(root)
+    try:
+        style.theme_use("clam")
+    except tk.TclError:
+        pass
+    style.configure(
+        "Modern.TEntry",
+        fieldbackground=field,
+        foreground=text,
+        bordercolor=field_border,
+        lightcolor=field_border,
+        darkcolor=field_border,
+        insertcolor=text,
+        padding=(8, 6),
+        relief="flat",
+    )
+    style.map(
+        "Modern.TEntry",
+        bordercolor=[("focus", accent)],
+        lightcolor=[("focus", accent)],
+        darkcolor=[("focus", accent)],
+    )
+    style.configure(
+        "Modern.TCombobox",
+        fieldbackground=field,
+        background=field,
+        foreground=text,
+        bordercolor=field_border,
+        lightcolor=field_border,
+        darkcolor=field_border,
+        arrowcolor=muted,
+        padding=(8, 6),
+        relief="flat",
+    )
+    style.map(
+        "Modern.TCombobox",
+        fieldbackground=[
+            ("readonly", field),
+            ("disabled", field),
+        ],
+        foreground=[("readonly", text)],
+        bordercolor=[("focus", accent)],
+        lightcolor=[("focus", accent)],
+        darkcolor=[("focus", accent)],
+        arrowcolor=[("active", accent)],
+        selectbackground=[("readonly", field)],
+        selectforeground=[("readonly", text)],
+    )
+    root.option_add("*TCombobox*Listbox.background", card_bg)
+    root.option_add("*TCombobox*Listbox.foreground", text)
+    root.option_add("*TCombobox*Listbox.selectBackground", accent)
+    root.option_add("*TCombobox*Listbox.selectForeground", "#FFFFFF")
+    root.option_add("*TCombobox*Listbox.font", (family, 10))
+    style.configure(
+        "Accent.TButton",
+        background=accent,
+        foreground="#FFFFFF",
+        bordercolor=accent,
+        lightcolor=accent,
+        darkcolor=accent,
+        focuscolor=accent,
+        padding=(18, 8),
+        relief="flat",
+        font=(family, 10, "bold"),
+    )
+    style.map(
+        "Accent.TButton",
+        background=[
+            ("active", accent_hover),
+            ("pressed", accent_hover),
+        ],
+        bordercolor=[("active", accent_hover)],
+        lightcolor=[("active", accent_hover)],
+        darkcolor=[("active", accent_hover)],
+    )
+    style.configure(
+        "Ghost.TButton",
+        background=card_bg,
+        foreground=text,
+        bordercolor=field_border,
+        lightcolor=field_border,
+        darkcolor=field_border,
+        padding=(18, 8),
+        relief="flat",
+        font=(family, 10),
+    )
+    style.map(
+        "Ghost.TButton",
+        background=[
+            ("active", "#F0F1F6"),
+            ("pressed", "#E7E9F0"),
+        ],
+        bordercolor=[("active", field_border)],
+        lightcolor=[("active", field_border)],
+        darkcolor=[("active", field_border)],
+    )
+
     token_var = tk.StringVar(value=str(agent.cfg.get("token") or ""))
     hook_var = tk.StringVar(value=str(agent.cfg.get("hook") or DEFAULT_HOOK))
     obs_pw = tk.StringVar(value=str(agent.cfg.get("obs_password") or ""))
@@ -526,59 +655,165 @@ def run_ui(agent: Agent) -> None:
     backend_var = tk.StringVar(value=str(agent.cfg.get("backend") or "auto"))
     shown_lang = {"v": ""}
 
-    frm = ttk.Frame(root, padding=10)
-    frm.pack(fill="both", expand=True)
-    labels = {
-        "status": ttk.Label(frm),
-        "token": ttk.Label(frm),
-        "hook": ttk.Label(frm),
-        "obs_password": ttk.Label(frm),
-        "sl_token": ttk.Label(frm),
-        "mic": ttk.Label(frm),
-        "game": ttk.Label(frm),
-        "backend": ttk.Label(frm),
-        "mic_level": ttk.Label(frm),
-        "game_level": ttk.Label(frm),
-        "problem": ttk.Label(frm),
-    }
+    container = tk.Frame(root, bg=bg)
+    container.pack(fill="both", expand=True, padx=20, pady=18)
+
+    header = tk.Frame(container, bg=bg)
+    header.pack(fill="x", pady=(0, 14))
+    title_label = tk.Label(
+        header, bg=bg, fg=text, font=(family, 15, "bold"), anchor="w"
+    )
+    title_label.pack(side="left")
+    pill = tk.Label(
+        header, bg=idle, fg="#FFFFFF", font=(family, 9, "bold"), padx=10, pady=4
+    )
+    pill.pack(side="right")
+
+    def make_card(title_key: str) -> tuple[tk.Frame, tk.Label]:
+        card = tk.Frame(
+            container,
+            bg=card_bg,
+            highlightbackground=border,
+            highlightthickness=1,
+        )
+        card.pack(fill="x", pady=(0, 10))
+        card.grid_columnconfigure(1, weight=1)
+        title = tk.Label(
+            card,
+            text=ui_text("en", title_key),
+            bg=card_bg,
+            fg=muted,
+            font=(family, 9, "bold"),
+            anchor="w",
+        )
+        title.grid(row=0, column=0, columnspan=2, sticky="w", padx=16, pady=(12, 6))
+        return card, title
+
+    def row_label(parent: tk.Frame) -> tk.Label:
+        return tk.Label(
+            parent, bg=card_bg, fg=text, font=(family, 10), anchor="w"
+        )
+
+    sections: dict[str, tk.Label] = {}
+    labels: dict[str, tk.Label] = {}
+
+    conn_card, sections["sec_connection"] = make_card("sec_connection")
+    labels["token"] = row_label(conn_card)
+    labels["token"].grid(row=1, column=0, sticky="w", padx=(16, 12), pady=5)
+    token_entry = ttk.Entry(
+        conn_card, textvariable=token_var, width=34, style="Modern.TEntry"
+    )
+    token_entry.grid(row=1, column=1, sticky="ew", padx=(0, 16), pady=5)
+    labels["obs_password"] = row_label(conn_card)
+    labels["obs_password"].grid(row=2, column=0, sticky="w", padx=(16, 12), pady=5)
+    obs_entry = ttk.Entry(
+        conn_card, textvariable=obs_pw, width=34, show="*", style="Modern.TEntry"
+    )
+    obs_entry.grid(row=2, column=1, sticky="ew", padx=(0, 16), pady=5)
+    labels["sl_token"] = row_label(conn_card)
+    labels["sl_token"].grid(row=3, column=0, sticky="w", padx=(16, 12), pady=5)
+    sl_entry = ttk.Entry(
+        conn_card, textvariable=sl_tok, width=34, show="*", style="Modern.TEntry"
+    )
+    sl_entry.grid(row=3, column=1, sticky="ew", padx=(0, 16), pady=5)
+    labels["hook"] = row_label(conn_card)
+    labels["hook"].grid(row=4, column=0, sticky="w", padx=(16, 12), pady=(5, 14))
+    hook_entry = ttk.Entry(
+        conn_card, textvariable=hook_var, width=34, style="Modern.TEntry"
+    )
+    hook_entry.grid(row=4, column=1, sticky="ew", padx=(0, 16), pady=(5, 14))
+
+    src_card, sections["sec_sources"] = make_card("sec_sources")
+    labels["backend"] = row_label(src_card)
+    labels["backend"].grid(row=1, column=0, sticky="w", padx=(16, 12), pady=5)
+    backend_box = ttk.Combobox(
+        src_card,
+        textvariable=backend_var,
+        values=("auto", "obs", "streamlabs"),
+        width=32,
+        style="Modern.TCombobox",
+    )
+    backend_box.grid(row=1, column=1, sticky="ew", padx=(0, 16), pady=5)
+    labels["mic"] = row_label(src_card)
+    labels["mic"].grid(row=2, column=0, sticky="w", padx=(16, 12), pady=5)
+    mic_box = ttk.Combobox(
+        src_card,
+        textvariable=mic_var,
+        width=32,
+        state="readonly",
+        style="Modern.TCombobox",
+    )
+    mic_box.grid(row=2, column=1, sticky="ew", padx=(0, 16), pady=5)
+    labels["game"] = row_label(src_card)
+    labels["game"].grid(row=3, column=0, sticky="w", padx=(16, 12), pady=(5, 14))
+    game_box = ttk.Combobox(
+        src_card,
+        textvariable=game_var,
+        width=32,
+        state="readonly",
+        style="Modern.TCombobox",
+    )
+    game_box.grid(row=3, column=1, sticky="ew", padx=(0, 16), pady=(5, 14))
+
+    lvl_card, sections["sec_levels"] = make_card("sec_levels")
     mic_level_var = tk.StringVar(value="—")
     game_level_var = tk.StringVar(value="—")
     problem_var = tk.StringVar(value="")
     hint_var = tk.StringVar(value="")
-    labels["status"].grid(row=0, column=0, sticky="w")
-    ttk.Label(frm, textvariable=status_var).grid(row=0, column=1, sticky="w")
-    labels["token"].grid(row=1, column=0, sticky="w")
-    token_entry = ttk.Entry(frm, textvariable=token_var, width=36)
-    token_entry.grid(row=1, column=1, sticky="ew")
-    labels["hook"].grid(row=2, column=0, sticky="w")
-    hook_entry = ttk.Entry(frm, textvariable=hook_var, width=36)
-    hook_entry.grid(row=2, column=1, sticky="ew")
-    labels["obs_password"].grid(row=3, column=0, sticky="w")
-    obs_entry = ttk.Entry(frm, textvariable=obs_pw, width=36, show="*")
-    obs_entry.grid(row=3, column=1, sticky="ew")
-    labels["sl_token"].grid(row=4, column=0, sticky="w")
-    sl_entry = ttk.Entry(frm, textvariable=sl_tok, width=36, show="*")
-    sl_entry.grid(row=4, column=1, sticky="ew")
-    labels["mic"].grid(row=5, column=0, sticky="w")
-    mic_box = ttk.Combobox(frm, textvariable=mic_var, width=33, state="readonly")
-    mic_box.grid(row=5, column=1, sticky="ew")
-    labels["game"].grid(row=6, column=0, sticky="w")
-    game_box = ttk.Combobox(frm, textvariable=game_var, width=33, state="readonly")
-    game_box.grid(row=6, column=1, sticky="ew")
-    labels["mic_level"].grid(row=7, column=0, sticky="w")
-    ttk.Label(frm, textvariable=mic_level_var).grid(row=7, column=1, sticky="w")
-    labels["game_level"].grid(row=8, column=0, sticky="w")
-    ttk.Label(frm, textvariable=game_level_var).grid(row=8, column=1, sticky="w")
-    labels["problem"].grid(row=9, column=0, sticky="w")
-    ttk.Label(frm, textvariable=problem_var).grid(row=9, column=1, sticky="w")
-    labels["backend"].grid(row=10, column=0, sticky="w")
-    backend_box = ttk.Combobox(
-        frm, textvariable=backend_var, values=("auto", "obs", "streamlabs"), width=33
+
+    def level_row(row: int, key: str) -> tuple[tk.Label, tk.Canvas, tk.Label]:
+        lbl = row_label(lvl_card)
+        lbl.grid(row=row, column=0, sticky="w", padx=(16, 12), pady=5)
+        bar = tk.Canvas(lvl_card, width=150, height=8, bg=card_bg, highlightthickness=0)
+        bar.grid(row=row, column=1, sticky="w", pady=5)
+        val = tk.Label(
+            lvl_card,
+            bg=card_bg,
+            fg=muted,
+            font=(family, 10),
+            width=7,
+            anchor="e",
+        )
+        val.grid(row=row, column=2, sticky="e", padx=(12, 16), pady=5)
+        return lbl, bar, val
+
+    labels["mic_level"], mic_bar, mic_val = level_row(1, "mic_level")
+    mic_val.configure(textvariable=mic_level_var)
+    labels["game_level"], game_bar, game_val = level_row(2, "game_level")
+    game_val.configure(textvariable=game_level_var)
+    labels["problem"] = row_label(lvl_card)
+    labels["problem"].grid(row=3, column=0, sticky="w", padx=(16, 12), pady=(5, 14))
+    problem_val = tk.Label(
+        lvl_card,
+        textvariable=problem_var,
+        bg=card_bg,
+        fg=muted,
+        font=(family, 10),
+        anchor="w",
     )
-    backend_box.grid(row=10, column=1, sticky="ew")
-    ttk.Label(frm, textvariable=hint_var, wraplength=500).grid(
-        row=11, column=0, columnspan=2, sticky="w", pady=(8, 0)
+    problem_val.grid(
+        row=3, column=1, columnspan=2, sticky="w", padx=(0, 16), pady=(5, 14)
     )
+
+    hint_label = tk.Label(
+        container,
+        textvariable=hint_var,
+        bg=bg,
+        fg=muted,
+        font=(family, 9),
+        justify="left",
+        anchor="w",
+        wraplength=430,
+    )
+    hint_label.pack(fill="x", pady=(2, 0))
+
+    btns = tk.Frame(container, bg=bg)
+    btns.pack(fill="x", pady=(14, 0))
+    quit_btn = ttk.Button(btns, style="Ghost.TButton")
+    quit_btn.pack(side="left")
+    save_btn = ttk.Button(btns, style="Accent.TButton")
+    save_btn.pack(side="right")
+
     for widget in (
         token_entry,
         hook_entry,
@@ -587,10 +822,7 @@ def run_ui(agent: Agent) -> None:
         backend_box,
     ):
         _bind_clipboard(widget)
-    save_btn = ttk.Button(frm)
-    quit_btn = ttk.Button(frm)
-    save_btn.grid(row=12, column=1, sticky="e", pady=8)
-    quit_btn.grid(row=13, column=1, sticky="e")
+
     shown_choices = {"v": ()}
 
     def apply_lang() -> None:
@@ -599,11 +831,39 @@ def run_ui(agent: Agent) -> None:
             return
         shown_lang["v"] = lang
         root.title(ui_text(lang, "title"))
+        title_label.configure(text=ui_text(lang, "title"))
         for key, widget in labels.items():
+            widget.configure(text=ui_text(lang, key))
+        for key, widget in sections.items():
             widget.configure(text=ui_text(lang, key))
         save_btn.configure(text=ui_text(lang, "save"))
         quit_btn.configure(text=ui_text(lang, "quit"))
         hint_var.set(ui_text(lang, "hint_offline"))
+        root.after_idle(fit)
+
+    centered = {"v": False}
+
+    def fit() -> None:
+        root.minsize(1, 1)
+        root.maxsize(10000, 10000)
+        root.update_idletasks()
+        card_w = conn_card.winfo_reqwidth()
+        if card_w > 1:
+            hint_label.configure(wraplength=max(300, card_w - 4))
+            root.update_idletasks()
+        w = root.winfo_reqwidth()
+        h = root.winfo_reqheight()
+        if not centered["v"]:
+            centered["v"] = True
+            sw = root.winfo_screenwidth()
+            sh = root.winfo_screenheight()
+            x = max(0, (sw - w) // 2)
+            y = max(0, (sh - h) // 3)
+            root.geometry(f"{w}x{h}+{x}+{y}")
+        else:
+            root.geometry(f"{w}x{h}")
+        root.minsize(w, h)
+        root.maxsize(w, h)
 
     def apply() -> None:
         agent.cfg["token"] = token_var.get().strip()
@@ -633,22 +893,44 @@ def run_ui(agent: Agent) -> None:
         if agent.cfg.get("game"):
             game_var.set(agent.label_for(str(agent.cfg.get("game") or "")))
 
+    def draw_bar(canvas: tk.Canvas, db: float, active: bool) -> None:
+        canvas.delete("all")
+        w = int(canvas["width"])
+        h = int(canvas["height"])
+        mid = h / 2
+        canvas.create_line(0, mid, w, mid, width=h, fill=track, capstyle="round")
+        frac = max(0.0, min(1.0, (db + 60.0) / 60.0))
+        x = int(w * frac)
+        if active and x >= h:
+            canvas.create_line(0, mid, x, mid, width=h, fill=accent, capstyle="round")
+
     def tick() -> None:
         apply_lang()
         refresh_source_boxes()
+        lang = agent.lang if agent.lang in SUPPORTED_LANGS else "en"
         raw = agent.get_status()
-        status_var.set(ui_text(agent.lang, f"st_{raw}") if raw else raw)
-        if agent.obs is not None or agent.sl is not None:
+        pill.configure(
+            text="● " + (ui_text(lang, f"st_{raw}") if raw else ""),
+            bg={"listening": ok, "problem": warn, "waiting": wait}.get(raw, idle),
+        )
+        meters = agent.obs is not None or agent.sl is not None
+        if meters:
             mic_level_var.set(f"{agent.mic_db:.0f} dB")
             game_level_var.set(f"{agent.game_db:.0f} dB")
+            draw_bar(mic_bar, agent.mic_db, raw != "problem")
+            draw_bar(game_bar, agent.game_db, raw != "problem")
         else:
             mic_level_var.set("—")
             game_level_var.set("—")
+            draw_bar(mic_bar, -120.0, False)
+            draw_bar(game_bar, -120.0, False)
         prob = agent.preview_problem or agent.detector.problem
         if prob:
-            problem_var.set(ui_text(agent.lang, f"problem_{prob}"))
+            problem_var.set(ui_text(lang, f"problem_{prob}"))
+            problem_val.configure(fg=warn)
         else:
-            problem_var.set(ui_text(agent.lang, "problem_none"))
+            problem_var.set(ui_text(lang, "problem_none"))
+            problem_val.configure(fg=muted)
         root.after(500, tick)
 
     def on_close() -> None:
