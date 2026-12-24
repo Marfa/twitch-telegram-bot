@@ -5479,6 +5479,13 @@ def check_core() -> None:
         )
         assert "LINK" in found
         assert "<b>" in found
+        assert (
+            "при отправке в канал." in found
+            or "when sending to a channel." in found
+            or "під час надсилання в канал." in found
+            or "se l'avviso va in un canale." in found
+            or "al enviarlos a un canal." in found
+        )
         assert tr("manual_template_confirm", loc)
         assert "Ручной шаблон" in tr("manual_template_confirm", loc) or loc != "ru"
         assert "{username}" in found or "{{username}}" not in found
