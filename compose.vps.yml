@@ -30,8 +30,8 @@ x-bot: &bot
     timeout: 5s
     retries: 3
     start_period: 120s
-  # 384m: dual-run peak on ~1.8GiB VPS (restore 768 after RAM upgrade).
-  mem_limit: 384m
+  # 768m after v2-mini RAM upgrade.
+  mem_limit: 768m
   cpus: "0.75"
   restart: unless-stopped
   stop_grace_period: 25s

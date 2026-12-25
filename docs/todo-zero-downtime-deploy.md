@@ -1,7 +1,7 @@
 # TODO: Zero-downtime deploy бота
 
-Дата: 2026-10-15 · обновлено 2026-12-17  
-Статус: **фазы 0–2 в коде** (webhook + blue/green + persistence); фаза 3 / апгрейд RAM — отложены  
+Дата: 2026-10-15 · обновлено 2026-12-25  
+Статус: **фазы 0–2 в коде** (webhook + blue/green + persistence); фаза 3 отложена; апгрейд RAM сделан 2026-12-25  
 Связанный код: `scripts/vps-deploy.sh`, `scripts/bot-color.sh`, `compose.vps.yml`, `main.py`, `bot.py`, `health.py`, `ptb_persistence.py`, `deploy/nginx/`
 
 ---
@@ -10,7 +10,7 @@
 
 Polling dual-run невозможен (`409 Conflict`). Prod: **webhook** → nginx `twitchbot_backend` → `bot-blue`/:8080 или `bot-green`/:8088 (`8081` на VPS занят jirahelper). JobQueue гейтится файлом `/data/bot_leader_color` (без recreate после flip). Persistence мастеров: Pickle на `/data` со scrub секретов (leader-only write).
 
-VPS ~1.8 GiB: `mem_limit` бота **384m** (вернуть 768 после апгрейда RAM). FreshRSS на хосте уже **128m**.
+VPS после апгрейда 2026-12-25: **`v2-mini`** 4 vCPU / 7.7 GiB / 118 GB; `mem_limit` бота **768m**. FreshRSS на хосте уже **128m**.
 
 ---
 
@@ -22,10 +22,10 @@ VPS ~1.8 GiB: `mem_limit` бота **384m** (вернуть 768 после а�
 | 1 | `ScrubbingPicklePersistence`, `persistent=True` на 3 ConversationHandler |
 | 2 | `TELEGRAM_MODE=webhook`, `/telegram/webhook` в health, blue/green compose, nginx upstream flip, leader file, drain/flush→recreate idle→flip; первый upgrade со старого образа: stop-and-reload |
 
-## Отложено (todo после реального апгрейда RAM ~4 GiB)
+## Отложено
 
-1. Апгрейд VPS (Hostkey/InvAPI); `free -h`, swap не норма.
-2. `bot` `mem_limit` **384 → 768** в `compose.vps.yml` (оба цвета).
+1. ~~Апгрейд VPS (Hostkey/InvAPI); `free -h`, swap не норма.~~ Сделано 2026-12-25: `v2-mini`, swap 0.
+2. ~~`bot` `mem_limit` **384 → 768** в `compose.vps.yml` (оба цвета).~~ Сделано 2026-12-25.
 3. Expand/contract migrate tooling + hook в deploy (фаза 3). До этого — только запрет destructive migrate в dual-run.
 
 ## Вне скоупа навсегда
