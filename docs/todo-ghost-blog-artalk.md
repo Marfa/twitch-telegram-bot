@@ -1,6 +1,6 @@
 # TODO: Blog → Ghost + Artalk; лендинг остаётся static
 
-Дата: 2026-11-30 (обновлено 2026-12-03)  
+Дата: 2026-11-30 (обновлено 2026-12-25)  
 Статус: **решения зафиксированы; реализация не начата**  
 Канонический origin: **https://twitchbot.games**  
 Связано: [`todo-site-mintlify-domain.md`](todo-site-mintlify-domain.md) (Фаза D), [`.cursor/rules/ghost-cms.mdc`](../.cursor/rules/ghost-cms.mdc), [`.cursor/rules/seo-site.mdc`](../.cursor/rules/seo-site.mdc), [`webapp/site/`](../webapp/site/), `web_site.blog_page`, Artalk на VPS (`artalk` / `artalk.themarfa.name`), nginx [`deploy/nginx/`](../deploy/nginx/), [ghost-text-prepper](https://github.com/Marfa/ghost-text-prepper)
@@ -53,21 +53,31 @@ https://twitchbot.games/
   /health, /oauth/*, /app/*, /hooks/* →  bot (этот репо; без изменений под blog)
 ```
 
-Один MySQL (или SQLite на старте — решить в префлайте) только под этот Ghost; не шарить БД с bot Postgres.
+Один MySQL 8 на VPS, отдельная БД на каждый Ghost (blog бота + `blog.themarfa.name` + `en.blog.themarfa.name`). Не шарить эти БД с bot Postgres. SQLite для прод-архива themarfa не использовать.
 
 ---
 
 ## VPS (минимум под этот scope)
 
-Текущий хост уже тесный (~2 vCPU / ~1.8 GiB, swap в ходу).  
-Для **одного** Ghost + MySQL рядом с bot/FreshRSS/Vikunja/Artalk:
+Текущий хост `vm-nano`: 2 vCPU / ~1.8 GiB / 58 GB, swap в ходу. Снимок 2026-12-25: контейнеры ≈0.6 GiB, диск 28/58 GB (из них journal ≈4 GB, Docker build cache ≈6.7 GB).
+
+На тот же VPS: текущий стек (bot, Postgres, FreshRSS, Vikunja, Artalk, marfabot, ghost-translator, jirahelper, nginx) + **три** отдельных Ghost + один MySQL. Инстансы Ghost не смешивать.
 
 | Уровень | Тариф | Когда |
 |--------|--------|--------|
-| Практичный минимум | **`v3-mini`** 4 vCPU / **8 GB** / **120 GB** | этот todo + запас |
-| `nano` 4 GB | ❌ | не хватит вместе с текущим стеком |
+| Целевой | **`v2-mini`** 4 vCPU / **8 GB** / **120 GB NVMe** | этот todo + themarfa RU/EN + запас |
+| Запасной апгрейд | `v2-medium` 8 vCPU / 16 GB / 160 GB | после импорта: available RAM стабильно <1.5 GB **или** диск >70% |
+| `nano` 4 GB / 60 GB | ❌ | не хватит вместе с текущим стеком и архивом медиа |
+
+Оценка после переноса: RAM в покое ≈3.5–5.5 GB, пик ≈5–6.5 GB (blue/green, ресайз картинок, импорт). Диск: текущие ~28 GB + медиа Ghost порядка 15–40 GB, если бэкапы `content/` уезжают **off-server**.
 
 Апгрейд VPS — отдельный ops-шаг до cutover Ghost в прод (PingZen maintenance при recreate).
+
+После апгрейда RAM, до cutover Ghost:
+
+- вернуть `bot` `mem_limit` **384m → 768m** в `compose.vps.yml` (оба цвета);
+- MySQL — **один** инстанс, три базы Ghost;
+- подчистить Docker build cache (~6.7 GB) и журналы (~4 GB): это мусор на диске, не повод брать больший тариф.
 
 ---
 
@@ -75,8 +85,10 @@ https://twitchbot.games/
 
 ### 0. Prefight
 
-- [ ] `free -h` / `docker stats` на VPS; подтвердить апгрейд до `v3-mini` (или эквивалент ≥8 GB)
-- [ ] Решить: Ghost Docker Compose vs Ghost-CLI; MySQL 8 vs SQLite (для одного блога SQLite допустим на старте)
+- [ ] `free -h` / `docker stats` на VPS; подтвердить апгрейд до **`v2-mini`** (4/8/120)
+- [ ] После апгрейда: `bot` `mem_limit` 384m → 768m (blue и green)
+- [ ] Подчистить Docker build cache и journal (`docker builder prune`, `journalctl --vacuum-size=…`)
+- [ ] Ghost: Docker Compose или Ghost-CLI; MySQL 8 **один** инстанс, отдельная БД на blog бота / RU / EN
 - [ ] Инвентарь текущей «темы»: CSS/layout из `webapp/site/` + разметка `blog_page` / будущих постов — что переносим в Handlebars
 - [ ] Artalk: как добавить site для `twitchbot.games` (server URL, trusted domains, moderation)
 - [ ] Artalk notify: подтвердить, что webhook/бот совпадает с остальными сайтами (не заводить новый)
@@ -131,7 +143,8 @@ https://twitchbot.games/
 
 ### 6. Ops
 
-- [ ] Бэкап БД Ghost + `content/` (off-server)
+- [ ] Бэкап БД Ghost + `content/` (off-server; локальная полная копия архива на 120 GB не держать)
+- [ ] После импорта: `free -h`, `df -h`; если available RAM стабильно <1.5 GB или диск >70% — resize до `v2-medium`
 - [ ] Обновления Ghost / темы / prepper
 - [ ] Не оставлять окно PingZen открытым после апгрейда/деплоя
 
@@ -140,7 +153,7 @@ https://twitchbot.games/
 ## Порядок работ (рекомендуемый)
 
 1. Тема Ghost (light/dark + Artalk embed; можно параллельно с апгрейдом VPS)  
-2. Апгрейд VPS → поднять Ghost staging на том же хосте / path preview  
+2. Апгрейд VPS до `v2-mini` → `mem_limit` бота 768m, prune cache/journal → поднять Ghost staging на том же хосте / path preview  
 3. Artalk site + notify в общий Telegram-бот + embed в теме  
 4. nginx cutover `/blog` → Ghost; обложки через ghost-text-prepper  
 5. Контент + sitemap + Search Console  
