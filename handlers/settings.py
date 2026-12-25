@@ -671,7 +671,6 @@ async def on_menu_other(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         "follow_monitor",
         "ai_clips",
         "whisper_alerts",
-        "chat",
         "channel_stats",
         "audio_watch",
     ):
@@ -689,9 +688,6 @@ async def on_menu_other(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         return
     if action == "whisper_alerts":
         await open_whisper_alerts_menu(update, context)
-        return
-    if action == "chat":
-        await open_stream_chat(update, context)
         return
     if action == "audio_watch":
         from handlers.audio_watch import open_audio_watch
@@ -733,37 +729,6 @@ async def on_menu_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         return
     if action == "partner":
         await open_partner_menu(update, context)
-
-async def open_stream_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """/chat and plain-text Chat fallback — one inline WebApp button (no extra menu noise)."""
-    user_id = update.effective_user.id
-    lang = _user_lang(context, user_id)
-    db: Database = context.application.bot_data["db"]
-    from chat_webapp import BETA_FEATURE_ID, chat_webapp_url, stream_chat_open_markup
-
-    if not beta_features.is_enabled(db, user_id, BETA_FEATURE_ID):
-        await update.effective_message.reply_text(
-            t("chat_beta_required", lang),
-            reply_markup=other_menu_inline(lang, user_id=user_id, db=db),
-        )
-        return
-    open_url = chat_webapp_url(
-        lang=lang if lang in SUPPORTED_LOCALES else None,
-        user_id=user_id,
-    )
-    if not open_url:
-        await update.effective_message.reply_text(
-            t("chat_beta_required", lang),
-            reply_markup=other_menu_inline(lang, user_id=user_id, db=db),
-        )
-        return
-    await sync_stream_chat_menu_button(context.bot, db, user_id)
-    await update.effective_message.reply_text(
-        t("chat_open_hint", lang),
-        reply_markup=stream_chat_open_markup(
-            lang, open_url, private=is_private_chat(update)
-        ),
-    )
 
 async def start_language_change(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     user_id = update.effective_user.id
@@ -876,25 +841,6 @@ async def on_beta_toggle(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     from handlers.background_jobs import sync_optional_jobs
 
     sync_optional_jobs(context.application.job_queue, db)
-    if feature_id == "stream-chat":
-        await sync_stream_chat_menu_button(context.bot, db, user_id)
-        chat_id = reply_chat_id(update)
-        if new_state:
-            from chat_webapp import chat_webapp_url, stream_chat_open_markup
-
-            open_url = chat_webapp_url(
-                lang=lang if lang in SUPPORTED_LOCALES else None,
-                user_id=user_id,
-            )
-            if open_url:
-                await context.bot.send_message(
-                    chat_id,
-                    t("chat_open_hint", lang),
-                    reply_markup=stream_chat_open_markup(
-                        lang, open_url, private=is_private_chat(update)
-                    ),
-                )
-        await _pulse_reply_keyboard(context.bot, chat_id, _menu(lang, user_id))
     toast = t(
         "beta_mode_opt_in" if new_state else "beta_mode_opt_out",
         lang,
@@ -1561,49 +1507,6 @@ async def ensure_stream_chat_menu_buttons_for_all(bot: Any, db: Database) -> Non
     await ensure_private_bot_commands(bot)
     await set_default_stream_chat_menu_button(bot)
     await sync_all_stream_chat_menu_buttons(bot, db)
-
-async def complete_chat_oauth(
-    application: Application,
-    owner_id: int,
-    error: str | None,
-    token_info: dict[str, str] | None,
-) -> None:
-    db: Database = application.bot_data["db"]
-    lang = db.get_user_locale(owner_id) or DEFAULT_LOCALE
-    if error:
-        await application.bot.send_message(
-            owner_id,
-            t("chat_oauth_failed", lang),
-            reply_markup=_menu(lang, owner_id),
-        )
-        return
-    info = token_info or {}
-    refresh = info.get("refresh_token") or ""
-    twitch_user_id = info.get("twitch_user_id") or ""
-    twitch_login = info.get("twitch_login") or ""
-    if not refresh or not twitch_user_id:
-        await application.bot.send_message(
-            owner_id,
-            t("chat_oauth_failed", lang),
-            reply_markup=_menu(lang, owner_id),
-        )
-        return
-    from oauth_tokens import apply_oauth_success_tokens, restore_after_twitch_oauth
-
-    apply_oauth_success_tokens(db, owner_id, info)
-    await restore_after_twitch_oauth(application, owner_id)
-    db.upsert_chat_auth(
-        owner_id,
-        twitch_user_id=twitch_user_id,
-        twitch_login=twitch_login,
-        refresh_token=refresh,
-    )
-    analytics.capture(owner_id, "stream_chat_oauth_linked", {"twitch_login": twitch_login})
-    await application.bot.send_message(
-        owner_id,
-        t("chat_oauth_done", lang),
-        reply_markup=_menu(lang, owner_id),
-    )
 
 async def complete_whisper_oauth(
     application: Application,

@@ -64,7 +64,6 @@ ADVANCED_HINTS = frozenset(
         "repeat",
         "overlap",
         "schedule_reminder",
-        "chat_button",
         "silent",
         "strip_name",
         "link_preview",

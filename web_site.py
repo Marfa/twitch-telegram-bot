@@ -85,9 +85,9 @@ __SHOT:dest__
 <h2>Settings &amp; sync</h2>
 <p>Language, bot defaults, topics, Premium, Twitch follow import and optional auto-sync.</p>
 __SHOT:settings__
-<h2>History, schedule, chat</h2>
-<p>Alert history (7 days free / 60 on Premium), Twitch schedule tools, and a Mini App to watch and write stream chat from Telegram.</p>
-__SHOTS:history,schedule,chat__
+<h2>History and schedule</h2>
+<p>Alert history (7 days free / 60 on Premium) and Twitch schedule tools.</p>
+__SHOTS:history,schedule__
 <h2>AI clips</h2>
 <p>Premium / à la carte. Pick your VOD — the bot finds up to 5 moments (chat «clip»/«клип», speech, message spikes, loud audio) and creates native Twitch clips. Optional auto for new VODs and a compilation of top clips for the last day / 7 / 30 days (MP4 link kept 3 days).</p>
 __SHOT:ai-clips__
@@ -126,7 +126,7 @@ __TWITCH_LIVE_INLINE__
         "blog_lead": "Short how-tos for using Twitch X Telegram — searchable answers next to the full guide.",
         "blog_body": """
 <h2>Coming next</h2>
-<p>We will publish focused articles on setup, destinations, Premium, schedule, chat, and webhooks. Each post answers one question and links into the matching guide section.</p>
+<p>We will publish focused articles on setup, destinations, Premium, schedule, and webhooks. Each post answers one question and links into the matching guide section.</p>
 <p>Meanwhile, the complete manual is ready:</p>
 <ul>
 <li><a href="/guide?lang=en">User guide</a></li>
@@ -185,9 +185,9 @@ __SHOT:dest__
 <h2>Настройки и sync</h2>
 <p>Язык, настройки по умолчанию, топики, Premium, импорт фолловов Twitch и автосинхронизация.</p>
 __SHOT:settings__
-<h2>История, расписание, чат</h2>
-<p>История оповещений (7 дней бесплатно / 60 на Premium), инструменты расписания Twitch и Mini App чата стрима из Telegram.</p>
-__SHOTS:history,schedule,chat__
+<h2>История и расписание</h2>
+<p>История оповещений (7 дней бесплатно / 60 на Premium) и инструменты расписания Twitch.</p>
+__SHOTS:history,schedule__
 <h2>AI-клипы</h2>
 <p>Premium / а-ля карт. Выберите свой VOD — бот находит до 5 моментов (чат «clip»/«клип», речь, всплески сообщений, громкое аудио) и создаёт нативные клипы на Twitch. Опционально — авто для новых VOD и компиляция топ-клипов за сутки / 7 / 30 дней (ссылка на MP4 на 3 дня).</p>
 __SHOT:ai-clips__
@@ -275,9 +275,9 @@ __SHOT:dest__
 <h2>Налаштування і sync</h2>
 <p>Мова, типові налаштування, топіки, Premium, імпорт фоловів Twitch та автосинхронізація.</p>
 __SHOT:settings__
-<h2>Історія, розклад, чат</h2>
-<p>Історія сповіщень (7 днів безкоштовно / 60 на Premium), інструменти розкладу Twitch і Mini App чату стріму з Telegram.</p>
-__SHOTS:history,schedule,chat__
+<h2>Історія і розклад</h2>
+<p>Історія сповіщень (7 днів безкоштовно / 60 на Premium) та інструменти розкладу Twitch.</p>
+__SHOTS:history,schedule__
 <h2>AI-кліпи</h2>
 <p>Premium / à la carte. Оберіть свій VOD — бот знаходить до 5 моментів (чат «clip»/«клип», мова, сплески повідомлень, гучне аудіо) і створює нативні кліпи на Twitch. Опційно — авто для нових VOD і компіляція топ-кліпів за добу / 7 / 30 днів (посилання на MP4 на 3 дні).</p>
 __SHOT:ai-clips__
@@ -316,7 +316,7 @@ __TWITCH_LIVE_INLINE__
         "blog_lead": "Короткі how-to про роботу з ботом — відповіді для пошуку поруч із повною інструкцією.",
         "blog_body": """
 <h2>Незабаром</h2>
-<p>З’являться статті про налаштування, куди надсилати, Premium, розклад, чат і webhook. Кожен матеріал — одне питання та посилання в потрібний розділ інструкції.</p>
+<p>З’являться статті про налаштування, куди надсилати, Premium, розклад і webhook. Кожен матеріал — одне питання та посилання в потрібний розділ інструкції.</p>
 <p>Поки доступна повна довідка:</p>
 <ul>
 <li><a href="/guide?lang=uk">Інструкція</a></li>
@@ -375,9 +375,9 @@ __SHOT:dest__
 <h2>Impostazioni e sync</h2>
 <p>Lingua, default, topic, Premium, import follow Twitch e sync automatico.</p>
 __SHOT:settings__
-<h2>Cronologia, schedule, chat</h2>
-<p>Cronologia avvisi (7 giorni gratis / 60 con Premium), strumenti schedule Twitch e Mini App chat dallo stream in Telegram.</p>
-__SHOTS:history,schedule,chat__
+<h2>Cronologia e schedule</h2>
+<p>Cronologia avvisi (7 giorni gratis / 60 con Premium) e strumenti schedule Twitch.</p>
+__SHOTS:history,schedule__
 <h2>Clip AI</h2>
 <p>Premium / à la carte. Scegli il tuo VOD — il bot trova fino a 5 momenti (chat «clip»/«клип», parlato, picchi di messaggi, audio forte) e crea clip native su Twitch. Opzionale: auto per i nuovi VOD e compilazione dei top clip per giorno / 7 / 30 giorni (link MP4 per 3 giorni).</p>
 __SHOT:ai-clips__
@@ -416,7 +416,7 @@ __TWITCH_LIVE_INLINE__
         "blog_lead": "How-to brevi sull’uso del bot — risposte per la ricerca accanto alla guida completa.",
         "blog_body": """
 <h2>In arrivo</h2>
-<p>Pubblicheremo articoli su setup, destinazioni, Premium, schedule, chat e webhook. Ogni pezzo risponde a una domanda e punta alla sezione guida corretta.</p>
+<p>Pubblicheremo articoli su setup, destinazioni, Premium, schedule e webhook. Ogni pezzo risponde a una domanda e punta alla sezione guida corretta.</p>
 <p>Nel frattempo c’è il manuale completo:</p>
 <ul>
 <li><a href="/guide?lang=it">Guida</a></li>
@@ -473,8 +473,8 @@ __TWITCH_LIVE_INLINE__
 <p>Chat privado, canal o grupo de Telegram con temas, webhook entrante de Discord, mensajes directos de Max o tu propio webhook JSON HTTPS con HMAC.</p>__SHOT:dest__
 <h2>Configuración y sincronización</h2>
 <p>Idioma, ajustes predeterminados del bot, temas, Premium, importación de seguidores de Twitch y sincronización automática opcional.</p>__SHOT:settings__
-<h2>Historial, programación, chat</h2>
-<p>Historial de alertas (7 días gratis / 60 en Premium), herramientas de programación de Twitch y una miniaplicación para ver y escribir en el chat de las retransmisiones desde Telegram.</p>__SHOTS:historial,programación,chat__
+<h2>Historial y programación</h2>
+<p>Historial de alertas (7 días gratis / 60 en Premium) y herramientas de programación de Twitch.</p>__SHOTS:historial,programación__
 <h2>Clips de IA</h2>
 <p>Premium / a la carta. Elige tu VOD: el bot busca hasta 5 momentos (chat «clip»/«клип», voz, picos de mensajes, audio alto) y crea clips nativos de Twitch. Opción automática para nuevas retransmisiones y una recopilación de los mejores clips del último día / 7 / 30 días (el enlace MP4 se conserva durante 3 días).</p>__SHOT:ai-clips__
 <p><a href="/guide?lang=es">Lee la guía completa →</a></p>
@@ -519,7 +519,7 @@ __TWITCH_LIVE_INLINE__
         "blog_body": (
             """
 <h2>Próximamente</h2>
-<p>Publicaremos artículos específicos sobre la configuración, los destinos, la versión Premium, los horarios, el chat y los webhooks. Cada entrada responde a una pregunta y contiene un enlace a la sección correspondiente de la guía.</p>
+<p>Publicaremos artículos específicos sobre la configuración, los destinos, la versión Premium, los horarios y los webhooks. Cada entrada responde a una pregunta y contiene un enlace a la sección correspondiente de la guía.</p>
 <p>Mientras tanto, el manual completo ya está disponible:</p>
 <ul>
 <li><a href="/guide?lang=es">Guía de usuario</a></li>
@@ -821,8 +821,6 @@ _LANDING = {
         "card_history_d": "Что бот уже отправил: 7 дней бесплатно, 60 дней на Premium.",
         "card_schedule_t": "Расписание",
         "card_schedule_d": "Недельный мастер, слоты на день, отпуск и публикация на Twitch.",
-        "card_chat_t": "Чат",
-        "card_chat_d": "Mini App: смотреть и писать в чат стрима Twitch прямо из Telegram.",
         "card_ai_clips_t": "AI-клипы",
         "card_ai_clips_d": (
             "После стрима бот находит до 5 моментов в VOD и создаёт клипы на Twitch. Авто и компиляция."
@@ -859,7 +857,6 @@ _LANDING = {
         "alt_dest": "Куда слать",
         "alt_history": "История оповещений",
         "alt_schedule": "Управление расписанием",
-        "alt_chat": "Чат стрима",
         "compare_feature": "Фича",
         "compare_legend_yes": "<strong class=\"yes\">Да</strong> — есть как продукт",
         "compare_legend_partial": "<strong class=\"partial\">~</strong> — похоже, но другая модель",
@@ -930,8 +927,6 @@ _LANDING = {
         "card_history_d": "What the bot already sent: 7 days free, 60 days on Premium.",
         "card_schedule_t": "Schedule",
         "card_schedule_d": "Weekly wizard, day slots, vacation, and publish to Twitch.",
-        "card_chat_t": "Chat",
-        "card_chat_d": "Mini App: watch and write Twitch stream chat from Telegram.",
         "card_ai_clips_t": "AI clips",
         "card_ai_clips_d": (
             "After a stream the bot finds up to 5 moments in your VOD and creates Twitch clips. Auto and compilation."
@@ -968,7 +963,6 @@ _LANDING = {
         "alt_dest": "Destinations",
         "alt_history": "Alert history",
         "alt_schedule": "Schedule tools",
-        "alt_chat": "Stream chat",
         "compare_feature": "Feature",
         "compare_legend_yes": "<strong class=\"yes\">Yes</strong> — shipped as a product",
         "compare_legend_partial": "<strong class=\"partial\">~</strong> — similar, different model",
@@ -1038,8 +1032,6 @@ _LANDING = {
         "card_history_d": "Що бот уже надіслав: 7 днів безкоштовно, 60 днів на Premium.",
         "card_schedule_t": "Розклад",
         "card_schedule_d": "Тижневий майстер, слоти на день, відпустка і публікація на Twitch.",
-        "card_chat_t": "Чат",
-        "card_chat_d": "Mini App: дивитися і писати в чат стріму Twitch прямо з Telegram.",
         "card_ai_clips_t": "AI-кліпи",
         "card_ai_clips_d": (
             "Після стріму бот знаходить до 5 моментів у VOD і створює кліпи на Twitch. Авто і компіляція."
@@ -1076,7 +1068,6 @@ _LANDING = {
         "alt_dest": "Куди надсилати",
         "alt_history": "Історія сповіщень",
         "alt_schedule": "Керування розкладом",
-        "alt_chat": "Чат стріму",
         "compare_feature": "Фіча",
         "compare_legend_yes": "<strong class=\"yes\">Так</strong> — є як продукт",
         "compare_legend_partial": "<strong class=\"partial\">~</strong> — схоже, інша модель",
@@ -1146,8 +1137,6 @@ _LANDING = {
         "card_history_d": "Cosa il bot ha già inviato: 7 giorni gratis, 60 con Premium.",
         "card_schedule_t": "Schedule",
         "card_schedule_d": "Wizard settimanale, slot giornalieri, ferie e pubblicazione su Twitch.",
-        "card_chat_t": "Chat",
-        "card_chat_d": "Mini App: guarda e scrivi nella chat dello stream Twitch da Telegram.",
         "card_ai_clips_t": "Clip AI",
         "card_ai_clips_d": (
             "Dopo lo stream il bot trova fino a 5 momenti nel VOD e crea clip su Twitch. Auto e compilazione."
@@ -1184,7 +1173,6 @@ _LANDING = {
         "alt_dest": "Destinazioni",
         "alt_history": "Cronologia avvisi",
         "alt_schedule": "Gestione schedule",
-        "alt_chat": "Chat dello stream",
         "compare_feature": "Funzione",
         "compare_legend_yes": "<strong class=\"yes\">Sì</strong> — offerto come prodotto",
         "compare_legend_partial": "<strong class=\"partial\">~</strong> — simile, modello diverso",
@@ -1257,10 +1245,6 @@ _LANDING = {
         "card_schedule_d": (
             "Asistente semanal, franjas horarias diarias, vacaciones y publicación en Twitch."
         ),
-        "card_chat_t": "Chat",
-        "card_chat_d": (
-            "Mini-app: mira y escribe en el chat de una retransmisión de Twitch desde Telegram."
-        ),
         "card_ai_clips_t": "Vídeos de IA",
         "card_ai_clips_d": (
             """Tras una retransmisión, el bot busca hasta 5 momentos destacados en tu vídeo bajo demanda (VOD) y crea clips de Twitch. Automáticos y recopilatorios."""
@@ -1294,7 +1278,6 @@ _LANDING = {
         "alt_dest": "Destinos",
         "alt_history": "Historial de alertas",
         "alt_schedule": "Herramientas de planificación",
-        "alt_chat": "Chat en directo",
         "compare_feature": "Característica",
         "compare_legend_yes": (
             """<strong class="yes">Sí</strong> — se envía como un producto"""
@@ -1688,7 +1671,6 @@ def _apply_landing_locale(text: str, lang: str) -> str:
         ("card_settings_t", "card_settings_d"),
         ("card_history_t", "card_history_d"),
         ("card_schedule_t", "card_schedule_d"),
-        ("card_chat_t", "card_chat_d"),
         ("card_ai_clips_t", "card_ai_clips_d"),
     )
     for t_key, d_key in card_map:
@@ -1720,7 +1702,6 @@ def _apply_landing_locale(text: str, lang: str) -> str:
         text = text.replace(ru["alt_dest"], c["alt_dest"])
         text = text.replace(ru["alt_history"], c["alt_history"])
         text = text.replace(ru["alt_schedule"], c["alt_schedule"])
-        text = text.replace(ru["alt_chat"], c["alt_chat"])
         # Full aria-labels (RU shell uses lowercase titles after the colon).
         aria_ru = (
             ("типы оповещений", "card_alerts_t"),
@@ -1730,7 +1711,6 @@ def _apply_landing_locale(text: str, lang: str) -> str:
             ("настройки", "card_settings_t"),
             ("история оповещений", "card_history_t"),
             ("управление расписанием", "card_schedule_t"),
-            ("чат стрима", "card_chat_t"),
             ("AI-клипы", "card_ai_clips_t"),
         )
         for ru_tail, key in aria_ru:
@@ -2391,23 +2371,6 @@ _FEATURE_CARDS: list[dict[str, object]] = [
         },
     },
     {
-        "id": "chat",
-        "file": "card-chat.ru.png",
-        "guide": "#chat",
-        "title": {
-            "en": "Chat",
-            "ru": "Чат",
-            "uk": "Чат",
-            "it": "Chat",
-        },
-        "blurb": {
-            "en": "Mini App: watch and write Twitch stream chat from Telegram.",
-            "ru": "Mini App: смотреть и писать в чат стрима Twitch прямо из Telegram.",
-            "uk": "Mini App: дивитися й писати в чат стріму Twitch прямо з Telegram.",
-            "it": "Mini App: guarda e scrivi nella chat dello stream Twitch da Telegram.",
-        },
-    },
-    {
         "id": "ai-clips",
         "file": "card-ai-clips.ru.png",
         "guide": "#other",
@@ -2492,7 +2455,7 @@ def inject_feature_shots(body: str, lang: str) -> str:
         if not card_id:
             continue
         out = out.replace(f"__SHOT:{card_id}__", feature_shots_html(lang, card_id))
-    # Multi-shot sections: __SHOTS:history,schedule,chat__
+    # Multi-shot sections: __SHOTS:history,schedule__
     while "__SHOTS:" in out:
         start = out.index("__SHOTS:")
         end = out.find("__", start + 8)

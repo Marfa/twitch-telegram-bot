@@ -58,7 +58,6 @@ from i18n import (
     category_filter_nav_keyboard,
     category_filter_pick_keyboard,
     channel_dup_keyboard,
-    chat_button_keyboard,
     delay_keyboard,
     delete_old_keyboard,
     dest_bind_keyboard,
@@ -887,43 +886,24 @@ async def _prompt_dest_step(
         await _autosave_wizard_draft(update, context)
     return _wz()["DEST_TYPE"]
 
-async def _go_chat_button_prompt(
-    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
-) -> int:
-    chat_id = reply_chat_id(update)
-    context.user_data["attach_chat_button"] = False
-    text = t("chat_button_prompt", lang)
-    markup = chat_button_keyboard(lang)
-    if update.callback_query:
-        await context.bot.send_message(chat_id, text, reply_markup=markup)
-    else:
-        await update.effective_message.reply_text(text, reply_markup=markup)
-    _set_wizard_back(context, _wz()["CHAT_BUTTON_ASK"])
-    return _wz()["CHAT_BUTTON_ASK"]
-
 async def _go_before_dest_step(
     update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
 ) -> int:
     db: Database = context.application.bot_data["db"]
     user_id = update.effective_user.id
+    context.user_data["attach_chat_button"] = False
     if not await prem.advanced_mode_on(context.bot, db, user_id, channel=_wizard_channel(context)):
-        context.user_data.setdefault("attach_chat_button", False)
         context.user_data.setdefault("attach_live_remind_button", False)
         return await _prompt_dest_step(update, context, lang)
-    # Advanced options checklist already collected chat-button preference.
     if context.user_data.get("advanced_options_done"):
-        want = bool(context.user_data.get("adv_want_chat"))
-        context.user_data["attach_chat_button"] = want
         if context.user_data.get("alert_type") == "upcoming":
             context.user_data["attach_live_remind_button"] = bool(
                 context.user_data.get("adv_want_live_remind")
             )
         else:
             context.user_data["attach_live_remind_button"] = False
-        if want:
-            context.user_data["disable_link_preview"] = True
         return await _go_custom_buttons_step(update, context, lang)
-    return await _go_chat_button_prompt(update, context, lang)
+    return await _go_custom_buttons_step(update, context, lang)
 
 
 async def _go_custom_buttons_step(
@@ -1323,7 +1303,7 @@ async def receive_new_sub_other(
     from handlers.follow_monitor import open_follow_monitor_menu
     from handlers.ai_clips import start_ai_clips
     from handlers.game_info import start_game_info
-    from handlers.settings import open_stream_chat, open_whisper_alerts_menu
+    from handlers.settings import open_whisper_alerts_menu
     from handlers.vod_proxy import start_vod_proxy
     from handlers.stream_schedule import start_stream_schedule
     from handlers.watch import start_watch_lucky
@@ -1359,7 +1339,6 @@ async def receive_new_sub_other(
         "whisper_alerts",
         "create_schedule",
         "watch",
-        "chat",
         "game_info",
         "channel_stats",
         "vod_proxy",
@@ -1381,9 +1360,6 @@ async def receive_new_sub_other(
         return ConversationHandler.END
     if action == "whisper_alerts":
         await open_whisper_alerts_menu(update, context)
-        return ConversationHandler.END
-    if action == "chat":
-        await open_stream_chat(update, context)
         return ConversationHandler.END
     if action == "watch":
         return await start_watch_lucky(update, context)
@@ -2085,7 +2061,7 @@ async def _advanced_options_markup(
         want_delete=bool(context.user_data.get("adv_want_delete")),
         want_pin=bool(context.user_data.get("adv_want_pin")),
         want_buttons=bool(context.user_data.get("adv_want_buttons")),
-        want_chat=bool(context.user_data.get("adv_want_chat")),
+        want_chat=False,
         want_live_remind=bool(context.user_data.get("adv_want_live_remind")),
         want_schedule_cancel=bool(context.user_data.get("adv_want_schedule_cancel")),
         want_schedule_block_repeats=bool(
@@ -2101,7 +2077,7 @@ async def _advanced_options_markup(
         button_style=str(context.user_data.get("button_style") or ""),
         show_strip=True,
         show_ignore=True,
-        show_chat=not external,
+        show_chat=False,
         show_categories=show_categories,
         show_delay=alert != "upcoming",
         show_repeat=alert == "live" or not alert,
@@ -2128,8 +2104,8 @@ async def _advanced_options_markup(
 
 
 def _sync_adv_preview_conflict(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Image or chat button forces link preview off — no user-facing error."""
-    if context.user_data.get("adv_want_image") or context.user_data.get("adv_want_chat"):
+    """Image forces link preview off — no user-facing error."""
+    if context.user_data.get("adv_want_image"):
         context.user_data["adv_want_preview"] = False
 
 
@@ -2164,7 +2140,6 @@ def _advanced_options_prompt_text(
     if beta_features.is_enabled(db, user_id, cbtn.BETA_FEATURE_ID):
         advanced.append(t("advanced_options_hint_buttons", lang))
     if not external:
-        main.append(t("advanced_options_hint_chat", lang))
         if alert == "upcoming" and beta_features.is_enabled(
             db, user_id, "live-remind-button"
         ):
@@ -2215,7 +2190,6 @@ async def _go_advanced_options_prompt(
     if external:
         context.user_data.pop("adv_want_categories", None)
         context.user_data["category_filter"] = ""
-        context.user_data["adv_want_chat"] = False
         context.user_data["attach_chat_button"] = False
         context.user_data.pop("adv_want_multistream", None)
         context.user_data["multistream_channels"] = "[]"
@@ -2231,7 +2205,7 @@ async def _go_advanced_options_prompt(
             context.user_data.setdefault("adv_want_categories", False)
         else:
             context.user_data.pop("adv_want_categories", None)
-        context.user_data.setdefault("adv_want_chat", False)
+        context.user_data["attach_chat_button"] = False
     context.user_data.setdefault("adv_want_delay", False)
     context.user_data.setdefault("adv_want_repeat", False)
     context.user_data.setdefault("adv_want_repeats", False)
@@ -2360,7 +2334,6 @@ async def receive_advanced_options_toggle(
         "delete": "adv_want_delete",
         "pin": "adv_want_pin",
         "buttons": "adv_want_buttons",
-        "chat": "adv_want_chat",
         "live_remind": "adv_want_live_remind",
         "top_donations": "adv_want_top_donations",
         "preview": "adv_want_preview",
@@ -2469,7 +2442,6 @@ async def receive_advanced_options_toggle(
         context.user_data["block_repeat_when_last"] = False
     if not (
         context.user_data.get("adv_want_buttons")
-        or context.user_data.get("adv_want_chat")
         or context.user_data.get("adv_want_live_remind")
     ):
         context.user_data["button_style"] = ""
@@ -2500,7 +2472,6 @@ async def receive_advanced_options_style(
 
     if not (
         context.user_data.get("adv_want_buttons")
-        or context.user_data.get("adv_want_chat")
         or context.user_data.get("adv_want_live_remind")
     ):
         await query.answer()
@@ -2585,8 +2556,7 @@ async def _commit_advanced_options_from_checkboxes(
         context.user_data["adv_want_collab"] = False
         context.user_data["collab_message_template"] = ""
         context.user_data["collab_edit_previous"] = False
-    want_chat = bool(context.user_data.get("adv_want_chat"))
-    context.user_data["attach_chat_button"] = want_chat
+    context.user_data["attach_chat_button"] = False
     if context.user_data.get("alert_type") == "upcoming":
         context.user_data["attach_live_remind_button"] = bool(
             context.user_data.get("adv_want_live_remind")
@@ -2612,7 +2582,6 @@ async def _commit_advanced_options_from_checkboxes(
         context.user_data["top_donations_template"] = ""
     if not (
         context.user_data.get("adv_want_buttons")
-        or want_chat
         or context.user_data.get("attach_live_remind_button")
     ):
         context.user_data["button_style"] = ""
@@ -2621,7 +2590,7 @@ async def _commit_advanced_options_from_checkboxes(
         str(context.user_data.get("message_template") or "")
     )
     want_preview = bool(context.user_data.get("adv_want_preview")) if has_link else False
-    if context.user_data.get("adv_want_image") or want_chat or not has_link:
+    if context.user_data.get("adv_want_image") or not has_link:
         want_preview = False
         context.user_data["adv_want_preview"] = False
     context.user_data["disable_link_preview"] = not want_preview
@@ -3449,12 +3418,9 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         if await prem.advanced_mode_on(
             context.bot, db, update.effective_user.id, channel=_wizard_channel(context)
         ):
-            # Chat button came from «Дополнительно» — skip separate prompt on back.
-            if context.user_data.get("advanced_options_done"):
-                if context.user_data.get("adv_want_buttons"):
-                    return await _go_custom_buttons_step(update, context, lang)
-                return await _wizard_back_before_dest(update, context, lang)
-            return await _go_chat_button_prompt(update, context, lang)
+            if context.user_data.get("adv_want_buttons"):
+                return await _go_custom_buttons_step(update, context, lang)
+            return await _wizard_back_before_dest(update, context, lang)
         return await _wizard_back_before_dest(update, context, lang)
     if state == _wz()["DEST_STREAMER_TOPIC"]:
         return await _go_dest_prompt(update, context, lang)
@@ -4103,11 +4069,6 @@ async def open_pending_menu_after_cancel(
         from handlers.audio_watch import open_audio_watch
 
         await open_audio_watch(update, context)
-        return None
-    if menu_key == "chat":
-        from handlers.settings import open_stream_chat
-
-        await open_stream_chat(update, context)
         return None
     if menu_key == "watch":
         from handlers.watch import start_watch_lucky
@@ -5111,19 +5072,6 @@ async def receive_template_typo_confirm(
     context.user_data["message_template"] = template
     return await _go_after_template(update, context, lang)
 
-async def receive_chat_button_ask(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> int:
-    query = update.callback_query
-    await query.answer()
-    lang = _user_lang(context, query.from_user.id)
-    yes = query.data.endswith(":1")
-    context.user_data["attach_chat_button"] = yes
-    if yes:
-        context.user_data["disable_link_preview"] = True
-    await retire_setup_card(context.bot, query, context)
-    return await _prompt_dest_step(update, context, lang)
-
 async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     lang = _user_lang(context, query.from_user.id)
@@ -5454,12 +5402,10 @@ async def _go_after_ignore_keywords(
     update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
 ) -> int:
     if context.user_data.get("advanced_options_done"):
-        # Preview was chosen on Extras; re-force off if image/chat won later.
+        # Preview was chosen on Extras; re-force off if image won later.
         if (
             context.user_data.get("image_file_id")
             or context.user_data.get("adv_want_image")
-            or context.user_data.get("attach_chat_button")
-            or context.user_data.get("adv_want_chat")
         ):
             context.user_data["disable_link_preview"] = True
             context.user_data["adv_want_preview"] = False
@@ -7778,15 +7724,14 @@ async def _finish_subscription(
                 notify_delete_fail=notify_delete_fail,
                 pin_message=pin_message,
                 disable_link_preview=bool(data.get("disable_link_preview", False))
-                or bool(data.get("image_file_id"))
-                or bool(data.get("attach_chat_button")),
+                or bool(data.get("image_file_id")),
                 disable_notification=disable_notification,
                 manual_template=bool(data.get("manual_template")),
                 end_stream_stats=(
                     bool(data.get("end_stream_stats")) if alert_type == "end" else False
                 ),
                 strip_name_mentions=bool(data.get("strip_name_mentions")),
-                attach_chat_button=bool(data.get("attach_chat_button")),
+                attach_chat_button=False,
                 attach_live_remind_button=False,
                 notify_on_schedule_cancel=False,
                 schedule_cancel_template="",
@@ -7914,15 +7859,14 @@ async def _finish_subscription(
                 notify_delete_fail=notify_delete_fail,
                 pin_message=pin_message,
                 disable_link_preview=bool(data.get("disable_link_preview", False))
-                or bool(data.get("image_file_id"))
-                or bool(data.get("attach_chat_button")),
+                or bool(data.get("image_file_id")),
                 disable_notification=disable_notification,
                 manual_template=bool(data.get("manual_template")),
                 end_stream_stats=(
                     bool(data.get("end_stream_stats")) if alert_type == "end" else False
                 ),
                 strip_name_mentions=bool(data.get("strip_name_mentions")),
-                attach_chat_button=bool(data.get("attach_chat_button")),
+                attach_chat_button=False,
                 attach_live_remind_button=(
                     bool(data.get("attach_live_remind_button"))
                     if alert_type == "upcoming"

@@ -66,7 +66,7 @@ from db.models import (
 )
 from handlers.delivery import _resolve_chat_display_name
 from handlers.monitoring import _is_unchanged_message_edit
-from handlers.settings import complete_chat_oauth, complete_whisper_oauth
+from handlers.settings import complete_whisper_oauth
 from handlers.channel_stats import complete_channel_stats_oauth
 from handlers.follow_monitor import complete_follow_monitor_oauth
 from handlers.ai_clips import complete_ai_clips_oauth
@@ -638,8 +638,6 @@ def _format_sub_line(
         getattr(sub, "collab_message_template", "") or ""
     ).strip():
         settings.append(t("sub_list_collab", lang))
-    if sub.attach_chat_button:
-        settings.append(t("sub_list_chat_button_yes", lang))
     if getattr(sub, "attach_live_remind_button", False):
         settings.append(t("sub_list_live_remind_yes", lang))
     if getattr(sub, "notify_on_schedule_cancel", False) and (
@@ -650,7 +648,6 @@ def _format_sub_line(
         settings.append(t("sub_list_top_donations_yes", lang))
     if (
         custom_btns
-        or sub.attach_chat_button
         or getattr(sub, "attach_live_remind_button", False)
     ):
         from custom_buttons import BUTTON_STYLE_LABEL_KEYS, button_style_choice_id
@@ -2207,9 +2204,6 @@ async def complete_twitch_import(
     if purpose == "ai_clips":
         await complete_ai_clips_oauth(application, owner_id, error, token_info)
         return
-    if purpose == "chat":
-        await complete_chat_oauth(application, owner_id, error, token_info)
-        return
     db: Database = application.bot_data["db"]
     lang = db.get_user_locale(owner_id) or DEFAULT_LOCALE
     if error:
@@ -2999,7 +2993,6 @@ async def on_edit_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
             or has_category_filter(sub)
             or sub.delay_minutes > 0
             or sub.suppress_repeat_minutes > 0
-            or sub.attach_chat_button
             or bool(getattr(sub, "attach_live_remind_button", False))
             or (
                 bool(getattr(sub, "notify_on_schedule_cancel", False))
@@ -4245,7 +4238,6 @@ async def receive_edit_custom_buttons_callback(
             draft = ensure_defaults_draft(_ctx.user_data, db, owner_id)
             if (
                 dump == "[]"
-                and not draft.get("attach_chat_button")
                 and not draft.get("attach_live_remind_button")
             ):
                 kwargs["button_style"] = ""
@@ -4256,7 +4248,6 @@ async def receive_edit_custom_buttons_callback(
         if (
             dump == "[]"
             and sub_now
-            and not sub_now.attach_chat_button
             and not getattr(sub_now, "attach_live_remind_button", False)
         ):
             kwargs["button_style"] = ""
@@ -4338,7 +4329,6 @@ async def receive_edit_custom_buttons_text(
             draft = ensure_defaults_draft(_ctx.user_data, db, owner_id)
             if (
                 dump == "[]"
-                and not draft.get("attach_chat_button")
                 and not draft.get("attach_live_remind_button")
             ):
                 kwargs["button_style"] = ""
@@ -4349,7 +4339,6 @@ async def receive_edit_custom_buttons_text(
         if (
             dump == "[]"
             and sub_now
-            and not sub_now.attach_chat_button
             and not getattr(sub_now, "attach_live_remind_button", False)
         ):
             kwargs["button_style"] = ""
@@ -5120,23 +5109,6 @@ async def on_edit_bool_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         sub = db.get_subscription(sub_id, query.from_user.id) or sub
         await _reshow_edit_menu(sub)
         return
-    if field == "chat_button":
-        await query.answer()
-        enabled = not bool(sub.attach_chat_button)
-        kwargs: dict = {"attach_chat_button": enabled}
-        if enabled:
-            kwargs["disable_link_preview"] = True
-        else:
-            from custom_buttons import parse_custom_buttons
-
-            if not parse_custom_buttons(
-                getattr(sub, "custom_buttons", None)
-            ) and not getattr(sub, "attach_live_remind_button", False):
-                kwargs["button_style"] = ""
-        db.update_subscription(sub_id, query.from_user.id, **kwargs)
-        sub = db.get_subscription(sub_id, query.from_user.id) or sub
-        await _reshow_edit_menu(sub)
-        return
     if field == "live_remind":
         if _alert_type_from_sub(sub) != "upcoming" or not beta_features.is_enabled(
             db, query.from_user.id, "live-remind-button"
@@ -5149,9 +5121,7 @@ async def on_edit_bool_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         if not enabled:
             from custom_buttons import parse_custom_buttons
 
-            if not parse_custom_buttons(
-                getattr(sub, "custom_buttons", None)
-            ) and not sub.attach_chat_button:
+            if not parse_custom_buttons(getattr(sub, "custom_buttons", None)):
                 kwargs["button_style"] = ""
         db.update_subscription(sub_id, query.from_user.id, **kwargs)
         sub = db.get_subscription(sub_id, query.from_user.id) or sub
@@ -5250,11 +5220,6 @@ async def on_edit_bool_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
     if field == "preview":
         want_on = bool(sub.disable_link_preview)
-        if want_on and sub.attach_chat_button:
-            await query.answer(
-                t("preview_blocked_chat_button", lang), show_alert=True
-            )
-            return
         await query.answer()
         # Image hides the preview row; still refuse if present.
         if want_on and sub.image_file_id:
@@ -5345,15 +5310,11 @@ async def on_edit_set(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         }
     elif field == "preview":
         # value True = disable preview; False = show preview.
-        # Image / chat conflict: quietly keep preview off.
-        if not value and (sub.attach_chat_button or sub.image_file_id):
+        # Image conflict: quietly keep preview off.
+        if not value and sub.image_file_id:
             kwargs = {"disable_link_preview": True}
         else:
             kwargs = {"disable_link_preview": value}
-    elif field == "chat_button":
-        kwargs = {"attach_chat_button": value}
-        if value:
-            kwargs["disable_link_preview"] = True
     elif field == "repeat":
         kwargs = {"suppress_repeat_minutes": 0} if value else None
         if kwargs is None:
@@ -6861,7 +6822,7 @@ def _add_subscription_from_snapshot(
         notify_delete_fail=bool(snapshot.get("delete_previous")),
         disable_link_preview=bool(snapshot.get("disable_link_preview")),
         strip_name_mentions=bool(snapshot.get("strip_name_mentions")),
-        attach_chat_button=bool(snapshot.get("attach_chat_button")),
+        attach_chat_button=False,
         attach_live_remind_button=bool(snapshot.get("attach_live_remind_button")),
         top_donations=bool(snapshot.get("top_donations")),
         top_donations_template=str(snapshot.get("top_donations_template") or ""),

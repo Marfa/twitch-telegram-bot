@@ -93,7 +93,6 @@ from i18n import (
     import_mode_keyboard,
     language_keyboard,
     link_preview_keyboard,
-    chat_button_keyboard,
     main_menu,
     other_menu,
     placeholders_link_html,
@@ -381,7 +380,6 @@ from handlers.settings import (
     _refresh_sys_notifications_menu,
     _send_whisper_oauth_prompt,
     _whisper_alerts_ready,
-    complete_chat_oauth,
     complete_whisper_oauth,
     notify_whisper_received,
     on_beta_toggle,
@@ -408,7 +406,6 @@ from handlers.settings import (
     open_topics_support_menu,
     on_topics_delete_choice,
     on_topics_toggle,
-    open_stream_chat,
     open_sys_notifications_menu,
     open_whisper_alerts_menu,
     receive_ignored_words,
@@ -588,7 +585,6 @@ from handlers.wizard import (
     _go_alert_type_prompt,
     _go_before_dest_step,
     _go_channel_prompt,
-    _go_chat_button_prompt,
     _go_delay_minutes_prompt,
     _go_delay_prompt,
     _go_dest_prompt,
@@ -629,7 +625,6 @@ from handlers.wizard import (
     complete_donationalerts_oauth,
     receive_channel,
     receive_channel_dup,
-    receive_chat_button_ask,
     receive_delay_minutes,
     receive_delay_send,
     receive_delete_fail_notify,
@@ -1647,9 +1642,6 @@ async def _save_edit_template(
         return ConversationHandler.END
     sub_num = _owner_sub_number(db, owner_id, sub_id)
     sub = db.get_subscription(sub_id, owner_id)
-    # Chat button and link preview cannot both be on (Telegram); force preview off.
-    if sub and sub.attach_chat_button:
-        preview_disabled = True
     fields = {
         "message_template": template,
         "disable_link_preview": bool(preview_disabled),
@@ -2678,7 +2670,7 @@ def _edit_options_for_sub(
         delete_other_alerts=bool(sub.delete_other_alerts),
         has_image=bool(sub.image_file_id),
         strip_name_mentions=bool(sub.strip_name_mentions),
-        attach_chat_button=bool(sub.attach_chat_button),
+        attach_chat_button=False,
         attach_live_remind_button=bool(sub.attach_live_remind_button),
         top_donations=bool(getattr(sub, "top_donations", False)),
         disable_link_preview=bool(sub.disable_link_preview),
@@ -2702,7 +2694,7 @@ def _edit_options_for_sub(
         show_schedule_cancel=alert_type == "upcoming",
         show_multistream=(not external) and alert_type == "live",
         show_collab=(not external) and alert_type == "live",
-        show_chat=not external,
+        show_chat=False,
         show_categories=not external,
         notify_on_collab=bool(getattr(sub, "notify_on_collab", False))
         and bool((getattr(sub, "collab_message_template", "") or "").strip()),
@@ -3028,7 +3020,7 @@ async def _enter_demo_mode(
                 thread_id=None,
                 disable_link_preview=True,
                 strip_name_mentions=True,
-                attach_chat_button=True,
+                attach_chat_button=False,
                 custom_buttons=stream_buttons,
                 image_file_id=GAME_COVER_IMAGE_ID,
                 image_position="before",
@@ -3291,7 +3283,6 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> N
 def build_application(token: str, db: Database, twitch: TwitchClient) -> Application:
     beta_features.load_manifest()
     async def post_init(application: Application) -> None:
-        from chat_webapp import register_chat_webapp
         from config import (
             HOSTKEY_LOGIN_WEBHOOK_SECRET,
             POSTHOG_ISSUE_WEBHOOK_SECRET,
@@ -3327,7 +3318,6 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         loop = asyncio.get_running_loop()
         register_telegram_webhook_bridge(loop, application)
         register_audio_watch_bridge(loop, application)
-        register_chat_webapp(db=db, twitch=twitch)
         register_health_probes(db_ping=db.ping, db=db, twitch=twitch)
         register_max_bot(db)
         try:
@@ -3459,6 +3449,11 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             if not is_ready() or not is_job_leader():
                 return
             await ensure_stream_chat_menu_buttons_for_all(application.bot, db)
+            if not is_ready() or not is_job_leader():
+                return
+            from handlers.strip_chat_buttons import strip_removed_chat_buttons
+
+            await strip_removed_chat_buttons(application.bot, db)
             if not is_ready() or not is_job_leader():
                 return
             await ensure_group_schedule_ephemeral_commands(application.bot)
@@ -3825,11 +3820,6 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     )
     app.add_handler(CommandHandler("other", open_other_menu), group=0)
     app.add_handler(CommandHandler("etc", open_other_menu), group=0)
-    app.add_handler(
-        MessageHandler(_btn_filter("chat"), open_stream_chat),
-        group=0,
-    )
-    app.add_handler(CommandHandler("chat", open_stream_chat), group=0)
     app.add_handler(
         MessageHandler(_btn_filter("premium"), open_premium_from_settings),
         group=0,
@@ -4341,7 +4331,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             on_edit_bool_menu,
-            pattern=r"^edit_f:\d+:(delete_old|pin_message|preview|chat_button|strip|live_remind|sched_block_reps|button_style|button_style_back|defaults_locked|apply_defaults)$",
+            pattern=r"^edit_f:\d+:(delete_old|pin_message|preview|strip|live_remind|sched_block_reps|button_style|button_style_back|defaults_locked|apply_defaults)$",
         ),
         group=0,
     )
@@ -4356,7 +4346,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             on_edit_set,
-            pattern=r"^edit_set:\d+:(delete_old|preview|chat_button):[01]$|^edit_set:\d+:button_style:(default|primary|success|danger)$",
+            pattern=r"^edit_set:\d+:(delete_old|preview):[01]$|^edit_set:\d+:button_style:(default|primary|success|danger)$",
         ),
         group=0,
     )
@@ -4455,7 +4445,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             ),
             CallbackQueryHandler(
                 dm_only_conv_entry(on_defedit_callback),
-                pattern=r"^defedit:0:(save|cancel|template|image|image_del|strip|ignore_keywords|category_filter|delay|repeat|delete_old|pin_message|custom_buttons|chat_button|live_remind|top_donations|preview|button_style|button_style_back|sched_remind|schedule_cancel|multistream|bs:(?:default|primary|success|danger))$",
+                pattern=r"^defedit:0:(save|cancel|template|image|image_del|strip|ignore_keywords|category_filter|delay|repeat|delete_old|pin_message|custom_buttons|live_remind|top_donations|preview|button_style|button_style_back|sched_remind|schedule_cancel|multistream|bs:(?:default|primary|success|danger))$",
             ),
             CallbackQueryHandler(
                 dm_only_conv_entry(start_edit_template), pattern=r"^edit_f:\d+:template$"
@@ -4992,11 +4982,6 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 MessageHandler(
                     filters.TEXT & ~filters.COMMAND, receive_edit_multistream_text
                 ),
-            ],
-            CHAT_BUTTON_ASK: [
-                _wiz_cancel,
-                _wiz_back,
-                CallbackQueryHandler(receive_chat_button_ask, pattern=r"^chat_button:"),
             ],
             DEST_TYPE: [
                 _wiz_cancel,

@@ -8,8 +8,6 @@ from handlers.subscriptions import _format_sub_line
 from i18n import (
     SUPPORTED_LOCALES,
     advanced_options_keyboard,
-    chat_button_keyboard,
-    edit_bool_keyboard,
     edit_options_keyboard,
     t,
     t_bullet,
@@ -60,7 +58,6 @@ def _list_markers(lang: str) -> dict[str, str]:
         "delete": t("sub_list_delete_yes", lang),
         "pin": t("sub_list_pin_yes", lang),
         "buttons": t("sub_list_custom_buttons", lang, count=1),
-        "chat": t("sub_list_chat_button_yes", lang),
         "live_remind": t("sub_list_live_remind_yes", lang),
         "top_donations": t("sub_list_top_donations_yes", lang),
         "preview": t_bullet("preview_off", lang),
@@ -313,8 +310,10 @@ def check_button_style_options() -> None:
         want_repeat=False,
         want_delete=False,
         want_pin=False,
-        want_chat=True,
+        want_chat=False,
         want_buttons=False,
+        want_live_remind=True,
+        show_live_remind=True,
         button_style="success",
         show_buttons=True,
     )
@@ -332,14 +331,14 @@ def check_button_style_options() -> None:
         if (b.callback_data or "") == "advopt:style:success"
     ]
     assert marked and marked[0].startswith("✅")
-    # Color picker sits under Chat (not under Silent / end of Advanced).
-    chat_on_cbs = [
+    # Color picker sits under Reminder (not under Silent / end of Advanced).
+    remind_on_cbs = [
         (b.callback_data or "") for row in adv_on.inline_keyboard for b in row
     ]
-    assert chat_on_cbs.index("advopt:toggle:chat") < chat_on_cbs.index(
+    assert remind_on_cbs.index("advopt:toggle:live_remind") < remind_on_cbs.index(
         "advopt:style:default"
     )
-    assert chat_on_cbs.index("advopt:style:danger") < chat_on_cbs.index(
+    assert remind_on_cbs.index("advopt:style:danger") < remind_on_cbs.index(
         "advopt:section:advanced"
     )
 
@@ -378,7 +377,8 @@ def check_button_style_options() -> None:
         1,
         "en",
         dest_type="dm",
-        attach_chat_button=True,
+        custom_buttons_count=1,
+        show_custom_buttons=True,
         show_advanced=True,
         button_style="primary",
     )
@@ -391,7 +391,6 @@ def check_button_style_options() -> None:
         1,
         "en",
         dest_type="dm",
-        attach_chat_button=False,
         show_advanced=True,
     )
     assert not any(
@@ -423,7 +422,6 @@ def check_alert_setting_order() -> None:
         "delete",
         "pin",
         "buttons",
-        "chat",
         "live_remind",
         "top_donations",
         "preview",
@@ -569,7 +567,7 @@ def check_alert_setting_order() -> None:
         for btn in row
     }
     assert labels["edit_f:1:strip"].startswith("✅ ")
-    assert labels["edit_f:1:chat_button"].startswith("✅ ")
+    assert "edit_f:1:chat_button" not in labels
     assert labels["edit_f:1:preview"].startswith("⬜️ ")
     assert labels["edit_f:1:delete_old"].startswith("✅ ")
     assert labels["edit_f:1:pin_message"].startswith("✅ ")
@@ -658,7 +656,7 @@ def check_alert_setting_order() -> None:
         for row in off.inline_keyboard
         for btn in row
     }
-    assert off_labels["edit_f:1:chat_button"].startswith("⬜️ ")
+    assert "edit_f:1:chat_button" not in off_labels
     assert off_labels["edit_f:1:preview"].startswith("✅ ")
 
     delete_off = edit_options_keyboard(
@@ -768,20 +766,6 @@ def check_alert_setting_order() -> None:
     }
     assert off_cbs["edit_g:1:mature"].startswith("⬜️ ")
     assert t("watch_delivery_label_digest", "en") in off_cbs["edit_g:1:delivery"]
-
-    for loc in SUPPORTED_LOCALES:
-        chat_kb = chat_button_keyboard(loc)
-        assert [b.text for b in chat_kb.inline_keyboard[0]] == [
-            t("chat_button_yes", loc)
-        ]
-        assert [b.text for b in chat_kb.inline_keyboard[1]] == [
-            t("chat_button_no", loc)
-        ]
-        bool_chat = edit_bool_keyboard(1, "chat_button", loc)
-        assert [b.text for row in bool_chat.inline_keyboard for b in row] == [
-            t("chat_button_yes", loc),
-            t("chat_button_no", loc),
-        ]
 
     markers = _list_markers("en")
     with_image = _format_sub_line(_sample_sub(), "en", 1)

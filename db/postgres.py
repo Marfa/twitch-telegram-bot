@@ -16,6 +16,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 from .models import (
     DEAL_CUT_UNSET,
     WATCH_MAX_FILTERS,
+    AlertDeliveryLogEntry,
     AlertHistoryEntry,
     BotStats,
     AudioWatch,
@@ -2933,6 +2934,27 @@ owner_id, twitch_username, twitch_user_id,
             row = cur.fetchone()
         return _row_to_sub(row) if row else None
 
+    def list_subscriptions_with_chat_button(self) -> list[Subscription]:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                "SELECT * FROM subscriptions WHERE attach_chat_button IS TRUE ORDER BY id"
+            )
+            rows = cur.fetchall()
+        return [_row_to_sub(r) for r in rows]
+
+    def disable_all_chat_buttons(self) -> int:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                UPDATE subscriptions
+                SET attach_chat_button = FALSE
+                WHERE attach_chat_button IS TRUE
+                """
+            )
+            return int(cur.rowcount or 0)
+
     def toggle_subscription(self, sub_id: int, owner_id: int) -> bool | None:
         sub = self.get_subscription(sub_id, owner_id)
         if not sub:
@@ -4838,6 +4860,25 @@ owner_id, twitch_username, twitch_user_id,
                 LIMIT %s
                 """,
                 params,
+            )
+            rows = cur.fetchall()
+        return [_row_to_alert_delivery_log(r) for r in rows]
+
+    def list_alert_delivery_log_for_subscription(
+        self, subscription_id: int
+    ) -> list[AlertDeliveryLogEntry]:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT id, owner_id, subscription_id, dest_type, chat_id, message_id,
+                       thread_id, twitch_username, alert_type, twitch_user_id,
+                       stream_id, sent_at
+                FROM alert_delivery_log
+                WHERE subscription_id = %s
+                ORDER BY id
+                """,
+                (int(subscription_id),),
             )
             rows = cur.fetchall()
         return [_row_to_alert_delivery_log(r) for r in rows]

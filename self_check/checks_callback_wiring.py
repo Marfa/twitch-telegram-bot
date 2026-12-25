@@ -21,7 +21,6 @@ from i18n import (
     settings_menu_inline,
     advanced_options_keyboard,
     channel_dup_keyboard,
-    chat_button_keyboard,
     image_position_keyboard,
     collab_notify_mode_keyboard,
     custom_buttons_keyboard,
@@ -127,7 +126,6 @@ _MENU_BTN_KEYS = (
     "back_settings",
     "admin_withdrawals",
     "watch",
-    "chat",
 )
 
 _WIZARD_BTN_KEYS = ("wizard_back", "wizard_cancel")
@@ -521,7 +519,6 @@ def _keyboard_samples() -> list[tuple[str, InlineKeyboardMarkup]]:
         ),
         ("delete_old", delete_old_keyboard, {"lang": loc}),
         ("link_preview", link_preview_keyboard, {"lang": loc}),
-        ("chat_button", chat_button_keyboard, {"lang": loc}),
         ("image_position", image_position_keyboard, {"lang": loc}),
         (
             "image_position_after_only",

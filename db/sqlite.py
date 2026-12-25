@@ -2457,6 +2457,28 @@ owner_id, twitch_username, twitch_user_id,
             ).fetchone()
         return _row_to_sub(row) if row else None
 
+    def list_subscriptions_with_chat_button(self) -> list[Subscription]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM subscriptions
+                WHERE COALESCE(attach_chat_button, 0) != 0
+                ORDER BY id
+                """
+            ).fetchall()
+        return [_row_to_sub(r) for r in rows]
+
+    def disable_all_chat_buttons(self) -> int:
+        with self._conn() as conn:
+            cur = conn.execute(
+                """
+                UPDATE subscriptions
+                SET attach_chat_button = 0
+                WHERE COALESCE(attach_chat_button, 0) != 0
+                """
+            )
+            return int(cur.rowcount or 0)
+
     def set_last_message_id(
         self,
         sub_id: int,
@@ -4418,6 +4440,23 @@ owner_id, twitch_username, twitch_user_id,
                 LIMIT ?
                 """,
                 params,
+            ).fetchall()
+        return [_row_to_alert_delivery_log(r) for r in rows]
+
+    def list_alert_delivery_log_for_subscription(
+        self, subscription_id: int
+    ) -> list:
+        with self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, owner_id, subscription_id, dest_type, chat_id, message_id,
+                       thread_id, twitch_username, alert_type, twitch_user_id,
+                       stream_id, sent_at
+                FROM alert_delivery_log
+                WHERE subscription_id = ?
+                ORDER BY id
+                """,
+                (int(subscription_id),),
             ).fetchall()
         return [_row_to_alert_delivery_log(r) for r in rows]
 

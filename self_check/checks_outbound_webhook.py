@@ -331,7 +331,6 @@ def check_web_site_locale_helpers() -> None:
     card = web_site.ASSETS_DIR / "gallery" / "cards" / "card-alerts.ru.png"
     assert card.is_file()
     assert (web_site.ASSETS_DIR / "gallery" / "cards" / "card-settings.ru.png").is_file()
-    assert (web_site.ASSETS_DIR / "gallery" / "cards" / "card-chat.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "gallery" / "cards" / "card-drops-catalog.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "gallery" / "cards" / "card-drops-streams.ru.png").is_file()
     landing = web_site.landing_page("ru") or b""
@@ -345,7 +344,7 @@ def check_web_site_locale_helpers() -> None:
     assert b"/assets/gallery/cards/card-drops-catalog.ru.png" in landing
     assert b"/assets/gallery/cards/card-drops-streams.ru.png" in landing
     assert b"/assets/gallery/cards/card-settings.ru.png" in landing
-    assert b"/assets/gallery/cards/card-chat.ru.png" in landing
+    assert b"/assets/gallery/cards/card-chat.ru.png" not in landing
     assert b"/assets/gallery/ph-gallery-02-alert-types.ru.png" in landing
     assert b"hero-visual" in landing
     assert b'class="lang-switch"' in landing
@@ -356,7 +355,8 @@ def check_web_site_locale_helpers() -> None:
     assert b"sw-footer" in landing
     assert b"grid-template-columns: repeat(3, minmax(0, 1fr))" in landing
     assert "Настройки".encode() in landing and "История".encode() in landing
-    assert "Расписание".encode() in landing and "Чат".encode() in landing
+    assert "Расписание".encode() in landing
+    assert "Чат".encode() not in landing
     assert b'id="twitch-live"' in landing
     assert b"/site/js/twitch-live.js" in landing
     landing_en = web_site.landing_page("en") or b""
@@ -383,7 +383,7 @@ def check_web_site_locale_helpers() -> None:
     assert b'rel="canonical" href="https://twitchbot.games/features"' in features_en
     assert b'rel="canonical" href="https://twitchbot.games/features?lang=en"' not in features_en
     assert b"/assets/gallery/cards/card-alerts.ru.png" in features
-    assert b"/assets/gallery/cards/card-chat.ru.png" in features
+    assert b"/assets/gallery/cards/card-chat.ru.png" not in features
     assert b"/assets/gallery/cards/card-drops-catalog.ru.png" in features
     assert b"/assets/gallery/cards/card-drops-streams.ru.png" in features
     assert "Twitch Drops".encode() in features

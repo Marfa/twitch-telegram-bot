@@ -2061,7 +2061,7 @@ def check_db_premium() -> None:
         line = _format_sub_line(src, "ru", 1)
         assert "Поделиться оповещением" not in line
         assert "• Оповещение: начало стрима" in line
-        assert "• Кнопка чата: да" in line
+        assert "• Кнопка чата: да" not in line
         assert "Отложенная отправка" in line or "15" in line
         assert "Обложка: нет" not in line
         assert "Изображение: нет" not in line
@@ -2073,7 +2073,7 @@ def check_db_premium() -> None:
         cart_sub = subscription_from_cart_snapshot(snap, sub_id=1, owner_id=9001)
         cart_line = _format_sub_line(cart_sub, "ru", 1)
         assert "• Оповещение: начало стрима" in cart_line
-        assert "• Кнопка чата: да" in cart_line
+        assert "• Кнопка чата: да" not in cart_line
         assert cart_sub.delay_minutes == 15
         assert cart_sub.twitch_username == "sharechan"
         kb_rows = _subs_toggle_keyboard(share_db, 9001, "ru", [src])

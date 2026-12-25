@@ -9,7 +9,7 @@ from io import BytesIO
 from typing import Any
 
 import requests
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, WebAppInfo
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile
 from telegram.constants import ParseMode
 from telegram.error import BadRequest, Forbidden, NetworkError, RetryAfter
 
@@ -496,35 +496,6 @@ def _alert_chat_button_markup(
                 icon_custom_emoji_id=icon,
             )
         )
-    if sub.attach_chat_button:
-        from chat_webapp import alert_chat_button_url
-
-        # Owner-scoped t= only in DM. Shared destinations must not publish a token
-        # that lets viewers act as the subscription owner in the Mini App.
-        url = alert_chat_button_url(
-            login=sub.twitch_username,
-            lang=lang,
-            user_id=sub.owner_id if sub.dest_type == "dm" else None,
-        )
-        if url:
-            # Telegram accepts web_app inline buttons only in private chats with the bot.
-            # Groups/channels get a URL button (same Mini App page) — otherwise Button_type_invalid.
-            if sub.dest_type == "dm":
-                buttons.append(
-                    cbtn.styled_inline_button(
-                        t("alert_chat_button", lang),
-                        web_app=WebAppInfo(url=url),
-                        style=style,
-                    )
-                )
-            else:
-                buttons.append(
-                    cbtn.styled_inline_button(
-                        t("alert_chat_button", lang),
-                        url=url,
-                        style=style,
-                    )
-                )
     remind_url = _live_remind_button_url(sub, lang, db=db, bot_username=bot_username)
     if remind_url:
         buttons.append(
@@ -1679,17 +1650,6 @@ def _discord_link_buttons(
         )
         if label and url:
             out.append((label[:80], url))
-    if sub.attach_chat_button:
-        from chat_webapp import alert_chat_button_url
-
-        # Discord is always shared — never attach an owner-scoped Mini App token.
-        url = alert_chat_button_url(
-            login=sub.twitch_username,
-            lang=lang,
-            user_id=None,
-        )
-        if url:
-            out.append((t("alert_chat_button", lang), url))
     remind_url = _live_remind_button_url(sub, lang, db=db, bot_username=bot_username)
     if remind_url:
         out.append((t("alert_live_remind_button", lang), remind_url))
@@ -3137,11 +3097,7 @@ async def _send_notification_inner(
         chat_markup = _alert_chat_button_markup(
             sub, lang, db=db, bot_username=bot_username
         )
-        preview_off = (
-            bool(sub.disable_link_preview)
-            or bool(sub.image_file_id)
-            or bool(sub.attach_chat_button)
-        )
+        preview_off = bool(sub.disable_link_preview) or bool(sub.image_file_id)
         image_photo = await asyncio.to_thread(
             resolve_sub_image_photo, sub, stream, twitch
         )

@@ -484,7 +484,7 @@ class HelixBudgetExhausted(RuntimeError):
     """The shared Helix app-token budget has no room for this request.
 
     Raised before the network call. A caller that serves a person turns it into
-    its own refusal (chat_webapp answers HTTP 429), and a caller on a deadline
+    its own refusal (HTTP 429), and a caller on a deadline
     lets its run end instead of waiting on an empty bucket.
     """
 

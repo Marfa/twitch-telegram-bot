@@ -1187,7 +1187,7 @@ async def _scenario_subscriptions(db) -> None:
     cart_blob = "\n".join(cap.texts)
     assert "cartchan" in cart_blob
     assert "• Оповещение: начало стрима" in cart_blob
-    assert "• Кнопка чата: да" in cart_blob
+    assert "• Кнопка чата: да" not in cart_blob
     cart_cbs = [
         (b.callback_data or "")
         for m in cap.markups
@@ -5134,7 +5134,7 @@ async def _scenario_menu_fullwidth_button_rows(db) -> None:
     for loc in SUPPORTED_LOCALES:
         other_rows = _rows(other_menu_inline(loc))
         assert len(other_rows[0]) == 2 and len(other_rows[1]) == 2
-        assert len(other_rows[2]) == 2
+        assert other_rows[2] == [btn("game_info", loc)]
         assert other_rows[3] == [btn("follow_monitor", loc)]
         assert other_rows[4] == [btn("watch", loc)]
         assert other_rows[5] == [btn("channel_stats", loc)]
@@ -5156,11 +5156,13 @@ async def _scenario_menu_fullwidth_button_rows(db) -> None:
         assert [btn("pause_notifications", loc)] in subs_rows
 
         new_other_rows = _rows(new_sub_other_keyboard(loc))
+        assert new_other_rows[2] == [btn("game_info", loc)]
         assert new_other_rows[3] == [btn("follow_monitor", loc)]
         assert new_other_rows[4] == [btn("watch", loc)]
         assert new_other_rows[5] == [btn("channel_stats", loc)]
 
         legacy_other = _rows(other_menu(loc))
+        assert legacy_other[2] == [btn("game_info", loc)]
         assert legacy_other[3] == [btn("follow_monitor", loc)]
         assert legacy_other[4] == [btn("watch", loc)]
         assert legacy_other[5] == [btn("channel_stats", loc)]
@@ -5190,6 +5192,8 @@ async def _scenario_menu_fullwidth_button_rows(db) -> None:
         )
     )
     assert len(other_sent.inline_keyboard[0]) == 2
+    assert len(other_sent.inline_keyboard[2]) == 1
+    assert other_sent.inline_keyboard[2][0].callback_data == "menu_other:game_info"
     assert len(other_sent.inline_keyboard[3]) == 1
     assert other_sent.inline_keyboard[3][0].callback_data == (
         "menu_other:follow_monitor"
@@ -5251,7 +5255,7 @@ async def _scenario_wizard_alert_type_other(db) -> None:
     assert btn("create_schedule", "ru") in labels
     assert btn("follow_monitor", "ru") in labels
     assert btn("whisper_alerts", "ru") in labels
-    assert btn("chat", "ru") in labels
+    assert btn("chat", "ru") not in labels
     assert btn("game_info", "ru") in labels
     assert btn("channel_stats", "ru") in labels
     assert btn("wizard_back", "ru") in labels
@@ -5266,6 +5270,8 @@ async def _scenario_wizard_alert_type_other(db) -> None:
             for b in row
         )
     )
+    assert len(other_kb.inline_keyboard[2]) == 1
+    assert other_kb.inline_keyboard[2][0].callback_data == "new_sub_other:game_info"
     assert len(other_kb.inline_keyboard[3]) == 1
     assert other_kb.inline_keyboard[3][0].callback_data == (
         "new_sub_other:follow_monitor"
@@ -5566,141 +5572,94 @@ async def _scenario_wizard_ai_subscription(db) -> None:
 
 
 async def _scenario_stream_chat_webapp_and_menu_commands(db) -> None:
-    """§1.4 Chat WebApp (Other + New→Other) and private Menu Button commands."""
+    """§1.4 Other menu without Chat Mini App, plus private Menu Button commands."""
     from handlers.settings import (
         _private_bot_commands,
         open_other_menu,
-        open_stream_chat,
     )
     from handlers.wizard import _wz, alert_type_open_other, start_new_subscription
 
     db.upsert_user(_FREE_UID)
     db.set_user_locale(_FREE_UID, "ru")
 
-    with patch("chat_webapp.PUBLIC_BASE_URL", "https://example.com"), patch(
-        "chat_webapp.TELEGRAM_BOT_TOKEN", "123456:TEST_TOKEN_FOR_SELF_CHECK"
-    ):
-        from i18n import other_menu_inline
+    from i18n import other_menu_inline
 
-        other = other_menu_inline("ru", user_id=_FREE_UID)
-        assert markup_has_escape_hatch(other)
-        other_chat = next(
-            b
-            for row in other.inline_keyboard
-            for b in row
-            if b.text == btn("chat", "ru")
-        )
-        assert other_chat.web_app is not None
-        assert "t=" in other_chat.web_app.url
+    other = other_menu_inline("ru", user_id=_FREE_UID)
+    assert markup_has_escape_hatch(other)
+    other_labels = [b.text for row in other.inline_keyboard for b in row]
+    assert btn("chat", "ru") not in other_labels
+    assert all(getattr(b, "web_app", None) is None for row in other.inline_keyboard for b in row)
 
-        new_other = new_sub_other_keyboard("ru", user_id=_FREE_UID)
-        assert markup_has_escape_hatch(new_other)
-        new_chat = next(
-            b
-            for row in new_other.inline_keyboard
-            for b in row
-            if b.text == btn("chat", "ru")
-        )
-        assert new_chat.web_app is not None
-        assert new_chat.callback_data is None
-        assert "t=" in new_chat.web_app.url
+    new_other = new_sub_other_keyboard("ru", user_id=_FREE_UID)
+    assert markup_has_escape_hatch(new_other)
+    new_labels = [b.text for row in new_other.inline_keyboard for b in row]
+    assert btn("chat", "ru") not in new_labels
 
-        application, bot = _app(db)
-        cap = _BotCapture()
-        cap.wrap(bot)
-        update = _msg_update(_FREE_UID, btn("other", "ru"), cap)
-        ctx = _ctx(application)
-        await open_other_menu(update, ctx)
-        assert any(
-            getattr(m, "inline_keyboard", None)
-            and any(
-                getattr(b, "web_app", None)
-                and "t=" in (b.web_app.url or "")
-                for row in m.inline_keyboard
-                for b in row
-            )
-            for m in cap.markups
-        )
-        # Other is an inline panel; pulse may refresh main_menu (Android sticky).
-        _assert_no_submenu_sticky(cap.markups, user_id=_FREE_UID)
-        cap.assert_turn("other_menu_chat_webapp")
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("other", "ru"), cap)
+    ctx = _ctx(application)
+    await open_other_menu(update, ctx)
+    opened_labels = [
+        b.text
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert btn("chat", "ru") not in opened_labels
+    # Other is an inline panel; pulse may refresh main_menu (Android sticky).
+    _assert_no_submenu_sticky(cap.markups, user_id=_FREE_UID)
+    cap.assert_turn("other_menu_no_chat")
 
-        application, bot = _app(db)
-        cap = _BotCapture()
-        cap.wrap(bot)
-        update, query = _cb_update(_FREE_UID, "alert_type:other", cap)
-        update.effective_message = query.message
-        ctx = _ctx(application)
-        state = await alert_type_open_other(update, ctx)
-        assert state == _wz()["ALERT_TYPE"]
-        opened = next(
-            b
-            for m in cap.markups
-            if getattr(m, "inline_keyboard", None)
-            for row in m.inline_keyboard
-            for b in row
-            if b.text == btn("chat", "ru")
-        )
-        assert opened.web_app is not None
-        assert "t=" in opened.web_app.url
-        cap.assert_turn("wizard_other_chat_webapp")
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, query = _cb_update(_FREE_UID, "alert_type:other", cap)
+    update.effective_message = query.message
+    ctx = _ctx(application)
+    state = await alert_type_open_other(update, ctx)
+    assert state == _wz()["ALERT_TYPE"]
+    wizard_labels = [
+        b.text
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert btn("chat", "ru") not in wizard_labels
+    cap.assert_turn("wizard_other_no_chat")
 
-        from telegram.constants import ChatType
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, "/etc", cap)
+    ctx = _ctx(application)
+    await open_other_menu(update, ctx)
+    cap.assert_turn("cmd_etc_other_menu")
 
-        application, bot = _app(db)
-        cap = _BotCapture()
-        cap.wrap(bot)
-        update = _msg_update(_FREE_UID, "/chat", cap)
-        update.effective_chat = SimpleNamespace(id=_FREE_UID, type=ChatType.PRIVATE)
-        ctx = _ctx(application)
-        with patch(
-            "handlers.settings.sync_stream_chat_menu_button",
-            new=AsyncMock(),
-        ), patch(
-            "handlers.settings.beta_features.is_enabled",
-            return_value=True,
-        ):
-            await open_stream_chat(update, ctx)
-        assert any(
-            getattr(m, "inline_keyboard", None)
-            and any(
-                getattr(b, "web_app", None) for row in m.inline_keyboard for b in row
-            )
-            for m in cap.markups
-        )
-        # /chat should not also re-push the Other reply keyboard.
-        assert not any(getattr(m, "keyboard", None) for m in cap.markups)
-        cap.assert_turn("cmd_chat_inline_webapp")
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, "/other", cap)
+    ctx = _ctx(application)
+    await open_other_menu(update, ctx)
+    cap.assert_turn("cmd_other_other_menu")
 
-        application, bot = _app(db)
-        cap = _BotCapture()
-        cap.wrap(bot)
-        update = _msg_update(_FREE_UID, "/etc", cap)
-        ctx = _ctx(application)
-        await open_other_menu(update, ctx)
-        cap.assert_turn("cmd_etc_other_menu")
-
-        application, bot = _app(db)
-        cap = _BotCapture()
-        cap.wrap(bot)
-        update = _msg_update(_FREE_UID, "/other", cap)
-        ctx = _ctx(application)
-        await open_other_menu(update, ctx)
-        cap.assert_turn("cmd_other_other_menu")
-
-        # Fresh owner: earlier wizard scenarios may leave unfinished drafts on _FREE_UID.
-        new_uid = _FREE_UID + 901
-        db.upsert_user(new_uid)
-        db.set_user_locale(new_uid, "ru")
-        application, bot = _app(db)
-        cap = _BotCapture()
-        cap.wrap(bot)
-        update = _msg_update(new_uid, "/new", cap)
-        ctx = _ctx(application)
-        with patch("handlers.wizard.analytics.capture"):
-            state = await start_new_subscription(update, ctx)
-        assert state == _wz()["ALERT_TYPE"]
-        cap.assert_turn("cmd_new_alert_type")
+    # Fresh owner: earlier wizard scenarios may leave unfinished drafts on _FREE_UID.
+    new_uid = _FREE_UID + 901
+    db.upsert_user(new_uid)
+    db.set_user_locale(new_uid, "ru")
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(new_uid, "/new", cap)
+    ctx = _ctx(application)
+    with patch("handlers.wizard.analytics.capture"):
+        state = await start_new_subscription(update, ctx)
+    assert state == _wz()["ALERT_TYPE"]
+    cap.assert_turn("cmd_new_alert_type")
 
     from handlers.settings import _admin_private_bot_commands
 
@@ -6875,12 +6834,12 @@ async def _scenario_wizard_button_style(db) -> None:
     assert style_before == []
     cap.assert_turn("wizard_extras_no_button_style")
 
-    update, _query = _cb_update(_FREE_UID, "advopt:toggle:chat", cap)
+    update, _query = _cb_update(_FREE_UID, "advopt:toggle:buttons", cap)
     with patch(
         "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
     ), patch("beta.is_enabled", return_value=True):
         await receive_advanced_options_toggle(update, ctx)
-    assert ctx.user_data.get("adv_want_chat") is True
+    assert ctx.user_data.get("adv_want_buttons") is True
     style_cbs = [
         b.callback_data or ""
         for m in cap.markups
@@ -6926,7 +6885,7 @@ async def _scenario_subscriptions_edit_button_style(db) -> None:
         dest_type="dm",
         chat_id=_FREE_UID,
         thread_id=None,
-        attach_chat_button=True,
+        custom_buttons='[{"text":"Go","url":"https://example.com"}]',
         button_style="",
     )
     application, bot = _app(db)
@@ -7249,7 +7208,7 @@ async def _scenario_subscriptions_edit_checkboxes(db) -> None:
     ):
         await on_edit_pick(update, ctx)
 
-    for field in ("strip", "chat_button", "preview", "delete_old", "pin_message"):
+    for field in ("strip", "preview", "delete_old", "pin_message"):
         update, _query = _cb_update(_FREE_UID, f"edit_f:{sub_id}:{field}", cap)
         with patch(
             "handlers.subscriptions.prem.advanced_mode_on",
@@ -7272,8 +7231,8 @@ async def _scenario_subscriptions_edit_checkboxes(db) -> None:
     sub = db.get_subscription(sub_id, _FREE_UID)
     assert sub is not None
     assert sub.strip_name_mentions is True
-    assert sub.attach_chat_button is True
-    assert sub.disable_link_preview is True
+    assert sub.attach_chat_button is False
+    assert sub.disable_link_preview is False
     assert sub.delete_previous is True
     assert sub.notify_delete_fail is True
     assert sub.pin_message is True
@@ -7286,6 +7245,92 @@ async def _scenario_subscriptions_edit_checkboxes(db) -> None:
     }
     assert f"edit_f:{sub_id}:delete_fail" not in edit_labels
     cap.assert_turn("subscriptions_edit_checkboxes")
+
+
+async def _scenario_alert_settings_no_chat_button(db) -> None:
+    """§2 / §4 — Extras and edit have no chat-button checkbox; leftover flag stays unused."""
+    from handlers.subscriptions import edit_menu, on_edit_pick
+    from handlers.wizard import _go_advanced_options_prompt, _wz
+    from i18n import t
+
+    chat_label = t("advanced_options_chat", "ru")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await bot.send_message(_FREE_UID, "·", reply_markup=wizard_menu("ru"))
+    update = _msg_update(_FREE_UID, "x", cap)
+    ctx = _ctx(application)
+    ctx.user_data.update(
+        {
+            "message_template": "hi https://twitch.tv/streamer",
+            "alert_type": "live",
+            "twitch_username": "streamer",
+        }
+    )
+    with patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
+    ), patch("beta.is_enabled", return_value=True):
+        state = await _go_advanced_options_prompt(update, ctx, "ru")
+    assert state == _wz()["ADVANCED_OPTIONS"]
+    extras_cbs = [
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    extras_labels = [
+        b.text
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert "advopt:toggle:chat" not in extras_cbs
+    assert not any(chat_label in text for text in extras_labels)
+    cap.assert_turn("wizard_extras_no_chat_button")
+
+    sub_id = db.add_subscription(
+        owner_id=_FREE_UID,
+        twitch_username="streamer",
+        twitch_user_id="100",
+        message_template="hi",
+        dest_type="dm",
+        chat_id=_FREE_UID,
+        thread_id=None,
+        attach_chat_button=True,
+    )
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("edit", "ru"), cap)
+    ctx = _ctx(application)
+    await edit_menu(update, ctx)
+    update, _query = _cb_update(_FREE_UID, f"edit:{sub_id}", cap)
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ):
+        await on_edit_pick(update, ctx)
+    edit_cbs = [
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    edit_labels = [
+        b.text
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert f"edit_f:{sub_id}:chat_button" not in edit_cbs
+    assert not any(chat_label in text for text in edit_labels)
+    cap.assert_turn("subscriptions_edit_no_chat_button")
+
 
 async def _scenario_subscriptions_delete(db) -> None:
     """§4 delete flow — type pick has no multi-delete; list has Delete several; pick; delete-all No."""
@@ -10835,6 +10880,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_subscriptions_edit_test_alert(db)
         await _scenario_upcoming_schedule_block_repeats(db)
         await _scenario_subscriptions_edit_checkboxes(db)
+        await _scenario_alert_settings_no_chat_button(db)
         await _scenario_subscriptions_edit_button_style(db)
         await _scenario_subscriptions_delete(db)
         await _scenario_share_alert_offer(db)

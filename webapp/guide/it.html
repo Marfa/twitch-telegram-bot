@@ -63,7 +63,7 @@
  <tr><td>⬇️ Importa iscrizioni</td><td>Importa i follow da Twitch</td></tr>
  <tr><td>📋 Le mie iscrizioni</td><td>Elenco, attiva/disattiva, modifica, elimina</td></tr>
  <tr><td>📜 Cronologia avvisi</td><td>Cosa ha già inviato il bot</td></tr>
- <tr><td>📦 Altro</td><td>Follow/Unfollow, whisper, programma, Cosa guardare? (mi sento fortunato), chat</td></tr>
+ <tr><td>📦 Altro</td><td>Follow/Unfollow, whisper, programma, Cosa guardare? (mi sento fortunato), info sul gioco</td></tr>
  <tr><td>⚙️ Impostazioni</td><td>Premium, sync, lingua, partner, …</td></tr>
  <tr><td>❓ Aiuto</td><td>Contatti e questa guida</td></tr>
  </tbody>
@@ -88,7 +88,7 @@
  <ol>
  <li><strong>Canale</strong> — login o link twitch.tv / m.twitch.tv; per un team — <code>twitch.tv/team/…</code> (inizio / cambio categoria / fine; placeholder <code>{team_name}</code>, <code>{team_member}</code>). Per «Inizio stream» puoi anche incollare un link YouTube Live, TikTok, VK Play Live, GoodGame o Kick. Se hai già un avviso dello stesso tipo per quel canale, puoi modificarlo o crearne un altro.</li>
  <li><strong>Messaggio</strong> — modello con placeholder come <code>{username}</code>, <code>{game}</code>, <code>{name}</code>, <code>{game_description}</code>. Elenco completo: <a href="/placeholders?lang=it">placeholder</a>. Per TikTok: <code>{username}</code>, <code>{url}</code>, <code>{display_name}</code> e <code>{followers}</code>. Per GoodGame: <code>{username}</code> e <code>{url}</code>. YouTube compila anche <code>{name}</code>, <code>{viewer_count}</code>, <code>{started_at}</code>, <code>{language}</code>, <code>{display_name}</code> e <code>{followers}</code>. VK Play compila <code>{name}</code>, <code>{game}</code>, <code>{viewer_count}</code> e <code>{started_at}</code>. Kick aggiunge <code>{language}</code> e <code>{is_mature}</code>. L’elenco è diviso in sezioni.</li>
- <li><strong>Extra</strong> — seleziona ciò che ti serve: immagine, titolo pulito (rimuove @streamer e !comandi), parole da ignorare ⭐, invio ritardato ⭐, silenzio al riavvio ⭐, ripetizioni ⭐ / blocco sovrapposizione ⭐ (inizio stream; sovrapposizione — schermata dedicata con due caselle, disattive di default; solo canale/gruppo), elimina messaggi precedenti ⭐, fissa il messaggio fino a fine stream ⭐ (solo canale/gruppo), pulsanti URL personalizzati ⭐, pulsante chat, «Pulsante promemoria» (solo stream in arrivo — pulsante con link a un avviso di inizio stream), «Top donazioni» (fine stream, DonationAlerts), <strong>Supporto collab</strong> ⭐ (inizio stream: Guest Star / Stream Together sul proprio canale — OAuth + template collab separato ({guest_login}/{guest_name}/{guest_url}); dopo il template — modalità: nuovo avviso o modifica del messaggio precedente), colore pulsanti (predefinito / blu / verde / rosso quando è attiva un’opzione pulsante), anteprima link. Una spunta attiva subito l’opzione — niente secondo Sì/No.</li>
+ <li><strong>Extra</strong> — seleziona ciò che ti serve: immagine, titolo pulito (rimuove @streamer e !comandi), parole da ignorare ⭐, invio ritardato ⭐, silenzio al riavvio ⭐, ripetizioni ⭐ / blocco sovrapposizione ⭐ (inizio stream; sovrapposizione — schermata dedicata con due caselle, disattive di default; solo canale/gruppo), elimina messaggi precedenti ⭐, fissa il messaggio fino a fine stream ⭐ (solo canale/gruppo), pulsanti URL personalizzati ⭐, «Pulsante promemoria» (solo stream in arrivo — pulsante con link a un avviso di inizio stream), «Top donazioni» (fine stream, DonationAlerts), <strong>Supporto collab</strong> ⭐ (inizio stream: Guest Star / Stream Together sul proprio canale — OAuth + template collab separato ({guest_login}/{guest_name}/{guest_url}); dopo il template — modalità: nuovo avviso o modifica del messaggio precedente), colore pulsanti (predefinito / blu / verde / rosso quando è attiva un’opzione pulsante), anteprima link. Una spunta attiva subito l’opzione — niente secondo Sì/No.</li>
  <li>Il bot chiede poi solo i passaggi che richiedono altri dati (copertina: anteprima stream ⬜️/✅ per Twitch, YouTube, Kick e VK Play; anteprima GIF ⭐ e anteprima video ⭐ per Twitch; copertina gioco ⬜️/✅ e immagine IA per Twitch, Kick e VK Play; oppure un tuo upload; minuti di ritardo/silenzio al riavvio; minuti di intervallo per le ripetizioni, ecc.). Sulle altre piattaforme Extra offre anche titolo pulito, parole da ignorare, anteprima link, pubblicazione silenziosa e topic dello streamer.</li>
  <li><strong>Destinazione</strong> — chat privata o canale/gruppo. Per un canale/gruppo, aggiungi il bot e conferma la chat.</li>
  </ol>
@@ -136,9 +136,6 @@
  <h3>📅 Avvisi di uscita</h3>
  <p><strong>➕ Nuova iscrizione</strong> → «Avvisi di uscita» (sotto Avviso di gioco). Cerca un gioco nel database IGDB locale («Cerco giochi…»), scegli date/piattaforme e quanti giorni prima notificare (0 = il giorno dell’uscita). Se la data di uscita è sconosciuta, l’avviso viene creato comunque e completato quando la data appare nel database. Una iscrizione per gioco; limite gratuito condiviso di 5 attivi con tutti i tipi di avviso; dopo la notifica per ogni piattaforma selezionata l’avviso va in pausa (nota nel messaggio + pulsante «Elimina avviso»). L’editor può cambiare solo giorni e piattaforme. La condivisione (📤) è disponibile. Fonte dati: <a href="https://www.igdb.com">IGDB.com</a>.</p>
 
- <h3 id="chat">💬 Chat</h3>
- <p>Mini App per leggere e scrivere nella chat dello stream Twitch. In Embed scrivi nel campo sotto la chat (dopo «Accedi a Twitch» in alto) — l’accesso Twitch dentro Telegram non funziona; «Semplice» è la vista leggera. Lettura e invio gratuiti senza limite giornaliero.</p>
-
  <h2 id="settings">8. Impostazioni e Premium</h2>
  <p><strong>⚙️ Impostazioni</strong> in genere include:</p>
  <ul>
@@ -163,7 +160,6 @@
  <tr><td><code>/other</code></td><td>Altro (alias <code>/etc</code>)</td></tr>
  <tr><td><code>/settings</code></td><td>Impostazioni</td></tr>
  <tr><td><code>/help</code></td><td>Aiuto (alias <code>/feedback</code>)</td></tr>
- <tr><td><code>/chat</code></td><td>Mini App chat (da Altro — subito; non nel Menu Button)</td></tr>
  <tr><td><code>/cancel</code></td><td>Annulla la procedura corrente</td></tr>
  <tr><td><code>/schedule</code></td><td>Programma stream</td></tr>
  <tr><td><code>/when</code> o «Quando lo stream?»</td><td>In gruppo/canale: prossimo slot Twitch (data MSK + gioco); slash — risposta solo per te (ephemeral); comando e risposta eliminati dopo 5 min; senza programma — risposta spiritosa; più streamer — pulsanti di scelta</td></tr>

@@ -170,6 +170,7 @@ def normalize_stream_alert_defaults(raw: dict[str, Any] | None) -> dict[str, Any
             base[key] = str(value or "")
     if not base.get("image_file_id"):
         base["image_position"] = ""
+    base["attach_chat_button"] = False
     return base
 
 
@@ -273,7 +274,7 @@ def apply_defaults_to_user_data(
     user_data["adv_want_buttons"] = bool(
         parse_custom_buttons(fields.get("custom_buttons"))
     )
-    user_data["adv_want_chat"] = bool(fields.get("attach_chat_button"))
+    user_data["attach_chat_button"] = False
     user_data["adv_want_live_remind"] = bool(fields.get("attach_live_remind_button"))
     user_data["adv_want_top_donations"] = bool(fields.get("top_donations"))
     user_data["adv_want_preview"] = not bool(fields.get("disable_link_preview"))
@@ -321,7 +322,7 @@ def draft_as_subscription(draft: dict[str, Any], *, owner_id: int = 0) -> Any:
         notify_delete_fail=bool(fields.get("notify_delete_fail")),
         disable_link_preview=bool(fields.get("disable_link_preview")),
         strip_name_mentions=bool(fields.get("strip_name_mentions")),
-        attach_chat_button=bool(fields.get("attach_chat_button")),
+        attach_chat_button=False,
         attach_live_remind_button=bool(fields.get("attach_live_remind_button")),
         custom_buttons=str(fields.get("custom_buttons") or "[]"),
         multistream_channels=str(fields.get("multistream_channels") or "[]"),

@@ -132,12 +132,7 @@ def run() -> None:
     except HelixBudgetExhausted as exc:
         assert exc.retry_after > 0
 
-    # Wiring: the go-live poll is the priority consumer, and the Mini App read
-    # path answers a shed instead of keeping a private global counter.
-    import chat_webapp as cw
+    # Wiring: the go-live poll is the priority consumer of the shared budget.
     import handlers.notifications as notifications
 
     assert "priority=True" in inspect.getsource(notifications.check_streams)
-    assert not hasattr(cw, "_CHAT_READ_GLOBAL_LIMIT")
-    for handler in (cw.api_online, cw.api_resolve, cw.api_send):
-        assert "HelixBudgetExhausted" in inspect.getsource(handler)

@@ -487,7 +487,6 @@ GROUP_DM_ONLY_COMMANDS = (
     "history",
     "other",
     "etc",
-    "chat",
     "help",
     "cancel",
     "schedule",

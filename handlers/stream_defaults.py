@@ -49,7 +49,7 @@ def defaults_options_markup(
         delete_other_alerts=bool(sub.delete_other_alerts),
         has_image=bool(sub.image_file_id),
         strip_name_mentions=bool(sub.strip_name_mentions),
-        attach_chat_button=bool(sub.attach_chat_button),
+        attach_chat_button=False,
         attach_live_remind_button=bool(sub.attach_live_remind_button),
         top_donations=bool(sub.top_donations),
         disable_link_preview=bool(sub.disable_link_preview),
@@ -191,7 +191,6 @@ async def on_defedit_callback(
     # Instant toggles on draft
     toggle_map = {
         "strip": ("strip_name_mentions", None),
-        "chat_button": ("attach_chat_button", "disable_link_preview"),
         "live_remind": ("attach_live_remind_button", None),
         "pin_message": ("pin_message", None),
         "delete_old": ("delete_previous", "notify_delete_fail"),
@@ -215,12 +214,6 @@ async def on_defedit_callback(
                 notify_delete_fail=new_val,
                 delete_other_alerts=False,
             )
-        elif field == "chat_button":
-            new_val = not bool(draft.get("attach_chat_button"))
-            kwargs: dict = {"attach_chat_button": new_val}
-            if new_val:
-                kwargs["disable_link_preview"] = True
-            update_defaults_draft(context.user_data, **kwargs)
         elif field == "top_donations":
             new_val = not bool(draft.get("top_donations"))
             if new_val and not str(draft.get("top_donations_template") or "").strip():

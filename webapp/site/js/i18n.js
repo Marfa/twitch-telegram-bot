@@ -36,9 +36,9 @@
       feat_extra_t: "Extras",
       feat_extra_d:
         "Lucky pick, AI clips from VOD, channel stats — open more with Premium.",
-      screens_title: "Settings, history, schedule, chat",
+      screens_title: "Settings, history, schedule",
       screens_lead:
-        "The four screens you touch every day: tune alerts once, check what was sent, plan the week, and jump into stream chat.",
+        "The three screens you touch every day: tune alerts once, check what was sent, and plan the week.",
       card_settings_t: "Settings",
       card_settings_d:
         "Default templates and options, language, ignored words, buttons, and destinations — all in one menu.",
@@ -48,9 +48,6 @@
       card_schedule_t: "Schedule",
       card_schedule_d:
         "Weekly Twitch schedule, an upcoming-stream reminder before the slot, plus /when, /day, and /week.",
-      card_chat_t: "Chat",
-      card_chat_d:
-        "Stream chat Mini App inside Telegram: read and post without daily limits, with a chat button right in the alert.",
       feat_langs_t: "Five languages",
       feat_langs_d:
         "Russian, English, Ukrainian, Italian, and Spanish in the bot UI. This site follows your browser locale by default.",
@@ -139,9 +136,9 @@
       feat_extra_t: "Ещё",
       feat_extra_d:
         "«Мне повезёт», AI-клипы из VOD, статистика канала — больше на Premium.",
-      screens_title: "Настройки, история, расписание, чат",
+      screens_title: "Настройки, история, расписание",
       screens_lead:
-        "Четыре экрана на каждый день: один раз настроить оповещения, посмотреть, что уже ушло, спланировать неделю и зайти в чат стрима.",
+        "Три экрана на каждый день: один раз настроить оповещения, посмотреть, что уже ушло, и спланировать неделю.",
       card_settings_t: "Настройки",
       card_settings_d:
         "Шаблоны и опции по умолчанию, язык, игнорируемые слова, кнопки и куда слать — всё в одном меню.",
@@ -151,9 +148,6 @@
       card_schedule_t: "Расписание",
       card_schedule_d:
         "Недельное расписание Twitch, напоминание до эфира, а ещё /when, /day и /week прямо в чате.",
-      card_chat_t: "Чат",
-      card_chat_d:
-        "Mini App чата стрима в Telegram: читать и писать без дневных лимитов, кнопка чата — в самом оповещении.",
       feat_langs_t: "Пять языков",
       feat_langs_d:
         "Русский, English, українська, italiano и español в боте. Сайт по умолчанию берёт язык браузера.",
@@ -242,9 +236,9 @@
       feat_extra_t: "Ще",
       feat_extra_d:
         "«Мені пощастить», AI-кліпи з VOD, статистика каналу — більше на Premium.",
-      screens_title: "Налаштування, історія, розклад, чат",
+      screens_title: "Налаштування, історія, розклад",
       screens_lead:
-        "Чотири екрани на щодень: один раз налаштувати сповіщення, подивитися, що вже надіслано, спланувати тиждень і зайти в чат стріму.",
+        "Три екрани на щодень: один раз налаштувати сповіщення, подивитися, що вже надіслано, і спланувати тиждень.",
       card_settings_t: "Налаштування",
       card_settings_d:
         "Шаблони й опції за замовчуванням, мова, ігноровані слова, кнопки та куди надсилати — все в одному меню.",
@@ -254,9 +248,6 @@
       card_schedule_t: "Розклад",
       card_schedule_d:
         "Тижневий розклад Twitch, нагадування перед ефіром, а також /when, /day і /week у чаті.",
-      card_chat_t: "Чат",
-      card_chat_d:
-        "Mini App чату стріму в Telegram: читати й писати без денних лімітів, кнопка чату — у самому сповіщенні.",
       feat_langs_t: "П\'ять мов",
       feat_langs_d:
         "Українська, російська, English, italiano та español в боті. Сайт за замовчуванням бере мову браузера.",
@@ -345,9 +336,9 @@
       feat_extra_t: "Extra",
       feat_extra_d:
         "Lucky pick, AI clip da VOD, stats canale — di più con Premium.",
-      screens_title: "Impostazioni, cronologia, schedule, chat",
+      screens_title: "Impostazioni, cronologia, schedule",
       screens_lead:
-        "Le quattro schermate di ogni giorno: configura gli avvisi una volta, controlla cosa è stato inviato, pianifica la settimana ed entra nella chat dello stream.",
+        "Le tre schermate di ogni giorno: configura gli avvisi una volta, controlla cosa è stato inviato e pianifica la settimana.",
       card_settings_t: "Impostazioni",
       card_settings_d:
         "Template e opzioni predefiniti, lingua, parole ignorate, pulsanti e destinazioni — tutto in un menu.",
@@ -357,9 +348,6 @@
       card_schedule_t: "Schedule",
       card_schedule_d:
         "Schedule settimanale Twitch, promemoria prima dello slot e /when, /day e /week in chat.",
-      card_chat_t: "Chat",
-      card_chat_d:
-        "Mini App della chat dello stream in Telegram: leggi e scrivi senza limiti giornalieri, col pulsante chat nell’avviso.",
       feat_langs_t: "Cinque lingue",
       feat_langs_d:
         "Italiano, inglese, russo, ucraino e spagnolo nel bot. Il sito usa la lingua del browser di default.",
@@ -441,16 +429,14 @@
       feat_import_d: "Inicia sesión con OAuth una vez e importa los seguidores de Twitch a tus suscripciones. Con la cuenta Premium, puedes mantenerlos sincronizados automáticamente.",
       feat_extra_t: "Extras",
       feat_extra_d: "Selección aleatoria, clips de IA de VOD, estadísticas de canales… Accede a mucho más con Premium.",
-      screens_title: "Configuración, historial, calendario, chat",
-      screens_lead: "Las cuatro pantallas que utilizas a diario: configura las alertas una vez, comprueba lo que se ha enviado, planifica la semana y entra en el chat de la retransmisión.",
+      screens_title: "Configuración, historial, calendario",
+      screens_lead: "Las tres pantallas que utilizas a diario: configura las alertas una vez, comprueba lo que se ha enviado y planifica la semana.",
       card_settings_t: "Configuración",
       card_settings_d: "Plantillas y opciones predeterminadas, idioma, palabras ignoradas, botones y destinos: todo en un solo menú.",
       card_history_t: "Historia",
       card_history_d: "Todas las alertas enviadas por el bot: qué las activó, cuándo y adónde se enviaron. 7 días en la versión gratuita; más tiempo en la versión Premium.",
       card_schedule_t: "Calendario",
       card_schedule_d: "Programación semanal de Twitch, un recordatorio de las próximas retransmisiones antes de que empiecen, además de los comandos /when, /day y /week.",
-      card_chat_t: "Chat",
-      card_chat_d: "Mini-app de chat en Telegram: lee y publica sin límites diarios, con un botón de chat directamente en la notificación.",
       feat_langs_t: "Cinco idiomas",
       feat_langs_d: "Ruso, inglés, ucraniano, italiano y español en la interfaz de usuario del bot. Esta página web se adapta a la configuración regional de tu navegador de forma predeterminada.",
       how_title: "Cómo funciona",
