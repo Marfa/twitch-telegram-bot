@@ -4389,6 +4389,34 @@ def check_core() -> None:
     from handlers.notifications import LIVE_GAME_RECHECK_COVER_ATTEMPTS
 
     assert LIVE_GAME_RECHECK_COVER_ATTEMPTS >= 2
+    from types import SimpleNamespace
+
+    from handlers.notifications import LIVE_TITLE_RECHECK_ATTEMPTS, _live_title_pending
+
+    assert LIVE_TITLE_RECHECK_ATTEMPTS >= 2
+    _title_sub = SimpleNamespace(message_template="{name}\n{url}")
+    assert _live_title_pending(_title_sub, "") is True
+    assert _live_title_pending(_title_sub, "   ") is True
+    assert _live_title_pending(_title_sub, "Real title") is False
+    assert (
+        _live_title_pending(
+            SimpleNamespace(message_template="{game} only"), ""
+        )
+        is False
+    )
+    assert (
+        _live_title_pending(
+            SimpleNamespace(
+                message_template="{name}",
+                manual_template=True,
+                manual_alert_text="fixed text",
+                manual_alert_stream_id="",
+            ),
+            "",
+            "123",
+        )
+        is False
+    )
     fallback = game_cover_fallback_photo_bytes()
     assert fallback and fallback[:2] == b"\xff\xd8"
     assert SCHEDULE_CHECK_INTERVAL >= 60

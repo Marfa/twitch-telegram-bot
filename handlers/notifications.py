@@ -52,6 +52,8 @@ CATEGORY_WATCH_COOLDOWN_MINUTES_MAX = 24 * 60
 LIVE_GAME_RECHECK_SECONDS = 20
 # game_cover: total waits (incl. first) before sending with fallback placeholder.
 LIVE_GAME_RECHECK_COVER_ATTEMPTS = 2
+# Helix can return empty title right after go-live; re-poll a few times for {name}.
+LIVE_TITLE_RECHECK_ATTEMPTS = 3
 # Multistream: if secondary platforms are offline, wait then send anyway.
 MULTISTREAM_WAIT_SECONDS = 15 * 60
 # External live probes: provider blips (Kick 5xx, resets) only warn; a channel
@@ -958,13 +960,21 @@ async def _send_delayed_notification(context: ContextTypes.DEFAULT_TYPE) -> None
     game = stream.get("game_name", "")
     title = stream.get("title", "")
     # game_cover: Helix often still has empty category after the first wait — retry once.
-    if (
-        bool(job_data.get("live_game_recheck"))
-        and needs_live_game_recheck(game, 0)
-        and is_game_cover_image(sub.image_file_id)
-    ):
+    # {name}: empty title right after go-live gets a few more re-polls.
+    if bool(job_data.get("live_game_recheck")):
         attempt = int(job_data.get("live_game_attempt") or 1)
-        if attempt < LIVE_GAME_RECHECK_COVER_ATTEMPTS:
+        game_pending = needs_live_game_recheck(game, 0) and is_game_cover_image(
+            sub.image_file_id
+        )
+        title_pending = not external and _live_title_pending(
+            sub, title, str(job_data.get("stream_id") or "")
+        )
+        cap = (
+            LIVE_TITLE_RECHECK_ATTEMPTS
+            if title_pending
+            else LIVE_GAME_RECHECK_COVER_ATTEMPTS
+        )
+        if (game_pending or title_pending) and attempt < cap:
             retry_data = {
                 "sub_id": sub.id,
                 "silent_offline": True,
@@ -1792,8 +1802,11 @@ async def check_streams(context: ContextTypes.DEFAULT_TYPE) -> None:
                         continue
                     # Helix often returns empty game_name for a few seconds after go-live.
                     # With a category allowlist, also wait when game_id is still empty.
-                    if needs_live_game_recheck(game, sub.delay_minutes) or (
-                        has_category_filter(sub) and not game_id
+                    # Same for title: {name} would render as «—» on a fresh go-live.
+                    if (
+                        needs_live_game_recheck(game, sub.delay_minutes)
+                        or (has_category_filter(sub) and not game_id)
+                        or _live_title_pending(sub, title, stream_id)
                     ):
                         schedule_alert_run_once(
                             context.job_queue,
@@ -1867,8 +1880,10 @@ async def check_streams(context: ContextTypes.DEFAULT_TYPE) -> None:
                             extra_data=team_job,
                         )
                         continue
-                    if needs_live_game_recheck(game, sub.delay_minutes) or (
-                        has_category_filter(sub) and not game_id
+                    if (
+                        needs_live_game_recheck(game, sub.delay_minutes)
+                        or (has_category_filter(sub) and not game_id)
+                        or _live_title_pending(sub, title, stream_id)
                     ):
                         schedule_alert_run_once(
                             context.job_queue,
@@ -2918,6 +2933,18 @@ async def check_schedule_reminders(context: ContextTypes.DEFAULT_TYPE) -> None:
 def needs_live_game_recheck(game: str, delay_minutes: int) -> bool:
     """True when live alert should wait briefly for Helix to fill game_name."""
     return int(delay_minutes or 0) <= 0 and not (game or "").strip()
+
+
+def _live_title_pending(sub: Subscription, title: str, stream_id: str = "") -> bool:
+    """True when the live template shows {name} but Helix title is still empty."""
+    if (title or "").strip():
+        return False
+    from handlers.manual_alerts import active_manual_template
+
+    template = active_manual_template(sub, stream_id) or (
+        sub.message_template or ""
+    )
+    return "{name}" in template
 
 
 def build_stream_poll_snapshot(bot_data: dict) -> dict:
