@@ -2176,17 +2176,95 @@ def _webapp_credentials(
 
 
 def _handle_chat_webapp_get(handler: BaseHTTPRequestHandler) -> bool:
-    """Removed stream-chat Mini App — any /app/chat path is gone."""
+    """Serve Mini App static + GET APIs. Returns True if handled."""
+    import chat_webapp
+
     path = handler._path_only()
-    if not path.startswith("/app/chat"):
-        return False
-    handler.send_response(404)
-    handler.end_headers()
-    return True
+    if path == "/app/chat":
+        # Relative app.js/style.css break without a trailing slash.
+        query = urlparse(handler.path).query.replace("\r", "").replace("\n", "")
+        loc = "/app/chat/" + (f"?{query}" if query else "")
+        handler.send_response(302)
+        handler.send_header("Location", loc)
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+        return True
+    if path == "/app/chat/":
+        static = chat_webapp.static_file("index.html")
+        if not static:
+            handler.send_response(404)
+            handler.end_headers()
+            return True
+        body, ctype = static
+        handler.send_response(200)
+        handler.send_header("Content-Type", ctype)
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+        return True
+    if path.startswith("/app/chat/") and path.count("/") == 3:
+        name = path.rsplit("/", 1)[-1]
+        static = chat_webapp.static_file(name)
+        if static:
+            body, ctype = static
+            handler.send_response(200)
+            handler.send_header("Content-Type", ctype)
+            handler.send_header("Cache-Control", "no-store")
+            handler.send_header("Content-Length", str(len(body)))
+            handler.end_headers()
+            handler.wfile.write(body)
+            return True
+    if path == "/app/chat/api/session":
+        init_data, token = _webapp_credentials(handler)
+        status, payload = chat_webapp.api_session(init_data=init_data, token=token)
+        _json_response(handler, status, payload)
+        return True
+    if path == "/app/chat/api/online":
+        init_data, token = _webapp_credentials(handler)
+        status, payload = chat_webapp.api_online(init_data=init_data, token=token)
+        _json_response(handler, status, payload)
+        return True
+    if path == "/app/chat/api/resolve":
+        query = parse_qs(urlparse(handler.path).query)
+        q = (query.get("q") or [""])[0]
+        init_data, token = _webapp_credentials(handler)
+        status, payload = chat_webapp.api_resolve(
+            init_data=init_data, token=token, query=q
+        )
+        _json_response(handler, status, payload)
+        return True
+    if path == "/app/chat/api/oauth-url":
+        init_data, token = _webapp_credentials(handler)
+        status, payload = chat_webapp.api_oauth_url(init_data=init_data, token=token)
+        _json_response(handler, status, payload)
+        return True
+    if path.startswith("/app/chat"):
+        handler.send_response(404)
+        handler.end_headers()
+        return True
+    return False
 
 
 def _handle_chat_webapp_post(handler: BaseHTTPRequestHandler) -> bool:
-    return _handle_chat_webapp_get(handler)
+    import chat_webapp
+
+    path = handler._path_only()
+    if path != "/app/chat/api/send":
+        return False
+    body = _read_json_body(handler)
+    if body is None:
+        _json_response(handler, 400, {"ok": False, "error": "bad_json"})
+        return True
+    init_data, token = _webapp_credentials(handler, body)
+    status, payload = chat_webapp.api_send(
+        init_data=init_data,
+        token=token,
+        broadcaster_login=str(body.get("broadcaster_login") or ""),
+        message=str(body.get("message") or ""),
+    )
+    _json_response(handler, status, payload)
+    return True
 
 
 class _HealthHandler(BaseHTTPRequestHandler):

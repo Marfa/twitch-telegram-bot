@@ -2428,305 +2428,740 @@ def check_handlers() -> None:
     assert sc_feat.stage == "ga"
     assert "stream_chat" not in prem.purchasable_feature_ids()
     assert "deleted_subscriptions_cart" in prem.purchasable_feature_ids()
+    assert tr("menu_btn_chat", "ru") == "Чат"
+    assert tr("beta_feat_stream_chat", "en")
+    from chat_webapp import (
+        WEBAPP_DIR,
+        chat_webapp_url,
+        make_webapp_token,
+        parse_webapp_token,
+        static_file,
+        validate_webapp_init_data,
+        validate_webapp_token,
+    )
+    from premium import chat_daily_send_limit
+
+    assert (WEBAPP_DIR / "index.html").is_file()
+    assert static_file("index.html") is not None
+    assert static_file("app.js") is not None
+    assert '/app/chat/app.js?v=22' in (WEBAPP_DIR / "index.html").read_text(
+        encoding="utf-8"
+    )
+    assert 'startsWith("unauthorized")' in (WEBAPP_DIR / "app.js").read_text(
+        encoding="utf-8"
+    )
+    html = (WEBAPP_DIR / "index.html").read_text(encoding="utf-8")
+    assert 'id="btn-twitch"' not in html
+    assert 'id="btn-info"' not in html
+    assert 'id="info-panel"' not in html
+    # Helix send bar is shared (outside fallback) so Embed can send without Twitch iframe login.
+    assert 'id="send-form"' in html
+    assert html.index('id="fallback-wrap"') < html.index('id="send-form"')
+    assert 'id="send-feedback"' in html
+    assert 'id="embed-composer-mask"' not in html
+    assert "embed-composer-mask" not in (WEBAPP_DIR / "style.css").read_text(
+        encoding="utf-8"
+    )
+    assert "embedHint" in (WEBAPP_DIR / "app.js").read_text(encoding="utf-8")
+    assert "showSendFeedback" in (WEBAPP_DIR / "app.js").read_text(encoding="utf-8")
+    assert "notifySend" in (WEBAPP_DIR / "app.js").read_text(encoding="utf-8")
+    assert "SecureStorage" in (WEBAPP_DIR / "app.js").read_text(encoding="utf-8")
+    assert "DeviceStorage" in (WEBAPP_DIR / "app.js").read_text(encoding="utf-8")
+    assert "addToHomeScreen" in (WEBAPP_DIR / "app.js").read_text(encoding="utf-8")
+    assert "checkHomeScreenStatus" in (WEBAPP_DIR / "app.js").read_text(
+        encoding="utf-8"
+    )
+    assert 'id="btn-home"' in (WEBAPP_DIR / "index.html").read_text(encoding="utf-8")
+    assert validate_webapp_init_data("") is None
+    assert validate_webapp_init_data("hash=deadbeef") is None
     import asyncio
+    import hashlib
+    import hmac as _hmac
+    import json as _json
+    import time as _time
+    from urllib.parse import urlencode as _urlencode
     from unittest.mock import AsyncMock, patch
-    from telegram.error import NetworkError
 
-    from handlers.settings import (
-        ensure_private_bot_commands,
-        ensure_stream_chat_menu_buttons_for_all,
-        set_default_stream_chat_menu_button,
-        sync_all_stream_chat_menu_buttons,
-        sync_stream_chat_menu_button,
-    )
-    import importlib
-
-    try:
-        importlib.import_module("chat_webapp")
-        raise AssertionError("chat_webapp must be removed")
-    except ModuleNotFoundError:
-        pass
-
-    from i18n import new_sub_other_keyboard, other_menu, other_menu_inline
-
-    for markup in (
-        other_menu("ru"),
-        other_menu_inline("ru", user_id=42),
-        new_sub_other_keyboard("ru", user_id=42),
-    ):
-        labels = [
-            b.text
-            for row in (getattr(markup, "keyboard", None) or markup.inline_keyboard)
-            for b in row
-        ]
-        assert tr("btn_chat", "ru") not in labels
-        assert all(getattr(b, "web_app", None) is None for row in (
-            getattr(markup, "keyboard", None) or markup.inline_keyboard
-        ) for b in row)
-
-    from telegram import MenuButtonCommands
-
-    mock_bot = AsyncMock()
-    asyncio.run(set_default_stream_chat_menu_button(mock_bot))
-    assert mock_bot.set_chat_menu_button.await_count == 1
-    default_kwargs = mock_bot.set_chat_menu_button.await_args.kwargs
-    assert "chat_id" not in default_kwargs
-    assert isinstance(default_kwargs["menu_button"], MenuButtonCommands)
-
-    cmd_bot = AsyncMock()
-    with patch("config.ADMIN_USER_IDS", [42]):
-        asyncio.run(ensure_private_bot_commands(cmd_bot))
-    assert cmd_bot.set_my_commands.await_count >= 1
-    public_calls = [
-        c
-        for c in cmd_bot.set_my_commands.await_args_list
-        if "admin" not in [x.command for x in c.args[0]]
-    ]
-    assert public_calls, "public private-chat commands must exclude /admin"
-    first_cmds = public_calls[0].args[0]
-    assert [c.command for c in first_cmds] == [
-        "start",
-        "new",
-        "import",
-        "list",
-        "history",
-        "other",
-        "settings",
-        "help",
-    ]
-    admin_calls = [
-        c
-        for c in cmd_bot.set_my_commands.await_args_list
-        if [x.command for x in c.args[0]][-1:] == ["admin"]
-    ]
-    assert admin_calls, "/admin must be registered for ADMIN_USER_IDS chat scope"
-    assert [c.command for c in admin_calls[0].args[0]][-1] == "admin"
-    admin_scope = admin_calls[0].kwargs.get("scope")
-    assert admin_scope is not None
-    assert int(getattr(admin_scope, "chat_id", 0)) == 42
-    with patch(
-        "handlers.settings.ensure_private_bot_commands", new_callable=AsyncMock
-    ) as ens_cmds, patch(
-        "handlers.settings.set_default_stream_chat_menu_button",
-        new_callable=AsyncMock,
-    ) as ens_def, patch(
-        "handlers.settings.sync_all_stream_chat_menu_buttons",
-        new_callable=AsyncMock,
-    ) as ens_all:
-        asyncio.run(
-            ensure_stream_chat_menu_buttons_for_all(AsyncMock(), AsyncMock())
+    _tok = "123456:TEST_TOKEN_FOR_SELF_CHECK"
+    with patch("chat_webapp.TELEGRAM_BOT_TOKEN", _tok):
+        _user = _json.dumps(
+            {"id": 7, "first_name": "T", "username": "t", "language_code": "ru"},
+            separators=(",", ":"),
         )
-        assert ens_cmds.await_count == 1
-        assert ens_def.await_count == 1
-        assert ens_all.await_count == 1
+        _base = {
+            "auth_date": str(int(_time.time())),
+            "query_id": "AATest",
+            "user": _user,
+        }
 
-    from telegram.error import BadRequest, Forbidden
+        def _sign(pairs: dict[str, str]) -> str:
+            check = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
+            secret = _hmac.new(b"WebAppData", _tok.encode(), hashlib.sha256).digest()
+            return _hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
 
-    retry_bot = AsyncMock()
-    retry_bot.set_chat_menu_button.side_effect = [
-        NetworkError("blip"),
-        None,
-    ]
+        no_sig = dict(_base)
+        no_sig["hash"] = _sign(no_sig)
+        assert validate_webapp_init_data(_urlencode(no_sig))["id"] == 7
 
-    class _RetryDb:
-        def get_user_locale(self, uid):
-            return "ru"
+        sig_out = dict(_base)
+        sig_out["hash"] = _sign(sig_out)
+        sig_out["signature"] = "dGVzdC1zaWc"
+        assert validate_webapp_init_data(_urlencode(sig_out))["id"] == 7
 
-        def is_bot_blocked(self, uid):
-            return False
+        sig_in = dict(_base)
+        sig_in["signature"] = "dGVzdC1zaWc"
+        sig_in["hash"] = _sign(sig_in)
+        assert validate_webapp_init_data(_urlencode(sig_in))["id"] == 7
 
-    with patch("handlers.settings.asyncio.sleep", new_callable=AsyncMock):
-        asyncio.run(sync_stream_chat_menu_button(retry_bot, _RetryDb(), 99))
-    assert retry_bot.set_chat_menu_button.await_count == 2
-    assert isinstance(
-        retry_bot.set_chat_menu_button.await_args.kwargs["menu_button"],
-        MenuButtonCommands,
-    )
+    with patch("chat_webapp.PUBLIC_BASE_URL", "https://example.com"), patch(
+        "chat_webapp.TELEGRAM_BOT_TOKEN", "123456:TEST_TOKEN_FOR_SELF_CHECK"
+    ):
+        from telegram.error import NetworkError
 
-    # Deactivated Telegram account: mark blocked, no ERROR spam / no retry storm.
-    dead_bot = AsyncMock()
-    dead_bot.set_chat_menu_button.side_effect = Forbidden(
-        "Forbidden: user is deactivated"
-    )
+        from handlers.settings import (
+            ensure_private_bot_commands,
+            ensure_stream_chat_menu_buttons_for_all,
+            set_default_stream_chat_menu_button,
+            sync_all_stream_chat_menu_buttons,
+            sync_stream_chat_menu_button,
+        )
 
-    class _DeadDb:
-        def __init__(self):
-            self.blocked = False
+        from telegram import MenuButtonCommands
 
-        def get_user_locale(self, uid):
-            return "ru"
+        mock_bot = AsyncMock()
+        asyncio.run(set_default_stream_chat_menu_button(mock_bot))
+        assert mock_bot.set_chat_menu_button.await_count == 1
+        default_kwargs = mock_bot.set_chat_menu_button.await_args.kwargs
+        assert "chat_id" not in default_kwargs
+        assert isinstance(default_kwargs["menu_button"], MenuButtonCommands)
 
-        def is_bot_blocked(self, uid):
-            return self.blocked
+        cmd_bot = AsyncMock()
+        with patch("config.ADMIN_USER_IDS", [42]):
+            asyncio.run(ensure_private_bot_commands(cmd_bot))
+        assert cmd_bot.set_my_commands.await_count >= 1
+        public_calls = [
+            c
+            for c in cmd_bot.set_my_commands.await_args_list
+            if "admin" not in [x.command for x in c.args[0]]
+        ]
+        assert public_calls, "public private-chat commands must exclude /admin"
+        first_cmds = public_calls[0].args[0]
+        assert [c.command for c in first_cmds] == [
+            "start",
+            "new",
+            "import",
+            "list",
+            "history",
+            "other",
+            "settings",
+            "help",
+        ]
+        admin_calls = [
+            c
+            for c in cmd_bot.set_my_commands.await_args_list
+            if [x.command for x in c.args[0]][-1:] == ["admin"]
+        ]
+        assert admin_calls, "/admin must be registered for ADMIN_USER_IDS chat scope"
+        assert [c.command for c in admin_calls[0].args[0]][-1] == "admin"
+        admin_scope = admin_calls[0].kwargs.get("scope")
+        assert admin_scope is not None
+        assert int(getattr(admin_scope, "chat_id", 0)) == 42
+        with patch(
+            "handlers.settings.ensure_private_bot_commands", new_callable=AsyncMock
+        ) as ens_cmds, patch(
+            "handlers.settings.set_default_stream_chat_menu_button",
+            new_callable=AsyncMock,
+        ) as ens_def, patch(
+            "handlers.settings.sync_all_stream_chat_menu_buttons",
+            new_callable=AsyncMock,
+        ) as ens_all:
+            asyncio.run(
+                ensure_stream_chat_menu_buttons_for_all(AsyncMock(), AsyncMock())
+            )
+            assert ens_cmds.await_count == 1
+            assert ens_def.await_count == 1
+            assert ens_all.await_count == 1
 
-        def set_bot_blocked(self, uid, blocked):
-            self.blocked = bool(blocked)
+        from telegram.error import BadRequest, Forbidden
 
-        def pause_delivery_for_chat(self, chat_id):
-            return 0
+        retry_bot = AsyncMock()
+        retry_bot.set_chat_menu_button.side_effect = [
+            NetworkError("blip"),
+            None,
+        ]
 
-    dead_db = _DeadDb()
-    with patch("analytics.capture") as capture_block, patch(
-        "analytics.capture_exception"
-    ) as capture_exc:
-        asyncio.run(sync_stream_chat_menu_button(dead_bot, dead_db, 7574175793))
-    assert dead_db.blocked is True
-    assert capture_exc.call_count == 0
-    assert capture_block.call_count == 1
-    assert capture_block.call_args.args[0] == 7574175793
-    assert capture_block.call_args.args[1] == "bot_unreachable_detected"
-    assert capture_block.call_args.args[2]["source"] == "stream_chat_menu"
+        class _RetryDb:
+            def get_user_locale(self, uid):
+                return "ru"
 
-    # BadRequest subclasses NetworkError in PTB — must soft-handle, not retry.
-    gone_bot = AsyncMock()
-    gone_bot.set_chat_menu_button.side_effect = BadRequest("User not found")
-    gone_db = _DeadDb()
-    with patch("handlers.settings.asyncio.sleep", new_callable=AsyncMock) as sleep_m, patch(
-        "analytics.capture"
-    ) as capture_block, patch("analytics.capture_exception") as capture_exc:
-        asyncio.run(sync_stream_chat_menu_button(gone_bot, gone_db, 8809384391))
-    assert gone_db.blocked is True
-    assert gone_bot.set_chat_menu_button.await_count == 1
-    assert sleep_m.await_count == 0
-    assert capture_exc.call_count == 0
-    assert capture_block.call_count == 1
-    assert capture_block.call_args.args[1] == "bot_unreachable_detected"
+            def is_bot_blocked(self, uid):
+                return False
 
-    # Already blocked: skip Telegram call entirely.
-    skip_bot = AsyncMock()
+        with patch("handlers.settings.asyncio.sleep", new_callable=AsyncMock):
+            asyncio.run(sync_stream_chat_menu_button(retry_bot, _RetryDb(), 99))
+        assert retry_bot.set_chat_menu_button.await_count == 2
+        assert isinstance(
+            retry_bot.set_chat_menu_button.await_args.kwargs["menu_button"],
+            MenuButtonCommands,
+        )
 
-    class _BlockedDb:
-        def is_bot_blocked(self, uid):
-            return True
+        # Deactivated Telegram account: mark blocked, no ERROR spam / no retry storm.
+        dead_bot = AsyncMock()
+        dead_bot.set_chat_menu_button.side_effect = Forbidden(
+            "Forbidden: user is deactivated"
+        )
 
-        def get_user_locale(self, uid):
-            return "ru"
+        class _DeadDb:
+            def __init__(self):
+                self.blocked = False
 
-    asyncio.run(sync_stream_chat_menu_button(skip_bot, _BlockedDb(), 1))
-    assert skip_bot.set_chat_menu_button.await_count == 0
+            def get_user_locale(self, uid):
+                return "ru"
 
-    class _FakeDb:
-        def get_notify_user_ids(self):
-            return [11, 12]
+            def is_bot_blocked(self, uid):
+                return self.blocked
 
-        def is_bot_blocked(self, uid):
-            return uid == 12
+            def set_bot_blocked(self, uid, blocked):
+                self.blocked = bool(blocked)
 
-        def get_user_locale(self, uid):
-            return "ru"
+            def pause_delivery_for_chat(self, chat_id):
+                return 0
 
-    with patch(
-        "handlers.settings.sync_stream_chat_menu_button",
-        new_callable=AsyncMock,
-    ) as sync_one:
-        asyncio.run(sync_all_stream_chat_menu_buttons(AsyncMock(), _FakeDb()))
-        assert sync_one.await_count == 1
-        assert sync_one.await_args.args[2] == 11
+        dead_db = _DeadDb()
+        with patch("analytics.capture") as capture_block, patch(
+            "analytics.capture_exception"
+        ) as capture_exc:
+            asyncio.run(sync_stream_chat_menu_button(dead_bot, dead_db, 7574175793))
+        assert dead_db.blocked is True
+        assert capture_exc.call_count == 0
+        assert capture_block.call_count == 1
+        assert capture_block.call_args.args[0] == 7574175793
+        assert capture_block.call_args.args[1] == "bot_unreachable_detected"
+        assert capture_block.call_args.args[2]["source"] == "stream_chat_menu"
 
+        # BadRequest subclasses NetworkError in PTB — must soft-handle, not retry.
+        gone_bot = AsyncMock()
+        gone_bot.set_chat_menu_button.side_effect = BadRequest("User not found")
+        gone_db = _DeadDb()
+        with patch("handlers.settings.asyncio.sleep", new_callable=AsyncMock) as sleep_m, patch(
+            "analytics.capture"
+        ) as capture_block, patch("analytics.capture_exception") as capture_exc:
+            asyncio.run(sync_stream_chat_menu_button(gone_bot, gone_db, 8809384391))
+        assert gone_db.blocked is True
+        assert gone_bot.set_chat_menu_button.await_count == 1
+        assert sleep_m.await_count == 0
+        assert capture_exc.call_count == 0
+        assert capture_block.call_count == 1
+        assert capture_block.call_args.args[1] == "bot_unreachable_detected"
 
-    from types import SimpleNamespace
-    from bot import _alert_chat_button_markup
+        # Already blocked: skip Telegram call entirely.
+        skip_bot = AsyncMock()
 
-    chat_flag_markup = _alert_chat_button_markup(
-        SimpleNamespace(
-            attach_chat_button=True,
+        class _BlockedDb:
+            def is_bot_blocked(self, uid):
+                return True
+
+            def get_user_locale(self, uid):
+                return "ru"
+
+        asyncio.run(sync_stream_chat_menu_button(skip_bot, _BlockedDb(), 1))
+        assert skip_bot.set_chat_menu_button.await_count == 0
+
+        class _FakeDb:
+            def get_notify_user_ids(self):
+                return [11, 12]
+
+            def is_bot_blocked(self, uid):
+                return uid == 12
+
+            def get_user_locale(self, uid):
+                return "ru"
+
+        with patch(
+            "handlers.settings.sync_stream_chat_menu_button",
+            new_callable=AsyncMock,
+        ) as sync_one:
+            asyncio.run(sync_all_stream_chat_menu_buttons(AsyncMock(), _FakeDb()))
+            assert sync_one.await_count == 1
+            assert sync_one.await_args.args[2] == 11
+
+        assert chat_webapp_url(lang="ru") == "https://example.com/app/chat/?lang=ru"
+        assert chat_webapp_url() == "https://example.com/app/chat/"
+        tok = make_webapp_token(42)
+        assert validate_webapp_token(tok) == 42
+        assert validate_webapp_token("1:1:dead") is None
+        tok_ru = make_webapp_token(42, lang="ru")
+        from chat_webapp import parse_webapp_token
+
+        uid, loc = parse_webapp_token(tok_ru)
+        assert uid == 42 and loc == "ru"
+        url = chat_webapp_url(lang="ru", user_id=42)
+        assert "lang=ru" in url and "t=" in url
+        from chat_webapp import stream_chat_menu_inline_button
+
+        chat_btn = stream_chat_menu_inline_button("ru", user_id=42)
+        assert chat_btn.web_app is not None and "t=" in chat_btn.web_app.url
+        from i18n import other_menu_inline as _other_inline
+
+        other_panel = _other_inline("ru", user_id=42)
+        other_chat_btn = next(
+            b
+            for row in other_panel.inline_keyboard
+            for b in row
+            if getattr(b, "web_app", None)
+        )
+        assert "t=" in other_chat_btn.web_app.url
+        from types import SimpleNamespace
+
+        from bot import _alert_chat_button_markup
+
+        chat_flag_markup = _alert_chat_button_markup(
+            SimpleNamespace(
+                attach_chat_button=True,
+                dest_type="dm",
+                twitch_username="SomeStreamer",
+                owner_id=42,
+                custom_buttons="[]",
+                attach_live_remind_button=False,
+            ),
+            "ru",
+        )
+        assert chat_flag_markup is None
+        # Dedicated WEBAPP_TOKEN_KEY rejects tokens signed with the bot token alone.
+        with patch("chat_webapp.WEBAPP_TOKEN_KEY", "dedicated-webapp-key"):
+            dedicated = make_webapp_token(42)
+            assert parse_webapp_token(dedicated)[0] == 42
+        with patch("chat_webapp.WEBAPP_TOKEN_KEY", ""):
+            bot_signed = make_webapp_token(42)
+        with patch("chat_webapp.WEBAPP_TOKEN_KEY", "dedicated-webapp-key"):
+            assert parse_webapp_token(bot_signed)[0] is None
+        stream_btn_markup = _alert_chat_button_markup(
+            SimpleNamespace(
+                attach_chat_button=False,
+                dest_type="dm",
+                twitch_username="wes_play",
+                owner_id=42,
+                custom_buttons=(
+                    '[{"text":"К стриму!","url":"https://www.twitch.tv/{username}"}]'
+                ),
+                attach_live_remind_button=False,
+            ),
+            "ru",
+        )
+        assert stream_btn_markup is not None
+        stream_btn = stream_btn_markup.inline_keyboard[0][0]
+        assert stream_btn.text == "К стриму!"
+        assert stream_btn.url == "https://www.twitch.tv/wes_play"
+
+        from handlers.delivery import (
+            _alert_chat_button_markup as _delivery_alert_markup,
+            _live_default_share_snapshot,
+        )
+
+        upcoming_sub = SimpleNamespace(
+            attach_chat_button=False,
+            attach_live_remind_button=True,
             dest_type="dm",
             twitch_username="SomeStreamer",
+            twitch_user_id="42",
             owner_id=42,
+            schedule_reminder_minutes=60,
+            notify_on_live=False,
+            notify_on_end=False,
+            notify_on_category_change=False,
             custom_buttons="[]",
-            attach_live_remind_button=False,
-        ),
-        "ru",
-    )
-    assert chat_flag_markup is None
-    stream_btn_markup = _alert_chat_button_markup(
-        SimpleNamespace(
-            attach_chat_button=False,
+            id=7,
+        )
+        snap = _live_default_share_snapshot(upcoming_sub, "ru")
+        assert snap["notify_on_live"] is True
+        assert snap["schedule_reminder_minutes"] == 0
+        assert "twitch.tv" in snap["message_template"] or "{username}" in snap[
+            "message_template"
+        ]
+        # Without db/bot_username the live-remind share row is omitted; DM pause
+        # callback does not need bot_username.
+        bare = _delivery_alert_markup(upcoming_sub, "ru")
+        assert bare is not None
+        bare_cbs = [
+            b.callback_data or "" for row in bare.inline_keyboard for b in row
+        ]
+        assert bare_cbs == ["alert_pause:7"]
+        # With share token path: purpose must not clobber list-share token.
+        with tempfile.TemporaryDirectory() as tmp:
+            share_db = open_database(Path(tmp) / "live_remind.db")
+            share_db.upsert_user(42)
+            # Delivery keeps configured remind button without beta enrollment.
+            list_token = share_db.ensure_alert_share_token(
+                42, 7, {"notify_on_live": False, "schedule_reminder_minutes": 30}
+            )
+            remind_markup = _delivery_alert_markup(
+                upcoming_sub, "ru", db=share_db, bot_username="TestBot"
+            )
+            assert remind_markup is not None
+            flat = [b for row in remind_markup.inline_keyboard for b in row]
+            urls = [b.url or "" for b in flat]
+            assert any("share_" in u for u in urls)
+            pause_cbs = [b.callback_data or "" for b in flat]
+            assert any(cb == "alert_pause:7" for cb in pause_cbs)
+            assert not any("start=pause_" in u for u in urls)
+            group_upcoming = SimpleNamespace(**{**upcoming_sub.__dict__, "dest_type": "group"})
+            group_remind = _delivery_alert_markup(
+                group_upcoming, "ru", db=share_db, bot_username="TestBot"
+            )
+            assert group_remind is not None
+            group_flat = [b for row in group_remind.inline_keyboard for b in row]
+            group_urls = [b.url or "" for b in group_flat]
+            group_cbs = [b.callback_data or "" for b in group_flat]
+            assert any("share_" in u for u in group_urls)
+            assert not any("start=pause_" in u for u in group_urls)
+            assert not any(cb.startswith("alert_pause:") for cb in group_cbs)
+            assert share_db.ensure_alert_share_token(
+                42, 7, {"notify_on_live": False, "schedule_reminder_minutes": 30}
+            ) == list_token
+            loaded_list = share_db.get_alert_share_snapshot(list_token)
+            assert loaded_list is not None
+            assert loaded_list.get("notify_on_live") is False
+
+        print("  chat / live-remind alert buttons OK")
+        from chat_webapp import stream_chat_open_markup
+        from i18n import new_sub_other_keyboard, other_menu
+
+        priv_chat_kb = stream_chat_open_markup(
+            "ru", "https://example.com/app/chat/", private=True
+        )
+        group_chat_kb = stream_chat_open_markup(
+            "ru", "https://example.com/app/chat/", private=False
+        )
+        priv_chat_btn = priv_chat_kb.inline_keyboard[0][0]
+        group_chat_btn = group_chat_kb.inline_keyboard[0][0]
+        assert priv_chat_btn.web_app is not None and priv_chat_btn.url is None
+        assert any(
+            (b.callback_data or "") == "dm_menu"
+            for row in priv_chat_kb.inline_keyboard
+            for b in row
+        )
+        assert group_chat_btn.url and group_chat_btn.web_app is None
+        # Прочее reply «Чат» and New→Other inline open Mini App (no callback message).
+        other_chat = next(
+            b
+            for row in other_menu("ru").keyboard
+            for b in row
+            if b.text == tr("btn_chat", "ru")
+        )
+        assert other_chat.web_app is not None
+        new_other_chat = next(
+            b
+            for row in new_sub_other_keyboard("ru").inline_keyboard
+            for b in row
+            if b.text == tr("btn_chat", "ru")
+        )
+        assert new_other_chat.web_app is not None
+        assert new_other_chat.callback_data is None
+    with tempfile.TemporaryDirectory() as chat_tmp:
+        cdb = SqliteDatabase(Path(chat_tmp) / "chat.db")
+        cdb.upsert_user(777)
+        ensure_trial_expired(cdb, 777)
+        assert chat_daily_send_limit(cdb, 777) is None
+        assert cdb.get_chat_send_count(777, "2026-08-21") == 0
+        assert cdb.increment_chat_send_count(777, "2026-08-21") == 1
+        assert cdb.increment_chat_send_count(777, "2026-08-21") == 2
+        cdb.upsert_chat_auth(
+            777,
+            twitch_user_id="1",
+            twitch_login="viewer",
+            refresh_token="refresh-token-value",
+        )
+        auth = cdb.get_chat_auth(777)
+        assert auth is not None
+        assert auth.twitch_login == "viewer"
+        assert auth.refresh_token == "refresh-token-value"
+        cdb.set_beta_enrollment(777, "stream-chat", True)
+        assert chat_daily_send_limit(cdb, 777) is None
+
+        import chat_webapp as cw
+
+        cdb.upsert_user(779)
+        ensure_trial_expired(cdb, 779)
+        assert chat_daily_send_limit(cdb, 779) is None
+        cdb.upsert_premium_channel(
+            twitch_user_id="200",
+            twitch_login="paidstreamer",
+            display_name="Paid Streamer",
+            owner_telegram_id=1,
+            charge_id="pc_test",
+            until_unix=int(time.time()) + 86400,
+        )
+        cdb.add_subscription(
+            owner_id=779,
+            twitch_username="marfapr",
+            twitch_user_id="100",
+            message_template="x",
             dest_type="dm",
-            twitch_username="wes_play",
-            owner_id=42,
-            custom_buttons=(
-                '[{"text":"К стриму!","url":"https://www.twitch.tv/{username}"}]'
-            ),
-            attach_live_remind_button=False,
-        ),
-        "ru",
-    )
-    assert stream_btn_markup is not None
-    stream_btn = stream_btn_markup.inline_keyboard[0][0]
-    assert stream_btn.text == "К стриму!"
-    assert stream_btn.url == "https://www.twitch.tv/wes_play"
-
-    from handlers.delivery import (
-        _alert_chat_button_markup as _delivery_alert_markup,
-        _live_default_share_snapshot,
-    )
-
-    upcoming_sub = SimpleNamespace(
-        attach_chat_button=False,
-        attach_live_remind_button=True,
-        dest_type="dm",
-        twitch_username="SomeStreamer",
-        twitch_user_id="42",
-        owner_id=42,
-        schedule_reminder_minutes=60,
-        notify_on_live=False,
-        notify_on_end=False,
-        notify_on_category_change=False,
-        custom_buttons="[]",
-        id=7,
-    )
-    snap = _live_default_share_snapshot(upcoming_sub, "ru")
-    assert snap["notify_on_live"] is True
-    assert snap["schedule_reminder_minutes"] == 0
-    assert "twitch.tv" in snap["message_template"] or "{username}" in snap[
-        "message_template"
-    ]
-    # Without db/bot_username the live-remind share row is omitted; DM pause
-    # callback does not need bot_username.
-    bare = _delivery_alert_markup(upcoming_sub, "ru")
-    assert bare is not None
-    bare_cbs = [
-        b.callback_data or "" for row in bare.inline_keyboard for b in row
-    ]
-    assert bare_cbs == ["alert_pause:7"]
-    # With share token path: purpose must not clobber list-share token.
-    with tempfile.TemporaryDirectory() as tmp:
-        share_db = open_database(Path(tmp) / "live_remind.db")
-        share_db.upsert_user(42)
-        # Delivery keeps configured remind button without beta enrollment.
-        list_token = share_db.ensure_alert_share_token(
-            42, 7, {"notify_on_live": False, "schedule_reminder_minutes": 30}
+            chat_id=779,
+            thread_id=None,
+            enabled=True,
         )
-        remind_markup = _delivery_alert_markup(
-            upcoming_sub, "ru", db=share_db, bot_username="TestBot"
-        )
-        assert remind_markup is not None
-        flat = [b for row in remind_markup.inline_keyboard for b in row]
-        urls = [b.url or "" for b in flat]
-        assert any("share_" in u for u in urls)
-        pause_cbs = [b.callback_data or "" for b in flat]
-        assert any(cb == "alert_pause:7" for cb in pause_cbs)
-        assert not any("start=pause_" in u for u in urls)
-        group_upcoming = SimpleNamespace(**{**upcoming_sub.__dict__, "dest_type": "group"})
-        group_remind = _delivery_alert_markup(
-            group_upcoming, "ru", db=share_db, bot_username="TestBot"
-        )
-        assert group_remind is not None
-        group_flat = [b for row in group_remind.inline_keyboard for b in row]
-        group_urls = [b.url or "" for b in group_flat]
-        group_cbs = [b.callback_data or "" for b in group_flat]
-        assert any("share_" in u for u in group_urls)
-        assert not any("start=pause_" in u for u in group_urls)
-        assert not any(cb.startswith("alert_pause:") for cb in group_cbs)
-        assert share_db.ensure_alert_share_token(
-            42, 7, {"notify_on_live": False, "schedule_reminder_minutes": 30}
-        ) == list_token
-        loaded_list = share_db.get_alert_share_snapshot(list_token)
-        assert loaded_list is not None
-        assert loaded_list.get("notify_on_live") is False
 
-        print("  menu button / live-remind alert buttons OK")
+        class _FakeTwitchOther:
+            def get_users_by_login(self, logins):
+                ids = {"marfapr": "100", "paidstreamer": "200"}
+                return {
+                    login: {"id": ids[login], "login": login, "profile_image_url": ""}
+                    for login in logins
+                    if login in ids
+                }
+
+            def get_live_streams(self, uids):
+                names = {"100": "marfapr", "200": "paidstreamer"}
+                out = {}
+                for uid in uids:
+                    login = names.get(str(uid), f"u{uid}")
+                    out[str(uid)] = {
+                        "user_id": str(uid),
+                        "user_login": login,
+                        "user_name": login,
+                        "title": "live",
+                        "game_name": "Game",
+                        "viewer_count": 42,
+                    }
+                return out
+
+        fake = _FakeTwitchOther()
+        with patch.object(cw, "_db", cdb), patch.object(cw, "_twitch", fake):
+            other = cw._other_promo_streams(779, sub_logins={"marfapr"})
+        assert len(other) == 1
+        assert other[0]["login"] == "paidstreamer"
+        # Full plan hides promo discovery.
+        cdb.set_premium_permanent(779, True)
+        with patch.object(cw, "_db", cdb), patch.object(cw, "_twitch", fake):
+            assert cw._other_promo_streams(779, sub_logins=set()) == []
+
+        # A repeated Mini App read reuses the previous Helix answer, so page
+        # opens inside the window spend no further points of the app bucket.
+        class _FakeTwitchReadCache:
+            def __init__(self):
+                self.user_calls = 0
+                self.live_calls = 0
+
+            def get_users_by_login(self, logins):
+                self.user_calls += 1
+                return {
+                    login: {"id": "100", "login": login}
+                    for login in logins
+                    if login == "marfapr"
+                }
+
+            def get_live_streams(self, user_ids):
+                self.live_calls += 1
+                return {
+                    str(uid): {"user_id": str(uid), "user_login": "marfapr"}
+                    for uid in user_ids
+                    if str(uid) == "100"
+                }
+
+        read_cache_twitch = _FakeTwitchReadCache()
+        cw._users_cache.clear()
+        cw._live_cache.clear()
+        with patch.object(cw, "_twitch", read_cache_twitch):
+            assert cw._cached_users_by_login(["Marfapr", "marfapr"]).keys() == {
+                "marfapr"
+            }
+            assert read_cache_twitch.user_calls == 1
+            assert cw._cached_users_by_login(["marfapr"])["marfapr"]["id"] == "100"
+            assert read_cache_twitch.user_calls == 1
+            # An unknown login is not cached, so a corrected name is fetched.
+            assert cw._cached_users_by_login(["nobody"]) == {}
+            assert cw._cached_users_by_login(["nobody"]) == {}
+            assert read_cache_twitch.user_calls == 3
+            assert cw._cached_live_streams(["100"]).keys() == {"100"}
+            assert read_cache_twitch.live_calls == 1
+            assert cw._cached_live_streams(["100", "200"]).keys() == {"100"}
+            assert read_cache_twitch.live_calls == 2
+            # An offline answer is reused as well.
+            assert cw._cached_live_streams(["200"]) == {}
+            assert read_cache_twitch.live_calls == 2
+            # An entry past its window is fetched again.
+            cw._users_cache["marfapr"] = (0.0, {"id": "100", "login": "marfapr"})
+            assert cw._cached_users_by_login(["marfapr"])["marfapr"]["id"] == "100"
+            assert read_cache_twitch.user_calls == 4
+        cw._users_cache.clear()
+        cw._live_cache.clear()
+
+        # Relay send is bounded per Telegram user at Twitch's own chat rate:
+        # over the window the request stops before any Helix call.
+        from health import reset_http_rate_limits_for_tests
+
+        class _FakeTwitchSend:
+            def __init__(self):
+                self.sent = 0
+                self.resolved = 0
+
+            def parse_username(self, raw):
+                return (raw or "").strip().lower().lstrip("@")
+
+            def get_user(self, login):
+                self.resolved += 1
+                return {"id": "100", "login": login}
+
+            def refresh_user_token(self, refresh_token):
+                return {"access_token": "user-access", "refresh_token": refresh_token}
+
+            def send_chat_message(self, access, *, broadcaster_id, sender_id, message):
+                self.sent += 1
+                return {"message_id": "m1"}
+
+        reset_http_rate_limits_for_tests()
+        send_twitch = _FakeTwitchSend()
+        _send_tok = "123456:TEST_TOKEN_FOR_SELF_CHECK"
+
+        def _signed_init_data(user_id: int) -> str:
+            user_json = _json.dumps(
+                {"id": user_id, "first_name": "T", "username": "t"},
+                separators=(",", ":"),
+            )
+            pairs = {
+                "auth_date": str(int(_time.time())),
+                "query_id": "AATestSend",
+                "user": user_json,
+            }
+            check = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
+            secret = _hmac.new(
+                b"WebAppData", _send_tok.encode(), hashlib.sha256
+            ).digest()
+            pairs["hash"] = _hmac.new(
+                secret, check.encode(), hashlib.sha256
+            ).hexdigest()
+            return _urlencode(pairs)
+
+        with patch.object(cw, "TELEGRAM_BOT_TOKEN", _send_tok), patch.object(
+            cw, "_db", cdb
+        ), patch.object(cw, "_twitch", send_twitch), patch.object(
+            cw.logger, "warning"
+        ) as warn_log:
+            chat_token = cw.make_webapp_token(777)
+            init777 = _signed_init_data(777)
+            # URL token alone must not send — initData required.
+            status, body = cw.api_send(
+                token=chat_token, broadcaster_login="marfapr", message="hello"
+            )
+            assert status == 401 and body["error"] == "unauthorized"
+            assert send_twitch.sent == 0
+            for _ in range(cw._CHAT_SEND_LIMIT):
+                status, body = cw.api_send(
+                    token=chat_token,
+                    init_data=init777,
+                    broadcaster_login="marfapr",
+                    message="hello",
+                )
+                assert status == 200 and body["ok"] is True
+            assert send_twitch.sent == cw._CHAT_SEND_LIMIT
+            status, body = cw.api_send(
+                token=chat_token,
+                init_data=init777,
+                broadcaster_login="marfapr",
+                message="hello",
+            )
+            assert status == 429 and body["error"] == "rate_limited"
+            assert body["retry_after"] == int(cw._CHAT_SEND_WINDOW_SEC)
+            assert send_twitch.sent == cw._CHAT_SEND_LIMIT
+            assert send_twitch.resolved == cw._CHAT_SEND_LIMIT
+            assert warn_log.call_count == 1
+        reset_http_rate_limits_for_tests()
+
+        # Mini App reads spend Helix points from the app-token bucket that stream
+        # polling also uses; they shed per Telegram user and across all users,
+        # before any Helix call.
+        class _CountingTwitch:
+            def __init__(self):
+                self.helix_calls = 0
+
+            def parse_username(self, raw):
+                return (raw or "").strip().lower().lstrip("@")
+
+            def get_users_by_login(self, logins):
+                self.helix_calls += 1
+                return {
+                    login: {"id": "100", "login": login, "profile_image_url": ""}
+                    for login in logins
+                    if login == "marfapr"
+                }
+
+            def get_live_streams(self, uids):
+                self.helix_calls += 1
+                return {
+                    str(uid): {
+                        "user_id": str(uid),
+                        "user_login": "marfapr",
+                        "user_name": "marfapr",
+                        "title": "live",
+                        "game_name": "Game",
+                        "viewer_count": 1,
+                    }
+                    for uid in uids
+                }
+
+            def get_user(self, login):
+                self.helix_calls += 1
+                return {"id": "100", "login": login, "profile_image_url": ""}
+
+        cdb.set_beta_enrollment(779, "stream-chat", True)
+        reset_http_rate_limits_for_tests()
+        read_twitch = _CountingTwitch()
+        with patch.object(
+            cw, "TELEGRAM_BOT_TOKEN", "123456:TEST_TOKEN_FOR_SELF_CHECK"
+        ), patch.object(cw, "_db", cdb), patch.object(cw, "_twitch", read_twitch):
+            read_token = cw.make_webapp_token(779)
+            status, body = cw.api_online(token=read_token)
+            assert status == 200 and body["ok"] is True
+            per_call = read_twitch.helix_calls
+            assert per_call >= 2
+            for _ in range(cw._CHAT_READ_LIMIT - 1):
+                status, body = cw.api_online(token=read_token)
+                assert status == 200 and body["ok"] is True
+            # A response cache shortens the spend, so the cap and the zero spend
+            # of the shed call are what this case asserts.
+            spent = read_twitch.helix_calls
+            assert per_call <= spent <= cw._CHAT_READ_LIMIT * per_call
+            status, body = cw.api_online(token=read_token)
+            assert status == 429 and body["error"] == "rate_limited"
+            assert body["retry_after"] == int(cw._CHAT_READ_WINDOW_SEC)
+            assert read_twitch.helix_calls == spent
+            # api_resolve shares the same per-user window and sheds too.
+            status, body = cw.api_resolve(token=read_token, query="marfapr")
+            assert status == 429 and body["error"] == "rate_limited"
+            assert read_twitch.helix_calls == spent
+        # The per-user window stays, so one client loop cannot spend the share
+        # that other users' reads and the rest of the bot need.
+        reset_http_rate_limits_for_tests()
+        for _ in range(cw._CHAT_READ_LIMIT):
+            assert cw._chat_read_allowed(5000, path="/app/chat/api/online")
+        assert not cw._chat_read_allowed(5000, path="/app/chat/api/online")
+        # A drained user does not shed another user: the shared spend is the
+        # Helix app-token budget in twitch.py, not a counter in chat_webapp.
+        assert cw._chat_read_allowed(5001, path="/app/chat/api/online")
+        reset_http_rate_limits_for_tests()
+
+        # A read that the shared Helix budget sheds answers HTTP 429 with the
+        # wait the budget reports, and spends no Twitch call.
+        class _DryBudgetTwitch(_CountingTwitch):
+            def get_users_by_login(self, logins):
+                from twitch import HelixBudgetExhausted
+
+                raise HelixBudgetExhausted(points=1, retry_after=7.4)
+
+        with patch.object(cw, "_db", cdb), patch.object(
+            cw, "_twitch", _DryBudgetTwitch()
+        ):
+            status, body = cw.api_resolve(token=read_token, query="drylane")
+            assert status == 429 and body["error"] == "rate_limited", (status, body)
+            assert body["retry_after"] == 8
+            # A shed read spends none of that user's own window: the refusal is
+            # the budget's, so many shed reads leave the user admitted.
+            for _ in range(cw._CHAT_READ_LIMIT + 1):
+                status, body = cw.api_resolve(token=read_token, query="drylane")
+                assert status == 429 and body["error"] == "rate_limited"
+            assert cw._chat_read_allowed(779, path="/app/chat/api/online")
+        reset_http_rate_limits_for_tests()
 
     # Free user cannot enable a non-live alert without alert_types.
     import asyncio

@@ -709,10 +709,12 @@ async def _smoke_schedule(db) -> None:
 
 async def _smoke_settings_oauth(db) -> None:
     from handlers.settings import (
+        complete_chat_oauth,
         complete_whisper_oauth,
         notify_whisper_received,
         on_whisper_eventsub_revoked,
         open_settings_menu,
+        open_stream_chat,
         open_sys_notifications_menu,
         open_whisper_alerts_menu,
     )
@@ -754,6 +756,24 @@ async def _smoke_settings_oauth(db) -> None:
     await complete_whisper_oauth(
         application, _FREE_UID, None, {"access_token": "", "twitch_user_id": ""}
     )
+    await complete_chat_oauth(application, _FREE_UID, "err", None)
+    await complete_chat_oauth(
+        application,
+        _FREE_UID,
+        None,
+        {
+            "refresh_token": "rt",
+            "twitch_user_id": "99",
+            "twitch_login": "u",
+        },
+    )
+    assert db.get_chat_auth(_FREE_UID).twitch_login == "u"
+
+    update = _msg_update(_FREE_UID)
+    ctx = _ctx(application)
+    with patch("beta.is_enabled", return_value=False):
+        await open_stream_chat(update, ctx)
+    update.effective_message.reply_text.assert_awaited()
 
     for opener in (
         open_settings_menu,

@@ -3596,7 +3596,7 @@ def check_core() -> None:
         assert [[b.text for b in row] for row in other_kb] == [
             [btn("ai_clips", loc), btn("vod_proxy", loc)],
             [btn("whisper_alerts", loc), btn("create_schedule", loc)],
-            [btn("game_info", loc)],
+            [btn("chat", loc), btn("game_info", loc)],
             [btn("follow_monitor", loc)],
             [btn("watch", loc)],
             [btn("channel_stats", loc)],
@@ -5360,6 +5360,7 @@ def check_core() -> None:
         assert tr("cmd_history_desc", loc)
         assert tr("cmd_other_desc", loc)
         assert tr("cmd_etc_desc", loc)
+        assert tr("cmd_chat_desc", loc)
         assert tr("cmd_help_desc", loc)
         assert tr("cmd_settings_desc", loc)
         assert tr("cmd_admin_desc", loc)

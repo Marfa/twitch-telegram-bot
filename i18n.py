@@ -516,6 +516,7 @@ def all_menu_buttons() -> set[str]:
         "back_bot_settings",
         "admin_withdrawals",
         "watch",
+        "chat",
     )
     out: set[str] = set()
     for k in keys:
@@ -646,15 +647,18 @@ def other_menu(
     lang: str, *, user_id: int | None = None, db: object | None = None
 ) -> ReplyKeyboardMarkup:
     """Legacy reply keyboard (feature exits / old clients). Prefer other_menu_inline."""
+    from chat_webapp import stream_chat_reply_button
 
     def _kb(key: str) -> KeyboardButton:
+        if key == "chat":
+            return stream_chat_reply_button(lang, user_id=user_id)
         return KeyboardButton(btn(key, lang))
 
     # Pairs first; full-width long labels after «Об игре».
     rows = [
         [_kb("ai_clips"), _kb("vod_proxy")],
         [_kb("whisper_alerts"), _kb("create_schedule")],
-        [_kb("game_info")],
+        [_kb("chat"), _kb("game_info")],
         [_kb("follow_monitor")],
         [_kb("watch")],
         [_kb("channel_stats")],
@@ -682,15 +686,20 @@ def other_menu_inline(
     lang: str, *, user_id: int | None = None, db: object | None = None
 ) -> InlineKeyboardMarkup:
     """Other features as a message — does not replace the main reply keyboard."""
+    from chat_webapp import stream_chat_menu_inline_button
 
     def _btn(key: str) -> InlineKeyboardButton:
+        if key == "chat":
+            return stream_chat_menu_inline_button(
+                lang, user_id=user_id, fallback_callback="menu_other:chat"
+            )
         return InlineKeyboardButton(btn(key, lang), callback_data=f"menu_other:{key}")
 
     # Pairs first; full-width long labels after «Об игре».
     rows = [
         [_btn("ai_clips"), _btn("vod_proxy")],
         [_btn("whisper_alerts"), _btn("create_schedule")],
-        [_btn("game_info")],
+        [_btn("chat"), _btn("game_info")],
         [_btn("follow_monitor")],
         [_btn("watch")],
         [_btn("channel_stats")],
@@ -2898,7 +2907,6 @@ def advanced_options_keyboard(
             if sid == "live_remind":
                 _append_button_style_rows()
             return
-
     rows: list[list[InlineKeyboardButton]] = []
     for sid in ALERT_SETTING_ORDER:
         if sid not in ADVOPT_MAIN_IDS or not _visible(sid):
@@ -3587,8 +3595,11 @@ def new_sub_other_keyboard(
     lang: str, *, user_id: int | None = None, db: object | None = None
 ) -> InlineKeyboardMarkup:
     """Other features from New subscription (§2.1); Back returns to alert type."""
+    from chat_webapp import stream_chat_menu_inline_button
 
     def _btn(key: str) -> InlineKeyboardButton:
+        if key == "chat":
+            return stream_chat_menu_inline_button(lang, user_id=user_id)
         return InlineKeyboardButton(
             btn(key, lang), callback_data=f"new_sub_other:{key}"
         )
@@ -3597,7 +3608,7 @@ def new_sub_other_keyboard(
     rows = [
         [_btn("ai_clips"), _btn("vod_proxy")],
         [_btn("whisper_alerts"), _btn("create_schedule")],
-        [_btn("game_info")],
+        [_btn("chat"), _btn("game_info")],
         [_btn("follow_monitor")],
         [_btn("watch")],
         [_btn("channel_stats")],

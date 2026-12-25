@@ -63,7 +63,7 @@
  <tr><td>⬇️ Importa iscrizioni</td><td>Importa i follow da Twitch</td></tr>
  <tr><td>📋 Le mie iscrizioni</td><td>Elenco, attiva/disattiva, modifica, elimina</td></tr>
  <tr><td>📜 Cronologia avvisi</td><td>Cosa ha già inviato il bot</td></tr>
- <tr><td>📦 Altro</td><td>Follow/Unfollow, whisper, programma, Cosa guardare? (mi sento fortunato), info sul gioco</td></tr>
+ <tr><td>📦 Altro</td><td>Follow/Unfollow, whisper, programma, Cosa guardare? (mi sento fortunato), chat</td></tr>
  <tr><td>⚙️ Impostazioni</td><td>Premium, sync, lingua, partner, …</td></tr>
  <tr><td>❓ Aiuto</td><td>Contatti e questa guida</td></tr>
  </tbody>
@@ -136,6 +136,9 @@
  <h3>📅 Avvisi di uscita</h3>
  <p><strong>➕ Nuova iscrizione</strong> → «Avvisi di uscita» (sotto Avviso di gioco). Cerca un gioco nel database IGDB locale («Cerco giochi…»), scegli date/piattaforme e quanti giorni prima notificare (0 = il giorno dell’uscita). Se la data di uscita è sconosciuta, l’avviso viene creato comunque e completato quando la data appare nel database. Una iscrizione per gioco; limite gratuito condiviso di 5 attivi con tutti i tipi di avviso; dopo la notifica per ogni piattaforma selezionata l’avviso va in pausa (nota nel messaggio + pulsante «Elimina avviso»). L’editor può cambiare solo giorni e piattaforme. La condivisione (📤) è disponibile. Fonte dati: <a href="https://www.igdb.com">IGDB.com</a>.</p>
 
+ <h3 id="chat">💬 Chat</h3>
+ <p>Mini App per leggere e scrivere nella chat dello stream Twitch. In Embed scrivi nel campo sotto la chat (dopo «Accedi a Twitch» in alto) — l’accesso Twitch dentro Telegram non funziona; «Semplice» è la vista leggera. Lettura e invio gratuiti senza limite giornaliero.</p>
+
  <h2 id="settings">8. Impostazioni e Premium</h2>
  <p><strong>⚙️ Impostazioni</strong> in genere include:</p>
  <ul>
@@ -160,6 +163,7 @@
  <tr><td><code>/other</code></td><td>Altro (alias <code>/etc</code>)</td></tr>
  <tr><td><code>/settings</code></td><td>Impostazioni</td></tr>
  <tr><td><code>/help</code></td><td>Aiuto (alias <code>/feedback</code>)</td></tr>
+ <tr><td><code>/chat</code></td><td>Mini App chat (da Altro — subito; non nel Menu Button)</td></tr>
  <tr><td><code>/cancel</code></td><td>Annulla la procedura corrente</td></tr>
  <tr><td><code>/schedule</code></td><td>Programma stream</td></tr>
  <tr><td><code>/when</code> o «Quando lo stream?»</td><td>In gruppo/canale: prossimo slot Twitch (data MSK + gioco); slash — risposta solo per te (ephemeral); comando e risposta eliminati dopo 5 min; senza programma — risposta spiritosa; più streamer — pulsanti di scelta</td></tr>

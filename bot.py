@@ -380,6 +380,7 @@ from handlers.settings import (
     _refresh_sys_notifications_menu,
     _send_whisper_oauth_prompt,
     _whisper_alerts_ready,
+    complete_chat_oauth,
     complete_whisper_oauth,
     notify_whisper_received,
     on_beta_toggle,
@@ -406,6 +407,7 @@ from handlers.settings import (
     open_topics_support_menu,
     on_topics_delete_choice,
     on_topics_toggle,
+    open_stream_chat,
     open_sys_notifications_menu,
     open_whisper_alerts_menu,
     receive_ignored_words,
@@ -3283,6 +3285,7 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> N
 def build_application(token: str, db: Database, twitch: TwitchClient) -> Application:
     beta_features.load_manifest()
     async def post_init(application: Application) -> None:
+        from chat_webapp import register_chat_webapp
         from config import (
             HOSTKEY_LOGIN_WEBHOOK_SECRET,
             POSTHOG_ISSUE_WEBHOOK_SECRET,
@@ -3318,6 +3321,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         loop = asyncio.get_running_loop()
         register_telegram_webhook_bridge(loop, application)
         register_audio_watch_bridge(loop, application)
+        register_chat_webapp(db=db, twitch=twitch)
         register_health_probes(db_ping=db.ping, db=db, twitch=twitch)
         register_max_bot(db)
         try:
@@ -3820,6 +3824,11 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     )
     app.add_handler(CommandHandler("other", open_other_menu), group=0)
     app.add_handler(CommandHandler("etc", open_other_menu), group=0)
+    app.add_handler(
+        MessageHandler(_btn_filter("chat"), open_stream_chat),
+        group=0,
+    )
+    app.add_handler(CommandHandler("chat", open_stream_chat), group=0)
     app.add_handler(
         MessageHandler(_btn_filter("premium"), open_premium_from_settings),
         group=0,

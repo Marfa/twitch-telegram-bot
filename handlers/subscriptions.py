@@ -66,7 +66,7 @@ from db.models import (
 )
 from handlers.delivery import _resolve_chat_display_name
 from handlers.monitoring import _is_unchanged_message_edit
-from handlers.settings import complete_whisper_oauth
+from handlers.settings import complete_chat_oauth, complete_whisper_oauth
 from handlers.channel_stats import complete_channel_stats_oauth
 from handlers.follow_monitor import complete_follow_monitor_oauth
 from handlers.ai_clips import complete_ai_clips_oauth
@@ -2203,6 +2203,9 @@ async def complete_twitch_import(
         return
     if purpose == "ai_clips":
         await complete_ai_clips_oauth(application, owner_id, error, token_info)
+        return
+    if purpose == "chat":
+        await complete_chat_oauth(application, owner_id, error, token_info)
         return
     db: Database = application.bot_data["db"]
     lang = db.get_user_locale(owner_id) or DEFAULT_LOCALE

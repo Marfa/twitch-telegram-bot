@@ -12,8 +12,8 @@
 | ![Alert types](assets/gallery/ph-gallery-02-alert-types.png) | ![Destination](assets/gallery/ph-gallery-05-destinations.png) |
 | Schedule | History |
 | ![Schedule](assets/gallery/ph-gallery-07-schedule.png) | ![History](assets/gallery/ph-gallery-08-history.png) |
-| Settings |
-| ![Settings](assets/gallery/ph-gallery-09-settings.png) |
+| Settings | Chat |
+| ![Settings](assets/gallery/ph-gallery-09-settings.png) | ![Chat](assets/gallery/ph-gallery-10-chat.png) |
 
 | Feature | How it works |
 |---|---|
@@ -34,8 +34,8 @@
 | Overlap guard | Channel/group: don’t send a new alert while the previous one for that streamer is still in chat; optionally skip repeats while your message is still the latest; ⭐ |
 | Schedule reminders | If the streamer has a Twitch schedule — remind N minutes before |
 | Alert history | DM only: last 7 days free, 60 days with Premium (or pay-per-feature); viewed / unviewed marks, “viewed all below”, **To unwatched** pagination jump |
-| Advanced options | Extras checklist for everyone (**Main features** / **Advanced settings** sections): image, clean title, ignore / **categories** (alert only when the streamer is online in selected Twitch games) / delay / restart mute / **repeats** / **overlap guard** (stream start) / delete previous / **pin message** until stream ends (not in DMs) / **custom URL buttons** ⭐, remind about stream (upcoming), **top donations** (stream end: DonationAlerts), **stream cancel** ⭐ (upcoming: day’s slots removed without replacement), **multistream** ⭐ (stream start: GoodGame / VK Play / YouTube / TikTok — prefer all online, send after 15 min anyway), **collab support** ⭐ (stream start: Guest Star / Stream Together on your own channel — OAuth + separate collab template ({guest_login}/{guest_name}/{guest_url}); after the template — mode: send a new alert or edit the previous message), **Create topic** ⭐ (setup step when destination is DM; up to 5 streamers), **button color** (default / blue / green / red when any button option is on), **silent publication** (Telegram: alert without sound), link preview (if URL in template; off with image/chat button). DM alerts include a **⏸ Pause alert** button (disables that subscription without blocking the bot; not shown in groups/channels) |
-| Subscriptions | **📋 Subs** in the main menu: paginated list; per sub — enable/disable, edit, delete, **Share**; bottom of the list — **🗑 Delete several** (multi-select), **🧺 Cart** and **⏸ Pause** (cart/pause also on type pick; bottom reply stays main menu) |
+| Advanced options | Extras checklist for everyone (**Main features** / **Advanced settings** sections): image, clean title, ignore / **categories** (alert only when the streamer is online in selected Twitch games) / delay / restart mute / **repeats** / **overlap guard** (stream start) / delete previous / **pin message** until stream ends (not in DMs) / **custom URL buttons** ⭐, remind about stream (upcoming), **top donations** (stream end: DonationAlerts), **stream cancel** ⭐ (upcoming: day’s slots removed without replacement), **multistream** ⭐ (stream start: GoodGame / VK Play / YouTube / TikTok — prefer all online, send after 15 min anyway), **collab support** ⭐ (stream start: Guest Star / Stream Together on your own channel — OAuth + separate collab template ({guest_login}/{guest_name}/{guest_url}); after the template — mode: send a new alert or edit the previous message), **Create topic** ⭐ (setup step when destination is DM; up to 5 streamers), **button color** (default / blue / green / red when any button option is on), **silent publication** (Telegram: alert without sound), link preview (if URL in template; off with image). DM alerts include a **⏸ Pause alert** button (disables that subscription without blocking the bot; not shown in groups/channels) |
+| Subscriptions | **📋 Subs** in the main menu: paginated list; per sub — enable/disable, edit, delete, **Share**; bottom of the list — **🗑 Delete several** (multi-select), **🧺 Cart** and **⏸ Pause** (cart/pause also on type pick; bottom reply stays main menu); **💬 Stream chat** — Mini App with embed + Helix send / Simple IRC |
 | Streamer Telegram | After manually creating a stream alert, TG channels are appended to the “Setup complete” message after the alert note (Helix/seeds = curated, no disclaimer; otherwise crowd with disclaimer) |
 | Import from Twitch | OAuth → one-time or periodic sync; new follows only, manual subs kept |
 | Stream schedule | **📅 Schedule** in **📦 Other**: weekly text wizard; **fix a day** / **vacation** / **skip today’s stream** / Twitch publish — **Premium** (“Twitch schedule tools”); **Time zone** (UTC) |
@@ -44,7 +44,7 @@
 | Partner program | Referral link, 10% of invitees’ Stars Premium, manual withdrawal requests |
 | Admin | Background broadcast; scheduled sends; stats; DeepL; withdrawals; demo; **daily digest of new Premium payments** (purchase source from analytics); a new KnockAds creative is shown to the admin for approval first |
 | Analytics | [PostHog](https://posthog.com): usage events, Error tracking, Logs (WARNING+), daily `daily_bot_stats` (03:00 UTC), ops cron (`ops_job_ok` / `ops_job_failed` / `ops_job_skipped` for pg-backup and Aiven DR) |
-| Commands | Menu: `/start`, `/new`, `/import`, `/list`, `/history`, `/other`, `/settings`, `/help`; also `/cancel`, `/schedule`, `/when`, `/day`, `/week`, `/feedback`, `/etc` |
+| Commands | Menu: `/start`, `/new`, `/import`, `/list`, `/history`, `/other`, `/settings`, `/help`; also `/cancel`, `/schedule`, `/when`, `/day`, `/week`, `/feedback`, `/chat`, `/etc` |
 | Deploy | VPS (Docker) |
 
 ## Premium
@@ -130,7 +130,7 @@ Then the wizard (for stream start / category change / stream end / upcoming):
 1. **Destination** (you can **Skip** and set it at the end) — DM / channel / group / Discord / Max / Webhook. Channel and group — inline “Choose … (bot already there)” (@ / link / forward) / “Add bot…” (deep link) or `@` / link / ID / forward right away. Starting **New** with an unfinished draft offers finish-draft vs create-new
 2. Twitch channel (if an alert of the same type already exists — open editor or continue)
 3. Message template — write your own with placeholders. **Manual template** checkbox: after you turn it on, the bot asks you to confirm that the alert will not go out by itself to the channel or chat — before the stream starts you get one message to set the text, that text stays for the whole stream, and only after your reply does the bot publish the alert. **« Back** returns to the template step and clears the checkbox. For **stream end**, **Stream stats** sits under it: a recap (duration, viewers, peak, average) is added to the end of the template
-4. **Extras** — checklist with **Main features** / **Advanced settings** sections: image, clean title, ignore keywords ⭐, **categories ⭐** (stream start / category change: allowlist of up to 5 Twitch games — alert only when the streamer is online in selected ones), delayed send ⭐, restart mute ⭐ (stream start), **repeats ⭐** / **overlap guard ⭐** (stream start — overlap is channel/group only), delete previous in channel/group ⭐, pin message until stream ends ⭐, custom URL buttons ⭐, “Reminder button” (upcoming), **“Top donations”** (stream end, DonationAlerts), **“Stream cancel” ⭐** (upcoming), **“Multistream” ⭐** (stream start: GoodGame / VK Play / YouTube / TikTok links — prefer all online, send after 15 min anyway), **“Collab support” ⭐** (stream start: Guest Star / Stream Together on your channel — OAuth + separate collab template ({guest_login}/{guest_name}/{guest_url}); after the template — mode: send a new alert or edit the previous message), **“Create topic” ⭐** (setup step only for DM), button color (default / blue / green / red — shown when any button option is on), **silent publication** (Telegram: alert without sound), link preview (if the template has a URL); free users see ⭐ options but cannot enable them; unchecked steps are skipped; preview turns off quietly with an image or chat button; **💾 Save draft** — paused subscription with current settings
+4. **Extras** — checklist with **Main features** / **Advanced settings** sections: image, clean title, ignore keywords ⭐, **categories ⭐** (stream start / category change: allowlist of up to 5 Twitch games — alert only when the streamer is online in selected ones), delayed send ⭐, restart mute ⭐ (stream start), **repeats ⭐** / **overlap guard ⭐** (stream start — overlap is channel/group only), delete previous in channel/group ⭐, pin message until stream ends ⭐, custom URL buttons ⭐, “Reminder button” (upcoming), **“Top donations”** (stream end, DonationAlerts), **“Stream cancel” ⭐** (upcoming), **“Multistream” ⭐** (stream start: GoodGame / VK Play / YouTube / TikTok links — prefer all online, send after 15 min anyway), **“Collab support” ⭐** (stream start: Guest Star / Stream Together on your channel — OAuth + separate collab template ({guest_login}/{guest_name}/{guest_url}); after the template — mode: send a new alert or edit the previous message), **“Create topic” ⭐** (setup step only for DM), button color (default / blue / green / red — shown when any button option is on), **silent publication** (Telegram: alert without sound), link preview (if the template has a URL); free users see ⭐ options but cannot enable them; unchecked steps are skipped; preview turns off quietly with an image; **💾 Save draft** — paused subscription with current settings
 5. Cover (if checked) — `⬜️/✅ Stream preview` (live frame, refreshed every 30 min; Twitch, YouTube, Kick, VK Play), `⬜️/✅ Stream GIF preview ⭐` (~30s MP4 as autoplay animation, refreshed every 30 min; Advanced options; Twitch), `⬜️/✅ Stream video preview ⭐` (~30s muted MP4 as video, refreshed every 30 min; Advanced options; Twitch), `⬜️/✅ Use game cover` (Twitch, Kick, VK Play), `🎨 AI image ⭐` (from game description, generated when the alert is sent; Advanced options; Twitch, Kick, VK Play), or your own photo / GIF and position: start or end of caption (`« Back` on this step; if the visible text is over 1024, only “at the end” is offered); `Next`
 6. Link preview (skipped when an image is set)
 7. Delay send (minutes) — if checked; after go-live / category change / offline; Helix re-checked before send
@@ -236,6 +236,10 @@ When a subscription is deleted (manually or via Twitch sync) it is saved to the 
 - Multi-select + **♻️ Restore selected**
 - Partial restore with a message when the subscription limit is hit
 
+### Twitch stream chat
+
+**📦 Other → 💬 Chat** and New alert → Other: Mini App opens immediately (WebApp button). Menu Button next to the input lists `/start` `/new` `/import` `/list` `/history` `/other` `/settings` `/help` (mirrors the reply keyboard). Mini App: live streams from active subscriptions, search by name/link, stream chat (Twitch embed + send via the field under chat; **Simple** = IRC). Read and send are free with no daily cap.
+
 ### Pause notifications
 
 **📋 Subs** includes **⏸ Pause notifications**: enter a number of days (0 turns them back on). Subscriptions stay active; the bot does not deliver stream or system messages until that date.
@@ -252,6 +256,7 @@ When a subscription is deleted (manually or via Twitch sync) it is saved to the 
 | `/other` | 📦 Other (alias `/etc`) |
 | `/settings` | ⚙️ Settings |
 | `/help` | ❓ Help (alias `/feedback`) |
+| `/chat` | Stream chat Mini App (from Other — WebApp opens immediately; not in Menu Button) |
 | `/cancel` | Cancel current wizard |
 | `/schedule` | Manage schedule |
 | `/when` | When is the stream? In a group (next Twitch schedule slot; witty reply if none). Slash reply is ephemeral (only the caller; status → result; no auto-delete). Multiple streamers — pick buttons. Free-text “When stream?” stays a public reply |
@@ -261,10 +266,11 @@ When a subscription is deleted (manually or via Twitch sync) it is saved to the 
 | ⬇️ Import | OAuth → one-time or sync |
 | 📋 Subs | List with enable/disable, edit, delete, share; **🗑 Delete several** (multi-select) / **🧺 Cart** / **⏸ Pause** — last inline on the list |
 | 📜 History | DM: 7 days free / 60 days Premium; 🙄/🫣 viewed marks, “viewed all below”, **To unwatched** |
-| 📦 Other | Follow/Unfollow (settings Premium), AI clips (Premium / à la carte), whisper alerts, schedule, what to watch (feeling lucky), game info (IGDB card; upcoming / unknown date — “Remind about release” → release alerts wizard; already out — “Find streams”; for **ru** — “Buy” → https://gglead.org/go22483), channel stats (Premium / à la carte), Proxy VOD (Premium / à la carte), audio watch (<!--beta:audio-watch-->beta<!--/beta:audio-watch-->) |
+| 📦 Other | Follow/Unfollow (settings Premium), AI clips (Premium / à la carte), whisper alerts, schedule, what to watch (feeling lucky), chat, game info (IGDB card; upcoming / unknown date — “Remind about release” → release alerts wizard; already out — “Find streams”; for **ru** — “Buy” → https://gglead.org/go22483), channel stats (Premium / à la carte), Proxy VOD (Premium / à la carte), audio watch (<!--beta:audio-watch-->beta<!--/beta:audio-watch-->) |
 | ↳ 📩 Whispers | On after Twitch OAuth; Telegram gets sender, text, conversation link |
 | ↳ 📅 Schedule | Week text free; day / vacation / skip today’s stream / publish — Premium “Twitch schedule tools” |
 | ↳ 🎲 What to watch? | Feeling lucky immediately; suggest again |
+| ↳ 💬 Chat | Twitch stream chat Mini App |
 | ⚙️ Settings | Premium, sync, **🤖 Bot**, beta, system alerts, partner program |
 | ↳ 🤖 Bot | Ignored words (incl. IGDB), language, auth tokens, **🗂 Topics** (on by default for new users; PostHog A/B `topics-default-on`; legacy users get an opt-in after the first alert; turning off offers to delete Telegram topics or keep them; alerts only → private topics, all other UI stays in General; Premium: optional topic per streamer), **🤝 Team work** (a chat admin lets chosen subscribers post alerts to that chat without moderator/admin rights; they set up the bot from their own account), **⚙️ Defaults** (stream-alert template/options) |
 | ↳ ⭐ Premium | Stars, free via Twitch sub / channel·group label (500+), channel ads |
@@ -313,7 +319,7 @@ On push to `main`, GitHub Actions SSHs in, runs `git fetch` + `reset --hard orig
 
 Manual run: Actions → **Deploy VPS** → **Run workflow**.
 
-Public HTTPS is terminated by **nginx** on the VPS (`twitchbot.games` via Cloudflare Proxied → upstream `twitchbot_backend`). `compose.vps.yml` has **bot-blue** (`127.0.0.1:8080`) and **bot-green** (`127.0.0.1:8088`); Deploy brings up idle. It pauses new Telegram updates on active, finishes accepted updates, and flushes persistence. It recreates idle from the final snapshot, flips nginx, stops the old color, and writes `/data/bot_leader_color`. The first upgrade from an older image uses a brief stop-and-reload cutover instead. Prod: `TELEGRAM_MODE=webhook` (local polling). nginx applies per-client `limit_req` on Mini App `/app/` (sample: [`deploy/nginx/`](deploy/nginx/)); `/health` and `/health/c/` are unlimited (PingZen).
+Public HTTPS is terminated by **nginx** on the VPS (`twitchbot.games` via Cloudflare Proxied → upstream `twitchbot_backend`). `compose.vps.yml` has **bot-blue** (`127.0.0.1:8080`) and **bot-green** (`127.0.0.1:8088`); Deploy brings up idle. It pauses new Telegram updates on active, finishes accepted updates, and flushes persistence. It recreates idle from the final snapshot, flips nginx, stops the old color, and writes `/data/bot_leader_color`. The first upgrade from an older image uses a brief stop-and-reload cutover instead. Prod: `TELEGRAM_MODE=webhook` (local polling). nginx applies per-client `limit_req` on Mini App `/app/` and `/app/chat/api/` (sample: [`deploy/nginx/`](deploy/nginx/)); `/health` and `/health/c/` are unlimited (PingZen).
 
 VPS `.env` needs `POSTGRES_PASSWORD` (Postgres via `compose.vps.yml`), `PUBLIC_BASE_URL` for OAuth (e.g. `https://twitchbot.games`), and `ENABLE_PREMIUM=1`, `ENABLE_HELP=1`, `ENABLE_PARTNER=1` (off by default in source). Optional `AIVEN_DATABASE_URL` — cold Postgres mirror on Aiven (the bot does not use it).
 
@@ -435,7 +441,7 @@ Twitch Helix poll ~60 s, Statuspage (Twitch, Cursor) ~120 s, Telegram polling; p
 
 ## Twitch and privacy
 
-This bot is **not affiliated with**, endorsed by, or sponsored by Twitch Interactive, Inc. Helix data is used only to power bot features (alerts, import, schedule, etc.) and is not sold as a dataset. OAuth prompts include a short privacy notice; details: [`/privacy`](https://twitchbot.games/privacy?lang=en).
+This bot is **not affiliated with**, endorsed by, or sponsored by Twitch Interactive, Inc. Helix data is used only to power bot features (alerts, import, schedule, chat, etc.) and is not sold as a dataset. OAuth prompts include a short privacy notice; details: [`/privacy`](https://twitchbot.games/privacy?lang=en).
 
 Games metadata (lucky pick, ignore genres/publishers, covers, releases) is powered by [IGDB.com](https://www.igdb.com); the bot keeps the needed CSV dumps locally and refreshes them about once a day. Steam prices and player counts in templates/giveaways come from [GaugeDB](https://gaugedb.com) (*Source: GaugeDB*); not affiliated with Valve or Steam. RGG Land fields in `{rgg_*}` come from [rgg.land](https://rgg.land) (public pages, with organizers’ permission); this bot is not affiliated with RGG Land.
 

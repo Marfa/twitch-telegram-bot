@@ -1303,7 +1303,7 @@ async def receive_new_sub_other(
     from handlers.follow_monitor import open_follow_monitor_menu
     from handlers.ai_clips import start_ai_clips
     from handlers.game_info import start_game_info
-    from handlers.settings import open_whisper_alerts_menu
+    from handlers.settings import open_stream_chat, open_whisper_alerts_menu
     from handlers.vod_proxy import start_vod_proxy
     from handlers.stream_schedule import start_stream_schedule
     from handlers.watch import start_watch_lucky
@@ -1339,6 +1339,7 @@ async def receive_new_sub_other(
         "whisper_alerts",
         "create_schedule",
         "watch",
+        "chat",
         "game_info",
         "channel_stats",
         "vod_proxy",
@@ -1360,6 +1361,9 @@ async def receive_new_sub_other(
         return ConversationHandler.END
     if action == "whisper_alerts":
         await open_whisper_alerts_menu(update, context)
+        return ConversationHandler.END
+    if action == "chat":
+        await open_stream_chat(update, context)
         return ConversationHandler.END
     if action == "watch":
         return await start_watch_lucky(update, context)
@@ -4069,6 +4073,11 @@ async def open_pending_menu_after_cancel(
         from handlers.audio_watch import open_audio_watch
 
         await open_audio_watch(update, context)
+        return None
+    if menu_key == "chat":
+        from handlers.settings import open_stream_chat
+
+        await open_stream_chat(update, context)
         return None
     if menu_key == "watch":
         from handlers.watch import start_watch_lucky

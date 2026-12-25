@@ -45,7 +45,7 @@ Also: `.cursor/rules/owasp-checklist.mdc`.
 | B5 | Admin callbacks gated | `_is_admin` / `_can_use_admin_tools` at handler entry |
 | B6 | Premium feature toggles cannot be bypassed via crafted callbacks | `has_feature` on **all** paths that set gated fields (`edit_f` **and** `edit_set`) |
 | B7 | Active-alert / alert-type gates on enable paths | `may_enable_subscription*` / `alert_type_entitled*` (see `.cursor/rules/active-subscription-gate.mdc`) |
-| B8 | Mini App APIs require Telegram `initData` or HMAC chat token | N/A — `/app/chat/` removed |
+| B8 | Mini App APIs require Telegram `initData` or HMAC chat token | `/app/chat/api/*` |
 
 ---
 

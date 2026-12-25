@@ -25,6 +25,7 @@ def _check_premium_and_helpers() -> None:
     )
     from i18n import DEFAULT_LOCALE
     from unittest.mock import patch
+    from chat_webapp import stream_chat_open_markup
 
     premium_src = (_ROOT / "premium_handlers.py").read_text(encoding="utf-8")
     assert "reply_chat_id(update)" in premium_src
@@ -43,6 +44,20 @@ def _check_premium_and_helpers() -> None:
     assert props["chat_id"] == group_id
     assert props["chat_type"] == str(ChatType.SUPERGROUP)
 
+    priv_btn = stream_chat_open_markup("ru", "https://example.com/app/chat/", private=True)
+    group_btn = stream_chat_open_markup("ru", "https://example.com/app/chat/", private=False)
+    assert priv_btn.inline_keyboard[0][0].web_app is not None
+    assert any(
+        (b.callback_data or "") == "dm_menu"
+        for row in priv_btn.inline_keyboard
+        for b in row
+    )
+    assert group_btn.inline_keyboard[0][0].url
+    assert all(
+        (b.callback_data or "") != "dm_menu"
+        for row in group_btn.inline_keyboard
+        for b in row
+    )
     assert group_setup_menu_filter() is not None
     assert GROUP_SETUP_CALLBACK_PATTERN.startswith("^")
     assert "when" not in GROUP_DM_ONLY_COMMANDS
@@ -54,6 +69,7 @@ def _check_premium_and_helpers() -> None:
         "history",
         "other",
         "etc",
+        "chat",
         "help",
         "cancel",
         "schedule",
