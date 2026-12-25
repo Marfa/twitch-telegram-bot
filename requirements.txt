@@ -1,6 +1,6 @@
 python-telegram-bot[job-queue]==22.8
 requests==2.34.2
-urllib3==2.8.0
+urllib3==2.8.1
 psycopg[binary]==3.3.10
 cryptography==51.0.1
 posthog==8.19.1
