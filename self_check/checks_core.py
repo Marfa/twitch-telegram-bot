@@ -3710,18 +3710,21 @@ def check_core() -> None:
             btn("auth_tokens", loc),
             btn("topics_support", loc),
         }
-        defaults_row = next(
-            row
-            for row in bot_settings_kb
-            if btn("default_alert_settings", loc) in [b.text for b in row]
-        )
-        assert [b.text for b in defaults_row] == [btn("default_alert_settings", loc)]
-        team_row = next(
-            row
-            for row in bot_settings_kb
+        team_idx = next(
+            i
+            for i, row in enumerate(bot_settings_kb)
             if btn("team_work", loc) in [b.text for b in row]
         )
-        assert [b.text for b in team_row] == [btn("team_work", loc)]
+        defaults_idx = next(
+            i
+            for i, row in enumerate(bot_settings_kb)
+            if btn("default_alert_settings", loc) in [b.text for b in row]
+        )
+        assert [b.text for b in bot_settings_kb[team_idx]] == [btn("team_work", loc)]
+        assert [b.text for b in bot_settings_kb[defaults_idx]] == [
+            btn("default_alert_settings", loc)
+        ]
+        assert team_idx < defaults_idx
         back_row = next(
             row
             for row in bot_settings_kb

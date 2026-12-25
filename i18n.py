@@ -802,11 +802,11 @@ def bot_settings_menu(lang: str) -> ReplyKeyboardMarkup:
             KeyboardButton(btn("language", lang)),
             KeyboardButton(btn("auth_tokens", lang)),
             KeyboardButton(btn("topics_support", lang)),
-            KeyboardButton(btn("default_alert_settings", lang)),
         ]
     )
     # Full width: «Командная работа» overflows a half-row on a phone.
     rows.append([KeyboardButton(btn("team_work", lang))])
+    rows.append([KeyboardButton(btn("default_alert_settings", lang))])
     rows.append([KeyboardButton(btn("back_settings", lang))])
     return _reply_keyboard(rows)
 
@@ -828,10 +828,6 @@ def bot_settings_menu_inline(lang: str) -> InlineKeyboardMarkup:
             btn("topics_support", lang),
             callback_data="menu_bot_settings:topics_support",
         ),
-        InlineKeyboardButton(
-            btn("default_alert_settings", lang),
-            callback_data="menu_bot_settings:default_alert_settings",
-        ),
     ]
     rows = _pair_inline_rows(buttons)
     rows.append(
@@ -839,6 +835,14 @@ def bot_settings_menu_inline(lang: str) -> InlineKeyboardMarkup:
             InlineKeyboardButton(
                 btn("team_work", lang),
                 callback_data="menu_bot_settings:team",
+            )
+        ]
+    )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                btn("default_alert_settings", lang),
+                callback_data="menu_bot_settings:default_alert_settings",
             )
         ]
     )
