@@ -1886,6 +1886,23 @@ def check_db_premium() -> None:
 
     assert asyncio.run(_user_can_manage_chat(_BotMemberOk(), -1001, 42)) is True
     assert asyncio.run(_user_can_manage_chat(_BotMemberBlocked(), -1001, 42)) is None
+    from db import open_database
+    from handlers.wizard import _user_may_publish_to_chat
+
+    with tempfile.TemporaryDirectory() as tmp:
+        team_db = open_database(Path(tmp) / "team.db")
+        team_db.add_chat_publisher(-1001, 77, 42)
+        assert team_db.is_chat_publisher(-1001, 77) is True
+        assert team_db.list_chat_publishers(-1001) == [77]
+        assert team_db.list_chat_ids_granted_by(42) == [-1001]
+        assert (
+            asyncio.run(
+                _user_may_publish_to_chat(_BotMemberBlocked(), team_db, -1001, 77)
+            )
+            is True
+        )
+        assert team_db.remove_chat_publisher(-1001, 77) is True
+        assert team_db.is_chat_publisher(-1001, 77) is False
     _now = datetime(2026, 8, 23, 12, 0, tzinfo=timezone.utc)
     assert _delivery_fail_notice_due(99, now=_now)
     from bot import _delivery_fail_notified

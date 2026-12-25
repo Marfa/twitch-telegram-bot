@@ -3715,10 +3715,19 @@ def check_core() -> None:
             for row in bot_settings_kb
             if btn("default_alert_settings", loc) in [b.text for b in row]
         )
-        assert {b.text for b in defaults_row} == {
-            btn("default_alert_settings", loc),
-            btn("back_settings", loc),
-        }
+        assert [b.text for b in defaults_row] == [btn("default_alert_settings", loc)]
+        team_row = next(
+            row
+            for row in bot_settings_kb
+            if btn("team_work", loc) in [b.text for b in row]
+        )
+        assert [b.text for b in team_row] == [btn("team_work", loc)]
+        back_row = next(
+            row
+            for row in bot_settings_kb
+            if btn("back_settings", loc) in [b.text for b in row]
+        )
+        assert [b.text for b in back_row] == [btn("back_settings", loc)]
         suggest_kb = watch_suggest_keyboard(loc, offer_create_alerts=True)
         cbs = [
             (btn.callback_data or "")

@@ -170,6 +170,23 @@ class SqliteDatabase:
                 ON user_display_names(full_name)
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS chat_publishers (
+                    chat_id INTEGER NOT NULL,
+                    user_id INTEGER NOT NULL,
+                    granted_by INTEGER NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    PRIMARY KEY (chat_id, user_id)
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_chat_publishers_granted_by
+                ON chat_publishers(granted_by)
+                """
+            )
             self._migrate(conn)
 
     def _migrate(self, conn: sqlite3.Connection) -> None:
@@ -3417,6 +3434,63 @@ owner_id, twitch_username, twitch_user_id,
                 "SELECT user_id FROM user_usernames WHERE username = ?", (handle,)
             ).fetchone()
         return int(row["user_id"]) if row else None
+
+    def add_chat_publisher(
+        self, chat_id: int, user_id: int, granted_by: int
+    ) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO chat_publishers (chat_id, user_id, granted_by)
+                VALUES (?, ?, ?)
+                ON CONFLICT(chat_id, user_id) DO UPDATE SET
+                    granted_by = excluded.granted_by
+                """,
+                (int(chat_id), int(user_id), int(granted_by)),
+            )
+
+    def remove_chat_publisher(self, chat_id: int, user_id: int) -> bool:
+        with self._conn() as conn:
+            cur = conn.execute(
+                "DELETE FROM chat_publishers WHERE chat_id = ? AND user_id = ?",
+                (int(chat_id), int(user_id)),
+            )
+            return cur.rowcount > 0
+
+    def list_chat_publishers(self, chat_id: int) -> list[int]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT user_id FROM chat_publishers
+                WHERE chat_id = ?
+                ORDER BY created_at, user_id
+                """,
+                (int(chat_id),),
+            ).fetchall()
+        return [int(r["user_id"]) for r in rows]
+
+    def is_chat_publisher(self, chat_id: int, user_id: int) -> bool:
+        with self._conn() as conn:
+            row = conn.execute(
+                """
+                SELECT 1 FROM chat_publishers
+                WHERE chat_id = ? AND user_id = ?
+                """,
+                (int(chat_id), int(user_id)),
+            ).fetchone()
+        return row is not None
+
+    def list_chat_ids_granted_by(self, granted_by: int) -> list[int]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT DISTINCT chat_id FROM chat_publishers
+                WHERE granted_by = ?
+                ORDER BY chat_id
+                """,
+                (int(granted_by),),
+            ).fetchall()
+        return [int(r["chat_id"]) for r in rows]
 
     def remember_display_name(
         self, user_id: int, first_name: str, last_name: str = ""

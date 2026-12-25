@@ -272,7 +272,7 @@ When a subscription is deleted (manually or via Twitch sync) it is saved to the 
 | ↳ 🎲 What to watch? | Feeling lucky immediately; suggest again |
 | ↳ 💬 Chat | Twitch stream chat Mini App |
 | ⚙️ Settings | Premium, sync, **🤖 Bot**, beta, system alerts, partner program |
-| ↳ 🤖 Bot | Ignored words (incl. IGDB), language, auth tokens, **🗂 Topics** (on by default for new users; PostHog A/B `topics-default-on`; legacy users get an opt-in after the first alert; turning off offers to delete Telegram topics or keep them; alerts only → private topics, all other UI stays in General; Premium: optional topic per streamer), **⚙️ Defaults** (stream-alert template/options) |
+| ↳ 🤖 Bot | Ignored words (incl. IGDB), language, auth tokens, **🗂 Topics** (on by default for new users; PostHog A/B `topics-default-on`; legacy users get an opt-in after the first alert; turning off offers to delete Telegram topics or keep them; alerts only → private topics, all other UI stays in General; Premium: optional topic per streamer), **⚙️ Defaults** (stream-alert template/options), **🤝 Team work** (a chat admin lets chosen subscribers post alerts to that chat without moderator/admin rights; they set up the bot from their own account) |
 | ↳ ⭐ Premium | Stars, free via Twitch sub / channel·group label (500+), channel ads |
 | ↳ 🧪 Beta | Opt-in for new features before public release; Premium features are free during beta |
 | ↳ 🔑 Tokens | Revoke Twitch or DonationAlerts (from Bot settings) |

@@ -501,6 +501,7 @@ def all_menu_buttons() -> set[str]:
         "beta_mode",
         "sync_subs",
         "default_alert_settings",
+        "team_work",
         "premium",
         "auth_tokens",
         "auth_tokens_revoke_twitch",
@@ -804,18 +805,19 @@ def settings_menu_inline(
 
 def bot_settings_menu(lang: str) -> ReplyKeyboardMarkup:
     """Legacy reply keyboard. Prefer bot_settings_menu_inline."""
-    return _reply_keyboard(
-        _pair_reply_rows(
-            [
-                KeyboardButton(btn("ignored_words", lang)),
-                KeyboardButton(btn("language", lang)),
-                KeyboardButton(btn("auth_tokens", lang)),
-                KeyboardButton(btn("topics_support", lang)),
-                KeyboardButton(btn("default_alert_settings", lang)),
-                KeyboardButton(btn("back_settings", lang)),
-            ]
-        )
+    rows = _pair_reply_rows(
+        [
+            KeyboardButton(btn("ignored_words", lang)),
+            KeyboardButton(btn("language", lang)),
+            KeyboardButton(btn("auth_tokens", lang)),
+            KeyboardButton(btn("topics_support", lang)),
+            KeyboardButton(btn("default_alert_settings", lang)),
+        ]
     )
+    # Full width: «Командная работа» overflows a half-row on a phone.
+    rows.append([KeyboardButton(btn("team_work", lang))])
+    rows.append([KeyboardButton(btn("back_settings", lang))])
+    return _reply_keyboard(rows)
 
 
 def bot_settings_menu_inline(lang: str) -> InlineKeyboardMarkup:
@@ -839,11 +841,24 @@ def bot_settings_menu_inline(lang: str) -> InlineKeyboardMarkup:
             btn("default_alert_settings", lang),
             callback_data="menu_bot_settings:default_alert_settings",
         ),
-        InlineKeyboardButton(
-            btn("back_settings", lang), callback_data="menu_bot_settings:back"
-        ),
     ]
-    return InlineKeyboardMarkup(_pair_inline_rows(buttons))
+    rows = _pair_inline_rows(buttons)
+    rows.append(
+        [
+            InlineKeyboardButton(
+                btn("team_work", lang),
+                callback_data="menu_bot_settings:team",
+            )
+        ]
+    )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                btn("back_settings", lang), callback_data="menu_bot_settings:back"
+            )
+        ]
+    )
+    return InlineKeyboardMarkup(rows)
 
 
 def topics_support_keyboard(

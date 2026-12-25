@@ -8336,6 +8336,7 @@ async def _scenario_inline_nav_panels(db) -> None:
     assert "menu_bot_settings:auth_tokens" in cbs
     assert "menu_bot_settings:language" in cbs
     assert "menu_bot_settings:ignored_words" in cbs
+    assert "menu_bot_settings:team" in cbs
     assert not any(getattr(m, "keyboard", None) for m in cap.markups)
     cap.assert_turn("inline_nav_bot_settings")
 
@@ -8444,8 +8445,10 @@ async def _scenario_bot_settings_topics(db) -> None:
     assert btn("auth_tokens", "ru") in inline_texts
     assert btn("topics_support", "ru") in inline_texts
     assert btn("default_alert_settings", "ru") in inline_texts
+    assert btn("team_work", "ru") in inline_texts
     assert btn("back_settings", "ru") in inline_texts
     assert "menu_bot_settings:topics_support" in inline_cbs
+    assert "menu_bot_settings:team" in inline_cbs
     assert not any(getattr(m, "keyboard", None) for m in cap.markups)
     cap.assert_turn("bot_settings_menu")
 
@@ -8508,6 +8511,149 @@ async def _scenario_bot_settings_topics(db) -> None:
     assert deleted_text == t("topics_support_off_deleted", "ru")
     bot.delete_forum_topic.assert_awaited()
     cap.assert_turn("bot_settings_topics_delete_yes")
+
+
+async def _scenario_bot_settings_team_work(db) -> None:
+    """§8 — Settings → Bot settings → Team work (chat list + publisher delete)."""
+    from handlers.chat_team import on_chat_team_callback, open_chat_team_menu
+    from handlers.settings import on_menu_bot_settings, open_bot_settings_menu
+    from telegram.constants import ChatMemberStatus, ChatType
+
+    empty_uid = _FREE_UID + 880
+    db.upsert_user(empty_uid)
+    db.set_user_locale(empty_uid, "ru")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    update = _msg_update(empty_uid, btn("team_work", "ru"), cap)
+    await open_chat_team_menu(update, ctx)
+    empty_text = "\n".join(cap.texts)
+    assert t("chat_team_intro", "ru") in empty_text
+    assert t("chat_team_need_sub", "ru") in empty_text
+    empty_cbs = [
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert "chat_team:new" in empty_cbs
+    assert "menu_bot_settings:show" in empty_cbs
+    cap.assert_turn("bot_settings_team_empty")
+
+    uid = _FREE_UID + 881
+    chat_id = -100555666881
+    publisher_id = 4242881
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+    db.add_subscription(
+        owner_id=uid,
+        twitch_username="teamwork",
+        twitch_user_id="9881",
+        message_template="{username} live",
+        dest_type="channel",
+        chat_id=chat_id,
+        thread_id=None,
+        notify_on_live=True,
+        notify_on_end=False,
+    )
+
+    async def _get_chat(cid):
+        if int(cid) == chat_id:
+            return SimpleNamespace(
+                id=chat_id,
+                type=ChatType.CHANNEL,
+                title="Team Chat",
+                username=None,
+                full_name=None,
+                first_name=None,
+                last_name=None,
+            )
+        return SimpleNamespace(
+            id=int(cid),
+            type=ChatType.PRIVATE,
+            title=None,
+            username="pubuser",
+            full_name="Pub User",
+            first_name="Pub",
+            last_name="User",
+        )
+
+    async def _get_member(cid, user_id):
+        status = (
+            ChatMemberStatus.ADMINISTRATOR
+            if int(user_id) == uid
+            else ChatMemberStatus.MEMBER
+        )
+        return SimpleNamespace(status=status)
+
+    application, bot = _app(db)
+    bot.get_chat = AsyncMock(side_effect=_get_chat)
+    bot.get_chat_member = AsyncMock(side_effect=_get_member)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+
+    update = _msg_update(uid, btn("bot_settings", "ru"), cap)
+    await open_bot_settings_menu(update, ctx)
+    cap.assert_turn("bot_settings_before_team")
+
+    update, query = _cb_update(uid, "menu_bot_settings:team", cap)
+    await on_chat_team_callback(update, ctx)
+    pick_call = query.edit_message_text.await_args
+    pick_text = str(pick_call.args[0] if pick_call.args else pick_call.kwargs.get("text") or "")
+    assert t("chat_team_pick_chat", "ru") in pick_text
+    pick_markup = pick_call.kwargs["reply_markup"]
+    pick_cbs = [
+        b.callback_data or ""
+        for row in pick_markup.inline_keyboard
+        for b in row
+    ]
+    assert f"chat_team:chat:{chat_id}" in pick_cbs
+    cap.assert_turn("bot_settings_team_pick_chat")
+
+    update, query = _cb_update(uid, f"chat_team:chat:{chat_id}", cap)
+    await on_chat_team_callback(update, ctx)
+    prompt_call = query.edit_message_text.await_args
+    prompt_text = str(
+        prompt_call.args[0] if prompt_call.args else prompt_call.kwargs.get("text") or ""
+    )
+    assert t("chat_team_user_prompt", "ru") in prompt_text
+    cap.assert_turn("bot_settings_team_user_prompt")
+
+    db.add_chat_publisher(chat_id, publisher_id, uid)
+    update, query = _cb_update(uid, f"chat_team:chat:{chat_id}", cap)
+    await on_chat_team_callback(update, ctx)
+    users_call = query.edit_message_text.await_args
+    users_text = str(
+        users_call.args[0] if users_call.args else users_call.kwargs.get("text") or ""
+    )
+    assert t("chat_team_user_delete_hint", "ru") in users_text
+    users_markup = users_call.kwargs["reply_markup"]
+    user_cbs = [
+        b.callback_data or ""
+        for row in users_markup.inline_keyboard
+        for b in row
+    ]
+    user_labels = [b.text for row in users_markup.inline_keyboard for b in row]
+    assert f"chat_team:del:{chat_id}:{publisher_id}" in user_cbs
+    assert any(label.startswith("🗑 ") and "pubuser" in label for label in user_labels)
+    cap.assert_turn("bot_settings_team_user_list")
+
+    update, query = _cb_update(uid, f"chat_team:del:{chat_id}:{publisher_id}", cap)
+    await on_chat_team_callback(update, ctx)
+    assert db.is_chat_publisher(chat_id, publisher_id) is False
+    cap.assert_turn("bot_settings_team_user_deleted")
+
+    update, query = _cb_update(uid, "chat_team:chats", cap)
+    await on_chat_team_callback(update, ctx)
+    cap.assert_turn("bot_settings_team_back_chats")
+
+    update, query = _cb_update(uid, "menu_bot_settings:show", cap)
+    await on_menu_bot_settings(update, ctx)
+    cap.assert_turn("bot_settings_team_back_bot")
 
 
 async def _scenario_topics_menu_from_live_topic(db) -> None:
@@ -10702,6 +10848,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_schedule_deferred_week(db)
         await _scenario_inline_nav_panels(db)
         await _scenario_bot_settings_topics(db)
+        await _scenario_bot_settings_team_work(db)
         await _scenario_topics_menu_from_live_topic(db)
         await _scenario_settings_extended(db)
         await _scenario_settings_stream_defaults(db)

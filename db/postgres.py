@@ -298,6 +298,23 @@ class PostgresDatabase:
             )
             cur.execute(
                 """
+                CREATE TABLE IF NOT EXISTS chat_publishers (
+                    chat_id BIGINT NOT NULL,
+                    user_id BIGINT NOT NULL,
+                    granted_by BIGINT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    PRIMARY KEY (chat_id, user_id)
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_chat_publishers_granted_by
+                ON chat_publishers(granted_by)
+                """
+            )
+            cur.execute(
+                """
                 ALTER TABLE subscriptions
                 ADD COLUMN IF NOT EXISTS disable_notification BOOLEAN NOT NULL DEFAULT FALSE
                 """
@@ -3753,6 +3770,71 @@ owner_id, twitch_username, twitch_user_id,
             )
             row = cur.fetchone()
         return int(row["user_id"]) if row else None
+
+    def add_chat_publisher(
+        self, chat_id: int, user_id: int, granted_by: int
+    ) -> None:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                INSERT INTO chat_publishers (chat_id, user_id, granted_by)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (chat_id, user_id) DO UPDATE SET
+                    granted_by = EXCLUDED.granted_by
+                """,
+                (int(chat_id), int(user_id), int(granted_by)),
+            )
+
+    def remove_chat_publisher(self, chat_id: int, user_id: int) -> bool:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                "DELETE FROM chat_publishers WHERE chat_id = %s AND user_id = %s",
+                (int(chat_id), int(user_id)),
+            )
+            return cur.rowcount > 0
+
+    def list_chat_publishers(self, chat_id: int) -> list[int]:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT user_id FROM chat_publishers
+                WHERE chat_id = %s
+                ORDER BY created_at, user_id
+                """,
+                (int(chat_id),),
+            )
+            rows = cur.fetchall()
+        return [int(r["user_id"]) for r in rows]
+
+    def is_chat_publisher(self, chat_id: int, user_id: int) -> bool:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT 1 FROM chat_publishers
+                WHERE chat_id = %s AND user_id = %s
+                """,
+                (int(chat_id), int(user_id)),
+            )
+            row = cur.fetchone()
+        return row is not None
+
+    def list_chat_ids_granted_by(self, granted_by: int) -> list[int]:
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT DISTINCT chat_id FROM chat_publishers
+                WHERE granted_by = %s
+                ORDER BY chat_id
+                """,
+                (int(granted_by),),
+            )
+            rows = cur.fetchall()
+        return [int(r["chat_id"]) for r in rows]
 
     def remember_display_name(
         self, user_id: int, first_name: str, last_name: str = ""

@@ -55,6 +55,7 @@ def run() -> None:
         assert btn("ignored_words", loc) in bot_texts
         assert btn("topics_support", loc) in bot_texts
         assert defaults in bot_texts
+        assert btn("team_work", loc) in bot_texts
 
     kb = edit_options_keyboard(
         7,

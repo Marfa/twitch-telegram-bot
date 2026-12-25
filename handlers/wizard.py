@@ -3588,6 +3588,18 @@ async def _send_test(*args, **kwargs):
     return await _impl(*args, **kwargs)
 
 
+async def _user_may_publish_to_chat(
+    bot, db, chat_id: int, user_id: int
+) -> bool | None:
+    """Admin/owner, or a user the chat admin allowed in Team work."""
+    can_manage = await _user_can_manage_chat(bot, chat_id, user_id)
+    if can_manage is True:
+        return True
+    if db is not None and db.is_chat_publisher(int(chat_id), int(user_id)) is True:
+        return True
+    return can_manage
+
+
 async def _user_can_manage_chat(bot, chat_id: int, user_id: int) -> bool | None:
     try:
         member = await bot.get_chat_member(chat_id, user_id)
@@ -6775,8 +6787,9 @@ async def _bind_telegram_dest(
             await message.reply_text(t("not_a_chat", lang))
             return _wz()["DEST_CHAT"]
 
-    can_manage = await _user_can_manage_chat(
-        context.bot, chat_id, update.effective_user.id
+    db: Database = context.application.bot_data["db"]
+    can_manage = await _user_may_publish_to_chat(
+        context.bot, db, chat_id, update.effective_user.id
     )
     if can_manage is None:
         await message.reply_text(t("bot_cannot_verify_admin", lang))
@@ -6793,7 +6806,6 @@ async def _bind_telegram_dest(
         await message.reply_text(t("dest_not_admin", lang))
         return _wz()["DEST_CHAT"]
 
-    db: Database = context.application.bot_data["db"]
     from handlers.delivery import test_fail_user_text
 
     err = await _send_test(
@@ -6982,7 +6994,9 @@ async def retry_pending_dest_wait(
     ):
         return False
 
-    can_manage = await _user_can_manage_chat(context.bot, chat_id, user_id)
+    can_manage = await _user_may_publish_to_chat(
+        context.bot, db, chat_id, user_id
+    )
     if not can_manage:
         # No Update here (bot-joined-chat retry) — intentional owner DM.
         await context.bot.send_message(chat_id=user_id, text=t("dest_not_admin", lang))

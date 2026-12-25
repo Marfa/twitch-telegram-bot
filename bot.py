@@ -195,6 +195,12 @@ from handlers.admin_subscription_lookup import (
     admin_start_subscription_lookup,
     handle_admin_subscription_lookup,
 )
+from handlers.chat_team import (
+    handle_chat_team_lookup,
+    on_chat_team_callback,
+    on_chat_team_new_subscription,
+    open_chat_team_menu,
+)
 from handlers.alert_history import (
     _alert_history_item_url,
     _alert_history_nav_keyboard,
@@ -3810,6 +3816,10 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         group=0,
     )
     app.add_handler(
+        MessageHandler(_btn_filter("team_work"), open_chat_team_menu),
+        group=0,
+    )
+    app.add_handler(
         MessageHandler(_btn_filter("other"), open_other_menu),
         group=0,
     )
@@ -4034,6 +4044,13 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         CallbackQueryHandler(
             on_menu_bot_settings,
             pattern=r"^menu_bot_settings:(back|show|auth_tokens|topics_support|default_alert_settings)$",
+        ),
+        group=0,
+    )
+    app.add_handler(
+        CallbackQueryHandler(
+            on_chat_team_callback,
+            pattern=r"^(menu_bot_settings:team|chat_team:(chats|chat_back|chat:-?\d+|del:-?\d+:\d+|pick:\d+))$",
         ),
         group=0,
     )
@@ -4421,6 +4438,10 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             CallbackQueryHandler(
                 dm_only_conv_entry(_ack_menu_bot_settings_then(start_ignored_words)),
                 pattern=r"^menu_bot_settings:ignored_words$",
+            ),
+            CallbackQueryHandler(
+                dm_only_conv_entry(on_chat_team_new_subscription),
+                pattern=r"^chat_team:new$",
             ),
             CallbackQueryHandler(
                 dm_only_conv_entry(_ack_menu_bot_settings_then(admin_broadcast_start)),
@@ -5682,6 +5703,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 | _btn_filter("auth_tokens_revoke_twitch")
                 | _btn_filter("auth_tokens_revoke_donationalerts")
                 | _btn_filter("topics_support")
+                | _btn_filter("team_work")
                 | _btn_filter("partner")
                 | _btn_filter("partner_stats")
                 | _btn_filter("partner_link")
@@ -5737,6 +5759,13 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         MessageHandler(
             filters.ChatType.PRIVATE & ~filters.COMMAND,
             handle_admin_subscription_lookup,
+        ),
+        group=-1,
+    )
+    app.add_handler(
+        MessageHandler(
+            filters.ChatType.PRIVATE & ~filters.COMMAND,
+            handle_chat_team_lookup,
         ),
         group=-1,
     )
