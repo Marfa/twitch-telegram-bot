@@ -2005,7 +2005,13 @@ def check_handlers() -> None:
     assert f"({TWITCH_STATUS_HOST})" in menu_ru
     # Parse parenthetical hosts — not a URL substring sanitization check (CodeQL).
     menu_hosts = set(re.findall(r"\(([a-z0-9.-]+)(?:;|\))", menu_ru))
-    assert CURSOR_STATUS_HOST in menu_hosts
+    assert CURSOR_STATUS_HOST not in menu_hosts
+    admin_menu_ru = tr("sys_notifications_menu_admin", "ru")
+    assert f"({TWITCH_STATUS_HOST})" in admin_menu_ru
+    admin_menu_hosts = set(
+        re.findall(r"\(([a-z0-9.-]+)(?:;|\))", admin_menu_ru)
+    )
+    assert CURSOR_STATUS_HOST in admin_menu_hosts
     assert "Twitch" in tr("sys_availability_label", "ru")
     assert "Cursor" not in tr("sys_availability_label", "ru")
     assert "Cursor" not in tr("broadcast_type_availability", "ru")

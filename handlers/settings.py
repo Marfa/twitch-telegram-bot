@@ -775,12 +775,21 @@ async def start_language_change(update: Update, context: ContextTypes.DEFAULT_TY
     )
     return _lang_select_state()
 
+def _sys_notifications_menu_text(lang: str, user_id: int) -> str:
+    key = (
+        "sys_notifications_menu_admin"
+        if beta_features.is_admin(user_id)
+        else "sys_notifications_menu"
+    )
+    return t(key, lang)
+
+
 async def open_sys_notifications_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user_id = update.effective_user.id
     lang = _user_lang(context, user_id)
     db: Database = context.application.bot_data["db"]
     await update.effective_message.reply_text(
-        t("sys_notifications_menu", lang),
+        _sys_notifications_menu_text(lang, user_id),
         reply_markup=sys_notifications_keyboard(
             lang,
             updates_enabled=db.get_receive_bot_updates(user_id),
@@ -1733,7 +1742,7 @@ async def _refresh_sys_notifications_menu(
 ) -> None:
     db: Database = context.application.bot_data["db"]
     await query.edit_message_text(
-        t("sys_notifications_menu", lang),
+        _sys_notifications_menu_text(lang, user_id),
         reply_markup=sys_notifications_keyboard(
             lang,
             updates_enabled=db.get_receive_bot_updates(user_id),
