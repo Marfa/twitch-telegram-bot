@@ -98,6 +98,26 @@ def check_zdt() -> None:
     assert "is_job_leader()" in bot_src
     assert "_register_menus_when_leader" in bot_src
 
+    # Phase 3 — expand/contract migrations + rollback by upstream flip.
+    assert Path("scripts/expand-contract.py").is_file()
+    assert Path("scripts/run-contract-migrations.sh").is_file()
+    assert Path("scripts/rollback-deploy.sh").is_file()
+    rollback_src = Path("scripts/rollback-deploy.sh").read_text(encoding="utf-8")
+    assert 'bot_write_nginx_upstream "$ROLLBACK_COLOR"' in rollback_src
+    assert "previous" in rollback_src
+    contract_src = Path("scripts/run-contract-migrations.sh").read_text(encoding="utf-8")
+    assert "--phase contract" in contract_src
+    assert "BOT_MAINTENANCE_WINDOW" in contract_src
+    # expand before the flip, contract through the maintenance window
+    assert "--phase expand" in deploy_src
+    assert deploy_src.index("--phase expand") < deploy_src.index(
+        'bot_write_nginx_upstream "$IDLE_COLOR"'
+    )
+    assert "run-contract-migrations.sh" in deploy_src
+    assert "bot-maintenance.sh -- bash scripts/run-contract-migrations.sh" in deploy_src
+
+    _check_migration_guard_and_rollback()
+
     # Public traffic moves first. Old jobs stop before the new color leads.
     nginx_flip = deploy_src.index('bot_write_nginx_upstream "$IDLE_COLOR"')
     old_stop = deploy_src.index(
@@ -107,6 +127,66 @@ def check_zdt() -> None:
     assert nginx_flip < old_stop < leader_flip
 
     asyncio.run(_check_restored_job_leaders())
+
+
+def _check_migration_guard_and_rollback() -> None:
+    """The guard rejects destructive @expand SQL and the deploy hook stays ordered."""
+    import os
+    import subprocess
+    import sys
+
+    script = Path("scripts/expand-contract.py")
+    with tempfile.TemporaryDirectory() as tmp:
+        mig = Path(tmp)
+        (mig / "0001_add_foo.sql").write_text(
+            "-- @expand\nALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS foo TEXT NOT NULL DEFAULT '';\n",
+            encoding="utf-8",
+        )
+        env = dict(os.environ, MIGRATIONS_DIR=str(mig))
+        ok = subprocess.run(
+            [sys.executable, str(script), "--guard"],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert ok.returncode == 0, ok.stderr
+
+        (mig / "0002_drop_foo.sql").write_text(
+            "-- @expand\nALTER TABLE subscriptions DROP COLUMN IF EXISTS foo;\n",
+            encoding="utf-8",
+        )
+        bad = subprocess.run(
+            [sys.executable, str(script), "--guard"],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert bad.returncode == 1 and "@expand" in bad.stderr
+
+        # The same SQL is allowed under @contract.
+        (mig / "0002_drop_foo.sql").write_text(
+            "-- @contract\nALTER TABLE subscriptions DROP COLUMN IF EXISTS foo;\n",
+            encoding="utf-8",
+        )
+        good = subprocess.run(
+            [sys.executable, str(script), "--guard"],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert good.returncode == 0, good.stderr
+
+    # Contract without a maintenance window must refuse before it touches the DB.
+    env = dict(os.environ, MIGRATIONS_DIR=tempfile.gettempdir())
+    env.pop("BOT_MAINTENANCE_WINDOW", None)
+    refused = subprocess.run(
+        [sys.executable, str(script), "--phase", "contract"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert refused.returncode == 1
+    assert "bot-maintenance" in refused.stderr
 
 
 async def _check_restored_job_leaders() -> None:

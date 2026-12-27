@@ -290,6 +290,31 @@ if ! wait_bot_health "http://127.0.0.1:${IDLE_PORT}/health"; then
   exit 1
 fi
 
+# Phase 3 — expand/contract migrations. The guard runs on the host (no DB):
+# destructive SQL in an @expand phase is refused before traffic moves.
+# @expand runs on the idle color: additive only, the old color keeps running.
+# Pending @contract migrations wait for the maintenance window after cutover.
+MIGRATIONS_CONTRACT_PENDING=0
+if [[ -f scripts/expand-contract.py ]] && [[ -d db/migrations ]]; then
+  if ! python3 scripts/expand-contract.py --guard; then
+    echo "ERROR: db/migrations has unsafe SQL in an @expand phase; move it under '-- @contract'" >&2
+    docker compose -f "$COMPOSE_FILE" stop "$IDLE_SVC" || true
+    exit 1
+  fi
+  if ! docker compose -f "$COMPOSE_FILE" exec -T "$IDLE_SVC" \
+    python scripts/expand-contract.py --phase expand; then
+    echo "ERROR: expand migrations failed on idle ${IDLE_COLOR}; leaving active=${ACTIVE_COLOR}" >&2
+    docker compose -f "$COMPOSE_FILE" logs --tail=80 "$IDLE_SVC" || true
+    docker compose -f "$COMPOSE_FILE" stop "$IDLE_SVC" || true
+    exit 1
+  fi
+  # exit 0 = a contract migration is pending (pg-upgrade style --check-needed)
+  if docker compose -f "$COMPOSE_FILE" exec -T "$IDLE_SVC" \
+    python scripts/expand-contract.py --check-needed contract; then
+    MIGRATIONS_CONTRACT_PENDING=1
+  fi
+fi
+
 # Persistence handoff: reject new Telegram updates on active, finish every
 # accepted update, then flush. Any failure before cutover reopens active intake.
 PERSISTENCE_DRAINED=0
@@ -404,6 +429,18 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 15 3 * * * root APP_DIR=$APP_DIR /usr/local/sbin/twitch-telegram-bot-pg-sync-aiven >>/var/log/twitch-telegram-bot-pg-sync-aiven.log 2>&1
 EOF
   chmod 644 /etc/cron.d/twitch-telegram-bot-pg-sync-aiven
+fi
+
+# Contract migrations (destructive) need the bot stopped: one maintenance
+# window, after the cutover, so a failed deploy never contracts the schema.
+if [[ "$MIGRATIONS_CONTRACT_PENDING" == "1" ]]; then
+  if [[ -f scripts/run-contract-migrations.sh ]] && [[ -f scripts/bot-maintenance.sh ]]; then
+    echo "deploy: pending contract migrations; opening the maintenance window"
+    bash scripts/bot-maintenance.sh -- bash scripts/run-contract-migrations.sh
+  else
+    echo "WARNING: pending @contract migrations but no scripts/run-contract-migrations.sh or scripts/bot-maintenance.sh" >&2
+    echo "WARNING: run scripts/expand-contract.py --phase contract inside a maintenance window" >&2
+  fi
 fi
 
 echo "health: ok"
