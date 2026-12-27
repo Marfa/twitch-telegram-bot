@@ -6841,6 +6841,7 @@ async def _scenario_wizard_button_style(db) -> None:
     """§2 Extras — button color options appear when a button option is on; pick persists."""
     from handlers.wizard import (
         _go_advanced_options_prompt,
+        receive_advanced_options_section,
         receive_advanced_options_style,
         receive_advanced_options_toggle,
         _wz,
@@ -6874,6 +6875,13 @@ async def _scenario_wizard_button_style(db) -> None:
     ]
     assert style_before == []
     cap.assert_turn("wizard_extras_no_button_style")
+
+    # Buttons row lives under the collapsed Advanced section — expand first.
+    update, _query = _cb_update(_FREE_UID, "advopt:section:advanced", cap)
+    with patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
+    ), patch("beta.is_enabled", return_value=True):
+        await receive_advanced_options_section(update, ctx)
 
     update, _query = _cb_update(_FREE_UID, "advopt:toggle:buttons", cap)
     with patch(
@@ -6912,6 +6920,23 @@ async def _scenario_wizard_button_style(db) -> None:
     assert marked and marked[0].startswith("✅")
     cap.note_pulse()
     cap.assert_turn("wizard_extras_button_style_picked")
+
+    # Collapsing Advanced hides the color picker again.
+    update, _query = _cb_update(_FREE_UID, "advopt:section:advanced", cap)
+    with patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
+    ), patch("beta.is_enabled", return_value=True):
+        await receive_advanced_options_section(update, ctx)
+    last_markup = next(
+        m for m in reversed(cap.markups) if getattr(m, "inline_keyboard", None)
+    )
+    collapsed_style = [
+        b.callback_data or ""
+        for row in last_markup.inline_keyboard
+        for b in row
+        if (b.callback_data or "").startswith("advopt:style:")
+    ]
+    assert collapsed_style == []
 
 
 async def _scenario_subscriptions_edit_button_style(db) -> None:

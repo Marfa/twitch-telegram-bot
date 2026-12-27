@@ -223,7 +223,7 @@ def check_button_style_options() -> None:
         for b in row
     ]
     assert cont_cbs[-2:] == ["dest:draft", "dest:continue"]
-    # Silent publication lives in the advanced block, not on the dest screen.
+    # Silent publication lives in the main block, not on the dest screen.
     adv_silent = advanced_options_keyboard(
         "en",
         want_image=False,
@@ -241,8 +241,8 @@ def check_button_style_options() -> None:
         (b.callback_data or "") for row in adv_silent.inline_keyboard for b in row
     ]
     assert "advopt:toggle:silent" in silent_cbs
-    assert silent_cbs.index("advopt:section:advanced") < silent_cbs.index(
-        "advopt:toggle:silent"
+    assert silent_cbs.index("advopt:toggle:silent") < silent_cbs.index(
+        "advopt:section:advanced"
     )
     assert silent_cbs.index("advopt:toggle:silent") < silent_cbs.index("advopt:draft")
     adv_no_silent = advanced_options_keyboard(
@@ -331,7 +331,7 @@ def check_button_style_options() -> None:
         if (b.callback_data or "") == "advopt:style:success"
     ]
     assert marked and marked[0].startswith("✅")
-    # Color picker sits under Reminder (not under Silent / end of Advanced).
+    # Color picker sits under Reminder (not at end of Main / Advanced).
     remind_on_cbs = [
         (b.callback_data or "") for row in adv_on.inline_keyboard for b in row
     ]
@@ -342,7 +342,7 @@ def check_button_style_options() -> None:
         "advopt:section:advanced"
     )
 
-    # Custom buttons on + Advanced open → colors under Custom buttons, above Silent.
+    # Custom buttons on + Advanced open → colors under Custom buttons; Silent is a main row above Advanced.
     adv_buttons = advanced_options_keyboard(
         "en",
         want_image=False,
@@ -369,8 +369,8 @@ def check_button_style_options() -> None:
     assert btn_cbs.index("advopt:toggle:buttons") < btn_cbs.index(
         "advopt:style:default"
     )
-    assert btn_cbs.index("advopt:style:danger") < btn_cbs.index(
-        "advopt:toggle:silent"
+    assert btn_cbs.index("advopt:toggle:silent") < btn_cbs.index(
+        "advopt:section:advanced"
     )
 
     edit = edit_options_keyboard(

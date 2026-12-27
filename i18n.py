@@ -2913,6 +2913,8 @@ def advanced_options_keyboard(
             continue
         rows.append(_row(want[sid], ADVOPT_LABEL_KEY[sid], sid))
         _maybe_style_after(sid)
+    if show_silent:
+        rows.append(_row(want_silent, "advanced_options_silent", "silent"))
 
     # Any advanced row that would show → section toggle (collapse by default).
     advanced_ids = [
@@ -2922,8 +2924,6 @@ def advanced_options_keyboard(
     ]
     if show_streamer_topic:
         advanced_ids.append("streamer_topic")
-    if show_silent:
-        advanced_ids.append("silent")
     if advanced_ids:
         mark = "▼ " if advanced_expanded else "▶ "
         rows.append(
@@ -2944,16 +2944,10 @@ def advanced_options_keyboard(
                             "streamer_topic",
                         )
                     )
-                elif sid == "silent":
-                    rows.append(
-                        _row(want_silent, "advanced_options_silent", "silent")
-                    )
                 else:
                     rows.append(_row(want[sid], ADVOPT_LABEL_KEY[sid], sid))
                 _maybe_style_after(sid)
 
-    # Fallback: Custom buttons on but Advanced collapsed (buttons row hidden).
-    _append_button_style_rows()
     if show_apply_defaults:
         apply_mark = "✅ " if want_apply_defaults else "⬜️ "
         rows.append(

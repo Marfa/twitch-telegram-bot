@@ -2143,6 +2143,7 @@ def _advanced_options_prompt_text(
     advanced.append(t("advanced_options_hint_pin", lang))
     if beta_features.is_enabled(db, user_id, cbtn.BETA_FEATURE_ID):
         advanced.append(t("advanced_options_hint_buttons", lang))
+        advanced.append(t("advanced_options_hint_button_style", lang))
     if not external:
         if alert == "upcoming" and beta_features.is_enabled(
             db, user_id, "live-remind-button"
@@ -2157,10 +2158,9 @@ def _advanced_options_prompt_text(
         if alert == "end" and beta_features.is_enabled(db, user_id, da.BETA_FEATURE_ID):
             main.append(t("advanced_options_hint_top_donations", lang))
     advanced.append(t("advanced_options_hint_streamer_topic", lang))
-    advanced.append(t("advanced_options_hint_silent", lang))
-    main.append(t("advanced_options_hint_button_style", lang))
     if template_has_link(str(context.user_data.get("message_template") or "")):
         main.append(t("advanced_options_hint_preview", lang))
+    main.append(t("advanced_options_hint_silent", lang))
     lines = [
         t("advanced_options_prompt", lang),
         "",
