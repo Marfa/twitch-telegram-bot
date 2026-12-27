@@ -601,6 +601,62 @@ def check_tiktok_403_backoff() -> None:
         ms.reset_tiktok_backoff_for_tests()
 
 
+def check_tiktok_proxy_direct_fallback() -> None:
+    """A failed proxy request retries TikTok directly from the VPS."""
+    from unittest.mock import patch
+
+    import multistream as ms
+    import requests
+
+    class _Resp:
+        status_code = 200
+
+        def json(self):
+            return {"data": {"liveRoom": {"status": 2}}}
+
+    class _Session:
+        def __init__(self, fail_first: bool):
+            self.fail_first = fail_first
+            self.calls: list[dict] = []
+
+        def get(self, *args, **kwargs):
+            self.calls.append(kwargs)
+            if self.fail_first and len(self.calls) == 1:
+                raise requests.exceptions.ProxyError("proxy down")
+            return _Resp()
+
+    ms.reset_tiktok_backoff_for_tests()
+    try:
+        fake = _Session(fail_first=True)
+        with patch("multistream._SESSION", fake), patch.object(
+            ms, "_TIKTOK_PROXIES", {"http": "http://p", "https": "http://p"}
+        ):
+            assert ms._tiktok_online("someone") is True
+        assert len(fake.calls) == 2
+        assert fake.calls[0]["proxies"] is not None
+        assert fake.calls[1]["proxies"] is None
+
+        # Direct failure must still raise a transport error.
+        class _AlwaysFail(_Session):
+            def get(self, *args, **kwargs):
+                self.calls.append(kwargs)
+                raise requests.exceptions.ProxyError("proxy down")
+
+        bad = _AlwaysFail(fail_first=True)
+        raised = False
+        try:
+            with patch("multistream._SESSION", bad), patch.object(
+                ms, "_TIKTOK_PROXIES", {"http": "http://p", "https": "http://p"}
+            ):
+                ms._tiktok_online("someone")
+        except RuntimeError as exc:
+            raised = "TikTok request failed" in str(exc)
+        assert raised
+        assert len(bad.calls) == 2
+    finally:
+        ms.reset_tiktok_backoff_for_tests()
+
+
 def check_youtube_test_alert_uses_past_broadcast() -> None:
     """Offline YouTube test alert uses the newest past broadcast, not a later short."""
     from types import SimpleNamespace

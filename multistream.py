@@ -1366,19 +1366,39 @@ def _tiktok_online(unique_id: str) -> bool:
         pause_label = _tiktok_pause_label
     if paused:
         raise TikTokRateLimited(f"TikTok HTTP {pause_label}")
+    req_kwargs = {
+        "params": {"aid": "1988", "sourceType": "54", "uniqueId": uid},
+        "headers": {"Referer": f"https://www.tiktok.com/@{uid}/live"},
+        "timeout": 12,
+    }
     try:
         resp = _SESSION.get(
             "https://www.tiktok.com/api-live/user/room/",
-            params={"aid": "1988", "sourceType": "54", "uniqueId": uid},
-            headers={"Referer": f"https://www.tiktok.com/@{uid}/live"},
-            timeout=12,
             proxies=_TIKTOK_PROXIES,
+            **req_kwargs,
         )
     except requests.RequestException as exc:
-        # The proxy URL may carry credentials — keep it out of logs/PostHog.
-        raise RuntimeError(
-            f"TikTok request failed ({exc.__class__.__name__})"
-        ) from None
+        if not _TIKTOK_PROXIES:
+            # The proxy URL may carry credentials — keep it out of logs/PostHog.
+            raise RuntimeError(
+                f"TikTok request failed ({exc.__class__.__name__})"
+            ) from None
+        # Proxy down or unreachable: fall back to a direct request from the VPS.
+        logger.warning(
+            "TikTok proxy request failed (%s) for %s — retrying direct",
+            exc.__class__.__name__,
+            uid,
+        )
+        try:
+            resp = _SESSION.get(
+                "https://www.tiktok.com/api-live/user/room/",
+                proxies=None,
+                **req_kwargs,
+            )
+        except requests.RequestException as direct_exc:
+            raise RuntimeError(
+                f"TikTok request failed ({direct_exc.__class__.__name__})"
+            ) from None
     if resp.status_code == 429:
         logger.warning("TikTok status HTTP 429 for %s", uid)
         _tiktok_note_429()
