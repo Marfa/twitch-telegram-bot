@@ -87,6 +87,11 @@ def _require_db() -> Database:
     return _db
 
 
+def _is_dialog_suspended(exc: max_api.MaxApiError) -> bool:
+    """MAX ``error.dialog.suspended`` — recipient stopped/blocked the bot."""
+    return "dialog.suspended" in f"{exc.code or ''} {exc}"
+
+
 def updates_callback_url() -> str:
     from config import MAX_WEBHOOK_URL, PUBLIC_BASE_URL
 
@@ -294,9 +299,14 @@ def handle_updates_post(
         return 400, b"bad json"
     try:
         _process_update(data)
+    except max_api.MaxApiError as exc:
+        if _is_dialog_suspended(exc):
+            logger.info("Max update skipped: dialog suspended")
+        else:
+            logger.exception("Max update handler failed")
     except Exception:
         logger.exception("Max update handler failed")
-        # Still 200 so Max does not retry forever on app bugs.
+    # Still 200 so Max does not retry forever on app bugs.
     return 200, b"ok"
 
 
@@ -351,6 +361,10 @@ def handle_ingest_post(
     try:
         deliver_alert_to_destination(dest, payload)
     except max_api.MaxApiError as exc:
+        if _is_dialog_suspended(exc):
+            # Terminal: recipient stopped the bot — retrying is pointless.
+            logger.info("Max alert dropped: dialog suspended dest=%s", dest.id)
+            return 200, b"ok"
         db.unmark_max_delivery_seen(delivery_id, dest.id)
         logger.warning("Max send failed status=%s", exc.status_code)
         if exc.status_code in (401, 403, 404, 410):

@@ -18,6 +18,7 @@ def run() -> None:
     _check_max_health_probe_defers_autopick()
     _check_crud_and_ingest()
     _check_failed_ingest_retry()
+    _check_dialog_suspended()
     _check_bootstrap_subscribe()
     _check_bootstrap_deferred_startup()
     _check_help_and_commands_payload()
@@ -648,6 +649,81 @@ def _check_failed_ingest_retry() -> None:
                 )
                 assert duplicate_status == 200
                 assert not duplicate.called
+
+
+def _check_dialog_suspended() -> None:
+    """MAX error.dialog.suspended (user stopped the bot) is terminal, not an error."""
+    import max_api
+    import max_bot
+    from outbound_webhook import generate_secret
+
+    suspended = max_api.MaxApiError(
+        "Key: error.dialog.suspended, args: [19472079,]",
+        status_code=403,
+        code="error.dialog.suspended",
+    )
+    assert max_bot._is_dialog_suspended(suspended)
+    assert max_bot._is_dialog_suspended(
+        max_api.MaxApiError("Key: error.dialog.suspended, args: [1,]")
+    )
+    assert not max_bot._is_dialog_suspended(
+        max_api.MaxApiError("unauthorized", status_code=401)
+    )
+
+    with tempfile.TemporaryDirectory() as tmp:
+        db = SqliteDatabase(Path(tmp) / "max_susp.db")
+        max_bot.configure(db)
+        plain = generate_secret()
+        db.create_max_destination(
+            42,
+            kind="dm",
+            public_id="pubSuspended01",
+            webhook_secret=encrypt_secret(plain),
+        )
+        payload = {
+            "schema_version": 1,
+            "delivery_id": "deliv-susp",
+            "text": "hi",
+            "text_format": "plain",
+        }
+        raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        headers = {
+            SIGNATURE_HEADER: sign_body(raw, plain),
+            DELIVERY_ID_HEADER: "deliv-susp",
+        }
+        with patch.object(
+            max_bot,
+            "deliver_alert_to_destination",
+            side_effect=suspended,
+        ):
+            status, _ = max_bot.handle_ingest_post(
+                "pubSuspended01", headers=headers, body=raw
+            )
+        # Terminal: 200 and the delivery stays marked — no webhook retries.
+        assert status == 200
+        assert db.has_max_delivery("deliv-susp")
+
+        secret = "maxupd_" + ("z" * 24)
+        body_u = json.dumps(
+            {
+                "update_type": "bot_started",
+                "user": {"user_id": 99, "username": "bob"},
+                "user_locale": "en",
+            }
+        ).encode("utf-8")
+        with (
+            patch.object(max_bot, "updates_secret", return_value=secret),
+            patch.object(
+                max_bot,
+                "_throttled_send",
+                side_effect=suspended,
+            ),
+        ):
+            st, _ = max_bot.handle_updates_post(
+                headers={"X-Max-Bot-Api-Secret": secret},
+                body=body_u,
+            )
+        assert st == 200
 
 
 def _check_bootstrap_subscribe() -> None:
