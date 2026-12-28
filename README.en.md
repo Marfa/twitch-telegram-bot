@@ -433,7 +433,7 @@ One-shot snapshot / approximate backfill: `python scripts/posthog-stats-snapshot
 | `links.py` | `t.me/c/…/topic` parsing |
 | `health.py` | `/` landing (Dazzle, i18n), `/health` (DB ping + `check_streams` freshness; deploy gate), `/health/c/<name>` (components: db, twitch, telegram, igdb, posthog, groq, bothub, deepl, youtube, itad, gamerpower, twitchdrops, donationalerts, clips_oauth, max, webhook_delivery), `/media/compilations/{token}.mp4` (clip compilation download, 3-day TTL), `/placeholders`, `/privacy`, `/guide`, `/webhook`, `/sitemap.xml`, `/robots.txt`, Twitch OAuth callback, PostHog Issue/Report webhook, Max `/hooks/max/*` |
 
-Twitch Helix poll ~60 s, Statuspage (Twitch, Cursor) ~120 s, Telegram polling; public HTTPS: landing `/`, guide/webhook/privacy/placeholders, OAuth, `/health`, PostHog Issue+Report webhook.
+Twitch Helix poll ~60 s, Statuspage (Twitch, Cursor) ~120 s, Telegram polling; public HTTPS: landing `/`, `/blog/` (Ghost), guide/webhook/privacy/placeholders, OAuth, `/health`, PostHog Issue+Report webhook.
 
 ## License
 

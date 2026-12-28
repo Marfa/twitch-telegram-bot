@@ -55,16 +55,16 @@ Private Telegram chat, Telegram channel or group (with topics), Discord Incoming
 
 ## Articles (Russian)
 
-- [How to create Twitch clips from VODs with AI](https://twitchbot.games/blog/kak-sozdavat-ai-klipy-iz-vod-twitch?lang=ru)
-- [How to track Twitch Follow and Unfollow](https://twitchbot.games/blog/kak-otsledivat-follow-unfollow-twitch?lang=ru)
-- [How to track game discounts by platform and percent](https://twitchbot.games/blog/kak-otsledivat-skidki-na-igry?lang=ru)
-- [Clipjack: vertical GTA VI clips for Shorts and X](https://twitchbot.games/blog/clipjack-gta6-klipy?lang=ru)
-- [How to track game release dates](https://twitchbot.games/blog/kak-otsledivat-vyhod-relizov-igr?lang=ru)
-- [GTA 6 Life companion app](https://twitchbot.games/blog/gta6-life-prilozhenie-kompanon?lang=ru)
-- [How to learn about Twitch Drops through the bot](https://twitchbot.games/blog/kak-uznat-o-twitch-drops-cherez-bota?lang=ru)
-- [How to manage your Twitch schedule through the bot](https://twitchbot.games/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota?lang=ru)
-- [How viewers can get stream alerts only for chosen games](https://twitchbot.games/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah?lang=ru)
-- [How streamers can notify viewers about upcoming streams](https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru)
+- [How to create Twitch clips from VODs with AI](https://twitchbot.games/blog/kak-sozdavat-ai-klipy-iz-vod-twitch/)
+- [How to track Twitch Follow and Unfollow](https://twitchbot.games/blog/kak-otsledivat-follow-unfollow-twitch/)
+- [How to track game discounts by platform and percent](https://twitchbot.games/blog/kak-otsledivat-skidki-na-igry/)
+- [Clipjack: vertical GTA VI clips for Shorts and X](https://twitchbot.games/blog/clipjack-gta6-klipy/)
+- [How to track game release dates](https://twitchbot.games/blog/kak-otsledivat-vyhod-relizov-igr/)
+- [GTA 6 Life companion app](https://twitchbot.games/blog/gta6-life-prilozhenie-kompanon/)
+- [How to learn about Twitch Drops through the bot](https://twitchbot.games/blog/kak-uznat-o-twitch-drops-cherez-bota/)
+- [How to manage your Twitch schedule through the bot](https://twitchbot.games/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota/)
+- [How viewers can get stream alerts only for chosen games](https://twitchbot.games/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah/)
+- [How streamers can notify viewers about upcoming streams](https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah/)
 
 ## Optional
 

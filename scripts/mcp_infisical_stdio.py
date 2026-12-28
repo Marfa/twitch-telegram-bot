@@ -26,6 +26,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# Cursor/Grok MCP PATH is often minimal; Node was installed under ~/.local.
+os.environ["PATH"] = (
+    str(Path.home() / ".local" / "bin")
+    + os.pathsep
+    + os.environ.get("PATH", "")
+)
 ENV_KEYS = (
     "INFISICAL_AUTH_METHOD",
     "INFISICAL_UNIVERSAL_AUTH_CLIENT_ID",

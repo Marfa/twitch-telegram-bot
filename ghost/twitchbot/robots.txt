@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /ghost/
+Disallow: /blog/ghost/
+Disallow: /p/
+Disallow: /r/

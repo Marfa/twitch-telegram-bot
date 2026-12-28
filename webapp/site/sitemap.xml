@@ -79,80 +79,80 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/placeholders"/>
   </url>
   <url>
-    <loc>https://twitchbot.games/blog?lang=ru</loc>
+    <loc>https://twitchbot.games/blog/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog?lang=ru"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/"/>
   </url>
   <url>
-    <loc>https://twitchbot.games/blog/kak-sozdavat-ai-klipy-iz-vod-twitch?lang=ru</loc>
+    <loc>https://twitchbot.games/blog/kak-sozdavat-ai-klipy-iz-vod-twitch/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.55</priority>
-    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-sozdavat-ai-klipy-iz-vod-twitch?lang=ru"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-sozdavat-ai-klipy-iz-vod-twitch?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-sozdavat-ai-klipy-iz-vod-twitch/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-sozdavat-ai-klipy-iz-vod-twitch/"/>
   </url>
   <url>
-    <loc>https://twitchbot.games/blog/kak-otsledivat-follow-unfollow-twitch?lang=ru</loc>
+    <loc>https://twitchbot.games/blog/kak-otsledivat-follow-unfollow-twitch/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.55</priority>
-    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-otsledivat-follow-unfollow-twitch?lang=ru"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-otsledivat-follow-unfollow-twitch?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-otsledivat-follow-unfollow-twitch/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-otsledivat-follow-unfollow-twitch/"/>
   </url>
   <url>
-    <loc>https://twitchbot.games/blog/kak-otsledivat-skidki-na-igry?lang=ru</loc>
+    <loc>https://twitchbot.games/blog/kak-otsledivat-skidki-na-igry/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.55</priority>
-    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-otsledivat-skidki-na-igry?lang=ru"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-otsledivat-skidki-na-igry?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-otsledivat-skidki-na-igry/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-otsledivat-skidki-na-igry/"/>
   </url>
   <url>
-    <loc>https://twitchbot.games/blog/clipjack-gta6-klipy?lang=ru</loc>
+    <loc>https://twitchbot.games/blog/clipjack-gta6-klipy/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.55</priority>
-    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/clipjack-gta6-klipy?lang=ru"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/clipjack-gta6-klipy?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/clipjack-gta6-klipy/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/clipjack-gta6-klipy/"/>
   </url>
   <url>
-    <loc>https://twitchbot.games/blog/kak-otsledivat-vyhod-relizov-igr?lang=ru</loc>
+    <loc>https://twitchbot.games/blog/kak-otsledivat-vyhod-relizov-igr/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.55</priority>
-    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-otsledivat-vyhod-relizov-igr?lang=ru"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-otsledivat-vyhod-relizov-igr?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-otsledivat-vyhod-relizov-igr/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-otsledivat-vyhod-relizov-igr/"/>
   </url>
   <url>
-    <loc>https://twitchbot.games/blog/gta6-life-prilozhenie-kompanon?lang=ru</loc>
+    <loc>https://twitchbot.games/blog/gta6-life-prilozhenie-kompanon/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.55</priority>
-    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/gta6-life-prilozhenie-kompanon?lang=ru"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/gta6-life-prilozhenie-kompanon?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/gta6-life-prilozhenie-kompanon/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/gta6-life-prilozhenie-kompanon/"/>
   </url>
   <url>
-    <loc>https://twitchbot.games/blog/kak-uznat-o-twitch-drops-cherez-bota?lang=ru</loc>
+    <loc>https://twitchbot.games/blog/kak-uznat-o-twitch-drops-cherez-bota/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.55</priority>
-    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-uznat-o-twitch-drops-cherez-bota?lang=ru"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-uznat-o-twitch-drops-cherez-bota?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-uznat-o-twitch-drops-cherez-bota/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-uznat-o-twitch-drops-cherez-bota/"/>
   </url>
   <url>
-    <loc>https://twitchbot.games/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota?lang=ru</loc>
+    <loc>https://twitchbot.games/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.55</priority>
-    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota?lang=ru"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota/"/>
   </url>
   <url>
-    <loc>https://twitchbot.games/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah?lang=ru</loc>
+    <loc>https://twitchbot.games/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.55</priority>
-    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah?lang=ru"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah/"/>
   </url>
   <url>
-    <loc>https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru</loc>
+    <loc>https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.55</priority>
-    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah/"/>
   </url>
 </urlset>

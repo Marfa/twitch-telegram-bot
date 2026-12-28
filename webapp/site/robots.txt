@@ -5,6 +5,8 @@ Disallow: /health/
 Disallow: /oauth/
 Disallow: /hooks/
 Disallow: /app/
+Disallow: /blog/ghost/
 
 Sitemap: https://twitchbot.games/sitemap.xml
+Sitemap: https://twitchbot.games/blog/sitemap.xml
 # LLM context file: https://twitchbot.games/llms.txt

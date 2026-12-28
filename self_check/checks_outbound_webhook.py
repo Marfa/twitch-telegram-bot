@@ -479,33 +479,34 @@ def check_web_site_locale_helpers() -> None:
     sitemap = web_site.sitemap_bytes() or b""
     assert b"/features" in sitemap and b"/pricing" in sitemap
     assert b'hreflang="ru" href="https://twitchbot.games/"' in sitemap
-    assert b"https://twitchbot.games/blog?lang=ru" in sitemap
+    assert b"https://twitchbot.games/blog/</loc>" in sitemap
+    assert b"https://twitchbot.games/blog?lang=ru" not in sitemap
     assert (
-        b"https://twitchbot.games/blog/kak-sozdavat-ai-klipy-iz-vod-twitch?lang=ru"
+        b"https://twitchbot.games/blog/kak-sozdavat-ai-klipy-iz-vod-twitch/</loc>"
         in sitemap
     )
     assert (
-        b"https://twitchbot.games/blog/kak-otsledivat-follow-unfollow-twitch?lang=ru"
+        b"https://twitchbot.games/blog/kak-otsledivat-follow-unfollow-twitch/</loc>"
         in sitemap
     )
     assert (
-        b"https://twitchbot.games/blog/kak-otsledivat-skidki-na-igry?lang=ru"
+        b"https://twitchbot.games/blog/kak-otsledivat-skidki-na-igry/</loc>"
         in sitemap
     )
     assert (
-        b"https://twitchbot.games/blog/kak-uznat-o-twitch-drops-cherez-bota?lang=ru"
+        b"https://twitchbot.games/blog/kak-uznat-o-twitch-drops-cherez-bota/</loc>"
         in sitemap
     )
     assert (
-        b"https://twitchbot.games/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota?lang=ru"
+        b"https://twitchbot.games/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota/</loc>"
         in sitemap
     )
     assert (
-        b"https://twitchbot.games/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah?lang=ru"
+        b"https://twitchbot.games/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah/</loc>"
         in sitemap
     )
     assert (
-        b"https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru"
+        b"https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah/</loc>"
         in sitemap
     )
     assert b"/classic" not in sitemap

@@ -433,7 +433,7 @@ Churn / блоки: `bot_blocked` с `source` (`my_chat_member`, `delivery`, `ha
 | `links.py` | Парсинг `t.me/c/…/тема` |
 | `health.py` | `/` лендинг (Dazzle, i18n), `/health` (DB ping + freshness `check_streams`; для deploy), `/health/c/<name>` (компоненты: db, twitch, telegram, igdb, posthog, groq, bothub, deepl, youtube, itad, gamerpower, twitchdrops, donationalerts, clips_oauth, max, webhook_delivery), `/media/compilations/{token}.mp4` (компиляция клипов, TTL 3 дня), `/placeholders`, `/privacy`, `/guide`, `/webhook`, `/sitemap.xml`, `/robots.txt`, Twitch OAuth callback, PostHog Issue/Report webhook, Max `/hooks/max/*` |
 
-Опрос Twitch Helix ~60 сек, Statuspage (Twitch, Cursor) ~120 сек, Telegram polling; публичный HTTPS: лендинг `/`, guide/webhook/privacy/placeholders, OAuth, `/health`, PostHog Issue+Report webhook.
+Опрос Twitch Helix ~60 сек, Statuspage (Twitch, Cursor) ~120 сек, Telegram polling; публичный HTTPS: лендинг `/`, `/blog/` (Ghost), guide/webhook/privacy/placeholders, OAuth, `/health`, PostHog Issue+Report webhook.
 
 ## Лицензия
 

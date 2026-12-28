@@ -1,0 +1,53 @@
+# Ghost for twitchbot.games/blog + shared MySQL 8 for later themarfa RU/EN Ghosts.
+# Live path on VPS: /opt/ghost-twitchbot (compose + .env). Do not publish 3306.
+# Public cutover done 2026-12-28. SMTP stays Direct until Hostkey opens outbound 465/587.
+
+services:
+  db:
+    image: mysql:8.0.43
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?}
+      MYSQL_DATABASE: ghost_twitchbot
+      MYSQL_USER: ghost
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 768m
+
+  ghost:
+    image: ghost:6.85.1-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:2368:2368"
+    environment:
+      NODE_ENV: production
+      url: ${GHOST_URL:-http://127.0.0.1:2368}
+      admin__url: ${GHOST_ADMIN_URL:-http://127.0.0.1:2368}
+      database__client: mysql
+      database__connection__host: db
+      database__connection__user: ghost
+      database__connection__password: ${MYSQL_PASSWORD:?}
+      database__connection__database: ghost_twitchbot
+      privacy__useUpdateCheck: "false"
+      mail__transport: Direct
+      mail__from: "Twitch X Telegram <noreply@twitchbot.games>"
+      # Keep off until Zoho SMTP works from this VPS; then From must be the Zoho mailbox.
+      security__staffDeviceVerification: "false"
+    volumes:
+      - ghost-content:/var/lib/ghost/content
+    mem_limit: 512m
+
+volumes:
+  mysql-data:
+  ghost-content:

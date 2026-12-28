@@ -1,19 +1,19 @@
 ---
-description: Planned Ghost CMS migration for public marketing/content site
+description: Ghost CMS for /blog on twitchbot.games; landing stays static
 globs: webapp/site/**,webapp/guide/**,deploy/nginx/**,docs/todo-site*.md,.agents/product-marketing.md
 alwaysApply: false
 ---
 
-# Ghost CMS (planned) — blog only
+# Ghost CMS — blog only
 
-**Scope (2026-11-30):** only **`/blog`** moves to **[Ghost](https://ghost.org/)**. The **entire landing** (`/`, features, pricing, …) stays **static** (`webapp/site/`). Guide stays HTML. Comments on posts: **Artalk** (existing VPS). Convert the **current site theme** into a Ghost theme — do not ship stock Casper as the product look. Plan: [`docs/todo-ghost-blog-artalk.md`](../../docs/todo-ghost-blog-artalk.md).
+**Scope:** only **`/blog`** is **[Ghost](https://ghost.org/)** on `https://twitchbot.games/blog/` (admin `/blog/ghost/`). The **entire landing** (`/`, features, pricing, …) stays **static** (`webapp/site/`). Guide stays HTML. Comments on posts: **Artalk** (`https://comments.themarfa.name`). Theme is the converted Stillwater site look — not stock Casper. Plan: [`docs/todo-ghost-blog-artalk.md`](../../docs/todo-ghost-blog-artalk.md).
 
 Bot runtime stays on **https://twitchbot.games** (`PUBLIC_BASE_URL`): `/health`, OAuth, Mini App, EventSub/hooks, media.
 
-## While still on static HTML
+## While landing stays static
 
 - Landing: keep improving as static; no Ghost dependency.
-- Blog drafts: clear headings, portable HTML/Markdown; hub in `web_site.blog_page`; same `/blog` + `/blog/{slug}` after Ghost.
+- Blog posts live in Ghost. Keep `/blog` + `/blog/{slug}` (Ghost adds a trailing slash). Old `?lang=ru` URLs 301.
 - New URL slugs must be Ghost-safe and listed in sitemap from day one (published only).
 - Do not start a parallel Mintlify/docs stack for the public marketing site (Phase B cancelled).
 
