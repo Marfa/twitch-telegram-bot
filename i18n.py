@@ -2735,6 +2735,16 @@ def category_filter_pick_keyboard(
                 InlineKeyboardButton("›", callback_data=f"catfilt:page:{page + 1}")
             )
         rows.append(nav)
+    rows.append(
+        [
+            InlineKeyboardButton(
+                btn("wizard_back", lang), callback_data="catfilt:back"
+            ),
+            InlineKeyboardButton(
+                btn("wizard_cancel", lang), callback_data="catfilt:cancel"
+            ),
+        ]
+    )
     return InlineKeyboardMarkup(rows)
 
 
@@ -4223,9 +4233,8 @@ def image_cover_prompt(
         bullets.append(t("image_ask_line_game", lang, platform=platform_label))
         bullets.append(t("image_ask_line_ai", lang))
     bullets.append(t("image_ask_line_own", lang))
-    bullets.append(
-        t("image_ask_line_edit_end" if has_image else "image_ask_line_next", lang)
-    )
+    if not has_image:
+        bullets.append(t("image_ask_line_next", lang))
     title = t("edit_image_prompt" if has_image else "image_ask", lang)
     return title + "\n\n" + "\n".join(bullets)
 

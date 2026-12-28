@@ -853,6 +853,9 @@ async def _prompt_dest_step(
         )
     else:
         prompt_key = "dest_prompt_final"
+    prompt_text = t(prompt_key, lang)
+    if early:
+        prompt_text = _with_alert_type_intro(context.user_data, lang, prompt_text)
     markup = dest_keyboard(
         lang,
         early=early,
@@ -867,18 +870,18 @@ async def _prompt_dest_step(
     if update.callback_query:
         try:
             await update.callback_query.edit_message_text(
-                t(prompt_key, lang),
+                prompt_text,
                 reply_markup=markup,
             )
         except BadRequest:
             await context.bot.send_message(
                 reply_chat_id(update),
-                t(prompt_key, lang),
+                prompt_text,
                 reply_markup=markup,
             )
     else:
         await update.effective_message.reply_text(
-            t(prompt_key, lang),
+            prompt_text,
             reply_markup=markup,
         )
     _set_wizard_back(context, _wz()["DEST_TYPE"])
@@ -1185,6 +1188,9 @@ async def _wizard_back_before_dest(
 
 async def _go_channel_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str) -> int:
     has_alert_type = bool(context.user_data.get("alert_type"))
+    prompt_text = _with_alert_type_intro(
+        context.user_data, lang, t("new_sub_prompt", lang)
+    )
     pending_team = context.user_data.pop("pending_twitch_team", None)
     pending = context.user_data.pop("pending_twitch_channel", None)
     if pending_team or pending:
@@ -1217,24 +1223,24 @@ async def _go_channel_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE,
             if update.callback_query:
                 await context.bot.send_message(
                     reply_chat_id(update),
-                    t("new_sub_prompt", lang),
+                    prompt_text,
                     reply_markup=_wizard(lang, back=has_alert_type),
                 )
             else:
                 await update.effective_message.reply_text(
-                    t("new_sub_prompt", lang),
+                    prompt_text,
                     reply_markup=_wizard(lang, back=has_alert_type),
                 )
         return state
     if update.callback_query:
         await context.bot.send_message(
             reply_chat_id(update),
-            t("new_sub_prompt", lang),
+            prompt_text,
             reply_markup=_wizard(lang, back=has_alert_type),
         )
     else:
         await update.effective_message.reply_text(
-            t("new_sub_prompt", lang),
+            prompt_text,
             reply_markup=_wizard(lang, back=has_alert_type),
         )
     _set_wizard_back(context, _wz()["CHANNEL"])
@@ -2113,69 +2119,25 @@ def _sync_adv_preview_conflict(context: ContextTypes.DEFAULT_TYPE) -> None:
         context.user_data["adv_want_preview"] = False
 
 
-def _advanced_options_prompt_text(
-    context: ContextTypes.DEFAULT_TYPE, lang: str, user_id: int
-) -> str:
-    import beta as beta_features
-    import custom_buttons as cbtn
-    import donationalerts as da
+_ALERT_TYPE_INTRO_KINDS = ("live", "category", "upcoming", "end")
 
-    alert = context.user_data.get("alert_type")
-    external = _is_external_wizard(context)
-    db: Database = context.application.bot_data["db"]
-    main: list[str] = [t("advanced_options_hint_image", lang)]
-    advanced: list[str] = []
-    main.append(t("advanced_options_hint_strip", lang))
-    advanced.append(t("advanced_options_hint_ignore", lang))
-    if not external:
-        if _show_category_filter_option(context):
-            advanced.append(t("advanced_options_hint_categories", lang))
-    if alert != "upcoming":
-        advanced.append(t("advanced_options_hint_delay", lang))
-    if alert == "live" or not alert:
-        advanced.append(t("advanced_options_hint_repeat", lang))
-        import alert_repeats as alert_reps
 
-        if beta_features.is_enabled(db, user_id, alert_reps.BETA_FEATURE_ID):
-            advanced.append(t("advanced_options_hint_repeats", lang))
-            advanced.append(t("advanced_options_hint_overlap", lang))
-    advanced.append(t("advanced_options_hint_delete", lang))
-    advanced.append(t("advanced_options_hint_pin", lang))
-    if beta_features.is_enabled(db, user_id, cbtn.BETA_FEATURE_ID):
-        advanced.append(t("advanced_options_hint_buttons", lang))
-        advanced.append(t("advanced_options_hint_button_style", lang))
-    if not external:
-        if alert == "upcoming" and beta_features.is_enabled(
-            db, user_id, "live-remind-button"
-        ):
-            main.append(t("advanced_options_hint_live_remind", lang))
-        if alert == "upcoming":
-            main.append(t("advanced_options_hint_schedule_block_repeats", lang))
-            advanced.append(t("advanced_options_hint_schedule_cancel", lang))
-        if alert == "live" or not alert:
-            advanced.append(t("advanced_options_hint_multistream", lang))
-            advanced.append(t("advanced_options_hint_collab", lang))
-        if alert == "end" and beta_features.is_enabled(db, user_id, da.BETA_FEATURE_ID):
-            main.append(t("advanced_options_hint_top_donations", lang))
-    advanced.append(t("advanced_options_hint_streamer_topic", lang))
-    if template_has_link(str(context.user_data.get("message_template") or "")):
-        main.append(t("advanced_options_hint_preview", lang))
-    main.append(t("advanced_options_hint_silent", lang))
-    lines = [
-        t("advanced_options_prompt", lang),
-        "",
-        t("advanced_options_section_main", lang),
-        *main,
-    ]
-    if advanced:
-        lines.extend(
-            [
-                "",
-                t("advanced_options_section_advanced", lang),
-                *advanced,
-            ]
-        )
-    return "\n".join(lines)
+def _alert_type_intro(data: dict, lang: str) -> str:
+    """One-line alert-type description, shown once on the wizard's first step."""
+    if data.get("wizard_edit") or data.get("alert_type_desc_shown"):
+        return ""
+    kind = str(data.get("alert_type") or "")
+    if kind not in _ALERT_TYPE_INTRO_KINDS:
+        return ""
+    return t(f"alert_type_desc_{kind}", lang)
+
+
+def _with_alert_type_intro(data: dict, lang: str, text: str) -> str:
+    intro = _alert_type_intro(data, lang)
+    if not intro:
+        return text
+    data["alert_type_desc_shown"] = True
+    return f"{intro}\n\n{text}"
 
 
 async def _go_advanced_options_prompt(
@@ -2256,7 +2218,7 @@ async def _go_advanced_options_prompt(
     context.user_data.setdefault("advopt_advanced_expanded", False)
     chat_id = reply_chat_id(update)
     user_id = update.effective_user.id
-    text = _advanced_options_prompt_text(context, lang, user_id)
+    text = t("advanced_options_prompt", lang)
     markup = await _advanced_options_markup(context, lang, user_id)
     if update.callback_query:
         await context.bot.send_message(
@@ -4274,6 +4236,7 @@ async def receive_alert_type(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return _wz()["ALERT_TYPE"]
     if kind == "game":
         await retire_setup_card(context.bot, query, context)
+        context.user_data["alert_type_intro"] = "game"
         from handlers.watch import start_what_to_watch
 
         return await start_what_to_watch(update, context)

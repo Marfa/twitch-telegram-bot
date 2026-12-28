@@ -22,6 +22,7 @@ import demo_mode
 import premium as prem
 import request_context
 from bot_helpers import (
+    _edit_step_nav,
     _inline_btn_label,
     _menu,
     _pause_notifications_enabled,
@@ -4029,39 +4030,7 @@ async def receive_edit_category_filter_callback(
         await query.edit_message_text(t("cancelled", lang))
         return ConversationHandler.END
     if data == "catfilt:back":
-        if editing_defaults:
-            from stream_alert_defaults import keep_defaults_editor_state
-            from handlers.stream_defaults import show_defaults_editor
-
-            kept = keep_defaults_editor_state(context.user_data)
-            context.user_data.clear()
-            context.user_data.update(kept)
-            context.user_data["editing_defaults"] = True
-            await retire_setup_card(context.bot, query, context)
-            await show_defaults_editor(update, context)
-            return ConversationHandler.END
-        context.user_data.clear()
-        sub = db.get_subscription(int(sub_id), user_id) if sub_id else None
-        if not sub:
-            await query.edit_message_text(t("sub_not_found", lang))
-            return ConversationHandler.END
-        show_adv = await prem.advanced_mode_on(
-            context.bot, db, user_id, channel=sub.twitch_username
-        )
-        sub_num = _owner_sub_number(db, user_id, int(sub_id))
-        await query.edit_message_text(
-            _edit_menu_text(
-                lang,
-                sub_id=sub_num,
-                username=sub.twitch_username,
-                show_advanced=show_adv,
-            ),
-            reply_markup=_edit_options_for_sub(
-                sub, lang, show_advanced=show_adv, db=db
-            ),
-            parse_mode=ParseMode.HTML,
-        )
-        return ConversationHandler.END
+        return await receive_edit_nav_back(update, context)
     if data == "catfilt:clear":
         context.user_data["category_filter_list"] = []
         context.user_data["category_filter"] = ""
@@ -4149,6 +4118,55 @@ async def receive_edit_category_filter_callback(
             update, context, lang, candidates[idx]
         )
     return _sub_states()["EDIT_CATEGORY_FILTER"]
+
+
+async def receive_edit_nav_back(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    """«Назад» on edit sub-step prompts → subscription edit menu."""
+    query = update.callback_query
+    await query.answer()
+    lang = _user_lang(context, query.from_user.id)
+    db: Database = context.application.bot_data["db"]
+    user_id = query.from_user.id
+    if context.user_data.get("edit_game_cooldown") or context.user_data.get(
+        "edit_game_field"
+    ):
+        # Game/drops/release editors share EDIT_REPEAT — no stream edit menu.
+        return ConversationHandler.END
+    if context.user_data.get("editing_defaults"):
+        from stream_alert_defaults import keep_defaults_editor_state
+        from handlers.stream_defaults import show_defaults_editor
+
+        kept = keep_defaults_editor_state(context.user_data)
+        context.user_data.clear()
+        context.user_data.update(kept)
+        context.user_data["editing_defaults"] = True
+        await retire_setup_card(context.bot, query, context)
+        await show_defaults_editor(update, context)
+        return ConversationHandler.END
+    sub_id = context.user_data.get("edit_sub_id")
+    context.user_data.clear()
+    sub = db.get_subscription(int(sub_id), user_id) if sub_id else None
+    if not sub:
+        await query.edit_message_text(t("sub_not_found", lang))
+        return ConversationHandler.END
+    show_adv = await prem.advanced_mode_on(
+        context.bot, db, user_id, channel=sub.twitch_username
+    )
+    await query.edit_message_text(
+        _edit_menu_text(
+            lang,
+            sub_id=_owner_sub_number(db, user_id, int(sub_id)),
+            username=sub.twitch_username,
+            show_advanced=show_adv,
+        ),
+        reply_markup=_edit_options_for_sub(
+            sub, lang, show_advanced=show_adv, db=db
+        ),
+        parse_mode=ParseMode.HTML,
+    )
+    return ConversationHandler.END
 
 
 async def start_edit_custom_buttons(
@@ -4728,7 +4746,7 @@ async def start_edit_repeat_mute(update: Update, context: ContextTypes.DEFAULT_T
     await context.bot.send_message(
         reply_chat_id(update),
         t("edit_repeat_mute_prompt", lang, sub_id=sub_num, current=current),
-        reply_markup=_wizard(lang, back=False),
+        reply_markup=_edit_step_nav(lang),
     )
     return _sub_states()["EDIT_REPEAT"]
 
@@ -4794,7 +4812,7 @@ async def start_edit_repeats(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await context.bot.send_message(
         reply_chat_id(update),
         t("edit_repeats_prompt", lang, sub_id=sub_num, current=current),
-        reply_markup=_wizard(lang, back=False),
+        reply_markup=_edit_step_nav(lang),
     )
     return _sub_states()["EDIT_REPEATS"]
 

@@ -157,6 +157,7 @@ from bot_helpers import (
     _BROADCAST_SEND_PAUSE,
     _btn_filter,
     _can_use_admin_tools,
+    _edit_step_nav,
     _inline_btn_label,
     _is_admin,
     _is_link_preview_disabled,
@@ -852,6 +853,7 @@ from handlers.subscriptions import (
     sync_twitch_follows,
     receive_edit_category_filter_callback,
     receive_edit_category_filter_text,
+    receive_edit_nav_back,
     receive_edit_ignore_keywords,
     receive_edit_ignore_keywords_skip,
     receive_edit_custom_buttons_callback,
@@ -1822,7 +1824,7 @@ async def start_edit_delay(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     await context.bot.send_message(
         query.from_user.id,
         t("edit_delay_prompt", lang, sub_id=sub_num, current=current),
-        reply_markup=_wizard(lang, back=False),
+        reply_markup=_edit_step_nav(lang),
     )
     return EDIT_DELAY
 
@@ -1907,7 +1909,7 @@ async def start_edit_schedule_reminder(
                 sub_id=0,
                 current=current_label,
             ),
-            reply_markup=_wizard(lang, back=False),
+            reply_markup=_edit_step_nav(lang),
         )
         return EDIT_SCHEDULE_REMINDER
 
@@ -1982,7 +1984,7 @@ async def start_edit_schedule_reminder(
             sub_id=sub_num,
             current=current_label,
         ),
-        reply_markup=_wizard(lang, back=False),
+        reply_markup=_edit_step_nav(lang),
     )
     return EDIT_SCHEDULE_REMINDER
 
@@ -2072,7 +2074,7 @@ async def start_edit_schedule_cancel(
                 placeholders_link=placeholders_link_html(lang),
             ),
             parse_mode=ParseMode.HTML,
-            reply_markup=_wizard(lang, back=False),
+            reply_markup=_edit_step_nav(lang),
         )
         return EDIT_SCHEDULE_CANCEL
 
@@ -2156,7 +2158,7 @@ async def start_edit_schedule_cancel(
             placeholders_link=placeholders_link_html(lang),
         ),
         parse_mode=ParseMode.HTML,
-        reply_markup=_wizard(lang, back=False),
+        reply_markup=_edit_step_nav(lang),
     )
     return EDIT_SCHEDULE_CANCEL
 
@@ -2326,7 +2328,7 @@ async def start_edit_collab(
             placeholders_link=placeholders_link_html(lang),
         ),
         parse_mode=ParseMode.HTML,
-        reply_markup=_wizard(lang, back=False),
+        reply_markup=_edit_step_nav(lang),
     )
     return EDIT_COLLAB
 
@@ -4923,10 +4925,18 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             ],
             EDIT_DELAY: [
                 _wiz_cancel,
+                _wiz_cancel_cb,
+                CallbackQueryHandler(
+                    receive_edit_nav_back, pattern=r"^edit_nav:back$"
+                ),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_edit_delay),
             ],
             EDIT_REPEAT: [
                 _wiz_cancel,
+                _wiz_cancel_cb,
+                CallbackQueryHandler(
+                    receive_edit_nav_back, pattern=r"^edit_nav:back$"
+                ),
                 CallbackQueryHandler(
                     receive_edit_game_tags_callback, pattern=r"^watch_tags:"
                 ),
@@ -4940,6 +4950,10 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             ],
             EDIT_REPEATS: [
                 _wiz_cancel,
+                _wiz_cancel_cb,
+                CallbackQueryHandler(
+                    receive_edit_nav_back, pattern=r"^edit_nav:back$"
+                ),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_edit_repeats),
             ],
             EDIT_OVERLAP: [
@@ -4951,18 +4965,30 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             ],
             EDIT_SCHEDULE_REMINDER: [
                 _wiz_cancel,
+                _wiz_cancel_cb,
+                CallbackQueryHandler(
+                    receive_edit_nav_back, pattern=r"^edit_nav:back$"
+                ),
                 MessageHandler(
                     filters.TEXT & ~filters.COMMAND, receive_edit_schedule_reminder
                 ),
             ],
             EDIT_SCHEDULE_CANCEL: [
                 _wiz_cancel,
+                _wiz_cancel_cb,
+                CallbackQueryHandler(
+                    receive_edit_nav_back, pattern=r"^edit_nav:back$"
+                ),
                 MessageHandler(
                     filters.TEXT & ~filters.COMMAND, receive_edit_schedule_cancel
                 ),
             ],
             EDIT_COLLAB: [
                 _wiz_cancel,
+                _wiz_cancel_cb,
+                CallbackQueryHandler(
+                    receive_edit_nav_back, pattern=r"^edit_nav:back$"
+                ),
                 MessageHandler(
                     filters.TEXT & ~filters.COMMAND, receive_edit_collab
                 ),

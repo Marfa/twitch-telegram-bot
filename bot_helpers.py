@@ -7,7 +7,12 @@ from contextvars import ContextVar
 from datetime import datetime, timezone
 from typing import Literal
 
-from telegram import InlineKeyboardMarkup, ReplyKeyboardMarkup, ReplyKeyboardRemove
+from telegram import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    ReplyKeyboardMarkup,
+    ReplyKeyboardRemove,
+)
 from telegram.constants import ChatMemberStatus, ChatType, ParseMode
 from telegram.error import BadRequest, Forbidden, NetworkError, RetryAfter, TelegramError
 from telegram.ext import ContextTypes, ConversationHandler, filters
@@ -623,6 +628,22 @@ def _menu(lang: str, user_id: int) -> ReplyKeyboardMarkup:
 def _wizard(lang: str, *, back: bool = True) -> InlineKeyboardMarkup:
     """Wizard Cancel/Back as inline — sticky reply keyboard stays main_menu."""
     return wizard_nav_inline(lang, back=back)
+
+
+def _edit_step_nav(lang: str) -> InlineKeyboardMarkup:
+    """Edit sub-step nav: Back → subscription edit menu, Cancel → exit."""
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    btn("wizard_back", lang), callback_data="edit_nav:back"
+                ),
+                InlineKeyboardButton(
+                    btn("wizard_cancel", lang), callback_data="wizard_nav:cancel"
+                ),
+            ]
+        ]
+    )
 
 
 def _coerce_main_reply_keyboard(

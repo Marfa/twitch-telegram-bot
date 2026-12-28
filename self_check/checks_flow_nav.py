@@ -6501,6 +6501,86 @@ async def _scenario_wizard_repeats_overlap(db) -> None:
     cap.assert_turn("wizard_repeats_minutes_saved")
 
 
+async def _scenario_wizard_type_and_extras_copy(db) -> None:
+    """§2.1/§2.5 — type picker is intro-only; type desc lands once on the first
+    wizard step; Extras shows the generic advanced-settings text, no hints."""
+    from handlers.wizard import (
+        _go_advanced_options_prompt,
+        _go_alert_type_prompt,
+        receive_alert_type,
+        receive_dest_type,
+        _wz,
+    )
+    from i18n import t
+
+    def _last_text(mock) -> str:
+        call = mock.await_args
+        assert call is not None
+        args, kwargs = call.args, call.kwargs
+        return str(args[0] if args else kwargs.get("text") or "")
+
+    twitch = MagicMock()
+    twitch.parse_username.return_value = "streamer"
+    twitch.get_user.return_value = {"id": "100", "login": "streamer", "display_name": "S"}
+    twitch.is_twitch_url.return_value = False
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    application, bot = _app(db, twitch=twitch)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("new", "ru"), cap)
+    ctx = _ctx(application)
+    await _go_alert_type_prompt(update, ctx, "ru")
+    type_text = _last_text(update.effective_message.reply_text)
+    assert type_text == t("alert_type_prompt", "ru"), type_text
+    assert "Выберите какой тип оповещения настроить." in type_text
+    assert t("alert_type_desc_live", "ru") not in type_text
+    cap.assert_turn("wizard_alert_type_intro_only")
+
+    update, query = _cb_update(_FREE_UID, "alert_type:live", cap)
+    cap.wrap(bot)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        await receive_alert_type(update, ctx)
+    first_step = _last_text(query.edit_message_text)
+    assert t("alert_type_desc_live", "ru") in first_step, first_step
+    assert ctx.user_data.get("alert_type_desc_shown") is True
+    cap.note_pulse()
+    cap.assert_turn("wizard_alert_type_desc_on_first_step")
+
+    update, _query = _cb_update(_FREE_UID, "dest:skip", cap)
+    cap.wrap(bot)
+    await receive_dest_type(update, ctx)
+    next_text = cap.texts[-1] if cap.texts else ""
+    assert t("alert_type_desc_live", "ru") not in next_text, next_text
+    cap.note_pulse()
+    cap.assert_turn("wizard_alert_type_desc_shown_once")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await bot.send_message(_FREE_UID, "·", reply_markup=wizard_menu("ru"))
+    update = _msg_update(_FREE_UID, "x", cap)
+    ctx = _ctx(application)
+    ctx.user_data.update(
+        {
+            "message_template": "hi https://twitch.tv/x",
+            "alert_type": "live",
+            "twitch_username": "streamer",
+        }
+    )
+    with patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
+    ), patch("beta.is_enabled", return_value=True):
+        state = await _go_advanced_options_prompt(update, ctx, "ru")
+    assert state == _wz()["ADVANCED_OPTIONS"]
+    extras_text = _last_text(update.effective_message.reply_text)
+    assert extras_text == t("advanced_options_prompt", "ru"), extras_text
+    assert "Продвинутые настройки предлагают" in extras_text
+    assert "•" not in extras_text
+    cap.assert_turn("wizard_extras_generic_copy")
+
+
 async def _scenario_wizard_collab_notify_mode(db) -> None:
     """§2 Extras — collab template → notify mode screen (exclusive checkboxes)."""
     from handlers.wizard import (
@@ -10931,6 +11011,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_extras_checkboxes(db)
         await _scenario_wizard_save_draft(db)
         await _scenario_wizard_repeats_overlap(db)
+        await _scenario_wizard_type_and_extras_copy(db)
         await _scenario_wizard_collab_notify_mode(db)
         await _scenario_wizard_top_donations(db)
         await _scenario_wizard_button_style(db)

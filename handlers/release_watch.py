@@ -327,7 +327,10 @@ async def start_release_wizard(
     chat_id = reply_chat_id(update)
     context.user_data.clear()
     context.user_data["alert_type"] = "release"
-    prompt = t("release_game_prompt", lang)
+    prompt = (
+        f"{t('alert_type_desc_release', lang)}\n\n"
+        f"{t('release_game_prompt', lang)}"
+    )
     markup = InlineKeyboardMarkup(
         [
             [

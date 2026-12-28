@@ -788,11 +788,15 @@ async def _start_watch_wizard(
 async def _go_watch_mode_prompt(
     update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
 ) -> int:
+    intro_kind = context.user_data.pop("alert_type_intro", None)
+    prompt_text = t("watch_mode_prompt", lang)
+    if intro_kind:
+        prompt_text = f"{t(f'alert_type_desc_{intro_kind}', lang)}\n\n{prompt_text}"
     msg = update.effective_message
     if update.callback_query and update.callback_query.message:
         try:
             await update.callback_query.edit_message_text(
-                t("watch_mode_prompt", lang),
+                prompt_text,
                 reply_markup=watch_mode_keyboard(lang),
             )
             _set_wizard_back(context, _ws()["WATCH_PICK"])
@@ -800,7 +804,7 @@ async def _go_watch_mode_prompt(
         except BadRequest:
             pass
     await msg.reply_text(
-        t("watch_mode_prompt", lang),
+        prompt_text,
         reply_markup=watch_mode_keyboard(lang),
     )
     _set_wizard_back(context, _ws()["WATCH_PICK"])
@@ -1051,7 +1055,10 @@ async def start_what_to_watch(
     user_id = update.effective_user.id
     db: Database = context.application.bot_data["db"]
     lang = _user_lang(context, user_id)
+    alert_type_intro = context.user_data.pop("alert_type_intro", None)
     context.user_data.clear()
+    if alert_type_intro:
+        context.user_data["alert_type_intro"] = alert_type_intro
     _set_watch_lucky_mode(context, user_id, enabled=False)
     _set_watch_recommended_mode(context, user_id, enabled=False)
     analytics.capture(

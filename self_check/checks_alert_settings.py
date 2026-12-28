@@ -263,7 +263,6 @@ def check_button_style_options() -> None:
     assert not any("silent" in c for c in dest_cbs), dest_cbs
     for loc in SUPPORTED_LOCALES:
         assert t("advanced_options_silent", loc)
-        assert t("advanced_options_hint_silent", loc)
     from db.models import Subscription
 
     draft = Subscription(
@@ -404,7 +403,6 @@ def check_button_style_options() -> None:
         assert t("button_style_primary", loc)
         assert t("button_style_success", loc)
         assert t("button_style_danger", loc)
-        assert t("advanced_options_hint_button_style", loc)
         assert t("edit_button_style", loc, style="x")
         assert t("sub_list_button_style", loc, style="x")
 

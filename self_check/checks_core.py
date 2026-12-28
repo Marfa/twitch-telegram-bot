@@ -2893,7 +2893,7 @@ def check_core() -> None:
     assert "guest_two" in collab_txt
     assert "twitch.tv/guest_two" in collab_txt
     assert "Стримлю вместе" not in i18n_t("collab_oauth_prompt", "ru")
-    assert "отдельный шаблон" in i18n_t("advanced_options_hint_collab", "ru")
+    assert "отдельно" in i18n_t("collab_template_prompt", "ru", placeholders_link="x")
     assert "{guest_login}" in i18n_t("placeholders_page_body", "ru")
     assert i18n_t("collab_template_prompt", "ru", placeholders_link="x")
     assert i18n_t("edit_collab_prompt", "ru", sub_id=1, current="x", placeholders_link="x")
@@ -5334,7 +5334,6 @@ def check_core() -> None:
         assert tr("image_ask_line_ai", loc)
         assert tr("image_ask_line_own", loc)
         assert tr("image_ask_line_next", loc)
-        assert tr("image_ask_line_edit_end", loc)
         assert tr("platform_twitch", loc)
         assert tr("image_add", loc)
         assert tr("image_stream_preview", loc)
@@ -5557,8 +5556,8 @@ def check_core() -> None:
         if loc == "es":
             assert "x está en directo con Just Chatting. Transmisión de prueba" in found
         assert tr("advanced_options_strip", loc)
-        assert "Очистка названия" in tr("advanced_options_hint_strip", "ru")
-        assert "Clean title" in tr("advanced_options_hint_strip", "en")
+        assert "Очистка" in tr("advanced_options_strip", "ru")
+        assert "Clean title" in tr("advanced_options_strip", "en")
         edit_tpl = tr(
             "edit_template_prompt",
             loc,

@@ -49,7 +49,7 @@ def check_top_donations() -> None:
 
     for loc in SUPPORTED_LOCALES:
         assert t("advanced_options_top_donations", loc)
-        assert t("advanced_options_hint_top_donations", loc)
+        assert "DonationAlerts" in t("top_donations_template_prompt", loc)
         assert t("sub_list_top_donations_yes", loc)
         assert t("top_donations_template_prompt", loc)
         assert t("top_donations_oauth_prompt", loc)

@@ -1217,7 +1217,7 @@ def check_handlers() -> None:
         assert tr("premium_feat_schedule_cancel", "ru")
         assert tr("premium_feat_custom_buttons", "ru")
         assert tr("advanced_options_buttons", "ru")
-        assert "⭐" in tr("advanced_options_hint_buttons", "ru")
+        assert "⭐" in tr("advanced_options_buttons", "ru")
         from types import SimpleNamespace
 
         from custom_buttons import (
@@ -1346,7 +1346,7 @@ def check_handlers() -> None:
         assert packed == [[0, 1], [2, 3], [4]]
         assert chunk_buttons([1], per_row=2) == [[1]]
         assert tr("premium_feat_alert_history", "ru")
-        assert "⭐" in tr("advanced_options_hint_ignore", "ru")
+        assert "⭐" in tr("advanced_options_ignore", "ru")
         assert tr("advanced_options_premium_only", "ru")
         # Editor shared labels match Extras (same i18n keys).
         from i18n import edit_options_keyboard
@@ -1422,10 +1422,7 @@ def check_handlers() -> None:
             tr("advanced_options_delay", "ru") in text for text in upcoming_labels
         )
         assert tr("advanced_options_preview", "ru")
-        assert tr("advanced_options_hint_preview", "ru")
-        assert tr("advanced_options_hint_live_remind", "ru")
-        assert tr("advanced_options_hint_schedule_block_repeats", "ru")
-        assert tr("advanced_options_hint_schedule_cancel", "ru")
+        assert tr("link_preview_prompt", "ru")
         assert tr("sub_list_schedule_block_repeats_yes", "ru")
         assert tr("alert_live_remind_button", "ru")
         assert tr("schedule_cancel_template_prompt", "ru", placeholders_link="x")
