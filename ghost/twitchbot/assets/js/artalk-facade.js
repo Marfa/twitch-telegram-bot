@@ -3,7 +3,18 @@
     if (!section) return;
 
     var opened = false;
-    var server = (section.getAttribute("data-artalk-server") || "https://comments.themarfa.name").replace(/\/$/, "");
+    var ARTALK_ORIGIN = "https://comments.themarfa.name";
+
+    function artalkOrigin(raw) {
+        try {
+            if (new URL(String(raw || ARTALK_ORIGIN)).origin === ARTALK_ORIGIN) {
+                return ARTALK_ORIGIN;
+            }
+        } catch (e) {}
+        return ARTALK_ORIGIN;
+    }
+
+    var server = artalkOrigin(section.getAttribute("data-artalk-server"));
     var site = section.getAttribute("data-artalk-site") || "Twitch X Telegram";
     var pageKey = section.getAttribute("data-page-key") || window.location.href;
     var pageTitle = section.getAttribute("data-page-title") || document.title;
