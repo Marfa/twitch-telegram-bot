@@ -105,10 +105,9 @@
 
 ---
 
-## Фаза D — SEO rules + Ghost blog (запланировано)
+## Фаза D — SEO rules + Ghost blog
 
-**Статус: 📋 правила в репо; решения по scope зафиксированы; Ghost ещё не внедрён.**  
-**План реализации:** [`todo-ghost-blog-artalk.md`](todo-ghost-blog-artalk.md)
+**Статус: ✅ `/blog` на Ghost; лендинг/guide в Twichxtelegramghost.**
 
 | Решение | Значение |
 |---------|----------|
@@ -123,10 +122,9 @@
 | Ghost migration gates | [`.cursor/rules/ghost-cms.mdc`](../.cursor/rules/ghost-cms.mdc) |
 | Product marketing context | [`.agents/product-marketing.md`](../.agents/product-marketing.md) |
 | Skills index | [`.agents/README.md`](../.agents/README.md) |
-| Ghost blog + Artalk todo | [`todo-ghost-blog-artalk.md`](todo-ghost-blog-artalk.md) |
 
 Upstream: [seo-landing](https://github.com/aleksandr-alhoff/seo-landing), [marketingskills](https://github.com/coreyhaines31/marketingskills) (выборка).  
-Ghost только **`/blog`**; лендинг/guide/runtime без Ghost. Хаб `/blog` **скрыт в проде** до запуска; посты — в sitemap только после публикации.
+Ghost только **`/blog`**; лендинг/guide/runtime без Ghost. Хаб `/blog` в проде; в sitemap только опубликованные посты.
 
 ---
 

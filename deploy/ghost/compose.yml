@@ -1,6 +1,6 @@
 # Ghost for twitchbot.games/blog + shared MySQL 8 for later themarfa RU/EN Ghosts.
 # Live path on VPS: /opt/ghost-twitchbot (compose + .env). Do not publish 3306.
-# Public cutover done 2026-12-28. SMTP stays Direct until Hostkey opens outbound 465/587.
+# Public cutover done 2026-12-28. SMTP via Zoho (smtp.zoho.com:465) after Hostkey opened 465/587.
 
 services:
   db:
@@ -40,10 +40,14 @@ services:
       database__connection__password: ${MYSQL_PASSWORD:?}
       database__connection__database: ghost_twitchbot
       privacy__useUpdateCheck: "false"
-      mail__transport: Direct
-      mail__from: "Twitch X Telegram <noreply@twitchbot.games>"
-      # Keep off until Zoho SMTP works from this VPS; then From must be the Zoho mailbox.
-      security__staffDeviceVerification: "false"
+      mail__transport: SMTP
+      mail__from: "Twitch X Telegram <${MAIL_USER:-biz@themarfa.name}>"
+      mail__options__host: ${MAIL_HOST:-smtp.zoho.com}
+      mail__options__port: "465"
+      mail__options__secure: "true"
+      mail__options__auth__user: ${MAIL_USER:-biz@themarfa.name}
+      mail__options__auth__pass: ${MAIL_PASS:?}
+      security__staffDeviceVerification: "true"
     volumes:
       - ghost-content:/var/lib/ghost/content
     mem_limit: 512m

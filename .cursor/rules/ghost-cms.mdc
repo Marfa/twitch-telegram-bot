@@ -6,7 +6,7 @@ alwaysApply: false
 
 # Ghost CMS — blog only
 
-**Scope:** only **`/blog`** is **[Ghost](https://ghost.org/)** on `https://twitchbot.games/blog/` (admin `/blog/ghost/`). The **entire landing** (`/`, features, pricing, …) stays **static** in https://github.com/Marfa/Twichxtelegramghost. Guide stays HTML in that repo. Comments on posts: **Artalk** (`https://comments.themarfa.name`). Theme is the converted Stillwater site look — not stock Casper. Plan: [`docs/todo-ghost-blog-artalk.md`](../../docs/todo-ghost-blog-artalk.md).
+**Scope:** only **`/blog`** is **[Ghost](https://ghost.org/)** on `https://twitchbot.games/blog/` (admin `/blog/ghost/`). The **entire landing** (`/`, features, pricing, …) stays **static** in https://github.com/Marfa/Twichxtelegramghost. Guide stays HTML in that repo. Comments on posts: **Artalk** (`https://comments.themarfa.name`). Theme is the converted Stillwater site look — not stock Casper.
 
 Bot runtime stays on **https://twitchbot.games** (`PUBLIC_BASE_URL`): `/health`, OAuth, Mini App, EventSub/hooks, media.
 
