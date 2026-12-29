@@ -177,6 +177,11 @@ async def request_manual_alert_text(
         logger.warning(
             "Cannot ask %s for a manual alert template: %s", sub.owner_id, exc
         )
+        if isinstance(exc, Forbidden):
+            from handlers.delivery import _is_user_blocked_error, apply_user_blocked
+
+            if _is_user_blocked_error(exc):
+                apply_user_blocked(db, sub.owner_id, source="manual_alert_prompt")
         return False
     return True
 

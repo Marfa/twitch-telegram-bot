@@ -2389,6 +2389,17 @@ async def _smoke_delivery_and_helpers(db) -> None:
     no_snap_text = await _manual_end_reply("no snapshot end")
     assert ": 0" not in no_snap_text, no_snap_text
 
+    # Blocked owner: the template prompt marks the user blocked, not just warns.
+    bot.send_message.side_effect = Forbidden(
+        "Forbidden: bot was blocked by the user"
+    )
+    await request_manual_alert_text(
+        bot, db, end_sub, "end", force=True, event_key="end_sid_3"
+    )
+    assert db.is_bot_blocked(man_uid) is True
+    bot.send_message.side_effect = None
+    clear_user_blocked(db, man_uid)
+
 
 async def _smoke_group_chat_replies(db) -> None:
     from bot import cancel
