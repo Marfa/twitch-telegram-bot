@@ -3497,7 +3497,6 @@ def alert_type_keyboard(
     show_drops: bool = False,
     show_release: bool = True,
     show_giveaways: bool = False,
-    show_faceit: bool = False,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = [
         [
@@ -3537,15 +3536,6 @@ def alert_type_keyboard(
                 InlineKeyboardButton(
                     t("alert_type_drops", lang),
                     callback_data="alert_type:drops",
-                )
-            ]
-        )
-    if show_faceit:
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    t("alert_type_faceit", lang),
-                    callback_data="alert_type:faceit",
                 )
             ]
         )
@@ -4939,8 +4929,6 @@ def edit_options_keyboard(
     for_defaults_editor: bool = False,
     show_apply_defaults: bool = True,
     show_test_alert: bool = False,
-    show_faceit: bool = False,
-    faceit_linked: bool = False,
 ) -> InlineKeyboardMarkup:
     # Shared block order: alert_settings.ALERT_SETTING_ORDER. Edit-only around it:
     # template, image_del, schedule, dest, type/copy.
@@ -4956,7 +4944,6 @@ def edit_options_keyboard(
             "copy",
             "copy_change",
             "test_alert",
-            "faceit",
         )
     )
 
@@ -5154,11 +5141,6 @@ def edit_options_keyboard(
                     callback_data=f"edit_f:{sub_id}:apply_defaults",
                 )
             ]
-        )
-    if show_faceit and not for_defaults_editor:
-        faceit_mark = "✅ " if faceit_linked else ""
-        rows.append(
-            [_btn(faceit_mark + t("edit_faceit", lang), "faceit")]
         )
     rows.append(
         [InlineKeyboardButton(t("edit_dest", lang), callback_data=f"edit_f:{sub_id}:dest")]

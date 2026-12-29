@@ -30,7 +30,6 @@ TOPIC_KEYS: tuple[str, ...] = (
     "game",
     "release",
     "giveaway_watch",
-    "faceit_match",
 )
 
 # Max concurrent enabled per-streamer DM topics (product cap).
@@ -70,7 +69,6 @@ _TOPIC_ICON_COLOR: dict[str, int] = {
     "game": 0xFB6F5F,
     "release": 0xFFD67E,
     "giveaway_watch": 0xFF93B2,
-    "faceit_match": 0xFB6F5F,
 }
 
 # First emoji found in getForumTopicIconStickers wins per topic key.
@@ -83,7 +81,6 @@ _TOPIC_ICON_EMOJI: dict[str, tuple[str, ...]] = {
     "game": ("🔎", "💡", "🎲"),
     "release": ("📰", "📚", "🆕"),
     "giveaway_watch": ("🎉", "🏆", "🎟"),
-    "faceit_match": ("⚔️", "🎯", "🏆"),
 }
 
 _bot_settings_ok: bool | None = None

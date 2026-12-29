@@ -317,7 +317,6 @@ _SETUP_ENTRY_CALLBACKS = frozenset(
         "start_edit_category_filter",
         "start_edit_custom_buttons",
         "start_edit_multistream",
-        "start_edit_faceit",
         "start_edit_dest",
         "start_edit_delay",
         "start_edit_schedule_reminder",
@@ -330,7 +329,6 @@ _SETUP_ENTRY_CALLBACKS = frozenset(
         "start_edit_release_days",
         "start_edit_release_platforms",
         "start_giveaway_watch_wizard",
-        "start_faceit_streamer_wizard",
         "start_edit_giveaway_watch_platforms",
         "start_edit_giveaway_watch_discount",
     }

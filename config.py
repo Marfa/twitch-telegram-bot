@@ -230,16 +230,6 @@ YOUTUBE_SEARCH_CALLS_PER_DAY = int(os.getenv("YOUTUBE_SEARCH_CALLS_PER_DAY", "90
 # Shared daily units for channels/playlistItems/videos. Default leaves margin
 # under the usual 10,000-unit project quota.
 YOUTUBE_DATA_UNITS_PER_DAY = int(os.getenv("YOUTUBE_DATA_UNITS_PER_DAY", "9000"))
-# Optional: FACEIT Data API server key (App Studio → API Keys).
-# https://developers.faceit.com/start/intro
-FACEIT_API_KEY = os.getenv("FACEIT_API_KEY", "").strip()
-# Hard kill switch — ship dark until App Studio key + launch. Env override for local tests.
-FACEIT_FEATURE_ENABLED = os.getenv("FACEIT_FEATURE_ENABLED", "0").strip().lower() in (
-    "1",
-    "true",
-    "yes",
-    "on",
-)
 # Optional: KnockAds in-bot ads (private chats). Empty key = off.
 # https://knockads.com/ — Authorization Bearer only; never send TELEGRAM_BOT_TOKEN.
 KNOCKADS_API_KEY = os.getenv("KNOCKADS_API_KEY", "").strip()

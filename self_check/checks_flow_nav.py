@@ -5294,6 +5294,67 @@ async def _scenario_wizard_alert_type_other(db) -> None:
     assert markup_has_escape_hatch(alert_type_keyboard("ru", show_drops=True))
 
 
+async def _scenario_wizard_alert_type_picker(db) -> None:
+    """§2.1 type picker — Cancel on the keyboard; FACEIT is not a type."""
+    from handlers.wizard import _go_alert_type_prompt, receive_new_sub_other
+
+    def _callbacks(markups: list) -> list[str]:
+        return [
+            b.callback_data or ""
+            for m in markups
+            if getattr(m, "inline_keyboard", None)
+            for row in m.inline_keyboard
+            for b in row
+        ]
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("new", "ru"), cap)
+    ctx = _ctx(application)
+    await _go_alert_type_prompt(update, ctx, "ru")
+    cbs = _callbacks(cap.markups)
+    assert "alert_type:live" in cbs
+    assert "alert_type:cancel" in cbs
+    assert "alert_type:faceit" not in cbs
+    assert not any(cb.startswith("fc:") for cb in cbs)
+    picker = next(
+        m
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        and any(
+            (b.callback_data or "") == "alert_type:live"
+            for row in m.inline_keyboard
+            for b in row
+        )
+    )
+    assert markup_has_escape_hatch(picker)
+    cap.assert_turn("wizard_alert_type_picker")
+    for loc in SUPPORTED_LOCALES:
+        kb = alert_type_keyboard(
+            loc, show_drops=True, show_release=True, show_giveaways=True
+        )
+        loc_cbs = [
+            b.callback_data or ""
+            for row in kb.inline_keyboard
+            for b in row
+        ]
+        assert "alert_type:faceit" not in loc_cbs
+        assert markup_has_escape_hatch(kb)
+
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update, query = _cb_update(_FREE_UID, "new_sub_other:back", cap)
+    update.effective_message = query.message
+    await receive_new_sub_other(update, ctx)
+    back_cbs = _callbacks(cap.markups)
+    assert "alert_type:live" in back_cbs
+    assert "alert_type:faceit" not in back_cbs
+    cap.assert_turn("wizard_alert_type_picker_back")
+
+
 async def _scenario_wizard_ai_subscription(db) -> None:
     """§2.1c Create with AI — prompt / reject / need login / clips / confirm keep Cancel·Back."""
     from ai_subscription_intent import IntentNeedLogin, IntentReject, SubscriptionIntent
@@ -11001,6 +11062,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_steam_library_import(db)
         await _scenario_subscriptions_list_steam_sync(db)
         await _scenario_wizard_alert_type_other(db)
+        await _scenario_wizard_alert_type_picker(db)
         await _scenario_wizard_ai_subscription(db)
         await _scenario_menu_fullwidth_button_rows(db)
 

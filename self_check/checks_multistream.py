@@ -765,7 +765,6 @@ def check_youtube_test_alert_uses_past_broadcast() -> None:
         multistream_channels="",
         owner_id=1,
         strip_name_mentions=False,
-        faceit_player_id="",
     )
     with patch.object(sp, "external_channel_card", return_value={}):
         text = _render_sub_template(

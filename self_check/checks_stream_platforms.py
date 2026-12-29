@@ -353,7 +353,6 @@ def check_kick_vk_test_alert_payloads() -> None:
         multistream_channels="",
         owner_id=1,
         strip_name_mentions=False,
-        faceit_player_id="",
     )
     text = _render_sub_template(
         sub,
@@ -374,7 +373,6 @@ def check_kick_vk_test_alert_payloads() -> None:
         multistream_channels="",
         owner_id=1,
         strip_name_mentions=False,
-        faceit_player_id="",
     )
     kick_text = _render_sub_template(
         kick_sub,
@@ -552,7 +550,6 @@ def check_external_channel_card_placeholders() -> None:
         multistream_channels="",
         owner_id=1,
         strip_name_mentions=False,
-        faceit_player_id="",
     )
     stream = {
         "user_name": "samuraikovlive",

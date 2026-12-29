@@ -2009,15 +2009,12 @@ async def expire_unentitled_alerts(bot: Bot, db: Database) -> int:
 def is_live_only_alert(sub: Any) -> bool:
     """True if alert is live-start only (free-tier type)."""
     from db.models import (
-        is_faceit_match_sub,
         is_giveaway_watch_sub,
         is_release_watch_sub,
     )
 
     if is_release_watch_sub(sub) or is_giveaway_watch_sub(sub):
         return True
-    if is_faceit_match_sub(sub):
-        return False
     return bool(
         getattr(sub, "notify_on_live", True)
         and not getattr(sub, "notify_on_end", False)

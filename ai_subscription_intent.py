@@ -98,11 +98,11 @@ Rules:
 - Custom cover / avatar / banner art: do not invent image files. Do not put "image" in advanced_requested for a user-uploaded cover.
 - advanced_requested: list any premium/advanced options the user explicitly asked for (delay, ignore keywords, custom buttons, pin, delete previous, etc.). Empty list if none.
 - Clips, highlights, нарезки, «клипы», «интересные моменты»: {"ok":false,"reason":"ai_clips"}
-- If the user asks about anything else (chat, jokes, help, coding, schedule publish, FACEIT, Drops, game watch, releases, giveaways, general Q&A), or the text is not a subscription request:
+- If the user asks about anything else (chat, jokes, help, coding, schedule publish, Drops, game watch, releases, giveaways, general Q&A), or the text is not a subscription request:
   {"ok":false,"reason":"not_subscription"}
 - If it seems like a subscription but the request is ambiguous for a reason other than a missing login:
   {"ok":false,"reason":"unclear"}
-- If they want unsupported alert kinds (Drops, FACEIT, game watch, releases, giveaways):
+- If they want unsupported alert kinds (Drops, game watch, releases, giveaways):
   {"ok":false,"reason":"unsupported"}
 Never invent a channel login that is not present or clearly implied in the user text.
 Never output assistant chatter."""

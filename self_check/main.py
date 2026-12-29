@@ -381,9 +381,6 @@ def main() -> None:
     from .checks_giveaways import run as check_giveaways
 
     check_giveaways()
-    from .checks_faceit import run as check_faceit
-
-    check_faceit()
     from .checks_knockads import run as check_knockads
 
     check_knockads()
