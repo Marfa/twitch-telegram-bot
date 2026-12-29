@@ -80,6 +80,15 @@ def _check_release_pick_disambiguates() -> None:
     assert normalize_search_query("Worms: Galactic Tactics") == (
         "worms galactic tactics"
     )
+    from search_normalize import helix_search_queries, pick_twitch_category
+
+    assert helix_search_queries("L.A.I.R") == ["L.A.I.R", "l a i r"]
+    lair_hits = [
+        {"id": "1535225577", "name": "The Last of Us Part II Remastered"},
+        {"id": "8610", "name": "L.A.I.R"},
+    ]
+    lair_pick = pick_twitch_category(lair_hits, "L.A.I.R")
+    assert lair_pick == {"id": "8610", "name": "L.A.I.R"}
     games = [
         {"id": 1, "name": "The CUBE"},
         {"id": 2, "name": "The CUBE"},
@@ -216,6 +225,41 @@ def _check_igdb_edition_twitch_parent_and_title_base() -> None:
         assert any(
             "nier" in c and "automata" in c and "3c3c" not in c for c in folded
         )
+
+
+def _check_helix_search_keeps_dotted_title() -> None:
+    """L.A.I.R must hit Helix as typed; folded 'l a i r' is only a fallback."""
+    from unittest.mock import MagicMock
+
+    from twitch import TwitchClient
+
+    client = TwitchClient()
+    client._headers = lambda: {}  # type: ignore[method-assign]
+    seen: list[str] = []
+
+    def _get(url, **kwargs):
+        params = kwargs.get("params") or {}
+        seen.append(str(params.get("query") or ""))
+        resp = MagicMock()
+        resp.raise_for_status = lambda: None
+        q = str(params.get("query") or "")
+        if q == "L.A.I.R":
+            resp.json.return_value = {"data": [{"id": "8610", "name": "L.A.I.R"}]}
+        else:
+            resp.json.return_value = {
+                "data": [
+                    {
+                        "id": "1535225577",
+                        "name": "The Last of Us Part II Remastered",
+                    }
+                ]
+            }
+        return resp
+
+    client._session.get = _get  # type: ignore[method-assign]
+    hits = client.search_categories("L.A.I.R")
+    assert seen == ["L.A.I.R"]
+    assert hits == [{"id": "8610", "name": "L.A.I.R"}]
 
 
 def _check_release_search_live_fallback() -> None:
@@ -1096,6 +1140,7 @@ def run() -> None:
     _check_release_pick_pagination()
     _check_release_search_punct()
     _check_igdb_edition_twitch_parent_and_title_base()
+    _check_helix_search_keeps_dotted_title()
     _check_release_search_live_fallback()
     _check_release_dates_live_fallback()
     _check_release_search_control_prefix()

@@ -2252,9 +2252,12 @@ async def _complete_schedule_publish(
             category_id = ""
             if game_text:
                 try:
-                    cats = twitch.search_categories(game_text)
-                    if cats:
-                        category_id = cats[0]["id"]
+                    from search_normalize import pick_twitch_category
+
+                    cats = twitch.search_categories(game_text, first=10)
+                    pick = pick_twitch_category(cats, game_text)
+                    if pick:
+                        category_id = pick["id"]
                 except Exception:
                     pass
             return start_iso, title, category_id

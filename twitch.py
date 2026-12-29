@@ -2387,36 +2387,39 @@ class TwitchClient:
         ``first`` is the total cap (Helix page size ≤100). ``max_pages`` allows
         cursor pagination when the caller wants more than one page.
         """
-        from search_normalize import normalize_search_query
+        from search_normalize import helix_search_queries
 
-        q = normalize_search_query(query) or (query or "").strip()
-        if not q:
+        queries = helix_search_queries(query)
+        if not queries:
             return []
         want = max(1, min(100, int(first)))
         pages = max(1, min(5, int(max_pages)))
-        out: list[dict[str, Any]] = []
-        cursor: str | None = None
-        for _ in range(pages):
-            page_size = min(100, want - len(out))
-            if page_size <= 0:
-                break
-            params: dict[str, str | int] = {"query": q, "first": page_size}
-            if cursor:
-                params["after"] = cursor
-            resp = self._session.get(
-                "https://api.twitch.tv/helix/search/categories",
-                headers=self._headers(),
-                params=params,
-                timeout=15,
-            )
-            resp.raise_for_status()
-            payload = resp.json()
-            batch = payload.get("data") or []
-            out.extend(batch)
-            cursor = (payload.get("pagination") or {}).get("cursor") or None
-            if not cursor or not batch:
-                break
-        return out[:want]
+        for q in queries:
+            out: list[dict[str, Any]] = []
+            cursor: str | None = None
+            for _ in range(pages):
+                page_size = min(100, want - len(out))
+                if page_size <= 0:
+                    break
+                params: dict[str, str | int] = {"query": q, "first": page_size}
+                if cursor:
+                    params["after"] = cursor
+                resp = self._session.get(
+                    "https://api.twitch.tv/helix/search/categories",
+                    headers=self._headers(),
+                    params=params,
+                    timeout=15,
+                )
+                resp.raise_for_status()
+                payload = resp.json()
+                batch = payload.get("data") or []
+                out.extend(batch)
+                cursor = (payload.get("pagination") or {}).get("cursor") or None
+                if not cursor or not batch:
+                    break
+            if out:
+                return out[:want]
+        return []
 
     def get_games(self, game_ids: list[str]) -> list[dict[str, Any]]:
         ids = [str(i).strip() for i in game_ids if str(i).strip()]

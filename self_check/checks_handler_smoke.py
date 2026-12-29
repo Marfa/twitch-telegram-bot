@@ -360,6 +360,9 @@ async def _smoke_schedule(db) -> None:
     ]
     assert parse_stream_schedule_slots("bad") is None
     assert parse_stream_schedule_slots("15:30 | only desc") is None
+    assert parse_stream_schedule_slots("13:00 L.A.I.R") == [
+        ("13:00", "L.A.I.R", ""),
+    ]
 
     from handlers.stream_schedule import clamp_schedule_slot_durations
 

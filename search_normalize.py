@@ -50,6 +50,23 @@ def normalize_search_query(query: str) -> str:
     return " ".join(search_tokens(query))
 
 
+def helix_search_queries(query: str) -> list[str]:
+    """Helix /search/categories queries: original spelling, then punctuation-folded.
+
+    Dotted titles such as ``L.A.I.R`` must stay intact. Folding them to
+    ``l a i r`` makes Helix rank an unrelated category first when ``first=1``.
+    The folded form is only a fallback when the original query returns nothing.
+    """
+    original = (query or "").strip()
+    if not original:
+        return []
+    out = [original]
+    folded = normalize_search_query(original)
+    if folded and folded.casefold() != original.casefold():
+        out.append(folded)
+    return out
+
+
 def _canon_num_token(token: str) -> str:
     """Map roman sequel tokens to arabic; leave others unchanged."""
     if token.isalpha() and token in _NUM_EQUIV:
@@ -201,3 +218,11 @@ def rank_twitch_category_hits(
     scored.sort(key=lambda x: x[0])
     lim = max(1, min(100, int(limit)))
     return [row for _, row in scored[:lim]]
+
+
+def pick_twitch_category(
+    cats: list[dict[str, Any]], query: str
+) -> dict[str, str] | None:
+    """Best Helix category for a free-text title: exact / ranked, else None."""
+    ranked = rank_twitch_category_hits(cats, query, limit=100)
+    return ranked[0] if ranked else None
