@@ -312,14 +312,10 @@ def check_web_site_locale_helpers() -> None:
     assert web_site.lang_from_accept("it-IT,it;q=0.9") == "it"
     assert web_site.request_lang("uk", "en-US") == "uk"
     assert web_site.request_lang(None, "uk-UA,uk;q=0.8") == "uk"
-    assert web_site.landing_page() is not None
+    # Landing, guide, and sitemap SoR moved to Marfa/Twichxtelegramghost.
     assert web_site.features_page("ru") is not None
     assert web_site.pricing_page("ru") is not None
-    assert web_site.sitemap_bytes() is not None
-    assert web_site.robots_bytes() is not None
-    assert web_site.llms_txt_bytes() is not None
     assert web_site.safe_file(web_site.SITE_DIR, "../health.py") is None
-    assert web_site.safe_file(web_site.SITE_DIR, "css/main.css") is not None
     assert web_site.safe_file(web_site.SITE_DIR, "css/../../health.py") is None
     assert web_site.safe_file(web_site.SITE_DIR, "/etc/passwd") is None
     gallery = web_site.ASSETS_DIR / "gallery" / "ph-gallery-02-alert-types.ru.png"
@@ -333,43 +329,7 @@ def check_web_site_locale_helpers() -> None:
     assert (web_site.ASSETS_DIR / "gallery" / "cards" / "card-chat.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "gallery" / "cards" / "card-drops-catalog.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "gallery" / "cards" / "card-drops-streams.ru.png").is_file()
-    landing = web_site.landing_page("ru") or b""
-    assert b'url("/site/images/hero-bg.jpg")' in landing
-    assert b'rel="preload"' in landing and b"hero-bg.jpg" in landing
-    assert b"application/ld+json" in landing
-    assert b"fonts.googleapis.com" not in landing
-    assert b"GTM-M26XCRLZ" in landing
-    assert b"/site/css/stillwater.css" in landing
-    assert b"/assets/gallery/cards/card-alerts.ru.png" in landing
-    assert b"/assets/gallery/cards/card-drops-catalog.ru.png" in landing
-    assert b"/assets/gallery/cards/card-drops-streams.ru.png" in landing
-    assert b"/assets/gallery/cards/card-settings.ru.png" in landing
-    assert b"/assets/gallery/cards/card-chat.ru.png" in landing
-    assert b"/assets/gallery/ph-gallery-02-alert-types.ru.png" in landing
-    assert b"hero-visual" in landing
-    assert b'class="lang-switch"' in landing
-    assert b'rel="canonical" href="https://twitchbot.games/"' in landing
-    assert b'href="/features?lang=ru"' in landing
-    assert b'href="/pricing?lang=ru"' in landing
-    assert b'href="/blog?lang=ru"' in landing
-    assert b"sw-footer" in landing
-    assert b"grid-template-columns: repeat(3, minmax(0, 1fr))" in landing
-    assert "Настройки".encode() in landing and "История".encode() in landing
-    assert "Расписание".encode() in landing and "Чат".encode() in landing
-    assert b'id="twitch-live"' in landing
-    assert b"/site/js/twitch-live.js" in landing
-    landing_en = web_site.landing_page("en") or b""
-    assert b'rel="canonical" href="https://twitchbot.games/?lang=en"' in landing_en
-    assert b"<html lang=\"en\">" in landing_en
-    assert b"Never miss a stream you care about." in landing_en
-    assert b'href="/features?lang=en"' in landing_en
-    assert b'href="/blog?lang=ru"' not in landing_en
-    assert b'class="lang-switch"' in landing_en
-    assert b'data-lang="en" class="is-active"' in landing_en
-    landing_uk = web_site.landing_page("uk") or b""
-    assert b'rel="canonical" href="https://twitchbot.games/?lang=uk"' in landing_uk
-    assert "Не пропустіть стрім".encode() in landing_uk
-    assert b'hreflang="ru" href="https://twitchbot.games/"' in landing_en
+    assert web_site.landing_page("ru") is None
     features = web_site.features_page("ru")
     features_en = web_site.features_page("en")
     pricing = web_site.pricing_page("ru")
@@ -413,66 +373,13 @@ def check_web_site_locale_helpers() -> None:
     assert (web_site.ASSETS_DIR / "blog" / "viewer-category-filter.ru.png").is_file()
     features_en_nav = web_site.features_page("en")
     assert b'href="/blog?lang=ru"' not in features_en_nav
-    sitemap = web_site.sitemap_bytes() or b""
-    assert b"/features" in sitemap and b"/pricing" in sitemap
-    assert b'hreflang="ru" href="https://twitchbot.games/"' in sitemap
-    assert b"https://twitchbot.games/blog/</loc>" in sitemap
-    assert b"https://twitchbot.games/blog?lang=ru" not in sitemap
-    assert (
-        b"https://twitchbot.games/blog/kak-sozdavat-ai-klipy-iz-vod-twitch/</loc>"
-        in sitemap
-    )
-    assert (
-        b"https://twitchbot.games/blog/kak-otsledivat-follow-unfollow-twitch/</loc>"
-        in sitemap
-    )
-    assert (
-        b"https://twitchbot.games/blog/kak-otsledivat-skidki-na-igry/</loc>"
-        in sitemap
-    )
-    assert (
-        b"https://twitchbot.games/blog/kak-uznat-o-twitch-drops-cherez-bota/</loc>"
-        in sitemap
-    )
-    assert (
-        b"https://twitchbot.games/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota/</loc>"
-        in sitemap
-    )
-    assert (
-        b"https://twitchbot.games/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah/</loc>"
-        in sitemap
-    )
-    assert (
-        b"https://twitchbot.games/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah/</loc>"
-        in sitemap
-    )
-    assert b"/classic" not in sitemap
-    assert b'hreflang="x-default" href="https://twitchbot.games/webhook"' in sitemap
-    assert b'hreflang="x-default" href="https://twitchbot.games/privacy"' in sitemap
-    assert b'hreflang="x-default" href="https://twitchbot.games/placeholders"' in sitemap
-    assert b'hreflang="x-default" href="https://twitchbot.games/guide"' in sitemap
+    assert b"sw-theme-toggle" in features
     assert web_site._page_canonical("/webhook", "en") == "https://twitchbot.games/webhook"
     assert (
         web_site._page_canonical("/webhook", "ru")
         == "https://twitchbot.games/webhook?lang=ru"
     )
-    hero = web_site.SITE_DIR / "images" / "hero-bg.jpg"
-    if hero.is_file():
-        assert b'url("/site/images/hero-bg.jpg")' in landing
-    logo = web_site.SITE_DIR / "images" / "logo-square.png"
-    if logo.is_file():
-        logo_v = str(int(logo.stat().st_mtime))
-        assert f"logo-square.png?v={logo_v}".encode() in landing
-    guide = web_site.guide_page("ru") or b""
-    assert b"/site/css/stillwater.css" in guide
-    assert b"sw-doc" in guide
-    css_raw = web_site.read_site_file("css/site.css")
-    assert css_raw is not None
-    css_out = web_site.apply_css_asset_versions(css_raw[0], "css/site.css")
-    logo = web_site.SITE_DIR / "images" / "logo-square.png"
-    if logo.is_file():
-        logo_v = str(int(logo.stat().st_mtime))
-        assert f"logo-square.png?v={logo_v}".encode() in css_out
+    assert web_site.guide_page("ru") is None
 
 
 def run() -> None:

@@ -1571,8 +1571,8 @@ def check_core() -> None:
     from scripts.classify_deploy_paths import classify_deploy_paths
 
     assert classify_deploy_paths([]) == "noop"
-    assert classify_deploy_paths(["webapp/site/index.html", "README.md"]) == "site"
-    assert classify_deploy_paths(["web_site.py", "webapp/site/index.html"]) == "full"
+    assert classify_deploy_paths(["assets/blog/x.png", "README.md"]) == "site"
+    assert classify_deploy_paths(["web_site.py", "assets/blog/x.png"]) == "full"
     assert t.parse_username(CHANNEL) == CHANNEL
     assert t.parse_username("https://www.twitch.tv/marfapr") == CHANNEL
     assert t.parse_username("https://twitch.tv/Marfapr") == CHANNEL
@@ -4126,21 +4126,15 @@ def check_core() -> None:
         ).read() == b"ok"
         status, body = evaluate_health()
         assert status == 200 and body == b"ok"
-        landing = urllib.request.urlopen(
-            f"http://127.0.0.1:{port}/", timeout=2
-        ).read()
-        assert b"<title>" in landing and b"t.me/twitchbot_game" in landing
-        assert b"/site/images/logo-square.png?v=" in landing
-        assert b"Sitemap:" in urllib.request.urlopen(
-            f"http://127.0.0.1:{port}/robots.txt", timeout=2
-        ).read()
-        assert b"<urlset" in urllib.request.urlopen(
-            f"http://127.0.0.1:{port}/sitemap.xml", timeout=2
-        ).read()
-        guide = urllib.request.urlopen(
-            f"http://127.0.0.1:{port}/guide?lang=ru", timeout=2
-        ).read()
-        assert b"sw-doc" in guide and b"\xd0\x98\xd0\xbd\xd1\x81\xd1\x82\xd1\x80\xd1\x83\xd0\xba\xd1\x86\xd0\xb8\xd1\x8f" in guide
+        # Public landing, guide, robots, and sitemap are nginx → /opt/twitchbot-site.
+        for gone in ("/", "/guide?lang=ru", "/robots.txt", "/sitemap.xml"):
+            try:
+                urllib.request.urlopen(
+                    f"http://127.0.0.1:{port}{gone}", timeout=2
+                )
+                raise AssertionError(f"expected bot 404 for {gone}")
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 404
         clear_probe_cache_for_tests()
         with urllib.request.urlopen(
             f"http://127.0.0.1:{port}/health/c/db", timeout=2
@@ -5756,17 +5750,9 @@ def check_core() -> None:
 
     from health import _guide_page
 
-    for guide_loc in ("ru", "en"):
-        guide_html = _guide_page(guide_loc)
-        assert guide_html is not None
-        assert b"<nav" in guide_html
-        assert b"twitchbot_game" in guide_html
-        assert b"twitch2telegram_bot" in guide_html
-        # Primary username is listed first.
-        assert guide_html.find(b"twitchbot_game") < guide_html.find(
-            b"twitch2telegram_bot"
-        )
-    assert _guide_page("xx") is not None  # falls back to default locale
+    # Guide HTML lives in Marfa/Twichxtelegramghost; the bot no longer serves it.
+    assert _guide_page("ru") is None
+    assert _guide_page("en") is None
 
     from i18n import (
         premium_early_keyboard,

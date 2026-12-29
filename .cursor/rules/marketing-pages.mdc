@@ -1,6 +1,6 @@
 ---
 description: Copy, CRO, and information architecture for marketing pages
-globs: webapp/site/**,webapp/guide/**,.agents/product-marketing.md,.agents/skills/copywriting/**,.agents/skills/cro/**
+globs: .agents/product-marketing.md,.agents/skills/copywriting/**,.agents/skills/cro/**
 alwaysApply: false
 ---
 

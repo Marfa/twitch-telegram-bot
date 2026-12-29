@@ -2427,6 +2427,17 @@ def wrap_doc_page(
 <meta name="twitter:image" content="{esc(og_image, quote=True)}">
 <link rel="icon" href="/site/images/logo-square.png" type="image/png">
 <link rel="stylesheet" href="/site/css/stillwater.css">
+<link rel="stylesheet" href="/site/css/theme.css">
+<script>
+  (function () {{
+    try {{
+      var stored = localStorage.getItem("twitchbot-color-scheme");
+      if (stored === "light" || stored === "dark") {{
+        document.documentElement.setAttribute("data-theme", stored);
+      }}
+    }} catch (e) {{}}
+  }})();
+</script>
 <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-M26XCRLZ"></script>
 <script>
   window.dataLayer = window.dataLayer || [];
@@ -2451,6 +2462,10 @@ def wrap_doc_page(
       {f'<a href="/blog?lang=ru"{_nav_cls("blog")}>{esc(u["nav_blog"])}</a>' if lang == "ru" else ""}
       <a href="/webhook?lang={esc(lang)}"{_nav_cls("webhook")}>{esc(u["nav_webhook"])}</a>
       <span class="sw-lang">{switch}</span>
+      <button type="button" class="sw-theme-toggle" id="sw-theme-toggle" aria-label="Toggle theme">
+        <span class="sw-theme-toggle__light" aria-hidden="true">☾</span>
+        <span class="sw-theme-toggle__dark" aria-hidden="true">☀</span>
+      </button>
       <a class="sw-cta sw-cta-solid" href="{esc(BOT_TELEGRAM_FROM_SITE)}" target="_blank" rel="noopener noreferrer">{esc(u["nav_start"])}</a>
     </nav>
   </header>
@@ -2465,6 +2480,7 @@ def wrap_doc_page(
 </div>
 {lightbox_html(lang) if include_lightbox else ""}
 {twitch_live_widget_html(lang)}
+<script src="/site/js/theme.js" defer></script>
 </body>
 </html>
 """

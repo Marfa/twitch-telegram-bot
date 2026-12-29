@@ -431,9 +431,9 @@ One-shot snapshot / approximate backfill: `python scripts/posthog-stats-snapshot
 | `twitch.py` | Helix API, live discovery, templates, status.twitch.com |
 | `translate.py` | DeepL for admin broadcasts / IGDB blurbs |
 | `links.py` | `t.me/c/…/topic` parsing |
-| `health.py` | `/` landing (Dazzle, i18n), `/health` (DB ping + `check_streams` freshness; deploy gate), `/health/c/<name>` (components: db, twitch, telegram, igdb, posthog, groq, bothub, deepl, youtube, itad, gamerpower, twitchdrops, donationalerts, clips_oauth, max, webhook_delivery), `/media/compilations/{token}.mp4` (clip compilation download, 3-day TTL), `/placeholders`, `/privacy`, `/guide`, `/webhook`, `/sitemap.xml`, `/robots.txt`, Twitch OAuth callback, PostHog Issue/Report webhook, Max `/hooks/max/*` |
+| `health.py` | `/health` (DB ping + `check_streams` freshness; deploy gate), `/health/c/<name>` (components: db, twitch, telegram, igdb, posthog, groq, bothub, deepl, youtube, itad, gamerpower, twitchdrops, donationalerts, clips_oauth, max, webhook_delivery), `/media/compilations/{token}.mp4` (clip compilation download, 3-day TTL), `/placeholders`, `/privacy`, `/webhook`, `/api/site/live-premium`, Twitch OAuth callback, PostHog Issue/Report webhook, Max `/hooks/max/*`. Landing, `/guide`, sitemap, and robots are served by nginx from `/opt/twitchbot-site` ([Twichxtelegramghost](https://github.com/Marfa/Twichxtelegramghost)) |
 
-Twitch Helix poll ~60 s, Statuspage (Twitch, Cursor) ~120 s, Telegram polling; public HTTPS: landing `/`, `/blog/` (Ghost), guide/webhook/privacy/placeholders, OAuth, `/health`, PostHog Issue+Report webhook.
+Twitch Helix poll ~60 s, Statuspage (Twitch, Cursor) ~120 s, Telegram polling; public HTTPS: landing `/` and `/guide` (nginx, site in Twichxtelegramghost), `/blog/` (Ghost), webhook/privacy/placeholders, OAuth, `/health`, PostHog Issue+Report webhook.
 
 ## License
 

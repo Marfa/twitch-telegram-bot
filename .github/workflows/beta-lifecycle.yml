@@ -32,7 +32,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          git add beta/manifest.json README.md README.en.md docs/user-flow-map.ru.md webapp/guide/
+          git add beta/manifest.json README.md README.en.md docs/user-flow-map.ru.md
           if git diff --cached --quiet; then
             echo "No lifecycle changes"
             exit 0

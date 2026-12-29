@@ -33,7 +33,7 @@ User asks to write / outline / draft / refresh a **blog article**, how-to for `/
 5. SEO fields in Ghost per `seo-site.mdc` / `schema`; IGDB/Twitch legal if needed.
 6. Append a row to `blog-strategy.md` (topic log only — no article body).
 7. Optional: `social-post-writer` for distribution snippets.
-8. Publish in Ghost only when the user asks to ship. Then add the live `/blog/{slug}/` URL to `webapp/site/sitemap.xml` if it is not already listed.
+8. Publish in Ghost only when the user asks to ship. Then add the live `/blog/{slug}/` URL to the site-repo sitemap (`Marfa/Twichxtelegramghost`) if it is not already listed. Covers for scheduled posts: `scripts/ghost-prep-twitchbot.sh` (ghost-text-prepper).
 
 ## Where content lives
 

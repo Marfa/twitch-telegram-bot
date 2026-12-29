@@ -1,6 +1,31 @@
 {{!< default}}
 
 {{#post}}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": {{{json title}}},
+  "description": {{{json excerpt}}},
+  "url": "{{url absolute="true"}}",
+  "mainEntityOfPage": "{{url absolute="true"}}",
+  "datePublished": "{{date published_at format="YYYY-MM-DDTHH:mm:ss.SSSZ"}}",
+  "dateModified": "{{date updated_at format="YYYY-MM-DDTHH:mm:ss.SSSZ"}}",
+  "inLanguage": "ru",
+  "author": {
+    "@type": "Person",
+    "name": {{{json primary_author.name}}}
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Twitch X Telegram",
+    "url": "https://twitchbot.games/"
+  }
+  {{#if feature_image}}
+  ,"image": "{{img_url feature_image absolute="true"}}"
+  {{/if}}
+}
+</script>
 <section class="sw-hero">
     <h1>{{title}}</h1>
     {{#if custom_excerpt}}

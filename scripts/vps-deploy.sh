@@ -2,8 +2,8 @@
 # Deploy / update the bot on the VPS from the local git checkout.
 # Expected layout: /opt/twitch-telegram-bot with compose.vps.yml and .env
 #
-# If only static site/guide/assets changed since the last successful deploy,
-# sync those trees into the running bot container (no image rebuild / recreate).
+# If only assets/ changed since the last successful deploy, copy gallery/blog
+# images into the running bot and /opt/twitchbot-site (no image rebuild).
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-/opt/twitch-telegram-bot}"
@@ -134,14 +134,17 @@ sync_site_into_bot() {
     echo "deploy: bot /health not ready before site sync" >&2
     return 1
   fi
-  docker cp webapp/site/. "${ctr}:/app/webapp/site/"
-  docker cp webapp/guide/. "${ctr}:/app/webapp/guide/"
+  # Public landing/guide/assets are nginx → /opt/twitchbot-site.
+  # Keep a copy of blog/gallery images there so Ghost hotlinks stay live.
+  if [[ -d assets && -d /opt/twitchbot-site ]]; then
+    mkdir -p /opt/twitchbot-site/assets
+    cp -a assets/. /opt/twitchbot-site/assets/
+  fi
   if [[ -d assets ]]; then
     docker cp assets/. "${ctr}:/app/assets/"
   fi
-  # Cheap smoke: landing still served.
-  if ! curl -fsS "http://127.0.0.1:${port}/" >/dev/null 2>&1; then
-    echo "deploy: GET / failed after site sync" >&2
+  if ! wait_bot_health "http://127.0.0.1:${port}/health"; then
+    echo "deploy: bot /health not ready after asset sync" >&2
     return 1
   fi
   return 0

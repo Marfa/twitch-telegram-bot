@@ -16,14 +16,12 @@ alwaysApply: true
 
 ## Сайт (twitchbot.games)
 
-`web_site.wrap_doc_page` / `landing_page` очищают отдаваемый HTML в рантайме.
+`web_site.wrap_doc_page` очищает отдаваемый HTML в рантайме.
 
-Исходники (guide / landing) — CLI или hook после правки:
+Исходники лендинга и гайда живут в https://github.com/Marfa/Twichxtelegramghost. Черновики статей — в Ghost. CLI:
 
 ```
 python scripts/strip_ai_marks.py
-python scripts/strip_ai_marks.py --check webapp/guide
-python scripts/strip_ai_marks.py webapp/guide/ru.html
 ```
 
 Черновик статьи живёт в Ghost. Перед вставкой в редактор прогони текст через `lib.strip_ai_marks.strip_marks`.

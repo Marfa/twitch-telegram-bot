@@ -68,7 +68,7 @@
 
 ## Site & CMS notes
 
-- **Now:** static landing `webapp/site/`, guide `webapp/guide/`, generated pages via `web_site.py` / `health.py`; sitemap/robots в `webapp/site/`.  
+- **Now:** static landing and guide live in https://github.com/Marfa/Twichxtelegramghost; nginx serves them from `/opt/twitchbot-site`. Sitemap/robots stay on the apex.  
 - **Articles:** informational how-tos at `/blog/` + `/blog/{slug}/` on Ghost. Hub is live RU-only. Old `/blog?lang=ru` URLs 301 to the clean Ghost URL. Draft and publish in Ghost; log the topic in [blog-strategy.md](blog-strategy.md). Do not keep article bodies in git.  
 - **Live:** `/blog/` на Ghost; лендинг/guide static; bot runtime (`/health`, OAuth, Mini App, hooks) остаётся на origin — см. `.cursor/rules/ghost-cms.mdc`.  
 - Public indexable URLs (sitemap): `/`, `/features`, `/pricing`, `/blog/`, `/guide`, `/webhook`, `/privacy`, `/placeholders` + each published article as `/blog/{slug}/`.

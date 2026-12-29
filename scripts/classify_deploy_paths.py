@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Classify git path lists for VPS deploy: site-only vs full bot recreate.
 
-Site-only paths are static files the running bot already re-reads from disk
-on each request — they can be docker-cp'd without rebuilding the image.
+Site-only paths are gallery/blog images copied onto the running bot and
+`/opt/twitchbot-site` without rebuilding the image. Landing HTML lives in
+Marfa/Twichxtelegramghost.
 """
 
 from __future__ import annotations
@@ -10,8 +11,6 @@ from __future__ import annotations
 import sys
 
 SITE_PREFIXES = (
-    "webapp/site/",
-    "webapp/guide/",
     "assets/",
 )
 
@@ -71,23 +70,16 @@ if __name__ == "__main__":
     assert classify_deploy_paths([]) == "noop"
     assert classify_deploy_paths(["README.md", "docs/todo.md"]) == "noop"
     assert (
-        classify_deploy_paths(
-            ["webapp/site/css/site.css", "webapp/site/js/i18n.js"]
-        )
-        == "site"
-    )
-    assert (
         classify_deploy_paths(["assets/gallery/ph-gallery-02-alert-types.png"])
         == "site"
     )
-    assert classify_deploy_paths(["webapp/guide/ru.html"]) == "site"
     assert (
         classify_deploy_paths(
-            ["webapp/site/index.html", "README.md", "docs/x.md"]
+            ["assets/blog/viewer-category-filter.ru.png", "README.md", "docs/x.md"]
         )
         == "site"
     )
     assert classify_deploy_paths(["web_site.py"]) == "full"
-    assert classify_deploy_paths(["health.py", "webapp/site/index.html"]) == "full"
+    assert classify_deploy_paths(["health.py", "assets/blog/x.png"]) == "full"
     assert classify_deploy_paths(["scripts/vps-deploy.sh"]) == "full"
     raise SystemExit(main())

@@ -1,9 +1,9 @@
 # TODO: Blog → Ghost + Artalk; лендинг остаётся static
 
-Дата: 2026-11-30 (обновлено 2026-12-28)  
-Статус: **публичный `/blog` на Ghost (cutover 2026-12-28); sitemap на каноникалах Ghost; SMTP ждёт открытия портов Hostkey; лендинг static; сайт ещё в этом репо**  
+Дата: 2026-11-30 (обновлено 2026-12-29)  
+Статус: **публичный `/blog` на Ghost; лендинг/guide в Twichxtelegramghost (cutover 2026-12-29); SMTP ждёт открытия портов Hostkey**  
 Канонический origin: **https://twitchbot.games**  
-Связано: [`todo-site-mintlify-domain.md`](todo-site-mintlify-domain.md) (Фаза D), [`.cursor/rules/ghost-cms.mdc`](../.cursor/rules/ghost-cms.mdc), [`.cursor/rules/seo-site.mdc`](../.cursor/rules/seo-site.mdc), [`webapp/site/`](../webapp/site/), `web_site.blog_page`, Artalk на VPS (`artalk` / `artalk.themarfa.name`), nginx [`deploy/nginx/`](../deploy/nginx/), [ghost-text-prepper](https://github.com/Marfa/ghost-text-prepper)
+Связано: [`todo-site-mintlify-domain.md`](todo-site-mintlify-domain.md) (Фаза D), [`.cursor/rules/ghost-cms.mdc`](../.cursor/rules/ghost-cms.mdc), [`.cursor/rules/seo-site.mdc`](../.cursor/rules/seo-site.mdc), сайт [Marfa/Twichxtelegramghost](https://github.com/Marfa/Twichxtelegramghost), Artalk на VPS (`comments.themarfa.name`), nginx [`deploy/nginx/`](../deploy/nginx/), [ghost-text-prepper](https://github.com/Marfa/ghost-text-prepper)
 
 ---
 
@@ -22,7 +22,7 @@
 | 9 | Оповещения о комментариях | ✅ В **тот же Telegram-бот**, что уже принимает Artalk-уведомления с других сайтов — не отдельный бот под twitchbot.games. |
 | 10 | Обложки постов | ✅ Генератор из [Marfa/ghost-text-prepper](https://github.com/Marfa/ghost-text-prepper) — не invent свой пайплайн обложек. |
 | 11 | Поделиться | ✅ Кнопки **share** на статьях блога. Сниппет uSocial вставлен в `ghost/twitchbot/post.hbs` (uid/pid от владельца). |
-| 12 | Где живёт код сайта | ✅ **Полностью убрать** сайт из этого репо и перенести в **https://github.com/Marfa/Twichxtelegramghost** (snapshot уже в том репо; прод лендинга пока отдаёт этот репо). |
+| 12 | Где живёт код сайта | ✅ Сайт в **https://github.com/Marfa/Twichxtelegramghost**; прод отдаёт nginx из `/opt/twitchbot-site`. |
 
 **Явно не делаем в этом todo:** перенос всего маркетинга на Ghost; один Ghost на три сайта; локальные «нейронки» / VOD-архивация (отдельные todo); отдельный Telegram-бот только для комментариев blog.
 
@@ -87,7 +87,7 @@ MySQL — **один** инстанс, три базы Ghost (RU/EN Ghost ещё
 - [x] Инвентарь текущей «темы»: Stillwater (`webapp/site/css/stillwater.css` + `wrap_doc_page` / blog cards)
 - [x] Artalk: живой хост **`https://comments.themarfa.name`** (не `artalk.themarfa.name`); site `Twitch X Telegram`; trusted `https://twitchbot.games`
 - [x] Artalk notify: тот же webhook → `marfabot` (отдельный бот не заводили). Живой комментарий с `/blog` проверен 2026-12-28
-- [ ] Обложки: как подключать [ghost-text-prepper](https://github.com/Marfa/ghost-text-prepper) к этому Ghost (CLI / CI / ручной шаг перед публикацией)
+- [x] Обложки: [ghost-text-prepper](https://github.com/Marfa/ghost-text-prepper) на VPS — `/usr/local/sbin/ghost-twitchbot-prep`, cron `ghost-twitchbot-prep` (daily + Telegram OG каждые 30 мин). Scheduled без `feature_image` получают BotHub cover.
 - [x] Дождаться адреса целевого репо сайта от пользователя; зафиксировать в этом todo — https://github.com/Marfa/Twichxtelegramghost
 
 ### 1. Ghost theme из текущей темы
@@ -95,7 +95,7 @@ MySQL — **один** инстанс, три базы Ghost (RU/EN Ghost ещё
 - [x] Каркас Ghost theme (`package.json`, `index`, `post`, `default` partials) — [`ghost/twitchbot/`](../ghost/twitchbot/)
 - [x] Порт типографики / цветов / nav / footer с лендинга (Stillwater)
 - [x] Light / dark: `prefers-color-scheme` по умолчанию + ручной toggle; persist `localStorage` (`twitchbot-color-scheme`). Лендинг — после выноса сайта
-- [ ] SEO: на живом посте есть canonical + OG; JSON-LD сейчас `Article`, не `BlogPosting`; hreflang нет (блог RU-only). Довести до [`seo-site.mdc`](../.cursor/rules/seo-site.mdc)
+- [x] SEO: canonical + OG уже были; тема добавляет `BlogPosting` и hreflang `ru` + `x-default` (блог RU-only). Ghost по-прежнему отдаёт свой `Article` через `{{ghost_head}}`.
 - [x] Artalk embed partial на `post.hbs` (facade / IntersectionObserver)
 - [x] Кнопки «поделиться» на `post.hbs` — сниппет uSocial от пользователя
 - [x] IGDB/Twitch disclaimers в footer темы + остаются в теле постов
@@ -120,7 +120,7 @@ MySQL — **один** инстанс, три базы Ghost (RU/EN Ghost ещё
 ### 4. Контент, обложки и cutover `/blog`
 
 - [x] Показать хаб `/blog` в проде (nav + route + sitemap), когда готов первый пост
-- [ ] Обложки через **ghost-text-prepper** (не ручной Canva-only SoR; процесс как в том репо)
+- [x] Обложки через **ghost-text-prepper** (не ручной Canva-only SoR; процесс как в том репо)
 - [x] Импорт/публикация постов; slug = финальный URL `/blog/{slug}`
 - [x] Sitemap: published posts only; nginx `/sitemap.xml` — каноникалы Ghost со слэшем, без `?lang=ru`; robots указывает ещё `https://twitchbot.games/blog/sitemap.xml` (2026-12-28)
 - [x] 301/совпадение URL, если что-то уже светилось как static hub — `?lang=ru` снимается, Ghost добавляет trailing slash
@@ -130,17 +130,17 @@ MySQL — **один** инстанс, три базы Ghost (RU/EN Ghost ещё
 ### 5. Вынос кода сайта из этого репо
 
 - [x] Получить от пользователя URL целевого репозитория — https://github.com/Marfa/Twichxtelegramghost
-- [x] Перенести туда: `webapp/site/`, guide HTML, static blog hub (если ещё не Ghost), связанные скрипты/ассеты деплоя сайта — snapshot `d1b42eb` в Twichxtelegramghost; прод лендинга пока из этого репо
-- [ ] Light/dark (auto + manual) перенести/проверить в новом репо для лендинга
-- [ ] Убрать из **этого** репо весь перенесённый код сайта; бот (`/health`, OAuth, Mini App, hooks) остаётся здесь
-- [ ] Обновить ссылки в rules/docs (`seo-site`, site-todo, этот файл) на новый SoR сайта
-- [ ] Деплой static с нового репо на `twitchbot.games` (без поломки bot routes)
+- [x] Перенести туда: `webapp/site/`, guide HTML, связанные скрипты/ассеты деплоя сайта — site repo `a021176`
+- [x] Light/dark (auto + manual) перенести/проверить в новом репо для лендинга
+- [x] Убрать из **этого** репо весь перенесённый код сайта; бот (`/health`, OAuth, Mini App, hooks) остаётся здесь
+- [x] Обновить ссылки в rules/docs (`seo-site`, site-todo, этот файл) на новый SoR сайта
+- [x] Деплой static с нового репо на `twitchbot.games` (без поломки bot routes) — nginx `/opt/twitchbot-site`, site repo `a021176`
 
 ### 6. Ops
 
 - [ ] SMTP Ghost: Zoho `smtp.zoho.com` + `ZOHO_APP_PASSWORD` (Infisical Production, From `biz@themarfa.name`). Пароль валиден; VPS не достучится до SMTP — Hostkey режет исходящие 25/465/587. PTR `bot.themarfa.name` выставлен, заявка в InvAPI отправлена 2026-12-28. После открытия портов: SMTP в compose, recreate Ghost, снова включить `staffDeviceVerification`
 - [ ] Переезд `blog.themarfa.name` + `en.blog.themarfa.name` на этот VPS — отдельный план; один MySQL уже с БД `ghost_themarfa_ru` / `ghost_themarfa_en`. Сам переезд SMTP не откроет
-- [ ] Бэкап БД Ghost + `content/` — скрипт `scripts/ghost-backup.sh` → `/var/backups/ghost-twitchbot`, хранение ≤ 7 дней. Cron ставит `vps-deploy.sh`. Off-server копия не настроена.
+- [x] Бэкап БД Ghost + `content/` — `scripts/ghost-backup.sh` → `/var/backups/ghost-twitchbot`, хранение ≤ 7 дней. Cron `ghost-twitchbot-backup` стоит на VPS (2026-12-29).
 - [ ] После импорта: `free -h`, `df -h`; если available RAM стабильно <1.5 GB или диск >70% — resize до `v2-medium`
 - [ ] Обновления Ghost / темы / prepper
 - [x] Не оставлять окно PingZen открытым после апгрейда VPS (окно 239 закрыто 2026-12-25)
@@ -151,10 +151,9 @@ MySQL — **один** инстанс, три базы Ghost (RU/EN Ghost ещё
 ## Порядок работ (осталось)
 
 1. SMTP Ghost после Hostkey (пароль в Infisical уже есть; не включать `staffDeviceVerification` раньше)
-2. Обложки через ghost-text-prepper; опционально PingZen `/blog`
+2. Опционально PingZen `/blog`
 3. GSC / Яндекс — владелец
-4. Light/dark лендинга в Twichxtelegramghost → деплой static с нового репо → убрать сайт из этого репо
-5. Позже: themarfa RU/EN Ghost на том же MySQL (отдельные инстансы); бэкап Ghost DB + `content/`
+4. Позже: themarfa RU/EN Ghost на том же MySQL (отдельные инстансы)
 
 ---
 
@@ -169,17 +168,17 @@ MySQL — **один** инстанс, три базы Ghost (RU/EN Ghost ещё
 - Не заводить отдельный Telegram-бот для комментариев blog.  
 - Не invent свой генератор обложек мимо [ghost-text-prepper](https://github.com/Marfa/ghost-text-prepper).  
 - Не писать свой share-виджет для статей, пока пользователь не дал код.  
-- Не удалять `webapp/site/` из этого репо, пока пользователь не попросил cutover лендинга с Twichxtelegramghost.
+- Не возвращать лендинг/guide HTML в этот репо — SoR сайта: https://github.com/Marfa/Twichxtelegramghost.
 
 ---
 
 ## Готово сейчас (контекст)
 
-- Static лендинг + guide + runtime на `https://twitchbot.games`
+- Static лендинг + guide из https://github.com/Marfa/Twichxtelegramghost; nginx `/opt/twitchbot-site`
 - `/blog/` и 10 RU-постов **в проде на Ghost**; каноникалы со слэшем; старые `?lang=ru` → 301
 - Artalk SoR: `https://comments.themarfa.name`; комментарии и notify `marfabot` проверены
 - Правила SEO / Ghost gates / skills в репо (Фаза D site-todo)
-- Обложки: SoR = [ghost-text-prepper](https://github.com/Marfa/ghost-text-prepper) — ещё не подключены
+- Обложки: [ghost-text-prepper](https://github.com/Marfa/ghost-text-prepper) на VPS (`/usr/local/sbin/ghost-twitchbot-prep`)
+- Бэкап Ghost DB + `content/` ≤ 7 дней (`/usr/local/sbin/ghost-twitchbot-backup`)
 - VPS **`v2-mini`**: 4 vCPU / 7.7 GiB / 118 GB, bot `mem_limit` 768m
-- Вынос сайта: snapshot в https://github.com/Marfa/Twichxtelegramghost; прод лендинга пока из этого репо
 - SMTP Ghost: ждём Hostkey; mail пока Direct, `staffDeviceVerification` выключен

@@ -1,13 +1,14 @@
 ---
 description: Keep the public user guide in sync when user-facing features change
-globs: bot.py,i18n.py,premium_handlers.py,handlers/**,locales/**,webapp/guide/**,health.py,README.md,README.en.md
+globs: bot.py,i18n.py,premium_handlers.py,handlers/**,locales/**,health.py,README.md,README.en.md
 alwaysApply: false
 ---
 
 # User guide (`/guide`)
 
-Files: [`webapp/guide/ru.html`](webapp/guide/ru.html), [`webapp/guide/en.html`](webapp/guide/en.html)  
-Served at `PUBLIC_BASE_URL/guide?lang=ru|en` (prod: https://twitchbot.games/guide).  
+SoR: https://github.com/Marfa/Twichxtelegramghost — `webapp/guide/ru.html`, `webapp/guide/en.html` (and uk/it/es).  
+Rendered pages: `pages/guide.{lang}.html` in that repo.  
+Served at `PUBLIC_BASE_URL/guide?lang=ru|en` (prod: https://twitchbot.games/guide) by nginx from `/opt/twitchbot-site`.  
 Entry from bot: **❓ Помощь** / `/feedback` → inline **Справка** / **Guide**.
 
 ## When to update
@@ -21,9 +22,9 @@ If **user-facing capabilities** change — anything a regular user sees or can d
 
 ## What to do
 
-1. Update **both** `webapp/guide/ru.html` and `webapp/guide/en.html` (TOC + matching sections). Keep beginner-friendly wording.
+1. Update **both** `webapp/guide/ru.html` and `webapp/guide/en.html` in Twichxtelegramghost (TOC + matching sections). Keep beginner-friendly wording. Refresh the matching `pages/guide.*.html`.
 2. If menu paths changed — also [`docs/user-flow-map.ru.md`](docs/user-flow-map.ru.md) and README ([`user-flow-map.mdc`](user-flow-map.mdc), [`readme.mdc`](readme.mdc)).
-3. Include guide HTML in the **same commit** as the feature change (when the user asks to commit).
+3. Ship the site-repo guide change with the feature (when the user asks to commit/push). Do not put guide HTML back into this bot repo.
 
 ## Skip
 

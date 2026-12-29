@@ -1,6 +1,6 @@
 ---
 description: Technical SEO + PageSpeed for public site pages (landing, guide, Ghost)
-globs: webapp/site/**,webapp/guide/**,web_site.py,health.py,deploy/nginx/**,docs/todo-site*.md,.agents/product-marketing.md
+globs: web_site.py,health.py,deploy/nginx/**,docs/todo-site*.md,.agents/product-marketing.md,ghost/**
 alwaysApply: false
 ---
 
@@ -30,7 +30,7 @@ How-to / FAQ / explainer posts about using the bot (not sales landing copy). Ski
 1. Mode: **audit-only** | **fix-existing** | **generate** (see seo-landing `SKILL.md`). Do not rebuild the whole landing unless asked.
 2. Before marketing copy/CRO — read `product-marketing.md`.
 3. Evidence over vibes: GSC MCP (`user-searchconsole-ai`) and/or Lighthouse on the **deployed** URL; report blockers when a check cannot run.
-4. Keep `webapp/site/sitemap.xml` + `robots.txt` in sync with real public URLs; never index `/health`, `/oauth/`, `/hooks/`, `/app/`.
+4. Keep the site-repo sitemap + robots (nginx aliases on the VPS) in sync with real public URLs; never index `/health`, `/oauth/`, `/hooks/`, `/app/`.
 5. Public HTML routes must answer **HEAD** with the same status/Content-Length as GET (no body) — crawlers use HEAD.
 
 ## Hard requirements (new pages & material SEO fixes)

@@ -23,6 +23,15 @@
       gtag('js', new Date());
     </script>
     {{ghost_head}}
+    {{#is "post, page"}}
+        {{#post}}
+    <link rel="alternate" hreflang="ru" href="{{url absolute="true"}}">
+    <link rel="alternate" hreflang="x-default" href="{{url absolute="true"}}">
+        {{/post}}
+    {{else}}
+    <link rel="alternate" hreflang="ru" href="{{@site.url}}">
+    <link rel="alternate" hreflang="x-default" href="{{@site.url}}">
+    {{/is}}
 </head>
 <body class="sw {{body_class}}" id="top">
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-M26XCRLZ" height="0" width="0" style="display:none;visibility:hidden" title="Google Tag Manager"></iframe></noscript>
