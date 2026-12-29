@@ -526,10 +526,15 @@ async def _format_sub_block(
     rows: list[tuple[str, str]] = []
     for field in _TABLE_FIELDS:
         if field in _CHAT_FIELDS:
-            if field in chat_fields:
-                rows.append((field, chat_fields[field]))
+            value = chat_fields.get(field)
+            if value and value.strip() != "—":
+                rows.append((field, value))
             continue
-        rows.append((field, str(values[field])))
+        value = str(values[field])
+        # Hide unfilled fields; booleans still show as true/false.
+        if value.strip() in ("—", "NULL", "[]"):
+            continue
+        rows.append((field, value))
     title = f"<b>Подписка #{number}"
     username = (sub.twitch_username or "").strip()
     if username:
