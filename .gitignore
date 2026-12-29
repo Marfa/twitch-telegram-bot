@@ -29,3 +29,6 @@ AGENTS.md
 *.key
 backups/
 *.sql.gz
+# Article bodies and drafts live in Ghost, not git.
+webapp/blog/
+.agents/blog-drafts/

@@ -315,7 +315,6 @@ def check_web_site_locale_helpers() -> None:
     assert web_site.landing_page() is not None
     assert web_site.features_page("ru") is not None
     assert web_site.pricing_page("ru") is not None
-    assert web_site.blog_page("ru") is not None
     assert web_site.sitemap_bytes() is not None
     assert web_site.robots_bytes() is not None
     assert web_site.llms_txt_bytes() is not None
@@ -374,7 +373,6 @@ def check_web_site_locale_helpers() -> None:
     features = web_site.features_page("ru")
     features_en = web_site.features_page("en")
     pricing = web_site.pricing_page("ru")
-    blog = web_site.blog_page("ru")
     assert "Возможности".encode() in features and b"sw-footer" in features
     assert b"application/ld+json" in features
     assert b"fonts.googleapis.com" not in features
@@ -397,76 +395,15 @@ def check_web_site_locale_helpers() -> None:
     assert b"300 Stars" in pricing
     assert b'id="twitch-live-inline"' in pricing
     assert b'id="twitch-live"' in pricing
-    assert "Статьи".encode() in blog and b"/blog" in blog
-    assert b'href="/blog?lang=ru"' in blog
-    assert b'rel="canonical" href="https://twitchbot.games/blog?lang=ru"' in blog
-    assert b'hreflang="en"' not in blog
-    assert b'id="twitch-live"' in blog
-    assert b"/blog/kak-sozdavat-ai-klipy-iz-vod-twitch?lang=ru" in blog
-    assert b"/blog/kak-otsledivat-follow-unfollow-twitch?lang=ru" in blog
-    assert b"/blog/kak-otsledivat-skidki-na-igry?lang=ru" in blog
-    assert b"/blog/kak-uznat-o-twitch-drops-cherez-bota?lang=ru" in blog
-    assert b"/blog/kak-upravlyat-raspisaniem-twitch-cherez-bota?lang=ru" in blog
-    assert b"/blog/kak-zritelyu-poluchat-opovesheniya-o-strimah?lang=ru" in blog
-    assert b"/blog/kak-opoveshat-zritelej-o-predstoyashchih-strimah?lang=ru" in blog
-    assert b"sw-post-card" in blog
-    assert b"sw-post-grid" in blog
-    ai_clips = web_site.blog_post_page("kak-sozdavat-ai-klipy-iz-vod-twitch")
-    assert ai_clips is not None
-    assert b"BlogPosting" in ai_clips
-    assert b"/assets/blog/ai-clips-hub.ru.png" in ai_clips
+    # Ghost serves /blog; published posts still hotlink these bot-hosted images.
     assert (web_site.ASSETS_DIR / "blog" / "ai-clips-hub.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "gallery" / "cards" / "card-ai-clips.ru.png").is_file()
-    follow_mon = web_site.blog_post_page("kak-otsledivat-follow-unfollow-twitch")
-    assert follow_mon is not None
-    assert b"BlogPosting" in follow_mon
-    assert b"/assets/blog/follow-monitor-hub.ru.png" in follow_mon
-    assert b"/assets/blog/follow-monitor-twitch-gap.ru.png" in follow_mon
-    assert b"/assets/blog/follow-monitor-digest.ru.png" in follow_mon
     assert (web_site.ASSETS_DIR / "blog" / "follow-monitor-hub.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "blog" / "follow-monitor-twitch-gap.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "blog" / "follow-monitor-digest.ru.png").is_file()
-    giveaways = web_site.blog_post_page("kak-otsledivat-skidki-na-igry")
-    assert giveaways is not None
-    assert b"BlogPosting" in giveaways
-    assert b"/assets/blog/giveaways-hub.ru.png" in giveaways
-    assert b"/assets/blog/giveaways-card.ru.png" in giveaways
-    assert b'href="https://isthereanydeal.com"' in giveaways
     assert (web_site.ASSETS_DIR / "blog" / "giveaways-hub.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "blog" / "giveaways-card.ru.png").is_file()
-    drops = web_site.blog_post_page("kak-uznat-o-twitch-drops-cherez-bota")
-    assert drops is not None
-    assert b"BlogPosting" in drops
-    assert b"/assets/gallery/cards/card-drops-catalog.ru.png" in drops
-    assert b"/assets/gallery/cards/card-drops-streams.ru.png" in drops
-    assert b"twitchdrops.app" in drops
-    schedule = web_site.blog_post_page(
-        "kak-upravlyat-raspisaniem-twitch-cherez-bota"
-    )
-    assert schedule is not None
-    assert b"BlogPosting" in schedule
-    assert b"/assets/gallery/cards/card-schedule.ru.png" in schedule
-    assert b"/assets/blog/schedule-slots-day.ru.png" in schedule
     assert (web_site.ASSETS_DIR / "blog" / "schedule-slots-day.ru.png").is_file()
-    assert b'id="lightbox"' in schedule
-    post = web_site.blog_post_page(
-        "kak-opoveshat-zritelej-o-predstoyashchih-strimah"
-    )
-    assert post is not None
-    assert b"BlogPosting" in post
-    assert b"/assets/blog/upcoming-remind.ru.png" in post
-    assert b"/assets/blog/live-go.ru.png" in post
-    assert b"/assets/blog/live-extras.ru.png" in post
-    assert b"/assets/blog/when-stream-group.ru.png" in post
-    assert b'id="lightbox"' in post
-    assert b"sw-doc figure img" in post
-    viewer = web_site.blog_post_page("kak-zritelyu-poluchat-opovesheniya-o-strimah")
-    assert viewer is not None
-    assert b"BlogPosting" in viewer
-    assert b"/assets/blog/viewer-category-change.ru.png" in viewer
-    assert b"/assets/blog/viewer-ignore-keywords.ru.png" in viewer
-    assert b"/assets/blog/viewer-category-filter.ru.png" in viewer
-    assert b"IGDB.com" in viewer
     assert (web_site.ASSETS_DIR / "blog" / "upcoming-remind.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "blog" / "live-go.ru.png").is_file()
     assert (web_site.ASSETS_DIR / "blog" / "live-extras.ru.png").is_file()

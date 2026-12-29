@@ -9,7 +9,7 @@
 - [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) → `.agents/skills/security-audit/` (pin: `UPSTREAM.json`). Запуск вместе с [`docs/owasp-checklist.md`](../docs/owasp-checklist.md) / rule `owasp-checklist.mdc`
 
 Контекст продукта: [product-marketing.md](product-marketing.md).  
-Лог тем блога: [blog-strategy.md](blog-strategy.md) · черновики: `blog-drafts/`.  
+Лог тем блога: [blog-strategy.md](blog-strategy.md) · черновики и статьи: Ghost Admin `/blog/ghost/`.  
 Проектные гейты: `.cursor/rules/seo-site.mdc`, `marketing-pages.mdc`, `blog-articles.mdc`, `ghost-cms.mdc`.
 
 ## Написать статью

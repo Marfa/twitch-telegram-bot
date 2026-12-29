@@ -13,10 +13,8 @@ sys.path.insert(0, str(ROOT))
 from lib.strip_ai_marks import clean_file, is_text_artifact_path
 
 _SITE_PREFIXES = (
-    "webapp/blog/",
     "webapp/guide/",
     "webapp/site/",
-    ".agents/blog-drafts/",
 )
 
 

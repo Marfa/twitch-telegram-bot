@@ -2436,46 +2436,9 @@ class _HealthHandler(BaseHTTPRequestHandler):
             )
             return
         if path == "/blog" or path.startswith("/blog/"):
-            import web_site
-
-            lang = _request_lang(self)
-            # Blog hub + posts are RU-only for now (permanent → 301).
-            if path == "/blog":
-                if lang != "ru":
-                    self.send_response(301)
-                    self.send_header("Location", "/blog?lang=ru")
-                    self.send_header("Content-Length", "0")
-                    self.end_headers()
-                    return
-                body = web_site.blog_page("ru")
-            else:
-                slug = path[len("/blog/") :].strip("/")
-                post = web_site.get_blog_post(slug)
-                if post is None:
-                    self.send_response(404)
-                    self.end_headers()
-                    return
-                # Location must use the trusted catalog slug, not the raw path
-                # (response-splitting / header injection).
-                if lang != "ru":
-                    self.send_response(301)
-                    self.send_header(
-                        "Location", f"/blog/{post.slug}?lang=ru"
-                    )
-                    self.send_header("Content-Length", "0")
-                    self.end_headers()
-                    return
-                body = web_site.blog_post_page(post.slug)
-                if body is None:
-                    self.send_response(404)
-                    self.end_headers()
-                    return
-            _send_bytes(
-                self,
-                body,
-                content_type="text/html; charset=utf-8",
-                cache_control="public, max-age=300",
-            )
+            # Public /blog is Ghost (nginx). The bot no longer serves article HTML.
+            self.send_response(404)
+            self.end_headers()
             return
         if path == "/webhook":
             lang = _request_lang(self)

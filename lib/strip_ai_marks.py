@@ -8,7 +8,7 @@ Vendored Layer A из https://github.com/guillaumemeyer/watermarks-remover
 - кириллица не мапится на латиницу (aggressive confusables не переносятся);
 - default clean: normalize_spaces=True, strip_bidi=False, strip_emoji_glue=False.
 
-Применяется к HTML/копии на twitchbot.games (web_site + webapp/blog|guide|site).
+Применяется к HTML/копии на twitchbot.games (web_site + webapp/guide|site).
 """
 
 from __future__ import annotations

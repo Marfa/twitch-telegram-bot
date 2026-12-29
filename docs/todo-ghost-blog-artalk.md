@@ -140,7 +140,7 @@ MySQL — **один** инстанс, три базы Ghost (RU/EN Ghost ещё
 
 - [ ] SMTP Ghost: Zoho `smtp.zoho.com` + `ZOHO_APP_PASSWORD` (Infisical Production, From `biz@themarfa.name`). Пароль валиден; VPS не достучится до SMTP — Hostkey режет исходящие 25/465/587. PTR `bot.themarfa.name` выставлен, заявка в InvAPI отправлена 2026-12-28. После открытия портов: SMTP в compose, recreate Ghost, снова включить `staffDeviceVerification`
 - [ ] Переезд `blog.themarfa.name` + `en.blog.themarfa.name` на этот VPS — отдельный план; один MySQL уже с БД `ghost_themarfa_ru` / `ghost_themarfa_en`. Сам переезд SMTP не откроет
-- [ ] Бэкап БД Ghost + `content/` (off-server; локальная полная копия архива на 120 GB не держать)
+- [ ] Бэкап БД Ghost + `content/` — скрипт `scripts/ghost-backup.sh` → `/var/backups/ghost-twitchbot`, хранение ≤ 7 дней. Cron ставит `vps-deploy.sh`. Off-server копия не настроена.
 - [ ] После импорта: `free -h`, `df -h`; если available RAM стабильно <1.5 GB или диск >70% — resize до `v2-medium`
 - [ ] Обновления Ghost / темы / prepper
 - [x] Не оставлять окно PingZen открытым после апгрейда VPS (окно 239 закрыто 2026-12-25)

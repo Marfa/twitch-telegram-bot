@@ -14,10 +14,8 @@ from lib.strip_ai_marks import clean_file, is_text_artifact_path, strip_marks
 
 # Default site / content trees for twitchbot.games
 DEFAULT_ROOTS = (
-    ROOT / "webapp" / "blog",
     ROOT / "webapp" / "guide",
     ROOT / "webapp" / "site",
-    ROOT / ".agents" / "blog-drafts",
 )
 
 

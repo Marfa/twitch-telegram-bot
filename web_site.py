@@ -5,7 +5,6 @@ from __future__ import annotations
 import html
 import json
 import re
-from dataclasses import dataclass
 from pathlib import Path
 
 from lib.strip_ai_marks import strip_marks
@@ -14,8 +13,6 @@ _ROOT = Path(__file__).resolve().parent
 SITE_DIR = (_ROOT / "webapp" / "site").resolve()
 ASSETS_DIR = (_ROOT / "assets").resolve()
 GUIDE_DIR = (_ROOT / "webapp" / "guide").resolve()
-BLOG_DIR = (_ROOT / "webapp" / "blog").resolve()
-_BLOG_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 GUIDE_FILES = {
     "ru": (GUIDE_DIR / "ru.html").resolve(),
@@ -224,7 +221,6 @@ __TWITCH_LIVE_INLINE__
         "twitch_live_close": "Закрыть",
         "blog_hero": "Статьи",
         "blog_lead": "Короткие how-to по работе с ботом — ответы на поиск рядом с полной инструкцией.",
-        # blog_body for RU is built from BLOG_POSTS_RU in blog_page().
         "blog_body": "",
     },
     "uk": {
@@ -1912,216 +1908,12 @@ def _absolute_url(path: str) -> str:
     return f"{origin}{path}" if path.startswith("/") else f"{origin}/{path}"
 
 
-# Public blog hub / posts languages (RU-first).
+# Public blog hub / posts languages (RU-first). Ghost serves /blog.
 _BLOG_LANGS = ("ru",)
-
-
-@dataclass(frozen=True)
-class BlogPost:
-    slug: str
-    title: str
-    description: str
-    date_published: str  # YYYY-MM-DD
-    og_image: str  # site path, e.g. /assets/blog/….png
-
-
-# Published RU posts (newest first). Bodies: webapp/blog/{slug}.ru.html
-BLOG_POSTS_RU: tuple[BlogPost, ...] = (
-    BlogPost(
-        slug="kak-sozdavat-ai-klipy-iz-vod-twitch",
-        title=(
-            "Как автоматически создавать клипы из VOD Twitch, "
-            "не пересматривая весь стрим"
-        ),
-        description=(
-            "После эфира бот находит до 5 моментов в вашем VOD по чату, "
-            "голосу и громким пикам и создаёт нативные клипы на Twitch. "
-            "Авто для новых записей и компиляция топ-клипов."
-        ),
-        date_published="2026-12-11",
-        og_image="/assets/blog/ai-clips-hub.ru.png",
-    ),
-    BlogPost(
-        slug="kak-otsledivat-follow-unfollow-twitch",
-        title=(
-            "Как отслеживать Follow и Unfollow на Twitch, "
-            "если платформа не показывает отписки"
-        ),
-        description=(
-            "Twitch отдаёт список фолловеров, но не список отписчиков "
-            "и не шлёт алерт об Unfollow. Как в боте включить ежедневный "
-            "мониторинг Follow/Unfollow, смотреть списки и искать по имени."
-        ),
-        date_published="2026-12-10",
-        og_image="/assets/blog/follow-monitor-hub.ru.png",
-    ),
-    BlogPost(
-        slug="kak-otsledivat-skidki-na-igry",
-        title=(
-            "Как отслеживать скидки на игры по платформам "
-            "и проценту, не проверяя каждый магазин"
-        ),
-        description=(
-            "Игры лежат в Steam, Epic, GOG и консольных магазинах — "
-            "руками не уследить. Как в боте включить дайджест раздач "
-            "и скидок с фильтром по платформам и минимальному %, "
-            "плюс оповещение по конкретной игре."
-        ),
-        date_published="2026-12-09",
-        og_image="/assets/blog/giveaways-hub.ru.png",
-    ),
-    BlogPost(
-        slug="clipjack-gta6-klipy",
-        title=(
-            "Clipjack: как нарезать вертикальные клипы "
-            "из геймплея GTA VI для Shorts и X"
-        ),
-        description=(
-            "Clipjack читает запись или ссылку на стрим Twitch / Kick / "
-            "YouTube, находит громкие и динамичные моменты и отдаёт "
-            "вертикальные клипы с субтитрами — скачать, Shorts или X."
-        ),
-        date_published="2026-12-08",
-        og_image="/assets/blog/clipjack-gta6-klipy.ru.png",
-    ),
-    BlogPost(
-        slug="kak-otsledivat-vyhod-relizov-igr",
-        title=(
-            "Как отслеживать выход релизов игр, "
-            "если дата неизвестна или переносится"
-        ),
-        description=(
-            "Дата релиза часто TBA, по платформам разная, а переносы "
-            "сбивают календарь. Как в боте подписаться на выход игры "
-            "по IGDB и получить оповещение в Telegram даже без точной даты."
-        ),
-        date_published="2026-12-08",
-        og_image="/assets/blog/release-watch-platforms.ru.png",
-    ),
-    BlogPost(
-        slug="gta6-life-prilozhenie-kompanon",
-        title=(
-            "GTA 6 Life: неофициальный справочник, "
-            "чтобы пройти GTA VI на 100%"
-        ),
-        description=(
-            "Неофициальный компаньон GTA 6 Life: интерактивная карта "
-            "штата Леонида, прохождение миссия за миссией, трофеи "
-            "и чит-коды для PS5 и Xbox. Бесплатно в Google Play."
-        ),
-        date_published="2026-12-03",
-        og_image="/assets/blog/gta6-life-companion-banner.ru.jpg",
-    ),
-    BlogPost(
-        slug="kak-uznat-o-twitch-drops-cherez-bota",
-        title=(
-            "Как узнать о Twitch Drops и не пропустить стримы, "
-            "где их выдают"
-        ),
-        description=(
-            "Сложно уследить, какие Drops есть и где их фармить. "
-            "Как в боте открыть каталог кампаний, подписаться на новые "
-            "и получать стримы с тегом Drops в Telegram."
-        ),
-        date_published="2026-12-03",
-        og_image="/assets/gallery/cards/card-drops-catalog.ru.png",
-    ),
-    BlogPost(
-        slug="kak-upravlyat-raspisaniem-twitch-cherez-bota",
-        title=(
-            "Как управлять расписанием Twitch через бота "
-            "(и не мучиться с панелью)"
-        ),
-        description=(
-            "Панель Twitch для слотов медленная; без Affiliate ещё уже. "
-            "Как набрать неделю текстом в боте, опубликовать на Twitch "
-            "и для Affiliate выложить будущие даты."
-        ),
-        date_published="2026-12-02",
-        og_image="/assets/gallery/cards/card-schedule.ru.png",
-    ),
-    BlogPost(
-        slug="kak-zritelyu-poluchat-opovesheniya-o-strimah",
-        title=(
-            "Как зрителю не пропускать стримы и получать оповещения "
-            "только по нужным играм"
-        ),
-        description=(
-            "Twitch-пуш часто опаздывает или шумит всеми категориями. "
-            "Как зрителю получать старт стрима в Telegram, фильтровать "
-            "игры и синхронизировать фолловы."
-        ),
-        date_published="2026-12-01",
-        og_image="/assets/blog/viewer-category-filter.ru.png",
-    ),
-    BlogPost(
-        slug="kak-opoveshat-zritelej-o-predstoyashchih-strimah",
-        title=(
-            "Как стримеру оповещать зрителей о предстоящих стримах "
-            "(и не терять онлайн)"
-        ),
-        description=(
-            "Twitch-пуш доходит не до всех. Как стримеру напомнить зрителям "
-            "в Telegram до эфира и в момент старта — без поста руками перед "
-            "каждым стримом."
-        ),
-        date_published="2026-11-30",
-        og_image="/assets/blog/live-go.ru.png",
-    ),
-)
 
 
 def _is_blog_path(path: str) -> bool:
     return path == "/blog" or path.startswith("/blog/")
-
-
-def get_blog_post(slug: str) -> BlogPost | None:
-    if not slug or not _BLOG_SLUG_RE.fullmatch(slug):
-        return None
-    for post in BLOG_POSTS_RU:
-        if post.slug == slug:
-            return post
-    return None
-
-
-def _blog_hub_list_html() -> str:
-    cards: list[str] = []
-    for post in BLOG_POSTS_RU:
-        href = html.escape(f"/blog/{post.slug}?lang=ru", quote=True)
-        title = html.escape(post.title)
-        desc = html.escape(post.description)
-        date = html.escape(post.date_published)
-        img = html.escape(post.og_image, quote=True)
-        cards.append(
-            f"""<article class="sw-post-card">
-  <a class="sw-post-card__img" href="{href}" aria-label="{title}">
-    <img src="{img}" alt="" width="600" height="340" loading="lazy" decoding="async">
-  </a>
-  <div class="sw-post-card__content">
-    <h2 class="sw-post-card__title"><a href="{href}">{title}</a></h2>
-    <p class="sw-post-card__exc">{desc}</p>
-    <div class="sw-post-card__ftr">
-      <time datetime="{date}">{date}</time>
-    </div>
-  </div>
-</article>"""
-        )
-    posts = (
-        "\n".join(cards)
-        if cards
-        else "<p>Скоро появятся новые материалы.</p>"
-    )
-    cta = html.escape(BOT_TELEGRAM_FROM_SITE, quote=True)
-    return f"""
-<div class="sw-post-grid">
-{posts}
-</div>
-<p>Полная справка по боту — в <a href="/guide?lang=ru">инструкции</a>. Также:
-<a href="/features?lang=ru">возможности</a>,
-<a href="/pricing?lang=ru">тарифы</a>,
-<a href="/webhook?lang=ru">webhook</a>.</p>
-<p><a href="{cta}" target="_blank" rel="noopener noreferrer">Открыть бота →</a></p>
-"""
 
 
 def _page_canonical(path: str, lang: str) -> str:
@@ -2174,7 +1966,6 @@ def _doc_json_ld(
     title: str,
     lead: str,
     path: str,
-    blog_post: BlogPost | None = None,
 ) -> str:
     origin = public_origin()
     canonical = _page_canonical(path, lang)
@@ -2218,49 +2009,14 @@ def _doc_json_ld(
             "item": home_item,
         },
     ]
-    if blog_post is not None:
-        blog_hub = f"{origin}/blog?lang=ru"
-        crumbs.extend(
-            [
-                {
-                    "@type": "ListItem",
-                    "position": 2,
-                    "name": u["nav_blog"],
-                    "item": blog_hub,
-                },
-                {
-                    "@type": "ListItem",
-                    "position": 3,
-                    "name": blog_post.title,
-                    "item": canonical,
-                },
-            ]
-        )
-        graph.append(
-            {
-                "@type": "BlogPosting",
-                "@id": f"{canonical}#article",
-                "headline": blog_post.title,
-                "description": blog_post.description,
-                "datePublished": blog_post.date_published,
-                "dateModified": blog_post.date_published,
-                "inLanguage": "ru",
-                "author": {"@type": "Person", "name": "Marfa"},
-                "publisher": {"@id": f"{origin}/#organization"},
-                "image": f"{origin}{blog_post.og_image}",
-                "mainEntityOfPage": {"@id": f"{canonical}#webpage"},
-                "isPartOf": {"@id": f"{origin}/#website"},
-            }
-        )
-    else:
-        crumbs.append(
-            {
-                "@type": "ListItem",
-                "position": 2,
-                "name": title.rsplit(" — ", 1)[-1],
-                "item": canonical,
-            }
-        )
+    crumbs.append(
+        {
+            "@type": "ListItem",
+            "position": 2,
+            "name": title.rsplit(" — ", 1)[-1],
+            "item": canonical,
+        }
+    )
     graph.append({"@type": "BreadcrumbList", "itemListElement": crumbs})
     payload = {"@context": "https://schema.org", "@graph": graph}
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
@@ -2634,21 +2390,15 @@ def wrap_doc_page(
     nav_current: str,
     path: str,
     include_lightbox: bool = False,
-    blog_post: BlogPost | None = None,
 ) -> bytes:
     u = _ui(lang)
     esc = html.escape
     origin = public_origin()
     canonical = _page_canonical(path, lang)
     og_locale = _OG_LOCALE.get(lang, "en_US")
-    if blog_post is not None:
-        og_image = f"{origin}{blog_post.og_image}"
-        og_type = "article"
-        twitter_card = "summary_large_image"
-    else:
-        og_image = f"{origin}/site/images/logo-square.png"
-        og_type = "website"
-        twitter_card = "summary"
+    og_image = f"{origin}/site/images/logo-square.png"
+    og_type = "website"
+    twitter_card = "summary"
 
     def _nav_cls(key: str) -> str:
         return ' class="is-active"' if nav_current == key else ""
@@ -2683,7 +2433,7 @@ def wrap_doc_page(
   function gtag(){{dataLayer.push(arguments);}}
   gtag('js', new Date());
 </script>
-{_doc_json_ld(lang=lang, title=title, lead=lead, path=path, blog_post=blog_post)}
+{_doc_json_ld(lang=lang, title=title, lead=lead, path=path)}
 </head>
 <body class="sw" id="top">
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-M26XCRLZ" height="0" width="0" style="display:none;visibility:hidden" title="Google Tag Manager"></iframe></noscript>
@@ -2798,50 +2548,6 @@ def pricing_page(lang: str) -> bytes:
         content_html=body,
         nav_current="pricing",
         path="/pricing",
-    )
-
-
-def blog_page(lang: str = "ru") -> bytes:
-    # Public hub is RU-only; callers should redirect other langs to ?lang=ru.
-    _ = lang
-    loc = "ru"
-    u = _ui(loc)
-    return wrap_doc_page(
-        lang=loc,
-        title=f'{u["brand"]} — {u["blog_hero"]}',
-        hero=u["blog_hero"],
-        lead=u["blog_lead"],
-        content_html=_blog_hub_list_html().strip(),
-        nav_current="blog",
-        path="/blog",
-    )
-
-
-def blog_post_page(slug: str) -> bytes | None:
-    """Render a published RU blog post, or None if missing / invalid."""
-    post = get_blog_post(slug)
-    if post is None:
-        return None
-    body_path = (BLOG_DIR / f"{post.slug}.ru.html").resolve()
-    try:
-        body_path.relative_to(BLOG_DIR)
-    except ValueError:
-        return None
-    try:
-        content = body_path.read_text(encoding="utf-8")
-    except OSError:
-        return None
-    u = _ui("ru")
-    return wrap_doc_page(
-        lang="ru",
-        title=f'{u["brand"]} — {post.title}',
-        hero=post.title,
-        lead=post.description,
-        content_html=content.strip(),
-        nav_current="blog",
-        path=f"/blog/{post.slug}",
-        blog_post=post,
-        include_lightbox=True,
     )
 
 

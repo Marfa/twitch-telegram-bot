@@ -14,7 +14,9 @@ Bot runtime stays on **https://twitchbot.games** (`PUBLIC_BASE_URL`): `/health`,
 
 - Landing: keep improving as static; no Ghost dependency.
 - Blog posts live in Ghost. Keep `/blog` + `/blog/{slug}` (Ghost adds a trailing slash). Old `?lang=ru` URLs 301.
+- Drafts and published article bodies are edited in Ghost Admin (`/blog/ghost/`). Do not store them in git (`webapp/blog/`, `.agents/blog-drafts/`).
 - New URL slugs must be Ghost-safe and listed in sitemap from day one (published only).
+- Backup: `scripts/ghost-backup.sh` dumps Ghost MySQL + `content/` to `/var/backups/ghost-twitchbot`. Keep at most **7 days**.
 - Do not start a parallel Mintlify/docs stack for the public marketing site (Phase B cancelled).
 
 ## Migration invariants (when implementing Ghost)
@@ -23,14 +25,16 @@ Bot runtime stays on **https://twitchbot.games** (`PUBLIC_BASE_URL`): `/health`,
 2. **Canonical + 301** — blog URLs stable; update `sitemap.xml` / Ghost sitemaps (merge or single index); GSC/Яндекс after cutover.
 3. **SEO parity** — titles, descriptions, canonical, OG, JSON-LD, hreflang must meet [`seo-site.mdc`](seo-site.mdc); Ghost metadata + converted theme. Posts use `BlogPosting`.
 4. **Theme** — convert current site visuals to Ghost Handlebars; performance per seo-landing (fonts, JS, facades); Artalk embed on posts.
-5. **Secrets** — Ghost Admin/Content API keys via dotenvx / VPS plaintext; never commit.
+5. **Secrets** — Ghost Admin API key is `GHOST_TWITCH_ADMIN_API_KEY` in dotenvx `.env` (VPS plaintext if present). Never commit or print the key.
 6. **Guide** — stays `webapp/guide/` unless explicitly re-decided.
-7. **Articles** — `/blog/*` 1:1; do not rename slugs without 301.
+7. **Articles** — `/blog/*` 1:1; do not rename slugs without 301. SoR is Ghost, not static HTML in this repo.
 8. **One Ghost for the bot blog** — do not merge themarfa RU/EN into this instance.
+9. **Backup** — nightly Ghost dump, retention ≤ 7 days. Do not keep article copies in git as a substitute backup.
 
 ## Do not
 
 - Move the landing to Ghost “while we’re at it”.
 - Treat Ghost as SoR for bot config, Premium, or Postgres.
+- Put article drafts or published bodies back into git.
 - Drop IGDB/Twitch legal lines during theme rebuild.
 - Launch Ghost on a different public host without updating `PUBLIC_BASE_URL`, OAuth callbacks, PingZen, and search consoles in the same plan.

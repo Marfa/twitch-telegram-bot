@@ -404,7 +404,7 @@ if ! command -v cron >/dev/null 2>&1 || ! systemctl is-active --quiet cron 2>/de
   systemctl enable --now cron 2>/dev/null || service cron start 2>/dev/null || true
 fi
 if ! systemctl is-active --quiet cron 2>/dev/null; then
-  echo "warning: cron is not active; nightly pg-backup / pg-sync-aiven will not run" >&2
+  echo "warning: cron is not active; nightly pg-backup / pg-sync-aiven / ghost-backup will not run" >&2
 fi
 
 # Nightly Postgres dump (7 newest files under /var/backups/twitch-telegram-bot)
@@ -429,6 +429,19 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 15 3 * * * root APP_DIR=$APP_DIR /usr/local/sbin/twitch-telegram-bot-pg-sync-aiven >>/var/log/twitch-telegram-bot-pg-sync-aiven.log 2>&1
 EOF
   chmod 644 /etc/cron.d/twitch-telegram-bot-pg-sync-aiven
+fi
+
+# Nightly Ghost dump (MySQL + content; keep ≤7 days)
+GHOST_DIR="${GHOST_DIR:-/opt/ghost-twitchbot}"
+if [[ -f scripts/ghost-backup.sh && -d "$GHOST_DIR" ]]; then
+  install -m 755 scripts/ghost-backup.sh /usr/local/sbin/ghost-twitchbot-backup
+  cat >/etc/cron.d/ghost-twitchbot-backup <<EOF
+# Nightly dump of Ghost MySQL + content (keep 7 days)
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+30 3 * * * root GHOST_DIR=$GHOST_DIR APP_DIR=$APP_DIR /usr/local/sbin/ghost-twitchbot-backup >>/var/log/ghost-twitchbot-backup.log 2>&1
+EOF
+  chmod 644 /etc/cron.d/ghost-twitchbot-backup
 fi
 
 # Contract migrations (destructive) need the bot stopped: one maintenance

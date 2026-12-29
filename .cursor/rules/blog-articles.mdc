@@ -1,6 +1,6 @@
 ---
 description: Informational blog articles for twitchbot.games (/blog)
-globs: .agents/blog-strategy.md,.agents/blog-drafts/**,.agents/skills/blog-article/**,.agents/skills/copy-editing/**,.agents/skills/social-post-writer/**
+globs: .agents/blog-strategy.md,.agents/skills/blog-article/**,.agents/skills/copy-editing/**,.agents/skills/social-post-writer/**
 alwaysApply: false
 ---
 
@@ -8,7 +8,8 @@ alwaysApply: false
 
 Skill: **`blog-article`** (`.agents/skills/blog-article/`).  
 Also: `content-strategy`, `copywriting`, `copy-editing`, `social-post-writer`, `ai-seo`, `schema`.  
-Context: `.agents/product-marketing.md` + topic memory `.agents/blog-strategy.md`.
+Context: `.agents/product-marketing.md` + topic memory `.agents/blog-strategy.md`.  
+CMS: [`ghost-cms.mdc`](ghost-cms.mdc). Admin: `https://twitchbot.games/blog/ghost/`.
 
 Upstream ideas adapted (no Hyper MCP required):
 
@@ -27,11 +28,21 @@ User asks to write / outline / draft / refresh a **blog article**, how-to for `/
 
 1. Read `product-marketing.md` and **`blog-strategy.md`** (log first).
 2. Pick one fresh primary question + Ghost-safe slug; confirm information gain.
-3. Draft with `blog-article` + `copywriting` patterns → `.agents/blog-drafts/{slug}.md`.
-4. Run `copy-editing` (AI tells out).
-5. SEO fields per `seo-site.mdc` / `schema`; IGDB/Twitch legal if needed.
-6. Append a row to `blog-strategy.md`.
+3. Draft with `blog-article` + `copywriting` patterns **in Ghost** as a draft post (`status=draft`) via Admin API. Key: `GHOST_TWITCH_ADMIN_API_KEY` from dotenvx `.env` (`id:secret`). Load with `dotenv_loader`; never print the key or JWT. Do not write article bodies or drafts into this git repo.
+4. Run `copy-editing` (AI tells out) on the Ghost draft.
+5. SEO fields in Ghost per `seo-site.mdc` / `schema`; IGDB/Twitch legal if needed.
+6. Append a row to `blog-strategy.md` (topic log only — no article body).
 7. Optional: `social-post-writer` for distribution snippets.
+8. Publish in Ghost only when the user asks to ship. Then add the live `/blog/{slug}/` URL to `webapp/site/sitemap.xml` if it is not already listed.
+
+## Where content lives
+
+| What | Where |
+|---|---|
+| Drafts and published posts | Ghost (`/blog/ghost/`) |
+| Topic log | `.agents/blog-strategy.md` |
+| Screenshots still hotlinked by live posts | `assets/blog/` |
+| Backup | nightly `scripts/ghost-backup.sh` — MySQL + Ghost `content/`, keep **≤ 7 days** |
 
 ## Product truth
 
@@ -43,10 +54,12 @@ User asks to write / outline / draft / refresh a **blog article**, how-to for `/
 
 - Drafts stay out of sitemap and prod nav.
 - Hub `/blog` is **RU-only** in prod (nav/footer/sitemap; other langs redirect). EN/UK/IT hub later.
-- Published slugs: `/blog/{slug}` only (add to sitemap when live).
+- Published slugs: `/blog/{slug}/` only (add to sitemap when live).
 
 ## Do not
 
+- Commit article HTML, Markdown drafts, or Ghost export JSON.
+- Recreate `.agents/blog-drafts/` or `webapp/blog/`.
 - Repeat a logged slug/question without an explicit refresh brief.
 - Publish thin keyword pages.
 - Require Hyper / WordPress MCP to draft.

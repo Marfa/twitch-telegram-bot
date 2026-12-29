@@ -18,16 +18,12 @@ alwaysApply: true
 
 `web_site.wrap_doc_page` / `landing_page` очищают отдаваемый HTML в рантайме.
 
-Исходники (blog / guide / landing / drafts) — CLI или hook после правки:
+Исходники (guide / landing) — CLI или hook после правки:
 
 ```
 python scripts/strip_ai_marks.py
-python scripts/strip_ai_marks.py --check webapp/blog
-python scripts/strip_ai_marks.py webapp/blog/foo.ru.html
+python scripts/strip_ai_marks.py --check webapp/guide
+python scripts/strip_ai_marks.py webapp/guide/ru.html
 ```
 
-Черновик до публикации:
-
-```
-python -c "from lib.strip_ai_marks import strip_marks; from pathlib import Path; p=Path('.agents/blog-drafts/slug.md'); p.write_text(strip_marks(p.read_text(encoding='utf-8')), encoding='utf-8')"
-```
+Черновик статьи живёт в Ghost. Перед вставкой в редактор прогони текст через `lib.strip_ai_marks.strip_marks`.

@@ -30,7 +30,7 @@ You write **one** informational how-to for https://twitchbot.games/blog — not 
 | 4. SEO | `seo-site` / `schema` / `ai-seo` | title, description, canonical, headings, JSON-LD fields |
 | 5. Distribute (optional) | `social-post-writer` | 2–3 short posts from the article |
 
-Do **not** pull HyperFX / WordPress / Firecrawl toolkits — this repo is static → Ghost. Drafts live as files until Ghost is live.
+Do **not** pull HyperFX / WordPress / Firecrawl toolkits. Drafts and published posts live in Ghost. Create and edit drafts through the Admin API (`https://twitchbot.games/blog/ghost/api/admin/`) with `GHOST_TWITCH_ADMIN_API_KEY` from dotenvx `.env`. Load via `dotenv_loader`; never print the key or JWT. Do not write article files into git.
 
 ## Memory contract (non-skippable)
 
@@ -67,12 +67,11 @@ From HyperFX blog-generation (adapted, no Hyper MCP):
 
 ## Output locations
 
-Until Ghost:
+- Create or update the post in Ghost as a **draft** through the Admin API (`GHOST_TWITCH_ADMIN_API_KEY`). Do not add `.agents/blog-drafts/` or `webapp/blog/` files.
+- When the user asks to ship: publish in Ghost, keep `/blog/{slug}/`, then add that URL to the sitemap if needed.
+- Topic memory stays in `.agents/blog-strategy.md` only.
 
-- Prefer a draft under `.agents/blog-drafts/{slug}.md` (create folder if needed).
-- When the user asks to ship on-site: follow `web_site` / Ghost plan in `ghost-cms.mdc` (stable `/blog/{slug}`).
-
-Do not add nav/sitemap entries for drafts. Hub `/blog` stays hidden in prod until launch.
+Do not add nav/sitemap entries for drafts.
 
 ## Done checklist
 
@@ -81,5 +80,6 @@ Do not add nav/sitemap entries for drafts. Hub `/blog` stays hidden in prod unti
 - [ ] Steps match real bot UX
 - [ ] CTA to bot + guide
 - [ ] `copy-editing` pass (no «it's not X, it's Y» / empty triad lists)
+- [ ] Draft created or updated in Ghost (not in git)
 - [ ] Log row appended to `blog-strategy.md`
 - [ ] Optional: social variants via `social-post-writer`
