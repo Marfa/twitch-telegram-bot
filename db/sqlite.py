@@ -2219,6 +2219,23 @@ class SqliteDatabase:
             conn.execute(
                 "ALTER TABLE audio_watch ADD COLUMN alert_message_ids TEXT NOT NULL DEFAULT ''"
             )
+        conn.execute("DROP TABLE IF EXISTS faceit_prefs")
+        conn.execute(
+            "DELETE FROM subscriptions WHERE twitch_user_id LIKE 'faceit:%'"
+        )
+        faceit_cols = {
+            row[1] for row in conn.execute("PRAGMA table_info(subscriptions)")
+        }
+        for col in (
+            "faceit_player_id",
+            "faceit_game",
+            "faceit_nickname",
+            "notify_faceit_match_ready",
+            "notify_faceit_match_finished",
+            "faceit_match_seen",
+        ):
+            if col in faceit_cols:
+                conn.execute(f"ALTER TABLE subscriptions DROP COLUMN {col}")
 
     def add_subscription(
         self,
