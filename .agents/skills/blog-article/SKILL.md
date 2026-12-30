@@ -55,9 +55,10 @@ From HyperFX blog-generation (adapted, no Hyper MCP):
 1. **Title** — matches search intent; no clickbait.
 2. **Lead (2–4 sentences)** — answer the primary question.
 3. **Steps / sections** — H2/H3 that mirror how people ask; product language from guide / `product-marketing.md`.
-4. **CTA** — open bot `https://t.me/twitchbot_game?start=site` + link to the matching `/guide?lang=…#…` anchor.
-5. **Related** — link hub `/blog` and 1–2 sibling posts when they exist.
-6. **Legal** — Twitch not affiliated; IGDB credit only if the article shows IGDB data.
+4. **CTA** — open bot `https://t.me/twitchbot_game?start=site` + link to the matching `/guide?lang=ru#…` anchor.
+5. **Product links** — 1–2 in-body links to `https://twitchbot.games/` and `/guide?lang=ru`, with anchors such as «бот для оповещений о стримах в Telegram». Guide and doc pages default to English unless `?lang=ru` is on the URL.
+6. **Related** — link hub `/blog` and 1–2 sibling posts when they exist.
+7. **Legal** — Twitch not affiliated; IGDB credit only if the article shows IGDB data.
 
 ## Facts (do not invent)
 
@@ -68,7 +69,7 @@ From HyperFX blog-generation (adapted, no Hyper MCP):
 ## Output locations
 
 - Create or update the post in Ghost as a **draft** through the Admin API (`GHOST_TWITCH_ADMIN_API_KEY`). Do not add `.agents/blog-drafts/` or `webapp/blog/` files.
-- When the user asks to ship: publish in Ghost, keep `/blog/{slug}/`, then add that URL to the sitemap if needed.
+- When the user asks to ship: publish in Ghost and keep `/blog/{slug}/`. Ghost sitemap and RSS update themselves; `scripts/refresh-llms-txt.py` refreshes the Articles list in `llms.txt`. Do not hand-add the slug to a static sitemap.
 - Topic memory stays in `.agents/blog-strategy.md` only.
 
 Do not add nav/sitemap entries for drafts.
@@ -78,7 +79,7 @@ Do not add nav/sitemap entries for drafts.
 - [ ] Topic not in `blog-strategy.md` log (or explicitly a refresh)
 - [ ] One primary question answered in the first screen of text
 - [ ] Steps match real bot UX
-- [ ] CTA to bot + guide
+- [ ] CTA to bot + guide, plus homepage/guide product anchors
 - [ ] `copy-editing` pass (no «it's not X, it's Y» / empty triad lists)
 - [ ] Draft created or updated in Ghost (not in git)
 - [ ] Log row appended to `blog-strategy.md`

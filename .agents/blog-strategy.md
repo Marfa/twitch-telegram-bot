@@ -1,6 +1,6 @@
 # Blog strategy (Twitch X Telegram)
 
-**Canonical hub:** https://twitchbot.games/blog/ (**RU-only** Ghost; old `/blog?lang=ru` 301 → `/blog/`; sitemap lists Ghost trailing-slash URLs)  
+**Canonical hub:** https://twitchbot.games/blog/ (**RU-only** Ghost; old `/blog?lang=ru` 301 → `/blog/`; published posts enter Ghost `/blog/sitemap.xml` and RSS automatically)  
 **CTA:** https://t.me/twitchbot_game?start=site  
 **Voice / ICP:** see [product-marketing.md](product-marketing.md)  
 **Skill:** `.agents/skills/blog-article/`
@@ -10,6 +10,7 @@
 | Cluster | Reader job | Example questions |
 |---------|------------|-------------------|
 | Setup | First alert working | How to get a Twitch go-live alert in Telegram |
+| Compare | Twitch vs Telegram | Twitch vs Telegram / Telegram vs Twitch: what each platform is for |
 | Destinations | Where alerts go | Channel vs group vs Discord vs webhook |
 | Premium | What to pay for | Free vs Stars; à la carte vs full plan |
 | Channel ad | Streamers | What «Реклама канала» gives (incl. site preview) |
@@ -40,5 +41,6 @@ Append one row per draft or publish. Status: `idea` · `draft` · `published` ·
 | 2026-12-08 | kak-otsledivat-vyhod-relizov-igr | Как вовремя узнать о выходе интересующей игры на нужную платформу, если дата неизвестна, по платформам разная или релиз переносят? | ru | published | Ghost `/blog/{slug}/`; assets/blog/release-watch-*.ru.png |
 | 2026-12-08 | clipjack-gta6-klipy | Как быстро нарезать вертикальные клипы из записи или стрима GTA VI для YouTube Shorts и X, не сидя часами в таймлайне? | ru | published | Ghost `/blog/{slug}/`; assets/blog/clipjack-gta6-klipy.ru.png; CTA = clipjack.gg |
 | 2026-12-09 | kak-otsledivat-skidki-na-igry | Как получать оповещения о скидках на игры только по нужным платформам и от заданного процента, не проверяя каждый магазин вручную? | ru | published | Ghost `/blog/{slug}/`; assets/blog/giveaways-hub|card.ru.png |
-| 2026-12-10 | kak-otsledivat-follow-unfollow-twitch | Как узнать, кто отписался от вашего Twitch-канала, и получать оповещения о новых Follow и Unfollow, если Twitch показывает только список подписчиков и не уведомляет об отписках? | ru | published | Ghost `/blog/{slug}/`; assets/blog/follow-monitor-{twitch-gap,hub,digest}.ru.png |
-| 2026-12-11 | kak-sozdavat-ai-klipy-iz-vod-twitch | Как после стрима быстро получить клипы ярких моментов из VOD, если вручную искать таймкоды долго, а яркие куски сложно вспомнить? | ru | published | Ghost `/blog/{slug}/`; assets/blog/ai-clips-hub.ru.png |
+| 2026-12-10 | kak-otsledivat-follow-unfollow-twitch | Как узнать, кто отписался от вашего Twitch-канала, и получать оповещения о новых Follow и Unfollow, если Twitch показывает только список подписчиков и не уведомляет об отписках? | ru | published | Ghost `/blog/{slug}/`; assets/blog/follow-monitor-{twitch-gap,hub,digest}.ru.png; 2026-12-30 refresh: title/H2 «как посмотреть кто отписался на твиче», FAQ |
+| 2026-12-11 | kak-sozdavat-ai-klipy-iz-vod-twitch | Как после стрима быстро получить клипы ярких моментов из VOD, если вручную искать таймкоды долго, а яркие куски сложно вспомнить? | ru | published | Ghost `/blog/{slug}/`; assets/blog/ai-clips-hub.ru.png; 2026-12-30 refresh: title/H2 «как сделать клип» / «как делать клипы на твиче», FAQ |
+| 2026-12-30 | sravnenie-twitch-i-telegram | Twitch vs Telegram и Telegram vs Twitch: чем отличаются площадки и как получать старт стрима в Telegram? | ru | draft | Ghost draft slug `sravnenie-twitch-i-telegram`; H1/title «Twitch vs Telegram»; table + FAQ + CTA; Ghost sitemap picks it up only after publish |

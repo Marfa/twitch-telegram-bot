@@ -15,7 +15,7 @@ Bot runtime stays on **https://twitchbot.games** (`PUBLIC_BASE_URL`): `/health`,
 - Landing: keep improving as static; no Ghost dependency.
 - Blog posts live in Ghost. Keep `/blog` + `/blog/{slug}` (Ghost adds a trailing slash). Old `?lang=ru` URLs 301.
 - Drafts and published article bodies are edited in Ghost Admin (`/blog/ghost/`). Do not store them in git (`webapp/blog/`, `.agents/blog-drafts/`).
-- New URL slugs must be Ghost-safe and listed in sitemap from day one (published only).
+- New URL slugs must be Ghost-safe. Published posts appear in Ghost `/blog/sitemap.xml` and RSS; do not hand-edit a static post list.
 - Backup: `scripts/ghost-backup.sh` dumps Ghost MySQL + `content/` to `/var/backups/ghost-twitchbot`. Keep at most **7 days**.
 - Do not start a parallel Mintlify/docs stack for the public marketing site (Phase B cancelled).
 

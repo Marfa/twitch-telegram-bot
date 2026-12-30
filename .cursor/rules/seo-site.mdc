@@ -19,10 +19,10 @@ Creating, editing, or auditing public HTML/CMS pages, sitemap/robots, nginx cach
 How-to / FAQ / explainer posts about using the bot (not sales landing copy). Skills: `content-strategy`, `ai-seo`, `schema`, `copywriting`.
 
 - URL: **`/blog/{slug}`** (hub `/blog`); Ghost-ready slugs — stable, lowercase, hyphens.
-- Each article: unique title/description/canonical; one H1; visible headings that match search intent; CTA to open the bot and/or deep-link the guide section.
+- Each article: unique title/description/canonical; one H1; visible headings that match search intent; CTA to open the bot; 1–2 in-body links to `/` and `/guide?lang=ru` with anchors such as «бот для оповещений о стримах в Telegram».
 - JSON-LD: `BlogPosting` or `Article` (+ `BreadcrumbList`) only with real `datePublished` / author / headline; do not invent dates or authors.
 - **Guide vs articles:** `/guide` = full product manual (stay in sync with UX). Articles = focused searchable answers; link to guide anchors, do not fork three manuals.
-- Sitemap: add each **published** article URL; never list drafts or 404 stubs. Hub `/blog/` is **live RU-only**. Add `/blog/{slug}/` when a Ghost post ships.
+- Sitemap: Ghost `/blog/sitemap.xml` lists published posts and updates itself. Apex `/sitemap.xml` is a sitemap index of marketing pages (`/sitemap-pages.xml`) plus that Ghost sitemap. Never list drafts. Hub `/blog/` is **live RU-only**. Do not hand-add `/blog/{slug}/` to a static urlset.
 - Article bodies and drafts live in Ghost, not in `webapp/blog/` or `.agents/blog-drafts/`.
 
 ## Workflow
@@ -30,7 +30,7 @@ How-to / FAQ / explainer posts about using the bot (not sales landing copy). Ski
 1. Mode: **audit-only** | **fix-existing** | **generate** (see seo-landing `SKILL.md`). Do not rebuild the whole landing unless asked.
 2. Before marketing copy/CRO — read `product-marketing.md`.
 3. Evidence over vibes: GSC MCP (`user-searchconsole-ai`) and/or Lighthouse on the **deployed** URL; report blockers when a check cannot run.
-4. Keep the site-repo sitemap + robots (nginx aliases on the VPS) in sync with real public URLs; never index `/health`, `/oauth/`, `/hooks/`, `/app/`.
+4. Keep marketing URLs in `/sitemap-pages.xml` and robots (nginx aliases on the VPS) in sync with real public pages; never index `/health`, `/oauth/`, `/hooks/`, `/app/`. Blog post URLs come from Ghost `/blog/sitemap.xml`. `llms.txt` article links come from Ghost RSS via `scripts/refresh-llms-txt.py`.
 5. Public HTML routes must answer **HEAD** with the same status/Content-Length as GET (no body) — crawlers use HEAD.
 
 ## Hard requirements (new pages & material SEO fixes)

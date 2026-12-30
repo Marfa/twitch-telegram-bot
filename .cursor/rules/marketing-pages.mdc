@@ -31,7 +31,7 @@ Always read `.agents/product-marketing.md` first. Blog how-tos: also `.agents/bl
 ## Informational articles
 
 - Topic = how people use the bot (setup, destinations, Premium, schedule, chat, webhook). Match search intent; one primary question per post.
-- Open with the answer; then steps; end with CTA (bot + related guide anchor).
+- Open with the answer; then steps; end with CTA (bot + related guide anchor). Each article also links the homepage and `/guide?lang=ru` with a product anchor such as «бот для оповещений о стримах в Telegram».
 - Reuse product language from `product-marketing.md` and guide — no conflicting limits/prices.
 - Cluster around hub `/blog`; related-article links when 2+ posts exist.
 - Skill order: **`blog-article`** (= `content-strategy` → draft in Ghost → `copy-editing` → `seo-site` / `schema`); optional `social-post-writer` after. Log every draft in `.agents/blog-strategy.md`. Do not commit article drafts.
