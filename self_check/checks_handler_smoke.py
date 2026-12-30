@@ -1486,7 +1486,7 @@ async def _smoke_premium_and_menus(db) -> None:
     query.answer.assert_awaited()
 
     # Invoice link failure soft path
-    update, query = _cb_update(_FREE_UID, "premium:month")
+    update, query = _cb_update(_FREE_UID, "premium:month_sub")
     ctx = _ctx(application)
     bot = application.bot
     bot.create_invoice_link = AsyncMock(side_effect=RuntimeError("no stars"))

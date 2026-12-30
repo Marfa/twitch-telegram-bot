@@ -10735,7 +10735,7 @@ async def _scenario_premium_promo_step(db) -> None:
     application, bot = _app(db)
     cap = _BotCapture()
     cap.wrap(bot)
-    update, query = _cb_update(uid, "premium:month", cap)
+    update, query = _cb_update(uid, "premium:month_sub", cap)
     query.get_bot = MagicMock(return_value=bot)
     ctx = _ctx(application)
     # Keep pending pay so promo_cancel has something to clear.
@@ -10885,6 +10885,25 @@ async def _scenario_premium_stars_invoice(db) -> None:
         "premium.has_applicable_promo_for_user", return_value=False
     ):
         await on_premium_callback(update, ctx)
+    # Month tap now asks once-vs-subscription before any invoice.
+    bot.create_invoice_link.assert_not_awaited()
+    renew_markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    renew_cbs = {
+        cell.callback_data
+        for row in (getattr(renew_markup, "inline_keyboard", None) or [])
+        for cell in row
+        if cell.callback_data
+    }
+    assert "premium:month_once" in renew_cbs
+    assert "premium:month_sub" in renew_cbs
+    assert "premium:feat_back" in renew_cbs
+
+    update, query = _cb_update(uid, "premium:month_sub", cap)
+    query.get_bot = MagicMock(return_value=bot)
+    with patch("config.show_premium_ui", return_value=True), patch(
+        "premium.has_applicable_promo_for_user", return_value=False
+    ):
+        await on_premium_callback(update, ctx)
     bot.create_invoice_link.assert_awaited()
     markup = query.edit_message_text.await_args.kwargs.get("reply_markup")
     assert markup is not None
@@ -10919,7 +10938,7 @@ async def _scenario_premium_stars_invoice(db) -> None:
     cap = _BotCapture()
     cap.wrap(bot)
     bot.create_invoice_link = AsyncMock(return_value="https://t.me/$month_en")
-    update, query = _cb_update(uid_en, "premium:month", cap)
+    update, query = _cb_update(uid_en, "premium:month_sub", cap)
     query.get_bot = MagicMock(return_value=bot)
     ctx = _ctx(application)
     with patch("config.show_premium_ui", return_value=True), patch(

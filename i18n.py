@@ -1210,6 +1210,30 @@ def premium_gift_keyboard(lang: str, *, user_id: int | None = None) -> InlineKey
     )
 
 
+def premium_month_renew_keyboard(lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    btn("premium_month_once", lang),
+                    callback_data="premium:month_once",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    btn("premium_month_sub", lang),
+                    callback_data="premium:month_sub",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    btn("premium_feat_back", lang), callback_data="premium:feat_back"
+                )
+            ],
+        ]
+    )
+
+
 def premium_features_keyboard(
     lang: str,
     selected: set[str],

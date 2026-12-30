@@ -32,6 +32,7 @@ from i18n import (
     premium_get_free_keyboard,
     premium_gift_keyboard,
     premium_label_keyboard,
+    premium_month_renew_keyboard,
     premium_owned_keyboard,
     premium_promo_keyboard,
     premium_refund_confirm_keyboard,
@@ -1088,6 +1089,7 @@ async def _send_invoice_link(
         props: dict = {
             "kind": kind or "unknown",
             "stars": total,
+            "subscription_period": int(period or 0),
             "surcharge_stars": extra,
             "promo_code": promo_code or "",
             "promo_percent": int(promo_percent or 0),
@@ -1630,7 +1632,16 @@ async def on_premium_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     action = data.split(":", 1)[1] if ":" in data else ""
 
-    if action in ("month", "year", "life", "pay", "trial", "trial_confirm"):
+    if action in (
+        "month",
+        "month_once",
+        "month_sub",
+        "year",
+        "life",
+        "pay",
+        "trial",
+        "trial_confirm",
+    ):
         if _blocks_plan_purchase(db, user_id):
             st_block = prem.get_status(db, user_id)
             # À la carte (or grace+features): show why + when pay opens. Full
@@ -1774,7 +1785,14 @@ async def on_premium_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         )
         return
 
-    if action in ("pay", "month"):
+    if action == "month":
+        await query.edit_message_text(
+            t("premium_month_renew_ask", lang),
+            reply_markup=premium_month_renew_keyboard(lang),
+        )
+        return
+
+    if action in ("pay", "month_once", "month_sub"):
         month_stars = prem.stars_price(user_id)
         surcharge = prem.refund_surcharge_for_plan(db, user_id)
         await _begin_pay_with_promo(
@@ -1788,7 +1806,9 @@ async def on_premium_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
             stars=month_stars,
             kind="month",
             surcharge_stars=surcharge,
-            subscription_period=prem.stars_period(),
+            subscription_period=(
+                None if action == "month_once" else prem.stars_period()
+            ),
         )
         return
 
