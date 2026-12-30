@@ -117,6 +117,7 @@ def check_zdt() -> None:
     assert "bot-maintenance.sh -- bash scripts/run-contract-migrations.sh" in deploy_src
 
     _check_migration_guard_and_rollback()
+    _check_schema_init_skips_noop_ddl()
 
     # Public traffic moves first. Old jobs stop before the new color leads.
     nginx_flip = deploy_src.index('bot_write_nginx_upstream "$IDLE_COLOR"')
@@ -127,6 +128,65 @@ def check_zdt() -> None:
     assert nginx_flip < old_stop < leader_flip
 
     asyncio.run(_check_restored_job_leaders())
+
+
+def _check_schema_init_skips_noop_ddl() -> None:
+    """Startup schema must not take AccessExclusiveLock for already-applied DDL."""
+    from db.postgres import (
+        PostgresDatabase,
+        _is_pg_deadlock,
+        schema_ddl_catalog_probe,
+    )
+
+    pg_src = Path("db/postgres.py").read_text(encoding="utf-8")
+    migrate_src = Path("scripts/migrate-import-template.py").read_text(encoding="utf-8")
+    deploy_src = Path("scripts/vps-deploy.sh").read_text(encoding="utf-8")
+    assert "schema_ddl_catalog_probe" in pg_src
+    assert "_SchemaCursor" in pg_src
+    assert "_init_schema_once" in inspect.getsource(PostgresDatabase._init_schema)
+    assert "open_database" in migrate_src
+    assert "migrate-import-template.py" in deploy_src
+
+    assert schema_ddl_catalog_probe(
+        """
+        ALTER TABLE drops_auth
+        ADD COLUMN IF NOT EXISTS digest_enabled BOOLEAN NOT NULL DEFAULT FALSE
+        """
+    ) == ("column_exists", ("drops_auth", "digest_enabled"))
+    assert schema_ddl_catalog_probe(
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS topics_enabled BOOLEAN NOT NULL DEFAULT TRUE"
+    ) == ("column_exists", ("users", "topics_enabled"))
+    assert schema_ddl_catalog_probe(
+        "ALTER TABLE igdb_games ADD COLUMN summary TEXT NOT NULL DEFAULT ''"
+    ) == ("column_exists", ("igdb_games", "summary"))
+    assert schema_ddl_catalog_probe(
+        "CREATE TABLE IF NOT EXISTS subscriptions (id SERIAL PRIMARY KEY)"
+    ) == ("table_exists", ("subscriptions",))
+    assert schema_ddl_catalog_probe(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_subs_owner_id ON subscriptions(owner_id)"
+    ) == ("index_exists", ("idx_subs_owner_id",))
+    assert schema_ddl_catalog_probe(
+        "ALTER TABLE users ALTER COLUMN topics_enabled SET DEFAULT TRUE"
+    ) == ("column_default", ("users", "topics_enabled", "TRUE"))
+    assert schema_ddl_catalog_probe("DROP TABLE IF EXISTS lucky_templates") == (
+        "table_missing",
+        ("lucky_templates",),
+    )
+    assert schema_ddl_catalog_probe("DROP INDEX IF EXISTS idx_alert_share_tokens_sub") == (
+        "index_missing",
+        ("idx_alert_share_tokens_sub",),
+    )
+    assert schema_ddl_catalog_probe("SELECT 1 FROM subscriptions") is None
+    assert schema_ddl_catalog_probe(
+        "UPDATE subscriptions SET notify_delete_fail = TRUE"
+    ) is None
+
+    class _Deadlock(Exception):
+        sqlstate = "40P01"
+
+    assert _is_pg_deadlock(_Deadlock("deadlock detected"))
+    assert _is_pg_deadlock(Exception("ERROR: deadlock detected"))
+    assert not _is_pg_deadlock(Exception("lock timeout"))
 
 
 def _check_migration_guard_and_rollback() -> None:

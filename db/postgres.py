@@ -5,6 +5,7 @@ import logging
 import os
 import queue
 import random
+import re
 import secrets
 import threading
 import time
@@ -88,6 +89,106 @@ logger = logging.getLogger(__name__)
 # (that pattern froze Telegram handlers during IGDB merge / premium scans).
 _DEFAULT_POOL_SIZE = 8
 _POOL_ACQUIRE_TIMEOUT_SEC = 60.0
+_SCHEMA_INIT_DEADLOCK_ATTEMPTS = 5
+
+# Blue/green keeps the live color querying while a new process runs _init_schema.
+# PostgreSQL still takes AccessExclusiveLock for ALTER ... IF NOT EXISTS even when
+# the column is already present, which deadlocks with ordinary SELECTs.
+_CREATE_TABLE_IF_NOT_EXISTS_RE = re.compile(
+    r"^CREATE TABLE IF NOT EXISTS ([A-Za-z_][A-Za-z0-9_]*)\b",
+    re.I,
+)
+_CREATE_INDEX_IF_NOT_EXISTS_RE = re.compile(
+    r"^CREATE (?:UNIQUE )?INDEX IF NOT EXISTS ([A-Za-z_][A-Za-z0-9_]*)\b",
+    re.I,
+)
+_ADD_COLUMN_RE = re.compile(
+    r"^ALTER TABLE ([A-Za-z_][A-Za-z0-9_]*) ADD COLUMN (?:IF NOT EXISTS )?([A-Za-z_][A-Za-z0-9_]*)\b",
+    re.I,
+)
+_SET_DEFAULT_RE = re.compile(
+    r"^ALTER TABLE ([A-Za-z_][A-Za-z0-9_]*) ALTER COLUMN ([A-Za-z_][A-Za-z0-9_]*) SET DEFAULT (.+)$",
+    re.I,
+)
+_DROP_TABLE_IF_EXISTS_RE = re.compile(
+    r"^DROP TABLE IF EXISTS ([A-Za-z_][A-Za-z0-9_]*)\b",
+    re.I,
+)
+_DROP_INDEX_IF_EXISTS_RE = re.compile(
+    r"^DROP INDEX IF EXISTS ([A-Za-z_][A-Za-z0-9_]*)\b",
+    re.I,
+)
+
+
+def _normalize_schema_sql(sql: str) -> str:
+    return " ".join(str(sql).split())
+
+
+def schema_ddl_catalog_probe(sql: str) -> tuple[str, tuple[str, ...]] | None:
+    """Classify idempotent DDL that can be skipped after a catalog lookup.
+
+    Returns ``(kind, keys)`` or ``None`` when the statement must run as-is.
+    Kinds: table_exists, index_exists, column_exists, column_default,
+    table_missing, index_missing.
+    """
+    text = _normalize_schema_sql(sql)
+    match = _CREATE_TABLE_IF_NOT_EXISTS_RE.match(text)
+    if match:
+        return "table_exists", (match.group(1).lower(),)
+    match = _CREATE_INDEX_IF_NOT_EXISTS_RE.match(text)
+    if match:
+        return "index_exists", (match.group(1).lower(),)
+    match = _ADD_COLUMN_RE.match(text)
+    if match:
+        return "column_exists", (match.group(1).lower(), match.group(2).lower())
+    match = _SET_DEFAULT_RE.match(text)
+    if match:
+        return "column_default", (
+            match.group(1).lower(),
+            match.group(2).lower(),
+            match.group(3).strip(),
+        )
+    match = _DROP_TABLE_IF_EXISTS_RE.match(text)
+    if match:
+        return "table_missing", (match.group(1).lower(),)
+    match = _DROP_INDEX_IF_EXISTS_RE.match(text)
+    if match:
+        return "index_missing", (match.group(1).lower(),)
+    return None
+
+
+def _normalize_pg_default(value: str | None) -> str:
+    text = " ".join(str(value or "").split()).strip().lower()
+    if "::" in text:
+        text = text.split("::", 1)[0].strip()
+    if len(text) >= 2 and text[0] == text[-1] == "'":
+        text = text[1:-1]
+    return text
+
+
+def _is_pg_deadlock(exc: BaseException) -> bool:
+    sqlstate = getattr(exc, "sqlstate", None) or getattr(exc, "pgcode", None)
+    if sqlstate == "40P01":
+        return True
+    return "deadlock detected" in str(exc).lower()
+
+
+class _SchemaCursor:
+    """Skip no-op schema DDL so live traffic is not blocked on AccessExclusiveLock."""
+
+    def __init__(self, db: "PostgresDatabase", cur: Any) -> None:
+        self._db = db
+        self._cur = cur
+
+    def execute(self, sql: Any, params: Any = None) -> Any:
+        if params is None and self._db._schema_ddl_already_applied(self._cur, str(sql)):
+            return self
+        if params is None:
+            return self._cur.execute(sql)
+        return self._cur.execute(sql, params)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._cur, name)
 
 
 def _normalize_pg_url(database_url: str) -> str:
@@ -220,9 +321,118 @@ class PostgresDatabase:
 
         return conn.cursor(row_factory=dict_row)
 
+    def _schema_ddl_already_applied(self, cur: Any, sql: str) -> bool:
+        probe = schema_ddl_catalog_probe(sql)
+        if probe is None:
+            return False
+        kind, keys = probe
+        if kind == "table_exists":
+            cur.execute(
+                """
+                SELECT 1
+                FROM pg_catalog.pg_class c
+                JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'public'
+                  AND c.relkind IN ('r', 'p')
+                  AND c.relname = %s
+                """,
+                (keys[0],),
+            )
+            return cur.fetchone() is not None
+        if kind == "index_exists":
+            cur.execute(
+                """
+                SELECT 1
+                FROM pg_catalog.pg_class c
+                JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'public'
+                  AND c.relkind = 'i'
+                  AND c.relname = %s
+                """,
+                (keys[0],),
+            )
+            return cur.fetchone() is not None
+        if kind == "column_exists":
+            cur.execute(
+                """
+                SELECT 1
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = %s
+                  AND column_name = %s
+                """,
+                (keys[0], keys[1]),
+            )
+            return cur.fetchone() is not None
+        if kind == "column_default":
+            cur.execute(
+                """
+                SELECT column_default
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = %s
+                  AND column_name = %s
+                """,
+                (keys[0], keys[1]),
+            )
+            row = cur.fetchone()
+            if row is None:
+                return False
+            current = row["column_default"] if isinstance(row, dict) else row[0]
+            return _normalize_pg_default(current) == _normalize_pg_default(keys[2])
+        if kind == "table_missing":
+            cur.execute(
+                """
+                SELECT 1
+                FROM pg_catalog.pg_class c
+                JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'public'
+                  AND c.relkind IN ('r', 'p')
+                  AND c.relname = %s
+                """,
+                (keys[0],),
+            )
+            return cur.fetchone() is None
+        if kind == "index_missing":
+            cur.execute(
+                """
+                SELECT 1
+                FROM pg_catalog.pg_class c
+                JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'public'
+                  AND c.relkind = 'i'
+                  AND c.relname = %s
+                """,
+                (keys[0],),
+            )
+            return cur.fetchone() is None
+        return False
+
     def _init_schema(self) -> None:
+        last_exc: BaseException | None = None
+        for attempt in range(1, _SCHEMA_INIT_DEADLOCK_ATTEMPTS + 1):
+            try:
+                self._init_schema_once()
+                return
+            except Exception as exc:
+                last_exc = exc
+                if (
+                    not _is_pg_deadlock(exc)
+                    or attempt >= _SCHEMA_INIT_DEADLOCK_ATTEMPTS
+                ):
+                    raise
+                logger.warning(
+                    "PostgreSQL schema init deadlock, retry %s/%s",
+                    attempt,
+                    _SCHEMA_INIT_DEADLOCK_ATTEMPTS,
+                )
+                time.sleep(0.15 * attempt)
+        if last_exc is not None:
+            raise last_exc
+
+    def _init_schema_once(self) -> None:
         with self._conn() as conn:
-            cur = self._cursor(conn)
+            cur = _SchemaCursor(self, self._cursor(conn))
             cur.execute(
                 """
                 CREATE TABLE IF NOT EXISTS subscriptions (
