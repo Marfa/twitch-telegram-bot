@@ -734,6 +734,79 @@ def _wizard_dest_ready(data: dict) -> bool:
     return False
 
 
+_DEST_UNSUPPORTED_LABEL_KEY = {
+    "image": "advanced_options_image",
+    "buttons": "advanced_options_buttons",
+    "live_remind": "advanced_options_live_remind",
+    "collab": "advanced_options_collab",
+    "alert_type": "dest_unsupported_alert_type",
+    "pin": "advanced_options_pin",
+    "delete_previous": "advanced_options_delete",
+    "silent": "advanced_options_silent",
+    "preview": "dest_unsupported_link_preview",
+    "streamer_topic": "advanced_options_streamer_topic",
+}
+
+
+def _dest_unsupported_option_ids(data: dict, dest_type: str) -> list[str]:
+    """Enabled wizard options the chosen destination cannot deliver."""
+    dest = str(dest_type or "").strip().lower()
+    if dest == "chat":
+        dest = "channel"
+    if dest not in ("dm", "channel", "group", "discord", "max", "vk", "webhook"):
+        return []
+    telegram = dest in ("dm", "channel", "group")
+    ids: list[str] = []
+    if dest == "vk":
+        # VK wall autoposting is text-only, live alerts, no buttons/images.
+        if data.get("image_file_id"):
+            ids.append("image")
+        if data.get("custom_buttons_list"):
+            ids.append("buttons")
+        if data.get("attach_live_remind_button") or data.get(
+            "adv_want_live_remind"
+        ):
+            ids.append("live_remind")
+        if (
+            data.get("notify_on_collab")
+            or data.get("adv_want_collab")
+            or data.get("collab_message_template")
+        ):
+            ids.append("collab")
+        if str(data.get("alert_type") or "") not in ("", "live"):
+            ids.append("alert_type")
+    if (data.get("pin_message") or data.get("adv_want_pin")) and dest not in (
+        "channel",
+        "group",
+    ):
+        ids.append("pin")
+    if (data.get("delete_previous") or data.get("adv_want_delete")) and dest not in (
+        "channel",
+        "group",
+        "discord",
+    ):
+        ids.append("delete_previous")
+    if (data.get("disable_notification") or data.get("adv_want_silent")) and not telegram:
+        ids.append("silent")
+    if data.get("disable_link_preview") and not telegram:
+        ids.append("preview")
+    if (
+        data.get("streamer_topic_enabled") or data.get("adv_want_streamer_topic")
+    ) and dest != "dm":
+        ids.append("streamer_topic")
+    return ids
+
+
+def _dest_unsupported_notice(data: dict, dest_type: str, lang: str) -> str:
+    ids = _dest_unsupported_option_ids(data, dest_type)
+    if not ids:
+        return ""
+    items = "\n".join(
+        f"• {t(_DEST_UNSUPPORTED_LABEL_KEY[i], lang)}" for i in ids
+    )
+    return "\n\n" + t("dest_unsupported_options", lang, items=items)
+
+
 async def _wizard_dest_early_variant(
     context: ContextTypes.DEFAULT_TYPE, user_id: int
 ) -> str | None:
@@ -819,6 +892,10 @@ async def _prompt_dest_step(
     prompt_text = t(prompt_key, lang)
     if early:
         prompt_text = _with_alert_type_intro(context.user_data, lang, prompt_text)
+    else:
+        prompt_text += _dest_unsupported_notice(
+            context.user_data, context.user_data.get("dest_type"), lang
+        )
     markup = dest_keyboard(
         lang,
         early=early,
@@ -6082,6 +6159,13 @@ async def receive_dest_type(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return await _prompt_delete_old(update, context, lang)
 
     context.user_data["dest_type"] = dest_type
+
+    if not early:
+        notice = _dest_unsupported_notice(
+            context.user_data, dest_type, lang
+        ).strip()
+        if notice:
+            await context.bot.send_message(reply_chat_id(update), notice)
 
     if dest_type == "dm":
         has_payload = bool(
