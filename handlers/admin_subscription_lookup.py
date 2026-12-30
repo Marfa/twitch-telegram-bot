@@ -299,12 +299,12 @@ async def _chat_fields(bot, sub: Subscription) -> dict[str, str]:
         state = "привязан" if int(sub.chat_id or 0) else "не привязан"
         return {"chat_title": state}
     if dest == "vk":
-        state = (
-            f"сообщество {int(sub.chat_id or 0)}"
-            if int(sub.chat_id or 0)
-            else "не привязано"
-        )
-        return {"chat_title": state}
+        group_id = int(sub.chat_id or 0)
+        state = f"сообщество {group_id}" if group_id else "не привязано"
+        fields = {"chat_title": state}
+        if group_id > 0:
+            fields["chat_link"] = f"https://vk.com/club{group_id}"
+        return fields
     try:
         chat = await bot.get_chat(sub.chat_id)
     except Exception:
