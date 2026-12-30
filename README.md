@@ -76,7 +76,7 @@ English: [README.en.md](README.en.md)
 | AI-клипы из VOD | **📦 Прочее → 🤖 AI-клипы** (Premium / а-ля карт `ai_clips`): до 5 клипов — «clip»/«клип» в чате → Groq emotion (ASR+балл>3) → Groq game-контекст всплеска → остальные audio → остальные spike; без Groq — как раньше по пикам; Helix Create Clip From VOD; авто для новых VOD; **«Сделать компиляцию»** — топ-клипы своего канала за сутки/неделю/месяц → ссылка на MP4 (3 дня) |
 | Статистика канала | **📦 Прочее → 📊 Канал** (Premium / а-ля карт `channel_stats`): OAuth своего канала → PNG-карточка (онлайн/пик/часы/игры); Helix-опрос ~10 мин; обогащение TwitchTracker summary; при отмене Premium сбор паузится |
 | Proxy VOD | **📦 Прочее → ▶️ Proxy VOD** (Premium / а-ля карт `vod_proxy`): пришлите ссылку на публичный VOD — бот сделает личную страницу плеера на 24 часа; видео идёт через сервер бота (если Twitch недоступен в вашей стране), качество до исходного с выбором в плеере; пока ссылка активна, она также перечислена на экране Proxy VOD в блоке «Сгенерированные ссылки»; VOD «только для подписчиков» не показываются |
-| Мониторинг звука | <!--beta:audio-watch-->Бета<!--/beta:audio-watch-->: **📦 Прочее → 🔊 Мониторинг звука**. Скачайте Windows-агент с экрана настройки, распакуйте и запустите во время эфира: он читает метры OBS Studio или Streamlabs Desktop; если дисбаланс держится около минуты, бот пишет в Telegram, что игра громче голоса или игру не слышно; после окончания эфира эти сообщения удаляются. Сырой звук на сервер не уходит |
+| Мониторинг звука | : **📦 Прочее → 🔊 Мониторинг звука**. Скачайте Windows-агент с экрана настройки, распакуйте и запустите во время эфира: он читает метры OBS Studio или Streamlabs Desktop; если дисбаланс держится около минуты, бот пишет в Telegram, что игра громче голоса или игру не слышно; после окончания эфира эти сообщения удаляются. Сырой звук на сервер не уходит |
 | Реклама канала для стримеров | Бесплатные взаимодействия с ботом для зрителей, приоритет в «Оповещение по игре», welcome-рекомендация; в эфире — превью на twitchbot.games (подписка Stars) |
 
 Цены задаются env: `PREMIUM_STARS_AMOUNT`, `PREMIUM_STARS_YEAR`, `PREMIUM_STARS_LIFETIME`, `PREMIUM_STARS_FEATURE`, `PREMIUM_CHANNEL_STARS`, `PREMIUM_TRIAL_DAYS`, `PREMIUM_FREE_ACTIVE_LIMIT`.
@@ -85,18 +85,18 @@ English: [README.en.md](README.en.md)
 
 1. Бот у [@BotFather](https://t.me/BotFather) → `TELEGRAM_BOT_TOKEN`
 2. Приложение на [Twitch Developer Console](https://dev.twitch.tv/console) → `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` (см. ниже)
-3. `cp .env.example .env` — заполните переменные
+3. `cp.env.example.env` — заполните переменные
 4. `docker compose up -d --build`
 
 Локально:
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python -m venv.venv && source.venv/bin/activate
 pip install -r requirements.txt
 python main.py
 ```
 
-Секреты локально: encrypted `.env` в git + private key в Bitwarden ([dotenvx](https://dotenvx.com/) — [`docs/dotenvx.md`](docs/dotenvx.md)): `dotenvx encrypt` → `dotenvx bitwarden up` → `git add .env && git commit -m "encrypt .env"` → `dotenvx run -- python main.py`.
+Секреты локально: encrypted `.env` в git + private key в Bitwarden ([dotenvx](https://dotenvx.com/) — [`docs/dotenvx.md`](docs/dotenvx.md)): `dotenvx encrypt` → `dotenvx bitwarden up` → `git add.env && git commit -m "encrypt.env"` → `dotenvx run -- python main.py`.
 
 ## Twitch API ключи
 
@@ -266,7 +266,7 @@ python main.py
 | ⬇️ Импорт | OAuth → разово или синхронизация |
 | 📋 Подписки | Список с вкл/выкл, редактированием, удалением, шарингом; **🗑 Удалить несколько** (мультивыбор) / **🧺 Корзина** / **⏸ Приостановить** — последние inline на списке |
 | 📜 История | ЛС: 7 дней free / 60 дней Premium; 🙄/🫣 просмотр, «просмотрено всё ниже», **К непросмотренным** |
-| 📦 Прочее | Follow/Unfollow (настройки Premium), AI-клипы (Premium / а-ля карт), оповещения об ЛС, расписание, что посмотреть (мне повезёт), чат, информация об игре (карточка IGDB; ещё не вышла / дата неизвестна — «Напомнить о релизе» → мастер выхода релизов; уже вышла — «Найти стримы»; для **ru** — «Купить» → https://gglead.org/go22483), статистика канала (Premium / а-ля карт), Proxy VOD (Premium / а-ля карт), мониторинг звука (<!--beta:audio-watch-->бета<!--/beta:audio-watch-->) |
+| 📦 Прочее | Follow/Unfollow (настройки Premium), AI-клипы (Premium / а-ля карт), оповещения об ЛС, расписание, что посмотреть (мне повезёт), чат, информация об игре (карточка IGDB; ещё не вышла / дата неизвестна — «Напомнить о релизе» → мастер выхода релизов; уже вышла — «Найти стримы»; для **ru** — «Купить» → https://gglead.org/go22483), статистика канала (Premium / а-ля карт), Proxy VOD (Premium / а-ля карт), мониторинг звука () |
 | ↳ 📩 ЛС Twitch | Вкл. после OAuth Twitch; в Telegram — отправитель, текст, ссылка на переписку |
 | ↳ 📅 Расписание | Неделя (текст free); день / отпуск / пропуск сегодняшнего эфира / публикация — Premium «Работа с расписанием Twitch» |
 | ↳ 🎲 Что посмотреть? | Сразу «Мне повезёт»; ещё варианты |
