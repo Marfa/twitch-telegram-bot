@@ -115,88 +115,11 @@ def resolve_community(token: str) -> dict[str, Any]:
     raise VkApiError("community not found")
 
 
-def _upload_photo_file(
-    upload_url: str, data: bytes, filename: str, *, timeout: int
-) -> dict[str, Any]:
-    """POST image bytes to a VK upload server; returns {server, photo, hash}."""
-    try:
-        resp = SESSION.post(
-            upload_url,
-            files={"photo": (filename, data)},
-            timeout=timeout,
-        )
-    except requests.RequestException as exc:
-        raise VkApiError(f"upload network error ({type(exc).__name__})") from exc
-    try:
-        payload = resp.json()
-    except Exception as exc:
-        raise VkApiError(
-            f"upload invalid json status={resp.status_code}",
-            status_code=resp.status_code,
-        ) from exc
-    if resp.status_code >= 400 or not isinstance(payload, dict):
-        raise VkApiError(f"upload http {resp.status_code}", status_code=resp.status_code)
-    return payload
-
-
-def upload_wall_photo(
-    token: str,
-    group_id: int,
-    data: bytes,
-    *,
-    filename: str = "photo.jpg",
-    timeout: int = 30,
-) -> str:
-    """Upload image bytes to the community wall album.
-
-    Returns the ``photo{owner_id}_{id}`` attachment token for ``wall.post``.
-    """
-    gid = int(group_id or 0)
-    if gid <= 0:
-        raise VkApiError("community id is missing")
-    if not data:
-        raise VkApiError("empty image")
-    server = _call(
-        "photos.getWallUploadServer", token, {"group_id": gid}, timeout=timeout
-    )
-    upload_url = str((server or {}).get("upload_url") or "")
-    if not upload_url:
-        raise VkApiError("no wall upload url")
-    up = _upload_photo_file(upload_url, data, filename, timeout=timeout)
-    saved = _call(
-        "photos.saveWallPhoto",
-        token,
-        {
-            "group_id": gid,
-            "server": up.get("server"),
-            "photo": up.get("photo"),
-            "hash": up.get("hash"),
-        },
-        timeout=timeout,
-    )
-    items = saved if isinstance(saved, list) else [saved]
-    if isinstance(saved, dict):
-        inner = saved.get("photo") or saved.get("items")
-        if isinstance(inner, list):
-            items = inner
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        try:
-            owner_id = int(item.get("owner_id"))
-            photo_id = int(item.get("id"))
-        except (TypeError, ValueError):
-            continue
-        return f"photo{owner_id}_{photo_id}"
-    raise VkApiError("wall photo save returned no photo")
-
-
 def post_wall(
     token: str,
     group_id: int,
     text: str,
     *,
-    attachments: str = "",
     timeout: int = 15,
 ) -> int:
     """Publish a post on the community wall. Returns the wall post id."""
@@ -208,15 +131,16 @@ def post_wall(
         raise VkApiError("empty message")
     if len(body) > MAX_POST_CHARS:
         body = body[: MAX_POST_CHARS - 1] + "…"
-    params: dict[str, Any] = {
-        "owner_id": -abs(gid),
-        "from_group": 1,
-        "message": body,
-    }
-    attach = (attachments or "").strip()
-    if attach:
-        params["attachments"] = attach
-    res = _call("wall.post", token, params, timeout=timeout)
+    res = _call(
+        "wall.post",
+        token,
+        {
+            "owner_id": -abs(gid),
+            "from_group": 1,
+            "message": body,
+        },
+        timeout=timeout,
+    )
     post_id = 0
     if isinstance(res, dict):
         try:

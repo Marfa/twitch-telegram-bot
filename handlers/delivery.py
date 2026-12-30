@@ -2308,60 +2308,6 @@ async def _maybe_notify_vk_delivery_failure(
         )
 
 
-async def _vk_wall_photo_attachment(
-    bot, token: str, group_id: int, sub: Subscription, stream: dict | None, twitch
-) -> str:
-    """Resolve the subscription image to a VK ``photo{owner}_{id}`` attachment.
-
-    Returns "" when there is no image or upload fails — the wall post then
-    goes out text-only instead of failing the whole alert.
-    """
-    import vk_api
-
-    try:
-        image = await asyncio.to_thread(resolve_sub_image_photo, sub, stream, twitch)
-    except Exception:
-        logger.warning("VK image resolve failed sub=%s", sub.id, exc_info=True)
-        return ""
-    if not image:
-        return ""
-    data: bytes | None = None
-    filename = "photo.jpg"
-    try:
-        if str(image).startswith(("http://", "https://")):
-            resp = await asyncio.to_thread(
-                requests.get,
-                str(image),
-                timeout=20,
-                headers={"User-Agent": "twitch-telegram-bot/vk"},
-            )
-            resp.raise_for_status()
-            data = resp.content
-            if "png" in (resp.headers.get("Content-Type") or "").lower():
-                filename = "photo.png"
-        else:
-            tg_file = await bot.get_file(str(image))
-            data = bytes(await tg_file.download_as_bytearray())
-            if is_custom_animation_image(sub.image_file_id):
-                filename = "photo.gif"
-    except Exception:
-        logger.warning("VK image download failed sub=%s", sub.id, exc_info=True)
-        return ""
-    if not data:
-        return ""
-    try:
-        return await asyncio.to_thread(
-            vk_api.upload_wall_photo,
-            token,
-            group_id,
-            data,
-            filename=filename,
-        )
-    except Exception:
-        logger.warning("VK wall photo upload failed sub=%s", sub.id, exc_info=True)
-        return ""
-
-
 async def _send_vk_notification(
     bot,
     db: Database,
@@ -2412,14 +2358,8 @@ async def _send_vk_notification(
     # VK wall posts are plain text: strip template HTML tags.
     plain = _html.unescape(_re.sub(r"<[^>]+>", "", text or ""))
 
-    attachment = await _vk_wall_photo_attachment(
-        bot, token, group_id, sub, stream, twitch
-    )
-
     try:
-        await asyncio.to_thread(
-            vk_api.post_wall, token, group_id, plain, attachments=attachment
-        )
+        await asyncio.to_thread(vk_api.post_wall, token, group_id, plain)
     except vk_api.VkApiError as exc:
         # 5/27 = auth failed, 7/15 = no access, 100/214 = owner or wall closed.
         if exc.code in (5, 7, 15, 27, 100, 214) or exc.status_code in (401, 403):
