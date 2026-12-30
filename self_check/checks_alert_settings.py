@@ -123,10 +123,13 @@ def _sample_sub(**overrides: object) -> Subscription:
 
 
 def check_button_style_options() -> None:
-    """Color picker appears in Extras/edit when any button option is on."""
+    """Per-button color is parsed from the create/edit line; no separate picker."""
     from custom_buttons import (
-        BUTTON_STYLE_CHOICES,
+        delivery_button_style,
+        dump_custom_buttons,
         normalize_button_style,
+        parse_button_line,
+        parse_custom_buttons,
         styled_inline_button,
     )
 
@@ -292,13 +295,16 @@ def check_button_style_options() -> None:
         notify_on_category_change=False,
     )
     assert not draft.destination_ready()
-    style_cbs = [
-        (b.callback_data or "")
-        for row in adv_off.inline_keyboard
-        for b in row
-        if (b.callback_data or "").startswith("advopt:style:")
-    ]
-    assert style_cbs == []
+    def _style_cbs(markup) -> list[str]:
+        return [
+            (b.callback_data or "")
+            for row in markup.inline_keyboard
+            for b in row
+            if (b.callback_data or "").startswith("advopt:style:")
+            or (b.callback_data or "").endswith(":button_style")
+        ]
+
+    assert _style_cbs(adv_off) == []
 
     adv_on = advanced_options_keyboard(
         "en",
@@ -310,67 +316,17 @@ def check_button_style_options() -> None:
         want_delete=False,
         want_pin=False,
         want_chat=False,
-        want_buttons=False,
+        want_buttons=True,
         want_live_remind=True,
         show_live_remind=True,
         button_style="success",
         show_buttons=True,
-    )
-    style_cbs = [
-        (b.callback_data or "")
-        for row in adv_on.inline_keyboard
-        for b in row
-        if (b.callback_data or "").startswith("advopt:style:")
-    ]
-    assert style_cbs == [f"advopt:style:{c}" for c in BUTTON_STYLE_CHOICES]
-    marked = [
-        b.text
-        for row in adv_on.inline_keyboard
-        for b in row
-        if (b.callback_data or "") == "advopt:style:success"
-    ]
-    assert marked and marked[0].startswith("✅")
-    # Color picker sits under Reminder (not at end of Main / Advanced).
-    remind_on_cbs = [
-        (b.callback_data or "") for row in adv_on.inline_keyboard for b in row
-    ]
-    assert remind_on_cbs.index("advopt:toggle:live_remind") < remind_on_cbs.index(
-        "advopt:style:default"
-    )
-    assert remind_on_cbs.index("advopt:style:danger") < remind_on_cbs.index(
-        "advopt:section:advanced"
-    )
-
-    # Custom buttons on + Advanced open → colors under Custom buttons; Silent is a main row above Advanced.
-    adv_buttons = advanced_options_keyboard(
-        "en",
-        want_image=False,
-        want_strip=False,
-        want_ignore=False,
-        want_delay=False,
-        want_repeat=False,
-        want_delete=False,
-        want_pin=False,
-        want_chat=False,
-        want_buttons=True,
-        want_silent=True,
-        button_style="primary",
-        show_buttons=True,
-        show_silent=True,
         advanced_expanded=True,
     )
-    btn_cbs = [
-        (b.callback_data or "") for row in adv_buttons.inline_keyboard for b in row
+    assert _style_cbs(adv_on) == []
+    assert "advopt:toggle:buttons" in [
+        (b.callback_data or "") for row in adv_on.inline_keyboard for b in row
     ]
-    assert "advopt:toggle:buttons" in btn_cbs
-    assert "advopt:style:default" in btn_cbs
-    assert "advopt:toggle:silent" in btn_cbs
-    assert btn_cbs.index("advopt:toggle:buttons") < btn_cbs.index(
-        "advopt:style:default"
-    )
-    assert btn_cbs.index("advopt:toggle:silent") < btn_cbs.index(
-        "advopt:section:advanced"
-    )
 
     edit = edit_options_keyboard(
         1,
@@ -381,30 +337,38 @@ def check_button_style_options() -> None:
         show_advanced=True,
         button_style="primary",
     )
-    assert any(
+    assert _style_cbs(edit) == []
+    assert not any(
         (b.callback_data or "") == "edit_f:1:button_style"
         for row in edit.inline_keyboard
         for b in row
     )
-    edit_off = edit_options_keyboard(
-        1,
-        "en",
-        dest_type="dm",
-        show_advanced=True,
-    )
-    assert not any(
-        (b.callback_data or "") == "edit_f:1:button_style"
-        for row in edit_off.inline_keyboard
-        for b in row
-    )
+
+    parsed = parse_button_line("Go | https://example.com | Green")
+    assert parsed is not None and parsed["style"] == "success"
+    dumped = dump_custom_buttons([parsed])
+    stored = parse_custom_buttons(dumped)[0]
+    assert stored["style"] == "success"
+    assert delivery_button_style(stored, legacy_style="danger") == "success"
+    legacy = parse_custom_buttons(
+        '[{"text":"Go","url":"https://example.com"}]'
+    )[0]
+    assert "style" not in legacy
+    assert delivery_button_style(legacy, legacy_style="danger") == "danger"
+    fresh = parse_custom_buttons(
+        dump_custom_buttons(
+            [{"text": "Go", "url": "https://example.com", "style": ""}]
+        )
+    )[0]
+    assert fresh["style"] == ""
+    assert delivery_button_style(fresh, legacy_style="danger") == ""
 
     for loc in SUPPORTED_LOCALES:
-        assert t("button_style_default", loc)
-        assert t("button_style_primary", loc)
-        assert t("button_style_success", loc)
-        assert t("button_style_danger", loc)
-        assert t("edit_button_style", loc, style="x")
-        assert t("sub_list_button_style", loc, style="x")
+        prompt = t("custom_buttons_prompt", loc, max=10)
+        assert "https://example.com" in prompt
+        assert t("custom_buttons_prompt_empty", loc, max=10)
+        assert t("custom_buttons_input_prompt", loc)
+        assert t("custom_buttons_invalid", loc)
 
 
 def check_alert_setting_order() -> None:

@@ -49,7 +49,6 @@ from i18n import (
     manual_template_confirm_keyboard,
     template_link_check_keyboard,
     template_typo_keyboard,
-    edit_button_style_keyboard,
     subscriptions_menu,
     watch_cats_nav_keyboard,
     watch_delivery_keyboard,
@@ -546,7 +545,6 @@ def _check_inline_wizard_keyboards() -> None:
             ("template_link_check", template_link_check_keyboard(loc)),
             ("manual_template_confirm", manual_template_confirm_keyboard(loc)),
             ("stored_typo_fix", stored_typo_fix_keyboard(loc)),
-            ("edit_button_style", edit_button_style_keyboard(1, loc, current="primary")),
             ("watch_cats_nav", watch_cats_nav_keyboard(loc, has_cats=False)),
             ("watch_filters", watch_filters_keyboard(
                 loc,
@@ -4512,8 +4510,12 @@ async def _scenario_setup_test_alert(db) -> None:
 
 
 async def _scenario_wizard_custom_buttons(db) -> None:
-    """§2 custom URL buttons manager — Cancel/Back on the list screen."""
-    from handlers.wizard import _go_custom_buttons_step
+    """§2 custom URL buttons — Cancel/Back; color is typed on the button line."""
+    from handlers.wizard import (
+        _go_custom_buttons_step,
+        receive_wizard_custom_buttons_callback,
+        receive_wizard_custom_buttons_text,
+    )
 
     application, bot = _app(db)
     cap = _BotCapture()
@@ -4538,7 +4540,119 @@ async def _scenario_wizard_custom_buttons(db) -> None:
         new=AsyncMock(return_value=True),
     ):
         await _go_custom_buttons_step(update, ctx, "ru")
+    assert not any(
+        (b.callback_data or "").startswith("advopt:style:")
+        or (b.callback_data or "").endswith(":button_style")
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    )
     cap.assert_turn("wizard_custom_buttons")
+
+    update, _query = _cb_update(_FREE_UID, "cbtn:add", cap)
+    await receive_wizard_custom_buttons_callback(update, ctx)
+    cbs = [
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert "cbtn:list" in cbs
+    cap.assert_turn("wizard_custom_buttons_add_prompt")
+
+    update = _msg_update(
+        _FREE_UID, "Go | https://example.com | Синий", cap
+    )
+    update.effective_message.entities = []
+    await receive_wizard_custom_buttons_text(update, ctx)
+    saved = ctx.user_data.get("custom_buttons_list") or []
+    assert any(
+        b.get("text") == "Go" and b.get("style") == "primary" for b in saved
+    )
+    cap.assert_turn("wizard_custom_buttons_color_saved")
+
+
+async def _scenario_subscriptions_edit_custom_buttons(db) -> None:
+    """§3/§4 edit — custom buttons list has Cancel; per-button color saves."""
+    from handlers.subscriptions import (
+        edit_menu,
+        on_edit_pick,
+        receive_edit_custom_buttons_callback,
+        receive_edit_custom_buttons_text,
+        start_edit_custom_buttons,
+    )
+
+    sub_id = db.add_subscription(
+        owner_id=_FREE_UID,
+        twitch_username="streamer",
+        twitch_user_id="100",
+        message_template="hi",
+        dest_type="dm",
+        chat_id=_FREE_UID,
+        thread_id=None,
+        custom_buttons='[{"text":"A","url":"https://example.com/a"}]',
+    )
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    update = _msg_update(_FREE_UID, btn("edit", "ru"), cap)
+    await edit_menu(update, ctx)
+    update, _query = _cb_update(_FREE_UID, f"edit:{sub_id}", cap)
+    cap.wrap(bot)
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ):
+        await on_edit_pick(update, ctx)
+    assert not any(
+        (b.callback_data or "") == f"edit_f:{sub_id}:button_style"
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    )
+    cap.assert_turn("subscriptions_edit_no_button_style_row")
+
+    update, _query = _cb_update(
+        _FREE_UID, f"edit_f:{sub_id}:custom_buttons", cap
+    )
+    with patch(
+        "handlers.custom_buttons_ui.maybe_entitled_custom_buttons",
+        new=AsyncMock(return_value=True),
+    ):
+        await start_edit_custom_buttons(update, ctx)
+    cbs = [
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert "cbtn:cancel" in cbs
+    cap.assert_turn("subscriptions_edit_custom_buttons")
+
+    update, _query = _cb_update(_FREE_UID, "cbtn:add", cap)
+    await receive_edit_custom_buttons_callback(update, ctx)
+    cap.assert_turn("subscriptions_edit_custom_buttons_add_prompt")
+
+    update = _msg_update(
+        _FREE_UID, "Live | https://example.com/live | Красный", cap
+    )
+    update.effective_message.entities = []
+    await receive_edit_custom_buttons_text(update, ctx)
+    sub = db.get_subscription(sub_id, _FREE_UID)
+    assert sub is not None
+    from custom_buttons import parse_custom_buttons
+
+    stored = parse_custom_buttons(sub.custom_buttons)
+    assert any(
+        b.get("text") == "Live" and b.get("style") == "danger" for b in stored
+    )
+    cap.assert_turn("subscriptions_edit_custom_buttons_color_saved")
+    assert db.delete_subscription(sub_id, _FREE_UID)
 
 
 async def _scenario_wizard_drops_game(db) -> None:
@@ -6976,184 +7090,6 @@ async def _scenario_wizard_save_draft(db) -> None:
     assert dest_drafts[-1].dest_type == "unset"
     assert not dest_drafts[-1].destination_ready()
     cap.assert_turn("wizard_dest_save_draft_done")
-
-
-async def _scenario_wizard_button_style(db) -> None:
-    """§2 Extras — button color options appear when a button option is on; pick persists."""
-    from handlers.wizard import (
-        _go_advanced_options_prompt,
-        receive_advanced_options_section,
-        receive_advanced_options_style,
-        receive_advanced_options_toggle,
-        _wz,
-    )
-
-    application, bot = _app(db)
-    cap = _BotCapture()
-    cap.wrap(bot)
-    await bot.send_message(_FREE_UID, "·", reply_markup=wizard_menu("ru"))
-    update = _msg_update(_FREE_UID, "x", cap)
-    ctx = _ctx(application)
-    ctx.user_data.update(
-        {
-            "message_template": "hi",
-            "alert_type": "live",
-            "twitch_username": "streamer",
-        }
-    )
-    with patch(
-        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
-    ), patch("beta.is_enabled", return_value=True):
-        state = await _go_advanced_options_prompt(update, ctx, "ru")
-    assert state == _wz()["ADVANCED_OPTIONS"]
-    style_before = [
-        b.callback_data or ""
-        for m in cap.markups
-        if getattr(m, "inline_keyboard", None)
-        for row in m.inline_keyboard
-        for b in row
-        if (b.callback_data or "").startswith("advopt:style:")
-    ]
-    assert style_before == []
-    cap.assert_turn("wizard_extras_no_button_style")
-
-    # Buttons row lives under the collapsed Advanced section — expand first.
-    update, _query = _cb_update(_FREE_UID, "advopt:section:advanced", cap)
-    with patch(
-        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
-    ), patch("beta.is_enabled", return_value=True):
-        await receive_advanced_options_section(update, ctx)
-
-    update, _query = _cb_update(_FREE_UID, "advopt:toggle:buttons", cap)
-    with patch(
-        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
-    ), patch("beta.is_enabled", return_value=True):
-        await receive_advanced_options_toggle(update, ctx)
-    assert ctx.user_data.get("adv_want_buttons") is True
-    style_cbs = [
-        b.callback_data or ""
-        for m in cap.markups
-        if getattr(m, "inline_keyboard", None)
-        for row in m.inline_keyboard
-        for b in row
-        if (b.callback_data or "").startswith("advopt:style:")
-    ]
-    assert "advopt:style:default" in style_cbs
-    assert "advopt:style:danger" in style_cbs
-    # Extras only edits inline markup; wizard Reply Cancel stays from the prior screen.
-    cap.note_pulse()
-    cap.assert_turn("wizard_extras_button_style_shown")
-
-    update, _query = _cb_update(_FREE_UID, "advopt:style:danger", cap)
-    with patch(
-        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
-    ), patch("beta.is_enabled", return_value=True):
-        await receive_advanced_options_style(update, ctx)
-    assert ctx.user_data.get("button_style") == "danger"
-    marked = [
-        b.text
-        for m in cap.markups
-        if getattr(m, "inline_keyboard", None)
-        for row in m.inline_keyboard
-        for b in row
-        if (b.callback_data or "") == "advopt:style:danger"
-    ]
-    assert marked and marked[0].startswith("✅")
-    cap.note_pulse()
-    cap.assert_turn("wizard_extras_button_style_picked")
-
-    # Collapsing Advanced hides the color picker again.
-    update, _query = _cb_update(_FREE_UID, "advopt:section:advanced", cap)
-    with patch(
-        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
-    ), patch("beta.is_enabled", return_value=True):
-        await receive_advanced_options_section(update, ctx)
-    last_markup = next(
-        m for m in reversed(cap.markups) if getattr(m, "inline_keyboard", None)
-    )
-    collapsed_style = [
-        b.callback_data or ""
-        for row in last_markup.inline_keyboard
-        for b in row
-        if (b.callback_data or "").startswith("advopt:style:")
-    ]
-    assert collapsed_style == []
-
-
-async def _scenario_subscriptions_edit_button_style(db) -> None:
-    """§3/§4 edit — button color picker has Back; selection saves and returns to menu."""
-    from handlers.subscriptions import edit_menu, on_edit_bool_menu, on_edit_pick, on_edit_set
-
-    sub_id = db.add_subscription(
-        owner_id=_FREE_UID,
-        twitch_username="streamer",
-        twitch_user_id="100",
-        message_template="hi",
-        dest_type="dm",
-        chat_id=_FREE_UID,
-        thread_id=None,
-        custom_buttons='[{"text":"Go","url":"https://example.com"}]',
-        button_style="",
-    )
-    application, bot = _app(db)
-    cap = _BotCapture()
-    cap.wrap(bot)
-    update = _msg_update(_FREE_UID, btn("edit", "ru"), cap)
-    ctx = _ctx(application)
-    await edit_menu(update, ctx)
-    update, _query = _cb_update(_FREE_UID, f"edit:{sub_id}", cap)
-    with patch(
-        "handlers.subscriptions.prem.advanced_mode_on",
-        new=AsyncMock(return_value=True),
-    ):
-        await on_edit_pick(update, ctx)
-    assert any(
-        (b.callback_data or "") == f"edit_f:{sub_id}:button_style"
-        for m in cap.markups
-        if getattr(m, "inline_keyboard", None)
-        for row in m.inline_keyboard
-        for b in row
-    )
-    cap.assert_turn("subscriptions_edit_button_style_row")
-
-    update, _query = _cb_update(_FREE_UID, f"edit_f:{sub_id}:button_style", cap)
-    with patch(
-        "handlers.subscriptions.prem.advanced_mode_on",
-        new=AsyncMock(return_value=True),
-    ):
-        await on_edit_bool_menu(update, ctx)
-    pick_cbs = [
-        b.callback_data or ""
-        for m in cap.markups
-        if getattr(m, "inline_keyboard", None)
-        for row in m.inline_keyboard
-        for b in row
-    ]
-    assert f"edit_set:{sub_id}:button_style:primary" in pick_cbs
-    assert f"edit_f:{sub_id}:button_style_back" in pick_cbs
-    cap.assert_turn("subscriptions_edit_button_style_picker")
-
-    update, _query = _cb_update(
-        _FREE_UID, f"edit_set:{sub_id}:button_style:primary", cap
-    )
-    with patch(
-        "handlers.subscriptions.prem.advanced_mode_on",
-        new=AsyncMock(return_value=True),
-    ):
-        await on_edit_set(update, ctx)
-    sub = db.get_subscription(sub_id, _FREE_UID)
-    assert sub is not None
-    assert sub.button_style == "primary"
-    assert any(
-        (b.callback_data or "") == f"edit_f:{sub_id}:button_style"
-        for m in cap.markups
-        if getattr(m, "inline_keyboard", None)
-        for row in m.inline_keyboard
-        for b in row
-    )
-    # Edit menu is inline-only after save; subscriptions Reply stays from edit_menu.
-    cap.note_pulse()
-    cap.assert_turn("subscriptions_edit_button_style_saved")
 
 
 async def _scenario_wizard_image_ask(db) -> None:
@@ -11069,6 +11005,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_dest_discord(db)
         await _scenario_wizard_dest_webhook(db)
         await _scenario_wizard_custom_buttons(db)
+        await _scenario_subscriptions_edit_custom_buttons(db)
         await _scenario_wizard_drops_game(db)
         await _scenario_wizard_game_alert(db)
         await _scenario_wizard_game_alert_delivery(db)
@@ -11095,7 +11032,6 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_type_and_extras_copy(db)
         await _scenario_wizard_collab_notify_mode(db)
         await _scenario_wizard_top_donations(db)
-        await _scenario_wizard_button_style(db)
         await _scenario_wizard_image_ask(db)
         await _scenario_import(db)
         await _scenario_alert_history(db)
@@ -11108,7 +11044,6 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_upcoming_schedule_block_repeats(db)
         await _scenario_subscriptions_edit_checkboxes(db)
         await _scenario_alert_settings_no_chat_button(db)
-        await _scenario_subscriptions_edit_button_style(db)
         await _scenario_subscriptions_delete(db)
         await _scenario_share_alert_offer(db)
         await _scenario_premium_gift(db)

@@ -2828,11 +2828,6 @@ def advanced_options_keyboard(
         ADVOPT_MAIN_IDS,
         ALERT_SETTING_ORDER,
     )
-    from custom_buttons import (
-        BUTTON_STYLE_CHOICES,
-        BUTTON_STYLE_LABEL_KEYS,
-        button_style_choice_id,
-    )
     from stream_alert_defaults import LOCKED_ADVOPT_TOGGLES
 
     locked = frozenset(locked or ())
@@ -2902,51 +2897,11 @@ def advanced_options_keyboard(
             return False
         return True
 
-    style_needed = bool(want_buttons or want_chat or want_live_remind)
-    style_appended = False
-
-    def _append_button_style_rows() -> None:
-        """Color picker under the checkbox that turned buttons on (not under Silent)."""
-        nonlocal style_appended
-        if style_appended or not style_needed:
-            return
-        current = button_style_choice_id(button_style)
-        style_row: list[InlineKeyboardButton] = []
-        for choice in BUTTON_STYLE_CHOICES:
-            mark = "✅ " if choice == current else "⬜️ "
-            style_label = mark + t(BUTTON_STYLE_LABEL_KEYS[choice], lang)
-            if settings_locked:
-                style_row.append(disabled_inline_button(style_label))
-            else:
-                style_row.append(
-                    InlineKeyboardButton(
-                        style_label,
-                        callback_data=f"advopt:style:{choice}",
-                    )
-                )
-            if len(style_row) == 2:
-                rows.append(style_row)
-                style_row = []
-        if style_row:
-            rows.append(style_row)
-        style_appended = True
-
-    def _maybe_style_after(sid: str) -> None:
-        # Prefer under Custom buttons; else under the last main button toggle on.
-        if want_buttons:
-            if sid == "buttons":
-                _append_button_style_rows()
-            return
-        if want_live_remind:
-            if sid == "live_remind":
-                _append_button_style_rows()
-            return
     rows: list[list[InlineKeyboardButton]] = []
     for sid in ALERT_SETTING_ORDER:
         if sid not in ADVOPT_MAIN_IDS or not _visible(sid):
             continue
         rows.append(_row(want[sid], ADVOPT_LABEL_KEY[sid], sid))
-        _maybe_style_after(sid)
     if show_silent:
         rows.append(_row(want_silent, "advanced_options_silent", "silent"))
 
@@ -2980,7 +2935,6 @@ def advanced_options_keyboard(
                     )
                 else:
                     rows.append(_row(want[sid], ADVOPT_LABEL_KEY[sid], sid))
-                _maybe_style_after(sid)
 
     if show_apply_defaults:
         apply_mark = "✅ " if want_apply_defaults else "⬜️ "
@@ -5114,23 +5068,6 @@ def edit_options_keyboard(
                 rows.append([_btn(top_mark + t(ADVOPT_LABEL_KEY[sid], lang), field)])
             continue
         if sid == "preview":
-            has_any_buttons = (
-                custom_buttons_count > 0
-                or attach_live_remind_button
-            )
-            if show_advanced and has_any_buttons:
-                from custom_buttons import (
-                    BUTTON_STYLE_LABEL_KEYS,
-                    button_style_choice_id,
-                )
-
-                style_label = t(
-                    BUTTON_STYLE_LABEL_KEYS[button_style_choice_id(button_style)],
-                    lang,
-                )
-                rows.append(
-                    [_btn(t("edit_button_style", lang, style=style_label), "button_style")]
-                )
             if show_link_preview:
                 preview_on = not disable_link_preview
                 preview_mark = "✅ " if preview_on else "⬜️ "
@@ -5200,52 +5137,6 @@ def edit_options_keyboard(
                 )
             ]
         )
-    return InlineKeyboardMarkup(rows)
-
-
-def edit_button_style_keyboard(
-    sub_id: int,
-    lang: str,
-    *,
-    current: str = "",
-    callback_prefix: str = "edit",
-) -> InlineKeyboardMarkup:
-    from custom_buttons import (
-        BUTTON_STYLE_CHOICES,
-        BUTTON_STYLE_LABEL_KEYS,
-        button_style_choice_id,
-    )
-
-    selected = button_style_choice_id(current)
-    rows: list[list[InlineKeyboardButton]] = []
-    style_row: list[InlineKeyboardButton] = []
-    for choice in BUTTON_STYLE_CHOICES:
-        mark = "✅ " if choice == selected else "⬜️ "
-        if callback_prefix == "defedit":
-            style_cb = f"defedit:{sub_id}:bs:{choice}"
-            back_cb = f"defedit:{sub_id}:button_style_back"
-        else:
-            style_cb = f"edit_set:{sub_id}:button_style:{choice}"
-            back_cb = f"edit_f:{sub_id}:button_style_back"
-        style_row.append(
-            InlineKeyboardButton(
-                mark + t(BUTTON_STYLE_LABEL_KEYS[choice], lang),
-                callback_data=style_cb,
-            )
-        )
-        if len(style_row) == 2:
-            rows.append(style_row)
-            style_row = []
-    if style_row:
-        rows.append(style_row)
-    rows.append(
-        [
-            InlineKeyboardButton(
-                btn("wizard_back", lang),
-                callback_data=back_cb,
-            )
-        ]
-    )
     return InlineKeyboardMarkup(rows)
 
 

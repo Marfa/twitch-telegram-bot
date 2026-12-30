@@ -1229,10 +1229,20 @@ def check_handlers() -> None:
             styled_inline_button,
         )
 
-        assert parse_button_line("Go | https://example.com") == (
-            "Go",
-            "https://example.com",
+        assert parse_button_line("Go | https://example.com") == {
+            "text": "Go",
+            "url": "https://example.com",
+            "style": "",
+        }
+        assert parse_button_line("Go | https://example.com | Синий") == {
+            "text": "Go",
+            "url": "https://example.com",
+            "style": "primary",
+        }
+        assert parse_button_line("Go | https://example.com | Зелёный")["style"] == (
+            "success"
         )
+        assert parse_button_line("Go | https://example.com | Purple") is None
         assert parse_button_line("nope") is None
         dumped = dump_custom_buttons(
             [{"text": "Go", "url": "https://example.com"}, {"text": "x", "url": "bad"}]
@@ -1262,6 +1272,22 @@ def check_handlers() -> None:
         assert parsed_icon is not None
         assert parsed_icon["text"] == "Clip"
         assert parsed_icon["url"] == "https://example.com"
+        colored = parse_button_from_message(
+            SimpleNamespace(
+                text="Clip 😀 | https://example.com | Красный",
+                entities=[
+                    SimpleNamespace(
+                        type="custom_emoji",
+                        offset=5,
+                        length=2,
+                        custom_emoji_id="5368324170671202286",
+                    )
+                ],
+            )
+        )
+        assert colored is not None
+        assert colored["style"] == "danger"
+        assert colored["url"] == "https://example.com"
         assert parsed_icon["icon_custom_emoji_id"] == "5368324170671202286"
         assert parsed_icon["icon_fallback"] == "😀"
         dumped_icon = dump_custom_buttons([parsed_icon])

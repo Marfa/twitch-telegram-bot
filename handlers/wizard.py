@@ -2459,31 +2459,6 @@ async def receive_advanced_options_toggle(
     return _wz()["ADVANCED_OPTIONS"]
 
 
-async def receive_advanced_options_style(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> int:
-    query = update.callback_query
-    lang = _user_lang(context, query.from_user.id)
-    if context.user_data.get("use_stream_defaults"):
-        await query.answer(t("stream_defaults_locked", lang), show_alert=True)
-        return _wz()["ADVANCED_OPTIONS"]
-    choice = query.data.rsplit(":", 1)[-1]
-    from custom_buttons import button_style_from_choice
-
-    if not (
-        context.user_data.get("adv_want_buttons")
-        or context.user_data.get("adv_want_live_remind")
-    ):
-        await query.answer()
-        return _wz()["ADVANCED_OPTIONS"]
-    await query.answer()
-    context.user_data["button_style"] = button_style_from_choice(choice)
-    await query.edit_message_reply_markup(
-        reply_markup=await _advanced_options_markup(context, lang, query.from_user.id)
-    )
-    return _wz()["ADVANCED_OPTIONS"]
-
-
 async def _commit_advanced_options_from_checkboxes(
     context: ContextTypes.DEFAULT_TYPE, user_id: int
 ) -> None:

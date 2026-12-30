@@ -468,7 +468,7 @@ def _alert_chat_button_markup(
 
     buttons: list[InlineKeyboardButton] = []
     login = (sub.twitch_username or "").strip().lstrip("@").lower()
-    style = cbtn.normalize_button_style(getattr(sub, "button_style", None))
+    legacy_style = cbtn.normalize_button_style(getattr(sub, "button_style", None))
     for btn_def in cbtn.parse_custom_buttons(getattr(sub, "custom_buttons", None)):
         url = str(btn_def.get("url") or "")
         if login and "{username}" in url:
@@ -492,7 +492,9 @@ def _alert_chat_button_markup(
             cbtn.styled_inline_button(
                 label,
                 url=url,
-                style=style,
+                style=cbtn.delivery_button_style(
+                    btn_def, legacy_style=legacy_style
+                ),
                 icon_custom_emoji_id=icon,
             )
         )
@@ -502,7 +504,7 @@ def _alert_chat_button_markup(
             cbtn.styled_inline_button(
                 t("alert_live_remind_button", lang),
                 url=remind_url,
-                style=style,
+                style=legacy_style,
             )
         )
     # Callback works in private chats with the bot — DM alerts only.
@@ -513,7 +515,7 @@ def _alert_chat_button_markup(
                 cbtn.styled_inline_button(
                     t("alert_pause_button", lang),
                     callback_data=pause_cb,
-                    style=style,
+                    style=legacy_style,
                 )
             )
     if not buttons:

@@ -30,6 +30,66 @@ def normalize_button_style(raw: str | None) -> str:
     return ""
 
 
+def _fold_color_token(raw: str | None) -> str:
+    return (raw or "").strip().casefold().replace("ё", "е")
+
+
+# User-facing color names (all bot locales) plus Bot API / EN aliases.
+_BUTTON_COLOR_ALIASES = {
+    "синий": "primary",
+    "blue": "primary",
+    "blu": "primary",
+    "azul": "primary",
+    "синій": "primary",
+    "primary": "primary",
+    "зеленый": "success",
+    "зелений": "success",
+    "green": "success",
+    "verde": "success",
+    "success": "success",
+    "красный": "danger",
+    "red": "danger",
+    "rosso": "danger",
+    "rojo": "danger",
+    "червоний": "danger",
+    "danger": "danger",
+}
+
+
+def parse_button_color(raw: str | None) -> str | None:
+    """Map a color token to Bot API style.
+
+    Empty / missing → ``''`` (default). Unknown token → ``None``.
+    """
+    folded = _fold_color_token(raw)
+    if not folded:
+        return ""
+    return _BUTTON_COLOR_ALIASES.get(folded)
+
+
+def parse_url_and_style(rest: str) -> tuple[str, str] | None:
+    """Parse ``url`` or ``url | color`` after the anchor pipe.
+
+    Returns ``(url, style)`` or ``None`` if the URL or color is invalid.
+    """
+    raw = (rest or "").strip()
+    if not raw:
+        return None
+    parts = [p.strip() for p in raw.split("|")]
+    if len(parts) == 1:
+        url = parts[0]
+        style = ""
+    else:
+        color = parse_button_color(parts[-1])
+        if color is None:
+            return None
+        url = "|".join(parts[:-1]).strip()
+        style = color
+    if not url or not is_valid_button_url(url):
+        return None
+    return url, style
+
+
 def button_style_choice_id(raw: str | None) -> str:
     style = normalize_button_style(raw)
     return style if style else "default"
@@ -132,8 +192,9 @@ def resolve_button_label_and_icon(
 def parse_custom_buttons(raw: str | None) -> list[dict[str, str]]:
     """Parse stored JSON into up to CUSTOM_BUTTONS_MAX button dicts.
 
-    Each item: ``text``, ``url``, optional ``icon_custom_emoji_id`` /
-    ``icon_fallback``.
+    Each item: ``text``, ``url``, optional ``style``, ``icon_custom_emoji_id`` /
+    ``icon_fallback``. ``style`` is kept when the key is present (including
+    empty = default) so a saved button does not inherit a legacy global color.
     """
     if not raw or not str(raw).strip():
         return []
@@ -152,6 +213,8 @@ def parse_custom_buttons(raw: str | None) -> list[dict[str, str]]:
         if not text or not url or not is_valid_button_url(url):
             continue
         row: dict[str, str] = {"text": text[:CUSTOM_BUTTON_TEXT_MAX], "url": url}
+        if "style" in item:
+            row["style"] = normalize_button_style(str(item.get("style") or ""))
         icon = str(item.get("icon_custom_emoji_id") or "").strip()
         if icon:
             row["icon_custom_emoji_id"] = icon
@@ -183,21 +246,20 @@ def is_valid_button_url(url: str) -> bool:
     return True
 
 
-def parse_button_line(text: str) -> tuple[str, str] | None:
-    """Parse 'Anchor | https://…' → (text, url) or None if invalid."""
+def parse_button_line(text: str) -> dict[str, str] | None:
+    """Parse ``Anchor | https://…`` or ``Anchor | https://… | Color``."""
     raw = (text or "").strip()
     if "|" not in raw:
         return None
-    anchor, _, link = raw.partition("|")
+    anchor, _, rest = raw.partition("|")
     anchor = anchor.strip()
-    link = link.strip()
-    if not anchor or not link:
+    parsed = parse_url_and_style(rest)
+    if not anchor or not parsed:
         return None
     if len(anchor) > CUSTOM_BUTTON_TEXT_MAX:
         anchor = anchor[:CUSTOM_BUTTON_TEXT_MAX]
-    if not is_valid_button_url(link):
-        return None
-    return anchor, link
+    url, style = parsed
+    return {"text": anchor, "url": url, "style": style}
 
 
 def parse_button_from_message(message) -> dict[str, str] | None:
@@ -213,11 +275,12 @@ def parse_button_from_message(message) -> dict[str, str] | None:
     if pipe < 0:
         return None
     left = text[:pipe]
-    right = text[pipe + 1 :]
+    rest = text[pipe + 1 :]
     anchor = left.strip()
-    link = right.strip()
-    if not anchor or not link or not is_valid_button_url(link):
+    parsed_rest = parse_url_and_style(rest)
+    if not anchor or not parsed_rest:
         return None
+    link, style = parsed_rest
 
     icon_id = ""
     icon_fallback = ""
@@ -249,15 +312,28 @@ def parse_button_from_message(message) -> dict[str, str] | None:
             trimmed = without[:new_pipe].strip()
             # Label was only custom emoji → keep fallback glyph (non-empty text).
             anchor = trimmed if trimmed else (icon_fallback or "•")
+            parsed_after = parse_url_and_style(without[new_pipe + 1 :])
+            if not parsed_after:
+                return None
+            link, style = parsed_after
 
     if len(anchor) > CUSTOM_BUTTON_TEXT_MAX:
         anchor = anchor[:CUSTOM_BUTTON_TEXT_MAX]
-    row: dict[str, str] = {"text": anchor, "url": link}
+    row: dict[str, str] = {"text": anchor, "url": link, "style": style}
     if icon_id:
         row["icon_custom_emoji_id"] = icon_id
     if icon_fallback:
         row["icon_fallback"] = icon_fallback
     return row
+
+
+def delivery_button_style(
+    btn: dict[str, str], *, legacy_style: str | None = None
+) -> str:
+    """Per-button style; buttons saved before per-button color keep ``legacy_style``."""
+    if "style" in btn:
+        return normalize_button_style(btn.get("style"))
+    return normalize_button_style(legacy_style)
 
 
 def chunk_buttons(items: list, *, per_row: int = 2) -> list[list]:

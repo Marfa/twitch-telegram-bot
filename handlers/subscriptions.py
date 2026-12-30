@@ -648,21 +648,6 @@ def _format_sub_line(
     if getattr(sub, "top_donations", False):
         settings.append(t("sub_list_top_donations_yes", lang))
     if (
-        custom_btns
-        or getattr(sub, "attach_live_remind_button", False)
-    ):
-        from custom_buttons import BUTTON_STYLE_LABEL_KEYS, button_style_choice_id
-
-        style_id = button_style_choice_id(getattr(sub, "button_style", None))
-        if style_id != "default":
-            settings.append(
-                t(
-                    "sub_list_button_style",
-                    lang,
-                    style=t(BUTTON_STYLE_LABEL_KEYS[style_id], lang),
-                )
-            )
-    if (
         not sub.image_file_id
         and sub.disable_link_preview
         and template_has_link(sub.message_template or "")
@@ -5108,21 +5093,6 @@ async def on_edit_bool_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             parse_mode=ParseMode.HTML,
         )
 
-    if field == "button_style":
-        from i18n import edit_button_style_keyboard
-
-        await query.answer()
-        await query.edit_message_text(
-            t("edit_button_style_prompt", lang),
-            reply_markup=edit_button_style_keyboard(
-                sub_id, lang, current=getattr(sub, "button_style", "") or ""
-            ),
-        )
-        return
-    if field == "button_style_back":
-        await query.answer()
-        await _reshow_edit_menu(sub)
-        return
     if field == "strip":
         await query.answer()
         enabled = not bool(sub.strip_name_mentions)
@@ -5284,15 +5254,6 @@ async def on_edit_set(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             reply_markup=_edit_options_for_sub(current, lang, show_advanced=show_adv, db=db),
             parse_mode=ParseMode.HTML,
         )
-
-    if field == "button_style":
-        from custom_buttons import button_style_from_choice
-
-        style = button_style_from_choice(parts[3] if len(parts) > 3 else "")
-        db.update_subscription(sub_id, query.from_user.id, button_style=style)
-        sub = db.get_subscription(sub_id, query.from_user.id) or sub
-        await _reshow_edit_menu(sub)
-        return
 
     value = parts[3] == "1"
     if field == "delete_old" and sub.dest_type == "dm":

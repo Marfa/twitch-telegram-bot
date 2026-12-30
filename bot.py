@@ -609,7 +609,6 @@ from handlers.wizard import (
     receive_alert_type,
     receive_advanced_options_next,
     receive_advanced_options_section,
-    receive_advanced_options_style,
     receive_advanced_options_toggle,
     receive_wizard_save_draft,
     receive_overlap_options,
@@ -4320,7 +4319,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             on_edit_bool_menu,
-            pattern=r"^edit_f:\d+:(delete_old|pin_message|preview|strip|live_remind|sched_block_reps|button_style|button_style_back|defaults_locked|apply_defaults)$",
+            pattern=r"^edit_f:\d+:(delete_old|pin_message|preview|strip|live_remind|sched_block_reps|defaults_locked|apply_defaults)$",
         ),
         group=0,
     )
@@ -4335,7 +4334,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             on_edit_set,
-            pattern=r"^edit_set:\d+:(delete_old|preview):[01]$|^edit_set:\d+:button_style:(default|primary|success|danger)$",
+            pattern=r"^edit_set:\d+:(delete_old|preview):[01]$",
         ),
         group=0,
     )
@@ -4434,7 +4433,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             ),
             CallbackQueryHandler(
                 dm_only_conv_entry(on_defedit_callback),
-                pattern=r"^defedit:0:(save|cancel|template|image|image_del|strip|ignore_keywords|category_filter|delay|repeat|delete_old|pin_message|custom_buttons|live_remind|top_donations|preview|button_style|button_style_back|sched_remind|schedule_cancel|multistream|bs:(?:default|primary|success|danger))$",
+                pattern=r"^defedit:0:(save|cancel|template|image|image_del|strip|ignore_keywords|category_filter|delay|repeat|delete_old|pin_message|custom_buttons|live_remind|top_donations|preview|sched_remind|schedule_cancel|multistream)$",
             ),
             CallbackQueryHandler(
                 dm_only_conv_entry(start_edit_template), pattern=r"^edit_f:\d+:template$"
@@ -4680,10 +4679,6 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 CallbackQueryHandler(
                     receive_advanced_options_toggle,
                     pattern=r"^advopt:toggle:(image|strip|ignore|categories|delay|repeat|repeats|overlap|delete|pin|buttons|chat|live_remind|top_donations|preview|schedule_block_repeats|schedule_cancel|multistream|collab|streamer_topic|silent|apply_defaults)$",
-                ),
-                CallbackQueryHandler(
-                    receive_advanced_options_style,
-                    pattern=r"^advopt:style:(default|primary|success|danger)$",
                 ),
                 CallbackQueryHandler(on_advopt_locked, pattern=r"^advopt:locked$"),
                 CallbackQueryHandler(
