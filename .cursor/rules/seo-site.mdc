@@ -1,6 +1,6 @@
 ---
 description: Technical SEO + PageSpeed for public site pages (landing, guide, Ghost)
-globs: web_site.py,health.py,deploy/nginx/**,docs/todo-site*.md,.agents/product-marketing.md,ghost/**
+globs: web_site.py,health.py,deploy/nginx/**,docs/todo-site*.md,.agents/product-marketing.md
 alwaysApply: false
 ---
 

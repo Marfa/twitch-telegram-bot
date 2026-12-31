@@ -1,12 +1,12 @@
 ---
 description: Ghost CMS for /blog on twitchbot.games; landing stays static
-globs: deploy/nginx/**,docs/todo-site*.md,.agents/product-marketing.md,ghost/**
+globs: deploy/nginx/**,docs/todo-site*.md,.agents/product-marketing.md
 alwaysApply: false
 ---
 
 # Ghost CMS — blog only
 
-**Scope:** only **`/blog`** is **[Ghost](https://ghost.org/)** on `https://twitchbot.games/blog/` (admin `/blog/ghost/`). The **entire landing** (`/`, features, pricing, …) stays **static** in https://github.com/Marfa/Twichxtelegramghost. Guide stays HTML in that repo. Comments on posts: **Artalk** (`https://comments.themarfa.name`). Theme is the converted Stillwater site look — not stock Casper.
+**Scope:** only **`/blog`** is **[Ghost](https://ghost.org/)** on `https://twitchbot.games/blog/` (admin `/blog/ghost/`). The **entire landing** (`/`, features, pricing, …) stays **static** in https://github.com/Marfa/Twichxtelegramghost. Guide stays HTML in that repo. Comments on posts: **Artalk** (`https://comments.themarfa.name`). Theme is the converted Stillwater site look — not stock Casper. Theme SoR: https://github.com/Marfa/Twichxtelegramghost `ghost/twitchbot`.
 
 Bot runtime stays on **https://twitchbot.games** (`PUBLIC_BASE_URL`): `/health`, OAuth, Mini App, EventSub/hooks, media.
 
