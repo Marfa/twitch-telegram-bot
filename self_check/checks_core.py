@@ -700,18 +700,32 @@ def _check_vod_proxy() -> None:
         vod_proxy._template_cache = _saved_cache
 
 
+def _artalk_facade_path() -> Path:
+    """Theme SoR is Marfa/Twichxtelegramghost; fall back to GitHub raw for CI."""
+    import urllib.request
+
+    root = Path(__file__).resolve().parents[1]
+    rel = Path("ghost/twitchbot/assets/js/artalk-facade.js")
+    for candidate in (
+        root / "repo-tmp" / "Twichxtelegramghost" / rel,
+        root.parent / "Twichxtelegramghost" / rel,
+    ):
+        if candidate.is_file():
+            return candidate
+    url = (
+        "https://raw.githubusercontent.com/Marfa/Twichxtelegramghost/"
+        "main/ghost/twitchbot/assets/js/artalk-facade.js"
+    )
+    dest = Path(tempfile.gettempdir()) / "twitchbot-artalk-facade.js"
+    urllib.request.urlretrieve(url, dest)
+    return dest
+
+
 def _check_artalk_facade_origin() -> None:
     """Blog Artalk facade must not load CSS/JS from an untrusted data-artalk-server."""
     import shutil
 
-    facade_path = (
-        Path(__file__).resolve().parents[1]
-        / "ghost"
-        / "twitchbot"
-        / "assets"
-        / "js"
-        / "artalk-facade.js"
-    )
+    facade_path = _artalk_facade_path()
     facade = facade_path.read_text(encoding="utf-8")
     assert 'artalkOrigin(section.getAttribute("data-artalk-server"))' in facade
     node = shutil.which("node")

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # TinyASR C API is a staticlib; wrap it as libtinyasr.so for ctypes.
-FROM rust:1.85-bookworm AS tinyasr
+FROM rust:1.101-bookworm AS tinyasr
 ARG TINYASR_REV=c2e03f26442ab2e4b9e14c3919a85eede2f86d84
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git build-essential \
