@@ -1101,19 +1101,26 @@ def _check_ggsel_partner_buy_url() -> None:
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
     assert BUY_URL == "https://gglead.org/go22483"
+    page = "https://www.igdb.com/games/some-game"
     assert with_buy_button(None, lang="en") is None
-    kb = with_buy_button(None, lang="ru")
+    kb = with_buy_button(None, lang="ru", page_url=page)
     assert kb is not None
-    assert len(kb.inline_keyboard) == 1
-    assert kb.inline_keyboard[0][0].url == BUY_URL
+    assert len(kb.inline_keyboard) == 2
+    assert kb.inline_keyboard[0][0].url == page
+    assert kb.inline_keyboard[1][0].url == BUY_URL
+    en_kb = with_buy_button(None, lang="en", page_url=page)
+    assert en_kb is not None
+    assert len(en_kb.inline_keyboard) == 1
+    assert en_kb.inline_keyboard[0][0].url == page
     existing = InlineKeyboardMarkup(
         [[InlineKeyboardButton("x", callback_data="rel:streams:1")]]
     )
-    merged = with_buy_button(existing, lang="ru")
+    merged = with_buy_button(existing, lang="ru", page_url=page)
     assert merged is not None
-    assert len(merged.inline_keyboard) == 2
-    assert merged.inline_keyboard[0][0].url == BUY_URL
-    assert merged.inline_keyboard[1][0].callback_data == "rel:streams:1"
+    assert len(merged.inline_keyboard) == 3
+    assert merged.inline_keyboard[0][0].url == page
+    assert merged.inline_keyboard[1][0].url == BUY_URL
+    assert merged.inline_keyboard[2][0].callback_data == "rel:streams:1"
 
 
 def _check_game_has_upcoming_release() -> None:

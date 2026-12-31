@@ -1556,6 +1556,7 @@
   "game_card_genre": "Género:",
   "game_card_release_dates": "Fechas de estreno:",
   "game_buy_button": "Comprar",
+  "game_details_button": "Detalles",
   "game_info_prompt": "Introduce el nombre de un juego (búsqueda en IGDB):\n\nLos metadatos de los juegos proceden de <a href=\"https://www.igdb.com\">IGDB.com</a>",
   "btn_ai_clips": "🤖 Vídeos de IA",
   "premium_feat_ai_clips": "Vídeos de IA de VOD",
