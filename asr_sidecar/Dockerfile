@@ -23,7 +23,7 @@ COPY --from=tinyasr /libtinyasr.so /usr/local/lib/libtinyasr.so
 RUN ldconfig
 WORKDIR /app
 # CPU wheels only — default PyPI torch is the CUDA build.
-RUN pip install --no-cache-dir torch==2.16.0 torchaudio==2.16.0 \
+RUN pip install --no-cache-dir torch==2.16.0 torchaudio==2.11.1 \
       --index-url https://download.pytorch.org/whl/cpu \
  && pip install --no-cache-dir \
       "gigaam @ https://github.com/salute-developers/GigaAM/archive/${GIGAAM_REV}.tar.gz"

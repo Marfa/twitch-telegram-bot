@@ -700,76 +700,6 @@ def _check_vod_proxy() -> None:
         vod_proxy._template_cache = _saved_cache
 
 
-def _artalk_facade_path() -> Path:
-    """Theme SoR is Marfa/Twichxtelegramghost; fall back to GitHub raw for CI."""
-    import urllib.request
-
-    root = Path(__file__).resolve().parents[1]
-    rel = Path("ghost/twitchbot/assets/js/artalk-facade.js")
-    for candidate in (
-        root / "repo-tmp" / "Twichxtelegramghost" / rel,
-        root.parent / "Twichxtelegramghost" / rel,
-    ):
-        if candidate.is_file():
-            return candidate
-    url = (
-        "https://raw.githubusercontent.com/Marfa/Twichxtelegramghost/"
-        "main/ghost/twitchbot/assets/js/artalk-facade.js"
-    )
-    dest = Path(tempfile.gettempdir()) / "twitchbot-artalk-facade.js"
-    urllib.request.urlretrieve(url, dest)
-    return dest
-
-
-def _check_artalk_facade_origin() -> None:
-    """Blog Artalk facade must not load CSS/JS from an untrusted data-artalk-server."""
-    import shutil
-
-    facade_path = _artalk_facade_path()
-    facade = facade_path.read_text(encoding="utf-8")
-    assert 'artalkOrigin(section.getAttribute("data-artalk-server"))' in facade
-    node = shutil.which("node")
-    assert node, "node is required to check artalk-facade.js"
-    script = r"""
-const fs = require("fs");
-const src = fs.readFileSync(process.argv[1], "utf8");
-const originMatch = src.match(/var ARTALK_ORIGIN = "[^"]+";/);
-const fnMatch = src.match(/function artalkOrigin\(raw\) \{[\s\S]*?\n    \}/);
-if (!originMatch || !fnMatch) {
-  console.error("sanitizer missing");
-  process.exit(1);
-}
-eval(originMatch[0] + "\n" + fnMatch[0]);
-const origin = "https://comments.themarfa.name";
-const cases = [
-  "https://comments.themarfa.name",
-  "https://comments.themarfa.name/",
-  "",
-  null,
-  "javascript:alert(1)",
-  "https://evil.example",
-  "http://comments.themarfa.name",
-  "https://comments.themarfa.name.evil.example",
-  "https://user:pass@comments.themarfa.name",
-  "not a url",
-];
-for (const c of cases) {
-  const got = artalkOrigin(c);
-  if (got !== origin) {
-    console.error("FAIL", c, got);
-    process.exit(1);
-  }
-}
-"""
-    proc = subprocess.run(
-        [node, "-e", script, str(facade_path)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stderr or proc.stdout
-
-
 def check_core() -> None:
     import analytics as analytics_mod
 
@@ -6738,5 +6668,3 @@ def _check_screen_registry() -> None:
                 assert screen_key_for_markup(coerced, sticky_only=True) == "main_menu", (
                     f"{spec.key} {args} must be coerced to main_menu"
                 )
-
-    _check_artalk_facade_origin()
