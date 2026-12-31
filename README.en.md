@@ -73,7 +73,7 @@ Also: a Twitch sub to `PREMIUM_TWITCH_LOGIN` (default `marfapr`) grants full Pre
 | Alert history for 60 days | Free plan keeps 7 days |
 | Deleted subscriptions cart for 30 days | Free plan keeps 10 days |
 | Channel Follow/Unfollow | Monitoring and alerts — Premium; Live alerts notify new Follows immediately during a stream (off-stream only the digest); Follow / new Follow & Unfollow lists (last 30 days) available without Premium |
-| AI clips from VOD | **📦 Other → 🤖 AI clips** (Premium / à la carte `ai_clips`): up to 5 clips — chat «clip»/«клип» → Groq emotion (ASR+score>3) → Groq game context on chat spikes → remaining audio → remaining spikes; without Groq falls back to peaks; Helix Create Clip From VOD; auto for new VODs; **Make compilation** — top clips from your channel for day/week/month → MP4 download link (3 days) |
+| AI clips from VOD | **📦 Other → 🤖 AI clips** (Premium / à la carte `ai_clips`): up to 5 clips — chat «clip»/«клип» → emotion (ASR+score>3; ru/en via local GigaAM-v4, otherwise Groq Whisper) → Groq game context on chat spikes → remaining audio → remaining spikes; without Groq LLM falls back to peaks; Helix Create Clip From VOD; auto for new VODs; **Make compilation** — top clips from your channel for day/week/month → MP4 download link (3 days) |
 | Channel stats | **📦 Other → 📊 Channel** (Premium / à la carte `channel_stats`): OAuth your channel → PNG card (avg/peak/airtime/games); Helix poll ~10 min; TwitchTracker summary enrich; polling pauses when Premium ends |
 | Proxy VOD | **📦 Other → ▶️ Proxy VOD** (Premium / à la carte `vod_proxy`): send a public VOD link — the bot creates a personal player page for 24 hours; video streams through the bot server (for when Twitch is unavailable in your country), quality up to source with a picker in the player; while a link is active it is also listed on the Proxy VOD screen under “Generated links”; subscriber-only VODs are not shown |
 | Audio watch | **📦 Other → 🔊 Audio watch**. Download the Windows agent from the setup screen, extract it, and run it while live: it reads OBS Studio or Streamlabs Desktop meters; if the imbalance lasts about a minute, the bot writes to Telegram that the game is louder than your voice or the game cannot be heard; those messages are deleted when the stream ends. Raw audio is not sent to the server |
@@ -361,7 +361,8 @@ Leave `DATABASE_URL` unset — SQLite is used (`DATABASE_PATH`, volume in `compo
 | `WEBAPP_TOKEN_KEY` | Optional HMAC key for Mini App URL tokens `t=` (else `TELEGRAM_BOT_TOKEN`; use a dedicated value in prod) |
 | `PORT` | Health/OAuth port (default 8080) |
 | `DEEPL_API_KEY` | DeepL — auto-translate admin broadcasts to recipient language |
-| `GROQ_API_KEY` | (opt.) Groq Whisper + LLM — emotion score on top-10 audio and game/chat context on chat spikes for AI clips |
+| `GROQ_API_KEY` | (opt.) Groq LLM + Whisper fallback — emotion score on top-10 audio and game/chat context on chat spikes for AI clips |
+| `ASR_SIDECAR_URL` | (opt.) local ASR sidecar (`http://asr:8090` in compose): tinylid + GigaAM-v4 for ru/en windows |
 | `BOTHUB_API_KEY` | (opt.) BotHub — AI alert covers; feature skipped if unset |
 | `BOTHUB_IMAGE_MODEL` | Cover model (default `gemini-3.1-flash-lite-image`) |
 | `BOTHUB_IMAGE_MODEL_FALLBACK` | Fallback on CAPS / NOT_ENOUGH_TOKENS error code (default `gemini-2.5-flash-image`; empty = no fallback) |

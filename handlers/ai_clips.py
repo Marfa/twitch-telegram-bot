@@ -42,7 +42,7 @@ from ai_clips import (
     find_phrase_peaks,
     format_clip_timecode,
     groq_api_ready,
-    groq_asr_ready,
+    emotion_asr_ready,
     helix_vod_clip_starts,
     merge_clip_candidates,
     normalize_clip_source,
@@ -1547,10 +1547,12 @@ async def _run_job_body(
         return
 
     peaks = _peaks_from_json(job.peaks_json)
+    vod_language = ""
     if job.status in ("queued", "analyzing") or not peaks:
         db.update_ai_clips_job(job_id, status="analyzing", progress_pct=1)
         vod_duration = 0
         vod_started: datetime | None = None
+        vod_language = ""
         try:
             videos = await asyncio.to_thread(
                 twitch.get_videos_by_user, token["twitch_user_id"], first=20
@@ -1563,6 +1565,7 @@ async def _run_job_body(
                     vod_started = _parse_rfc3339(
                         str(v.get("created_at") or "")
                     )
+                    vod_language = str(v.get("language") or "").strip()
                     break
         except Exception:
             logger.warning(
@@ -1695,12 +1698,32 @@ async def _run_job_body(
             db.update_ai_clips_job(
                 job_id, status="analyzing", progress_pct=88
             )
-            if remain_audio and groq_asr_ready():
+            if remain_audio and emotion_asr_ready():
+                if not vod_language:
+                    try:
+                        videos = await asyncio.to_thread(
+                            twitch.get_videos_by_user,
+                            token["twitch_user_id"],
+                            first=20,
+                        )
+                        for v in videos:
+                            if str(v.get("id") or "") == job.vod_id:
+                                vod_language = str(
+                                    v.get("language") or ""
+                                ).strip()
+                                break
+                    except Exception:
+                        logger.warning(
+                            "ai_clips language lookup failed vod=%s",
+                            job.vod_id,
+                            exc_info=True,
+                        )
                 try:
                     emotion_peaks, remain_audio = await asyncio.to_thread(
                         score_audio_peaks_with_groq,
                         job.vod_id,
                         remain_audio,
+                        vod_language=vod_language,
                     )
                 except Exception:
                     logger.warning(

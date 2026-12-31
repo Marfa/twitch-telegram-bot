@@ -204,6 +204,30 @@ wait_db() {
 docker compose -f "$COMPOSE_FILE" up -d db
 wait_db
 
+# ASR sidecar is independent of blue/green cutover. First start downloads
+# GigaAM + tinylid into asr-models; bot falls back to Groq Whisper if it is down.
+if docker compose -f "$COMPOSE_FILE" config --services | grep -qx asr; then
+  echo "deploy: building/starting asr sidecar"
+  docker compose -f "$COMPOSE_FILE" build asr
+  docker compose -f "$COMPOSE_FILE" up -d --no-deps asr
+  asr_ok=0
+  for i in $(seq 1 90); do
+    if docker compose -f "$COMPOSE_FILE" exec -T asr python -c \
+      "import urllib.request; b=urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=4).read(); assert b==b'ok'" \
+      >/dev/null 2>&1; then
+      asr_ok=1
+      break
+    fi
+    sleep 5
+  done
+  if [[ "$asr_ok" == "1" ]]; then
+    echo "deploy: asr sidecar healthy"
+  else
+    echo "WARNING: asr sidecar /health not ready; AI clips keep Groq Whisper fallback" >&2
+    docker compose -f "$COMPOSE_FILE" logs --tail=40 asr || true
+  fi
+fi
+
 # Install nginx upstream include once (vhost must proxy_pass http://twitchbot_backend).
 if [[ -f deploy/nginx/twitchbot-upstream.conf ]] && [[ -d /etc/nginx/conf.d ]]; then
   if [[ ! -f "$NGINX_UPSTREAM_CONF" ]]; then

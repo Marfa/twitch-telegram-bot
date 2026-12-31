@@ -12,5 +12,7 @@ data
 *.db
 .cursor
 compose.yml
+compose.vps.yml
+asr_sidecar
 README.md
 self_check.py

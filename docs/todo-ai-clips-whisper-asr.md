@@ -1,7 +1,7 @@
-# TODO: Whisper ASR + visual cues for AI clips
+# TODO: ASR + visual cues for AI clips
 
 Дата: 2026-10-05  
-Статус: идея на будущее, реализация не начата
+Статус: ASR-тир в коде через гибрид GigaAM-v4 / Whisper; визуальные подсказки ещё не начаты
 
 ---
 
@@ -17,31 +17,33 @@
 
 | Тир | Что даёт |
 |---|---|
-| **A. Whisper / ASR** | Слышимое «клип» / «clip» (стример или зрители в войсе), даже без текста в чате |
+| **A. ASR** | Слышимое «клип» / «clip» (стример или зрители в войсе), даже без текста в чате |
 | **B. Визуальные подсказки** | Текст/алерты на кадре (OCR) или «интересный момент» по кадрам (multimodal) |
 
 ---
 
-## A. Whisper ASR (spoken «клип» / «clip»)
+## A. ASR (spoken «клип» / «clip»)
 
-### Статус (2026-10-06)
+### Статус (2026-12-31)
 
-Включено через Groq (`GROQ_API_KEY`): топ-10 audio → Whisper + emotion LLM
-(балл >3 → кандидат); всплески чата → game/chat LLM. Приоритет клипов:
-phrase → emotion → game → remaining audio → remaining spike. Без ключа /
-429 — Groq-тиры пропускаются.
+Emotion-тир на топ-10 audio окнах по 20 с:
 
-### Блокеры (локальный Whisper)
+- локальный sidecar `asr`: tinylid → **GigaAM-v4** для уверенных `ru`/`en`;
+- **Groq Whisper** (`whisper-large-v3-turbo`) для остальных языков и если LID/Helix не уверены;
+- Helix `video.language` — только подсказка, если LID нет или он сомневается;
+- emotion / game / rerank по-прежнему Groq LLM (`GROQ_API_KEY`).
 
-1. **VPS CPU/RAM** — текущий бот ~2 vCPU / ~1.8 GiB, контейнер bot 768 MiB. Полный Whisper на часовом VOD не влезает рядом с poll/Helix/dumps.
-2. **Время** — ASR длинного VOD дольше, чем RMS + GQL chat; нужен отдельный durable job / очередь / лимит длины.
-3. **Хранение** — audio для ASR нельзя держать долго (уже политика: temp delete после работы).
+Без sidecar окна снова целиком идут в Groq Whisper. Без ключа / chat 429 — Groq-тиры пропускаются. Whisper STT 429 не глушит LLM: ru/en окна sidecar всё ещё скорятся.
 
-### Возможный путь позже
+Приоритет клипов: phrase → emotion → game → remaining audio → remaining spike.
 
-- Лёгкая модель (`tiny` / `base`) на отдельном worker, или оставить Groq.
-- Только окна вокруг уже найденных chat/audio кандидатов *(уже так для Groq)*.
-- Или отдельный worker-хост, не основной VPS бота.
+Пункт «локальный Whisper на VPS» закрыт этой схемой: отдельный Whisper-worker не нужен.
+
+### Бывшие блокеры локального Whisper
+
+1. **VPS CPU/RAM** — полный Whisper на часовом VOD не нужен: ASR только на уже найденных 20-секундных окнах, GigaAM-v4 живёт в sidecar (~2.5 GiB), не в контейнере bot 768 MiB.
+2. **Время** — те же 10 окон, что и у Groq; durable job уже есть.
+3. **Хранение** — temp audio удаляется после окна, как раньше.
 
 ---
 
@@ -61,8 +63,4 @@ phrase → emotion → game → remaining audio → remaining spike. Без кл
 
 ### Приоритет в пайплайне (когда появится)
 
-После чата-текста и msg-spike, до или рядом с Whisper; audio RMS остаётся fallback. Точный порядок зафиксировать при реализации.
-
----
-
-Пока не трогать прод-пайплайн AI-клипов.
+После чата-текста и msg-spike, до или рядом с ASR; audio RMS остаётся fallback. Точный порядок зафиксировать при реализации.

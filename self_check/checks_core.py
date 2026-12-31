@@ -1046,7 +1046,14 @@ def check_core() -> None:
     import time as _time
 
     import ai_clips as _ai_clips_mod
-    from ai_clips import groq_api_ready, groq_asr_ready, groq_rate_limited
+    from ai_clips import (
+        emotion_asr_ready,
+        groq_api_ready,
+        groq_asr_ready,
+        groq_rate_limited,
+        groq_stt_rate_limited,
+    )
+    from asr_route import choose_asr_backend
 
     _ai_clips_mod._groq_rate_limited_at = None
     # Without GROQ_API_KEY Groq path is off (no crash).
@@ -1068,6 +1075,40 @@ def check_core() -> None:
             _os.environ.pop("GROQ_API_KEY", None)
         else:
             _os.environ["GROQ_API_KEY"] = _prev_groq
+
+    assert choose_asr_backend(lid_lang="ru", lid_prob=0.92, lid_ok=True) == "gigaam"
+    assert choose_asr_backend(lid_lang="uk", lid_prob=0.92, lid_ok=True) == "whisper"
+    assert (
+        choose_asr_backend(
+            lid_lang="en", lid_prob=0.2, helix_lang="de", lid_ok=True
+        )
+        == "whisper"
+    )
+    assert (
+        choose_asr_backend(lid_ok=False, helix_lang="ru") == "gigaam"
+    )
+    _ai_clips_mod._groq_stt_rate_limited_at = None
+    _prev_groq = _os.environ.get("GROQ_API_KEY")
+    _prev_sidecar = _os.environ.get("ASR_SIDECAR_URL")
+    _os.environ["GROQ_API_KEY"] = "self_check_groq_stt_sticky"
+    _os.environ.pop("ASR_SIDECAR_URL", None)
+    try:
+        _ai_clips_mod._mark_groq_stt_rate_limited()
+        assert groq_stt_rate_limited() is True
+        assert groq_api_ready() is True
+        assert groq_asr_ready() is False
+        if _ai_clips_mod.ai_clips_ready():
+            assert emotion_asr_ready() is False
+    finally:
+        _ai_clips_mod._groq_stt_rate_limited_at = None
+        if _prev_groq is None:
+            _os.environ.pop("GROQ_API_KEY", None)
+        else:
+            _os.environ["GROQ_API_KEY"] = _prev_groq
+        if _prev_sidecar is None:
+            _os.environ.pop("ASR_SIDECAR_URL", None)
+        else:
+            _os.environ["ASR_SIDECAR_URL"] = _prev_sidecar
 
     import requests as _rq_stt
     import tempfile as _stt_tempfile
@@ -1142,6 +1183,71 @@ def check_core() -> None:
             _os.environ.pop("GROQ_API_KEY", None)
         else:
             _os.environ["GROQ_API_KEY"] = _prev_groq
+
+    with _stt_tempfile.NamedTemporaryFile(suffix=".mp3") as _route_fh:
+        _route_path = Path(_route_fh.name)
+        _route_fh.write(b"ID3route")
+        _route_fh.flush()
+        _route_calls: list[str] = []
+
+        def _route_sidecar(path: str, audio_path: Path, *, timeout: float) -> dict:
+            _route_calls.append(path)
+            if path == "/lid":
+                return {"lang": "ru", "prob": 0.93, "speech": True}
+            return {"text": "привет клип"}
+
+        with _stt_patch.object(_ai_clips_mod, "local_asr_ready", return_value=True):
+            with _stt_patch.object(
+                _ai_clips_mod, "_sidecar_post", side_effect=_route_sidecar
+            ):
+                with _stt_patch.object(
+                    _ai_clips_mod, "_groq_transcribe", return_value="whisper"
+                ) as _groq_asr:
+                    assert (
+                        _ai_clips_mod._transcribe_audio_window(_route_path)
+                        == "привет клип"
+                    )
+                    assert _route_calls == ["/lid", "/transcribe"]
+                    _groq_asr.assert_not_called()
+
+        _route_calls.clear()
+
+        def _route_uk(path: str, audio_path: Path, *, timeout: float) -> dict:
+            _route_calls.append(path)
+            return {"lang": "uk", "prob": 0.95, "speech": True}
+
+        _prev_groq = _os.environ.get("GROQ_API_KEY")
+        _os.environ["GROQ_API_KEY"] = "self_check_route_uk"
+        _ai_clips_mod._groq_rate_limited_at = None
+        _ai_clips_mod._groq_stt_rate_limited_at = None
+        try:
+            with _stt_patch.object(
+                _ai_clips_mod, "local_asr_ready", return_value=True
+            ):
+                with _stt_patch.object(
+                    _ai_clips_mod, "_sidecar_post", side_effect=_route_uk
+                ):
+                    with _stt_patch.object(
+                        _ai_clips_mod, "ai_clips_ready", return_value=True
+                    ):
+                        with _stt_patch.object(
+                            _ai_clips_mod,
+                            "_groq_transcribe",
+                            return_value="uk whisper",
+                        ) as _groq_uk:
+                            assert (
+                                _ai_clips_mod._transcribe_audio_window(
+                                    _route_path
+                                )
+                                == "uk whisper"
+                            )
+                            _groq_uk.assert_called_once()
+            assert _route_calls == ["/lid"]
+        finally:
+            if _prev_groq is None:
+                _os.environ.pop("GROQ_API_KEY", None)
+            else:
+                _os.environ["GROQ_API_KEY"] = _prev_groq
 
     from ai_subscription_intent import (
         IntentNeedLogin,

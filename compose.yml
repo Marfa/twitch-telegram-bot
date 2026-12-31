@@ -1,10 +1,23 @@
 services:
+  asr:
+    build: ./asr_sidecar
+    volumes:
+      - asr-models:/models
+    environment:
+      ASR_MODEL_DIR: /models
+    restart: unless-stopped
+
   bot:
     build: .
     env_file: .env
+    environment:
+      ASR_SIDECAR_URL: http://asr:8090
     volumes:
       - bot-data:/data
+    depends_on:
+      - asr
     restart: unless-stopped
 
 volumes:
   bot-data:
+  asr-models:

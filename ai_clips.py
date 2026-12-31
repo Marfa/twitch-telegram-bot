@@ -1,15 +1,17 @@
 """Post-VOD peaks → Helix Create Clip From VOD.
 
-Sources (priority): chat phrase clip/клип → Groq emotion (ASR+score>3) →
+Sources (priority): chat phrase clip/клип → emotion (ASR+score>3) →
 game (lexicon/audio heuristics, then Groq chat context) → remaining audio RMS →
 remaining chat spikes.
 Chat spikes: unique chatters vs rolling baseline, chat-lag shift, reaction
 boost (hype/funny/…). Audio: RMS + silence→explosion + burst density.
-Top-10 audio peaks get Whisper + emotion LLM; chat spikes get lexicon boost
+Top-10 audio peaks get ASR + emotion LLM; chat spikes get lexicon boost
 and/or context LLM. Nearby game events collapse into one clip window.
 Merged finalists get one Groq head-to-head rerank when available.
-If Groq is down/rate-limited, lexicon heuristics still promote game spikes;
-HTTP 429 sets a sticky 24h cooldown before the next Groq attempt.
+ASR: tinylid on each window; GigaAM-v4 for ru/en; Groq Whisper otherwise.
+If Groq LLM is down/rate-limited, lexicon heuristics still promote game spikes;
+HTTP 429 on chat sets a sticky 24h cooldown. Whisper STT 429 is a separate
+sticky so ru/en emotion can keep using local ASR + Groq LLM.
 Downloads no durable media: streamlink audio_only is piped through ffmpeg to
 PCM, RMS is scored in memory, then temp dirs (if any) are removed in finally.
 ponytail: no OCR/HUD — chat keywords + loudness only; upgrade = per-game
@@ -276,10 +278,16 @@ class GroqUnavailable(RuntimeError):
     """Rate limit / outage — caller should skip remaining Groq work."""
 
 
-# After Groq HTTP 429, skip Groq for a day (then probe on next job).
+# After Groq chat HTTP 429, skip Groq LLM for a day (then probe on next job).
 _GROQ_RATE_LIMIT_STICKY_SEC = 24 * 3600
 _groq_rate_limited_at: float | None = None
 _groq_rate_limit_sticky_sec: float = float(_GROQ_RATE_LIMIT_STICKY_SEC)
+# Whisper STT 429: skip Groq transcription only; LLM stays available for local ASR.
+_groq_stt_rate_limited_at: float | None = None
+_groq_stt_rate_limit_sticky_sec: float = float(_GROQ_RATE_LIMIT_STICKY_SEC)
+_SIDECAR_HEALTH_TTL_SEC = 30.0
+_sidecar_health_at: float = 0.0
+_sidecar_health_ok: bool = False
 
 
 def groq_rate_limited() -> bool:
@@ -303,11 +311,39 @@ def _mark_groq_rate_limited(*, sticky_sec: float | None = None) -> None:
     _groq_rate_limit_sticky_sec = max(60.0, min(24 * 3600, sec))
 
 
+def groq_stt_rate_limited() -> bool:
+    """True while Whisper STT sticky cooldown after Groq STT 429 is active."""
+    global _groq_stt_rate_limited_at, _groq_stt_rate_limit_sticky_sec
+    if _groq_stt_rate_limited_at is None:
+        return False
+    if time.monotonic() - _groq_stt_rate_limited_at >= _groq_stt_rate_limit_sticky_sec:
+        _groq_stt_rate_limited_at = None
+        logger.info("Groq STT rate-limit sticky expired; retrying Whisper")
+        return False
+    return True
+
+
+def _mark_groq_stt_rate_limited(*, sticky_sec: float | None = None) -> None:
+    global _groq_stt_rate_limited_at, _groq_stt_rate_limit_sticky_sec
+    _groq_stt_rate_limited_at = time.monotonic()
+    sec = float(
+        sticky_sec if sticky_sec is not None else _GROQ_RATE_LIMIT_STICKY_SEC
+    )
+    _groq_stt_rate_limit_sticky_sec = max(60.0, min(24 * 3600, sec))
+
+
 def _groq_apply_rate_limit_sticky(resp: Any) -> None:
-    """Set sticky from HTTP 429."""
+    """Set chat/LLM sticky from HTTP 429."""
     if getattr(resp, "status_code", None) != 429:
         return
     _mark_groq_rate_limited()
+
+
+def _groq_apply_stt_rate_limit_sticky(resp: Any) -> None:
+    """Set Whisper-only sticky from HTTP 429."""
+    if getattr(resp, "status_code", None) != 429:
+        return
+    _mark_groq_stt_rate_limited()
 
 
 @dataclass(frozen=True)
@@ -949,8 +985,41 @@ def groq_api_ready() -> bool:
 
 
 def groq_asr_ready() -> bool:
-    """Groq API + streamlink/ffmpeg; respects rate-limit sticky."""
-    return groq_api_ready() and ai_clips_ready()
+    """Groq Whisper + streamlink/ffmpeg; respects chat and STT stickies."""
+    return groq_api_ready() and ai_clips_ready() and not groq_stt_rate_limited()
+
+
+def asr_sidecar_url() -> str:
+    return (os.getenv("ASR_SIDECAR_URL") or "").strip().rstrip("/")
+
+
+def local_asr_ready() -> bool:
+    """True when the GigaAM/tinylid sidecar answers /health."""
+    global _sidecar_health_at, _sidecar_health_ok
+    url = asr_sidecar_url()
+    if not url:
+        return False
+    now = time.monotonic()
+    if now - _sidecar_health_at < _SIDECAR_HEALTH_TTL_SEC:
+        return _sidecar_health_ok
+    ok = False
+    try:
+        import urllib.request
+
+        with urllib.request.urlopen(f"{url}/health", timeout=2) as resp:
+            ok = resp.status == 200 and resp.read() == b"ok"
+    except Exception:
+        ok = False
+    _sidecar_health_at = now
+    _sidecar_health_ok = ok
+    return ok
+
+
+def emotion_asr_ready() -> bool:
+    """Emotion tier needs stream tools, Groq LLM, and local ASR and/or Whisper."""
+    if not groq_api_ready() or not ai_clips_ready():
+        return False
+    return local_asr_ready() or groq_asr_ready()
 
 
 def score_audio_peaks_with_groq(
@@ -959,14 +1028,16 @@ def score_audio_peaks_with_groq(
     *,
     window_sec: int = ASR_WINDOW_SEC,
     clip_duration: int = CLIP_DURATION_SEC,
+    vod_language: str = "",
 ) -> tuple[list[ClipCandidate], list[LoudPeak]]:
     """ASR + emotion score top audio peaks. Returns (emotion, remaining audio).
 
-    Stops Groq work on rate-limit/outage; unscored peaks stay in remaining.
+    Stops LLM work on Groq chat rate-limit/outage. Whisper STT failure skips
+    only windows that still need Whisper.
     """
     if not peaks:
         return [], []
-    if not groq_asr_ready():
+    if not emotion_asr_ready():
         return [], list(peaks)
     vid = str(vod_id or "").strip()
     if not vid.isdigit():
@@ -975,11 +1046,19 @@ def score_audio_peaks_with_groq(
     emotion: list[ClipCandidate] = []
     remaining: list[LoudPeak] = []
     ordered = sorted(peaks, key=lambda p: -p.score)
+    whisper_down = False
+    helix_lang = str(vod_language or "").strip()
     for i, peak in enumerate(ordered):
         center = max(0, int(peak.vod_offset) - clip_duration // 2)
         start = max(0, center - window_sec // 2)
         try:
-            text = _transcribe_vod_window(vid, start, window_sec)
+            text = _transcribe_vod_window(
+                vid,
+                start,
+                window_sec,
+                vod_language=helix_lang,
+                whisper_down=whisper_down,
+            )
             if not text.strip():
                 remaining.append(peak)
                 continue
@@ -994,7 +1073,12 @@ def score_audio_peaks_with_groq(
                 )
             else:
                 remaining.append(peak)
-        except GroqUnavailable:
+        except GroqUnavailable as exc:
+            reason = str(exc)
+            if reason in {"stt_unavailable", "http_429_stt"}:
+                whisper_down = True
+                remaining.append(peak)
+                continue
             logger.warning(
                 "ai_clips groq unavailable during emotion vod=%s; keep %s audio",
                 vid,
@@ -1011,7 +1095,7 @@ def score_audio_peaks_with_groq(
             )
             remaining.append(peak)
     logger.info(
-        "ai_clips groq emotion vod=%s scored=%s hits=%s remain=%s",
+        "ai_clips emotion vod=%s scored=%s hits=%s remain=%s",
         vid,
         len(ordered),
         len(emotion),
@@ -1231,16 +1315,87 @@ def promote_spikes_to_game(
     return game, remain
 
 
-def _transcribe_vod_window(vod_id: str, start_sec: int, window_sec: int) -> str:
-    """Extract ``window_sec`` of audio and send to Groq Whisper. Deletes temps."""
+def _transcribe_vod_window(
+    vod_id: str,
+    start_sec: int,
+    window_sec: int,
+    *,
+    vod_language: str = "",
+    whisper_down: bool = False,
+) -> str:
+    """Extract ``window_sec`` of audio and route ASR. Deletes temps."""
     work = Path(tempfile.mkdtemp(prefix=f"ai_clips_asr_{vod_id}_"))
     try:
         audio_path = _extract_vod_audio_window(vod_id, work, start_sec, window_sec)
         if audio_path is None or not audio_path.is_file():
             return ""
-        return _groq_transcribe(audio_path)
+        return _transcribe_audio_window(
+            audio_path,
+            vod_language=vod_language,
+            whisper_down=whisper_down,
+        )
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def _sidecar_post(path: str, audio_path: Path, *, timeout: float) -> dict[str, Any]:
+    import requests
+
+    url = asr_sidecar_url()
+    with audio_path.open("rb") as fh:
+        resp = requests.post(
+            f"{url}{path}",
+            data=fh.read(),
+            headers={"Content-Type": "audio/mpeg"},
+            timeout=timeout,
+        )
+    if resp.status_code >= 400:
+        raise RuntimeError(f"sidecar_{path.strip('/')}_{resp.status_code}")
+    payload = resp.json() if resp.content else {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _transcribe_audio_window(
+    audio_path: Path,
+    *,
+    vod_language: str = "",
+    whisper_down: bool = False,
+) -> str:
+    from asr_route import choose_asr_backend
+
+    lid_ok = False
+    lid_lang = ""
+    lid_prob = 0.0
+    speech = True
+    if local_asr_ready():
+        try:
+            lid = _sidecar_post("/lid", audio_path, timeout=20)
+            lid_ok = True
+            lid_lang = str(lid.get("lang") or "")
+            lid_prob = float(lid.get("prob") or 0.0)
+            speech = bool(lid.get("speech", True))
+        except Exception:
+            logger.warning("ai_clips sidecar LID failed", exc_info=True)
+            lid_ok = False
+    if lid_ok and not speech:
+        return ""
+    backend = choose_asr_backend(
+        lid_lang=lid_lang,
+        lid_prob=lid_prob,
+        helix_lang=vod_language,
+        lid_ok=lid_ok,
+    )
+    if backend == "gigaam" and local_asr_ready():
+        try:
+            payload = _sidecar_post("/transcribe", audio_path, timeout=90)
+            text = str(payload.get("text") or "").strip()
+            if text:
+                return text
+        except Exception:
+            logger.warning("ai_clips GigaAM transcribe failed; Whisper fallback", exc_info=True)
+    if whisper_down or not groq_asr_ready():
+        raise GroqUnavailable("stt_unavailable")
+    return _groq_transcribe(audio_path)
 
 
 def _groq_emotion_score(text: str) -> int | None:
@@ -1470,13 +1625,13 @@ def _groq_transcribe(audio_path: Path) -> str:
     if resp is None:
         raise GroqUnavailable("network")
     if resp.status_code == 429:
-        _groq_apply_rate_limit_sticky(resp)
+        _groq_apply_stt_rate_limit_sticky(resp)
         logger.warning(
             "ai_clips groq STT HTTP 429 body=%s sticky_sec=%s",
             (resp.text or "")[:200],
-            _groq_rate_limit_sticky_sec,
+            _groq_stt_rate_limit_sticky_sec,
         )
-        raise GroqUnavailable("http_429")
+        raise GroqUnavailable("http_429_stt")
     if resp.status_code >= 500:
         logger.warning(
             "ai_clips groq STT HTTP %s body=%s",

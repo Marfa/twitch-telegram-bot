@@ -9,6 +9,7 @@ x-bot: &bot
     DATABASE_URL: postgres://bot:${POSTGRES_PASSWORD}@db:5432/bot?sslmode=disable
     DATABASE_PATH: /data/bot.db
     TELEGRAM_MODE: webhook
+    ASR_SIDECAR_URL: http://asr:8090
   volumes:
     - bot-data:/data
     # Hot-reload UI strings via /reload_locales without image rebuild
@@ -18,6 +19,8 @@ x-bot: &bot
   depends_on:
     db:
       condition: service_healthy
+    asr:
+      condition: service_started
   healthcheck:
     test:
       [
@@ -54,12 +57,36 @@ services:
     cpus: "0.50"
     restart: unless-stopped
 
+  asr:
+    build: ./asr_sidecar
+    volumes:
+      - asr-models:/models
+    environment:
+      ASR_MODEL_DIR: /models
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; b=urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=4).read(); assert b==b'ok'",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 600s
+    # CPU torch + GigaAM-v4 fp32; keep off the bot 768m cgroup.
+    mem_limit: 2560m
+    cpus: "2.0"
+    restart: unless-stopped
+
   bot-blue:
     <<: *bot
     environment:
       DATABASE_URL: postgres://bot:${POSTGRES_PASSWORD}@db:5432/bot?sslmode=disable
       DATABASE_PATH: /data/bot.db
       TELEGRAM_MODE: webhook
+      ASR_SIDECAR_URL: http://asr:8090
       BOT_COLOR: blue
       BOT_ROLE: ${BOT_BLUE_ROLE:-active}
     ports:
@@ -72,6 +99,7 @@ services:
       DATABASE_URL: postgres://bot:${POSTGRES_PASSWORD}@db:5432/bot?sslmode=disable
       DATABASE_PATH: /data/bot.db
       TELEGRAM_MODE: webhook
+      ASR_SIDECAR_URL: http://asr:8090
       BOT_COLOR: green
       BOT_ROLE: ${BOT_GREEN_ROLE:-active}
     ports:
@@ -81,3 +109,4 @@ services:
 volumes:
   bot-data:
   pg-data-19:
+  asr-models:

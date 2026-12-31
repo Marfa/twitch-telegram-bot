@@ -187,6 +187,8 @@ AI_SUBSCRIPTION_LOG_DAYS = int(os.getenv("AI_SUBSCRIPTION_LOG_DAYS", "30"))
 DEEPL_API_KEY = os.getenv("DEEPL_API_KEY", "").strip()
 # Optional: Groq Whisper + LLM for AI-clips emotion/game scoring on peaks.
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+# Optional: GigaAM-v4 + tinylid sidecar (compose sets http://asr:8090).
+ASR_SIDECAR_URL = os.getenv("ASR_SIDECAR_URL", "").strip()
 # Optional: BotHub AI alert covers (Flash Lite by default). Prefer Eco key. Skip if unset.
 BOTHUB_API_KEY = os.getenv("BOTHUB_API_KEY", "").strip()
 BOTHUB_BASE_URL = (
