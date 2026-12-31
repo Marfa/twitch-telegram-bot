@@ -4420,7 +4420,8 @@ def _check_audio_watch() -> None:
         code, payload = process_audio_watch_event(
             db, token=stoken, event="game_louder"
         )
-        assert code == 403
+        # audio-watch is GA: no beta enrollment required.
+        assert code == 200
 
         code, payload = process_audio_watch_event(
             db, token=token, event="game_louder", status="problem"
