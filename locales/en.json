@@ -1813,7 +1813,7 @@
   "audio_watch_status_never": "never connected",
   "audio_watch_need_chat": "Chat alerts need Twitch chat linked. Tap “Link Twitch chat”.",
   "audio_watch_last_problem": "Last problem: {problem}",
-  "audio_watch_beta_required": "Audio watch is in beta. Turn it on in Settings → Beta.",
+  "audio_watch_beta_required": "Audio watch is unavailable.",
   "audio_watch_oauth_unavailable": "Twitch chat cannot be linked right now. Try later.",
   "audio_watch_oauth_prompt": "Authorize Twitch so the bot can write in your channel chat.",
   "audio_watch_oauth_button": "Log in with Twitch",

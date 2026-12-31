@@ -1814,7 +1814,7 @@
   "audio_watch_status_never": "ещё не подключался",
   "audio_watch_need_chat": "Для сообщений в чат нужна привязка Twitch-чата. Нажмите «Привязать чат Twitch».",
   "audio_watch_last_problem": "Последняя проблема: {problem}",
-  "audio_watch_beta_required": "Мониторинг звука доступен в бета-режиме. Включите его в Настройках → Бета.",
+  "audio_watch_beta_required": "Мониторинг звука недоступен.",
   "audio_watch_oauth_unavailable": "Сейчас нельзя привязать чат Twitch. Попробуйте позже.",
   "audio_watch_oauth_prompt": "Авторизуйте Twitch, чтобы бот мог писать в чат вашего канала.",
   "audio_watch_oauth_button": "Войти в Twitch",

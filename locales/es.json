@@ -1813,7 +1813,7 @@
   "audio_watch_status_never": "aún no se ha conectado",
   "audio_watch_need_chat": "Para avisos en el chat hay que vincular el chat de Twitch. Pulsa «Vincular chat de Twitch».",
   "audio_watch_last_problem": "Último problema: {problem}",
-  "audio_watch_beta_required": "La vigilancia de audio está en beta. Actívala en Ajustes → Beta.",
+  "audio_watch_beta_required": "La vigilancia de audio no está disponible.",
   "audio_watch_oauth_unavailable": "Ahora no se puede vincular el chat de Twitch. Prueba más tarde.",
   "audio_watch_oauth_prompt": "Autoriza Twitch para que el bot pueda escribir en el chat de tu canal.",
   "audio_watch_oauth_button": "Entrar en Twitch",

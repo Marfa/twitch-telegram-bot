@@ -1,4 +1,4 @@
-"""Other → Audio watch setup (beta)."""
+"""Other → Audio watch setup."""
 from __future__ import annotations
 
 import html

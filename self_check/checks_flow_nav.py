@@ -6145,37 +6145,13 @@ async def _scenario_other_channel_stats(db) -> None:
 
 
 async def _scenario_other_audio_watch(db) -> None:
-    """§1.4 Other → Audio watch (beta): setup Back; 1 min delay; delete alerts after stream."""
+    """§1.4 Other → Audio watch: setup Back; 1 min delay; delete alerts after stream."""
     from handlers.audio_watch import on_audio_watch_callback, open_audio_watch
     from handlers.settings import open_other_menu
     from i18n import other_menu_inline
-    import beta as beta_features
 
-    beta_features.load_manifest()
     db.upsert_user(_FREE_UID)
     db.set_user_locale(_FREE_UID, "ru")
-    db.set_beta_enrollment(_FREE_UID, "audio-watch", False)
-
-    hidden = other_menu("ru")
-    assert btn("audio_watch", "ru") not in [
-        b.text for row in hidden.keyboard for b in row
-    ]
-    assert not any(
-        (b.callback_data or "") == "menu_other:audio_watch"
-        for row in other_menu_inline("ru").inline_keyboard
-        for b in row
-    )
-
-    application, bot = _app(db)
-    cap = _BotCapture()
-    cap.wrap(bot)
-    ctx = _ctx(application)
-    await open_audio_watch(
-        _msg_update(_FREE_UID, btn("audio_watch", "ru"), cap), ctx
-    )
-    cap.assert_turn("other_audio_watch_beta_required")
-
-    db.set_beta_enrollment(_FREE_UID, "audio-watch", True)
 
     shown = other_menu("ru", user_id=_FREE_UID, db=db)
     labels = [b.text for row in shown.keyboard for b in row]
@@ -6258,8 +6234,6 @@ async def _scenario_other_audio_watch(db) -> None:
     update, _query = _cb_update(_FREE_UID, "audio_watch:back", cap)
     await on_audio_watch_callback(update, ctx)
     cap.assert_turn("other_audio_watch_back")
-
-    db.set_beta_enrollment(_FREE_UID, "audio-watch", False)
 
 
 async def _scenario_wizard_extras_checkboxes(db) -> None:

@@ -1797,7 +1797,7 @@
   "audio_watch_status_never": "mai connesso",
   "audio_watch_need_chat": "Per gli avvisi in chat serve collegare la chat Twitch. Tocca «Collega chat Twitch».",
   "audio_watch_last_problem": "Ultimo problema: {problem}",
-  "audio_watch_beta_required": "Audio watch è in beta. Attivalo in Impostazioni → Beta.",
+  "audio_watch_beta_required": "Audio watch non è disponibile.",
   "audio_watch_oauth_unavailable": "Ora non si può collegare la chat Twitch. Riprova più tardi.",
   "audio_watch_oauth_prompt": "Autorizza Twitch così il bot può scrivere nella chat del tuo canale.",
   "audio_watch_oauth_button": "Accedi con Twitch",

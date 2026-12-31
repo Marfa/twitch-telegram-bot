@@ -21,6 +21,7 @@
 | Releases | Game launch watch | TBA / platform dates / slip — Telegram alert via IGDB |
 | Giveaways / deals | Store sales & freebies | Filter by store/platform/%; watch one game for cut |
 | Channel ops | Streamer channel hygiene | Follow/Unfollow monitor for own channel (not alerts you follow) |
+| Stream audio | Streamer hears mix problems | Telegram warning if game is louder than voice or game audio is missing |
 | Clips | Post-stream highlight cut | AI clips from own VOD; auto + compilation |
 
 ## Information-gain rule
@@ -44,3 +45,4 @@ Append one row per draft or publish. Status: `idea` · `draft` · `published` ·
 | 2026-12-10 | kak-otsledivat-follow-unfollow-twitch | Как узнать, кто отписался от вашего Twitch-канала, и получать оповещения о новых Follow и Unfollow, если Twitch показывает только список подписчиков и не уведомляет об отписках? | ru | published | Ghost `/blog/{slug}/`; assets/blog/follow-monitor-{twitch-gap,hub,digest}.ru.png; 2026-12-30 refresh: title/H2 «как посмотреть кто отписался на твиче», FAQ |
 | 2026-12-11 | kak-sozdavat-ai-klipy-iz-vod-twitch | Как после стрима быстро получить клипы ярких моментов из VOD, если вручную искать таймкоды долго, а яркие куски сложно вспомнить? | ru | published | Ghost `/blog/{slug}/`; assets/blog/ai-clips-hub.ru.png; 2026-12-30 refresh: title/H2 «как сделать клип» / «как делать клипы на твиче», FAQ |
 | 2026-12-30 | sravnenie-twitch-i-telegram | Twitch vs Telegram и Telegram vs Twitch: чем отличаются площадки и как получать старт стрима в Telegram? | ru | draft | Ghost draft slug `sravnenie-twitch-i-telegram`; H1/title «Twitch vs Telegram»; table + FAQ + CTA; Ghost sitemap picks it up only after publish |
+| 2026-12-31 | kak-sledit-za-zvukom-na-strime | Как стримеру во время эфира узнать, что игра громче голоса или игру не слышно, если смотреть микшер некогда, а сообщения в чате в пылу игры не видно? | ru | draft | Ghost draft slug `kak-sledit-za-zvukom-na-strime`; Windows agent + OBS/Streamlabs; Telegram DM after ~1 min imbalance; no screenshots yet |

@@ -4291,7 +4291,6 @@ def _check_audio_watch() -> None:
 
     import beta as beta_mod
     from audio_watch import (
-        BETA_ID,
         ensure_pair_token,
         hash_pair_token,
         process_audio_watch_event,
@@ -4380,7 +4379,6 @@ def _check_audio_watch() -> None:
         db = SqliteDatabase(Path(tmp) / "aw.db")
         uid = 88001
         db.upsert_user(uid)
-        db.set_beta_enrollment(uid, BETA_ID, True)
         token = ensure_pair_token(db, uid)
         db.set_audio_watch_enabled(uid, True)
         db.set_audio_watch_dest(uid, "telegram")
