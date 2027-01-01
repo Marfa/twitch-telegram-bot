@@ -809,8 +809,6 @@
   "sub_list_delete_yes": "• Видаляти старі: так",
   "sub_list_delete_no": "• Видаляти старі: ні",
   "sub_list_pin_yes": "• Закріплювати повідомлення: так",
-  "sub_list_delete_other_yes": "• Видаляти інші сповіщення: так",
-  "sub_list_delete_other_no": "• Видаляти інші сповіщення: лише зміну категорії",
   "sub_list_repeat_allow": "• При рестарті: сповіщення дозволені",
   "sub_list_repeat_mute": "• Заглушка при рестарті: {minutes} хв.",
   "sub_list_image_no": "• Обкладинка: ні",

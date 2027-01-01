@@ -842,8 +842,6 @@
   "sub_list_delete_yes": "• Delete old messages: yes",
   "sub_list_delete_no": "• Delete old messages: no",
   "sub_list_pin_yes": "• Pin message: yes",
-  "sub_list_delete_other_yes": "• Delete other alerts: yes",
-  "sub_list_delete_other_no": "• Delete other alerts: category-change only",
   "sub_list_repeat_allow": "• On restart: alerts allowed",
   "sub_list_repeat_mute": "• Restart mute: {minutes} min",
   "sub_list_image_no": "• Cover: none",

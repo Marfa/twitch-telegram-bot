@@ -4902,7 +4902,6 @@ def edit_options_keyboard(
     dest_type: str = "dm",
     delete_previous: bool = False,
     pin_message: bool = False,
-    delete_other_alerts: bool = False,
     has_image: bool = False,
     strip_name_mentions: bool = False,
     attach_chat_button: bool = False,

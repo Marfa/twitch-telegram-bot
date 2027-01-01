@@ -46,7 +46,6 @@ def defaults_options_markup(
         dest_type="channel",
         delete_previous=bool(sub.delete_previous),
         pin_message=bool(sub.pin_message),
-        delete_other_alerts=bool(sub.delete_other_alerts),
         has_image=bool(sub.image_file_id),
         strip_name_mentions=bool(sub.strip_name_mentions),
         attach_chat_button=False,

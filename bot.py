@@ -2667,7 +2667,6 @@ def _edit_options_for_sub(
         dest_type=sub.dest_type,
         delete_previous=sub.delete_previous,
         pin_message=bool(getattr(sub, "pin_message", False)),
-        delete_other_alerts=bool(sub.delete_other_alerts),
         has_image=bool(sub.image_file_id),
         strip_name_mentions=bool(sub.strip_name_mentions),
         attach_chat_button=False,

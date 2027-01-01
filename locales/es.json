@@ -842,8 +842,6 @@
   "sub_list_delete_yes": "• Eliminar mensajes antiguos: sí",
   "sub_list_delete_no": "• Eliminar mensajes antiguos: no",
   "sub_list_pin_yes": "• Fijar mensaje: sí",
-  "sub_list_delete_other_yes": "• Eliminar otras alertas: sí",
-  "sub_list_delete_other_no": "• Eliminar otras alertas: solo cambio de categoría",
   "sub_list_repeat_allow": "• Al reiniciar: se permiten las alertas",
   "sub_list_repeat_mute": "• Reinicio del silencio: {minutes} min",
   "sub_list_image_no": "• Portada: ninguna",

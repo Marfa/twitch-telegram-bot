@@ -5915,6 +5915,7 @@ def check_core() -> None:
     assert cat["notify_on_category_change"] is True
     assert cat["suppress_repeat_minutes"] == 0
     assert cat["schedule_reminder_minutes"] == 0
+    assert cat["delete_other_alerts"] is False
     upcoming = migrate_sub_fields_for_alert_type(base, "upcoming")
     assert upcoming["delay_minutes"] == 0
     assert upcoming["suppress_repeat_minutes"] == 0

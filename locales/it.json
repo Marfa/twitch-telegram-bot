@@ -809,8 +809,6 @@
   "sub_list_delete_yes": "• Elimina messaggi vecchi: sì",
   "sub_list_delete_no": "• Elimina messaggi vecchi: no",
   "sub_list_pin_yes": "• Fissa messaggio: sì",
-  "sub_list_delete_other_yes": "• Elimina altri avvisi: sì",
-  "sub_list_delete_other_no": "• Elimina altri avvisi: solo cambio categoria",
   "sub_list_repeat_allow": "• Al riavvio: avvisi consentiti",
   "sub_list_repeat_mute": "• Silenzio al riavvio: {minutes} min",
   "sub_list_image_no": "• Copertina: nessuna",

@@ -843,8 +843,6 @@
   "sub_list_delete_yes": "• Удалять старые: да",
   "sub_list_delete_no": "• Удалять старые: нет",
   "sub_list_pin_yes": "• Закреплять сообщение: да",
-  "sub_list_delete_other_yes": "• Удалять другие оповещения: да",
-  "sub_list_delete_other_no": "• Удалять другие оповещения: только смена категории",
   "sub_list_repeat_allow": "• При рестарте: уведомления разрешены",
   "sub_list_repeat_mute": "• Заглушка при рестарте: {minutes} мин.",
   "sub_list_image_no": "• Обложка: нет",

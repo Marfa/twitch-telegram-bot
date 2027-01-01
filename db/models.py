@@ -792,8 +792,7 @@ def migrate_sub_fields_for_alert_type(
         out["suppress_repeat_minutes"] = 0
         out["schedule_reminder_minutes"] = 0
         out["schedule_reminder_configured"] = False
-        if not out.get("delete_previous"):
-            out["delete_other_alerts"] = False
+        out["delete_other_alerts"] = False
     elif new_type == "end":
         out["notify_on_live"] = False
         out["notify_on_end"] = True
