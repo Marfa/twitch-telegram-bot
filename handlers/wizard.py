@@ -1535,6 +1535,7 @@ async def _reshow_edit_template_prompt(
         sub_num=sub_num,
         edit_query=query,
     )
+    _set_wizard_back(context, _wz()["EDIT_TEMPLATE"])
     return _wz()["EDIT_TEMPLATE"]
 
 
@@ -3264,6 +3265,58 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         return await _go_channel_prompt(update, context, lang)
     if state == _wz()["TEMPLATE_LINK"]:
         return await _go_template_prompt(update, context, lang)
+    if state == _wz()["EDIT_TEMPLATE"]:
+        if context.user_data.get("editing_defaults"):
+            from handlers.stream_defaults import reshow_defaults_after_edit
+
+            return await reshow_defaults_after_edit(update, context, lang)
+        db: Database = context.application.bot_data["db"]
+        owner_id = update.effective_user.id
+        sub_id = context.user_data.get("edit_sub_id")
+        sub = db.get_subscription(int(sub_id), owner_id) if sub_id else None
+        if not sub:
+            context.user_data.clear()
+            await update.effective_message.reply_text(
+                t("cancelled", lang), reply_markup=_menu(lang, owner_id)
+            )
+            return ConversationHandler.END
+        section = str(context.user_data.get("edit_section") or "root")
+        if section not in ("root", "message", "when", "look", "other"):
+            section = "root"
+        context.user_data["edit_section"] = section
+        show_adv = await prem.advanced_mode_on(
+            context.bot, db, owner_id, channel=sub.twitch_username
+        )
+        text = _edit_menu_text(
+            lang,
+            sub_id=_owner_sub_number(db, owner_id, int(sub_id)),
+            username=sub.twitch_username,
+            show_advanced=show_adv,
+            section=section,
+        )
+        markup = _edit_options_for_sub(
+            sub, lang, show_advanced=show_adv, db=db, section=section
+        )
+        query = update.callback_query
+        if query is not None:
+            try:
+                await query.edit_message_text(
+                    text,
+                    reply_markup=markup,
+                    parse_mode=ParseMode.HTML,
+                    disable_web_page_preview=True,
+                )
+                return ConversationHandler.END
+            except BadRequest:
+                pass
+        await context.bot.send_message(
+            reply_chat_id(update),
+            text,
+            reply_markup=markup,
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
+        )
+        return ConversationHandler.END
     if state == _wz()["MANUAL_TEMPLATE_CONFIRM"]:
         return await _abort_manual_template_confirm(update, context, lang)
     if state == _wz()["CHANNEL_DUP"]:
@@ -5386,7 +5439,7 @@ async def receive_strip_name_toggle(
             reply_markup=_template_step_keyboard(
                 context,
                 lang,
-                show_back=not editing,
+                show_back=True,
                 editing=editing,
                 strip_enabled=enabled,
             )
@@ -7852,8 +7905,47 @@ async def on_wizard_draft_finish(
     except (IndexError, ValueError, TypeError):
         return ConversationHandler.END
     sub = db.get_subscription(sub_id, query.from_user.id)
-    if not sub or not getattr(sub, "wizard_draft", False):
+    if not sub:
         await query.edit_message_text(t("sub_not_found", lang))
+        return ConversationHandler.END
+    if not getattr(sub, "wizard_draft", False):
+        # Live subscription: edits apply instantly — «finish» returns to the
+        # subscription edit menu (special watch types keep their own menus).
+        from db.models import (
+            is_category_watch_sub,
+            is_drops_sub,
+            is_giveaway_watch_sub,
+            is_release_watch_sub,
+        )
+        from handlers.subscriptions import _sub_in_current_mode, on_edit_pick
+
+        if not _sub_in_current_mode(sub, query.from_user.id):
+            await query.edit_message_text(t("sub_not_found", lang))
+            return ConversationHandler.END
+        if (
+            is_category_watch_sub(sub)
+            or is_drops_sub(sub)
+            or is_release_watch_sub(sub)
+            or is_giveaway_watch_sub(sub)
+        ):
+            return await on_edit_pick(update, context)
+        context.user_data.clear()
+        show_adv = await prem.advanced_mode_on(
+            context.bot, db, query.from_user.id, channel=sub.twitch_username
+        )
+        await query.edit_message_text(
+            _edit_menu_text(
+                lang,
+                sub_id=_owner_sub_number(db, query.from_user.id, sub_id),
+                username=sub.twitch_username,
+                show_advanced=show_adv,
+            ),
+            reply_markup=_edit_options_for_sub(
+                sub, lang, show_advanced=show_adv, db=db
+            ),
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
+        )
         return ConversationHandler.END
     if _wizard_draft_pending_upcoming(sub):
         # Upcoming alerts need schedule_reminder_minutes — collected later in

@@ -1742,14 +1742,20 @@ def setup_done_keyboard(sub_id: int, lang: str) -> InlineKeyboardMarkup:
 def edit_updated_keyboard(
     sub_id: int, lang: str, *, show_test: bool = False
 ) -> InlineKeyboardMarkup:
-    """Inline actions on «Subscription updated» (continue edit + optional test)."""
+    """Inline actions on «Subscription updated» (continue/finish edit + test)."""
     rows: list[list[InlineKeyboardButton]] = [
         [
             InlineKeyboardButton(
                 btn("edit_continue", lang),
                 callback_data=f"edit:{int(sub_id)}",
             )
-        ]
+        ],
+        [
+            InlineKeyboardButton(
+                t("wizard_draft_finish", lang),
+                callback_data=f"wzfinish:{int(sub_id)}",
+            )
+        ],
     ]
     if show_test:
         rows.append(

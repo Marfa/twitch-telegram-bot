@@ -202,6 +202,16 @@ async def receive_manual_alert_text(
     pending = db.get_manual_alert_request(owner_id)
     if not pending:
         return
+    # A pending manual-alert ask must not steal text typed into an active
+    # subscription wizard/edit — that input belongs to the conversation.
+    conv = context.application.bot_data.get("main_conv")
+    if conv is not None:
+        try:
+            conv_key = conv._get_key(update)
+        except Exception:
+            conv_key = None
+        if conv_key is not None and conv_key in conv._conversations:
+            return
     message = update.effective_message
     text = (message.text or message.caption or "").strip()
     if not text or is_menu_button(text) or text in all_wizard_nav_buttons():

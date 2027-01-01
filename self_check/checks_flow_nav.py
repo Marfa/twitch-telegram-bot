@@ -3852,11 +3852,12 @@ async def _scenario_wizard_editor_screen(db) -> None:
     assert draft.enabled is False
     assert draft.dest_type == "unset"
 
-    # Wizard settings screen: editor rows + silent + finish; test hidden (no dest).
+    # Wizard settings screen: editor rows + finish on root; silent/topic live
+    # inside «Сообщение»; test hidden (no dest).
     cbs = _inline_callbacks(cap)
     assert f"wzfinish:{draft.id}" in cbs, cbs
-    assert f"wzsilent:{draft.id}" in cbs, cbs
-    assert f"wztopic:{draft.id}" in cbs, cbs
+    assert f"wzsilent:{draft.id}" not in cbs, cbs
+    assert f"wztopic:{draft.id}" not in cbs, cbs
     assert f"edit_f:{draft.id}:dest" in cbs, cbs
     assert f"edit_sec:{draft.id}:message" in cbs, cbs
     assert f"edit_f:{draft.id}:test_alert" not in cbs, cbs
@@ -3885,6 +3886,8 @@ async def _scenario_wizard_editor_screen(db) -> None:
     await on_edit_section(update, ctx)
     cbs = _inline_callbacks(cap)
     assert f"edit_sec:{draft.id}:root" in cbs, cbs
+    assert f"wzsilent:{draft.id}" in cbs, cbs
+    assert f"wztopic:{draft.id}" in cbs, cbs
     cap.markups.clear()
     cap.texts.clear()
     update, query = _cb_update(uid, f"edit_sec:{draft.id}:root", cap)
@@ -8581,6 +8584,96 @@ async def _scenario_subscriptions_edit_sections(db) -> None:
     assert db.delete_subscription(sub_id, _FREE_UID)
 
 
+async def _scenario_subscriptions_edit_template_back_finish(db) -> None:
+    """§4 — edit-template step has « Назад» to its section; «Подписка обновлена»
+    carries «Завершить редактирование» which returns to the edit menu."""
+    from telegram.ext import ConversationHandler
+
+    from bot import receive_edit_template
+    from handlers.subscriptions import (
+        edit_menu,
+        on_edit_pick,
+        on_edit_section,
+        start_edit_template,
+    )
+    from handlers.wizard import on_wizard_draft_finish, receive_strip_name_toggle
+
+    sub_id = _seed_live_sub(db, _FREE_UID)
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("edit", "ru"), cap)
+    ctx = _ctx(application)
+    await edit_menu(update, ctx)
+    update, _query = _cb_update(_FREE_UID, f"edit:{sub_id}", cap)
+    cap.wrap(bot)
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ):
+        await on_edit_pick(update, ctx)
+    update, _query = _cb_update(_FREE_UID, f"edit_sec:{sub_id}:message", cap)
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ):
+        await on_edit_section(update, ctx)
+    cap.markups.clear()
+    cap.texts.clear()
+
+    # Template step exposes « Назад» next to «Отменить».
+    update, _query = _cb_update(_FREE_UID, f"edit_f:{sub_id}:template", cap)
+    await start_edit_template(update, ctx)
+    tpl_cbs = _inline_callbacks(cap)
+    assert "strip_name:back" in tpl_cbs, tpl_cbs
+    assert "strip_name:cancel" in tpl_cbs, tpl_cbs
+    cap.assert_turn("subscriptions_edit_template_prompt")
+
+    # « Назад» returns to the «Сообщение» section of the edit menu.
+    update, _query = _cb_update(_FREE_UID, "strip_name:back", cap)
+    with patch(
+        "handlers.wizard.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ):
+        state = await receive_strip_name_toggle(update, ctx)
+    assert state == ConversationHandler.END, state
+    back_cbs = _inline_callbacks(cap)
+    assert f"edit_f:{sub_id}:template" in back_cbs, back_cbs
+    assert f"edit_sec:{sub_id}:root" in back_cbs, back_cbs
+    assert ctx.user_data.get("edit_section") == "message"
+    cap.markups.clear()
+    cap.texts.clear()
+
+    # Saving a new template → «Подписка обновлена» with continue + finish.
+    update, _query = _cb_update(_FREE_UID, f"edit_f:{sub_id}:template", cap)
+    await start_edit_template(update, ctx)
+    cap.markups.clear()
+    cap.texts.clear()
+    update = _msg_update(_FREE_UID, "Live {username} {url}", cap)
+    state = await receive_edit_template(update, ctx)
+    assert state == ConversationHandler.END, state
+    upd_cbs = _inline_callbacks(cap)
+    assert f"edit:{sub_id}" in upd_cbs, upd_cbs
+    assert f"wzfinish:{sub_id}" in upd_cbs, upd_cbs
+    cap.markups.clear()
+    cap.texts.clear()
+
+    # «Завершить редактирование» on a live sub → back to the edit menu root.
+    update, _query = _cb_update(_FREE_UID, f"wzfinish:{sub_id}", cap)
+    with patch(
+        "handlers.wizard.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ):
+        state = await on_wizard_draft_finish(update, ctx)
+    assert state == ConversationHandler.END, state
+    fin_cbs = _inline_callbacks(cap)
+    assert f"edit_sec:{sub_id}:message" in fin_cbs, fin_cbs
+    # Inline edit menu; the sticky main reply keyboard is the escape hatch.
+    cap.note_pulse()
+    cap.assert_turn("subscriptions_edit_template_finish")
+    assert db.delete_subscription(sub_id, _FREE_UID)
+
+
 async def _scenario_share_alert_offer(db) -> None:
     """§1 deep link share — first start skips demo; decline; accept; dup prompt."""
     from bot import LANG_SELECT, receive_language, start as bot_start
@@ -11743,6 +11836,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_subscriptions_edit_type_copy(db)
         await _scenario_subscriptions_edit_test_alert(db)
         await _scenario_subscriptions_edit_sections(db)
+        await _scenario_subscriptions_edit_template_back_finish(db)
         await _scenario_upcoming_schedule_block_repeats(db)
         await _scenario_extras_edit_option_labels(db)
         await _scenario_subscriptions_edit_checkboxes(db)

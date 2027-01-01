@@ -1733,6 +1733,7 @@ async def _prompt_edit_template(
         else template_strip_keyboard(
             lang,
             show_strip=False,
+            show_back=True,
             show_cancel=True,
             manual=manual,
             show_stats=show_stats,
@@ -2844,34 +2845,44 @@ def _edit_options_for_sub(
         section=section or "root",
         edit_values=_edit_value_labels(sub, lang),
     )
-    if not (wizard_draft and (section or "root") == "root"):
+    if not wizard_draft:
         return markup
-    # Create-wizard draft: same editor rows plus silent / streamer topic /
-    # test / finish — the draft is not enabled until «Завершить редактирование».
+    # Create-wizard draft: the draft is not enabled until «Завершить
+    # редактирование». Silent publish + streamer topic live inside the
+    # «Сообщение» section; test + finish stay on the root screen.
     from handlers.delivery import subscription_allows_setup_test
 
+    section = section or "root"
     rows = [list(row) for row in markup.inline_keyboard]
-    if sub.dest_type not in ("discord", "webhook", "max", "vk"):
-        silent_mark = "✅ " if sub.disable_notification else "⬜️ "
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    silent_mark + t("advanced_options_silent", lang),
-                    callback_data=f"wzsilent:{sub.id}",
-                )
-            ]
-        )
-    if sub.dest_type in ("dm", "unset") and sub.twitch_user_id and db is not None:
-        topic = db.get_streamer_topic(sub.owner_id, sub.twitch_user_id)
-        topic_mark = "✅ " if topic and topic.get("enabled") else "⬜️ "
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    topic_mark + t("advanced_options_streamer_topic", lang),
-                    callback_data=f"wztopic:{sub.id}",
-                )
-            ]
-        )
+    if section == "message":
+        extra: list[list[InlineKeyboardButton]] = []
+        if sub.dest_type not in ("discord", "webhook", "max", "vk"):
+            silent_mark = "✅ " if sub.disable_notification else "⬜️ "
+            extra.append(
+                [
+                    InlineKeyboardButton(
+                        silent_mark + t("advanced_options_silent", lang),
+                        callback_data=f"wzsilent:{sub.id}",
+                    )
+                ]
+            )
+        if sub.dest_type in ("dm", "unset") and sub.twitch_user_id and db is not None:
+            topic = db.get_streamer_topic(sub.owner_id, sub.twitch_user_id)
+            topic_mark = "✅ " if topic and topic.get("enabled") else "⬜️ "
+            extra.append(
+                [
+                    InlineKeyboardButton(
+                        topic_mark + t("advanced_options_streamer_topic", lang),
+                        callback_data=f"wztopic:{sub.id}",
+                    )
+                ]
+            )
+        if extra:
+            # Above the trailing « Назад» to the editor root.
+            rows[-1:-1] = extra
+        return InlineKeyboardMarkup(rows)
+    if section != "root":
+        return markup
     if sub.destination_ready() and subscription_allows_setup_test(sub):
         rows.append(
             [

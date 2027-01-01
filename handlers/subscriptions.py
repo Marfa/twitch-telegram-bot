@@ -3646,6 +3646,7 @@ async def start_edit_template(update: Update, context: ContextTypes.DEFAULT_TYPE
         sub=sub,
         sub_num=sub_num,
     )
+    context.user_data["wizard_back_state"] = _sub_states()["EDIT_TEMPLATE"]
     return _sub_states()["EDIT_TEMPLATE"]
 
 
