@@ -2494,7 +2494,18 @@ async def receive_edit_template(update: Update, context: ContextTypes.DEFAULT_TY
         await update.effective_message.reply_text(t("template_empty", lang))
         return EDIT_TEMPLATE
     template = message_text_for_template(update.effective_message)
-    from rich_template import reject_unentitled_rich_template
+    from rich_template import maybe_convert_template_to_rich, reject_unentitled_rich_template
+
+    db: Database = context.application.bot_data["db"]
+    owner_id = update.effective_user.id
+    channel = context.user_data.get("twitch_username")
+    if sub_id:
+        sub = db.get_subscription(int(sub_id), owner_id)
+        if sub is not None and getattr(sub, "twitch_username", None):
+            channel = sub.twitch_username
+    template = await maybe_convert_template_to_rich(
+        context.bot, db, owner_id, template, channel=channel
+    )
 
     blocked = await reject_unentitled_rich_template(
         update, context, template, lang, EDIT_TEMPLATE

@@ -215,7 +215,18 @@ async def receive_manual_alert_text(
         raise ApplicationHandlerStop
 
     template = message_text_for_template(message)
-    from rich_template import template_uses_rich_markdown
+    from rich_template import (
+        maybe_convert_template_to_rich,
+        template_uses_rich_markdown,
+    )
+
+    template = await maybe_convert_template_to_rich(
+        context.bot,
+        db,
+        owner_id,
+        template,
+        channel=getattr(sub, "twitch_username", None),
+    )
     import premium as prem
     from premium_handlers import send_premium_screen
 

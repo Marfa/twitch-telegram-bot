@@ -2811,6 +2811,26 @@ def check_core() -> None:
     assert rich_rendered.startswith("**shroud**")
     assert "\\*" in rich_rendered
     assert "boss" in rich_markdown_to_plain(rich_rendered)
+    # Attach → Article: Telegram HTML converts to Rich Markdown for
+    # advanced_mode users; plain text and unsupported input stay unchanged.
+    from rich_template import html_to_rich_markdown
+
+    assert html_to_rich_markdown("plain {username}") == ""
+    assert html_to_rich_markdown("<b>{username}</b> live") == "**{username}** live"
+    assert html_to_rich_markdown("<i>go</i> <s>no</s>") == "*go* ~~no~~"
+    assert (
+        html_to_rich_markdown('<a href="https://x.test">link</a>')
+        == "[link](https://x.test)"
+    )
+    assert html_to_rich_markdown("<blockquote>a\nb</blockquote>tail") == (
+        "> a\n> b\ntail"
+    )
+    underlined = html_to_rich_markdown("<u>under</u> <b>{username}</b>")
+    assert underlined == "<u>under</u> **{username}**"
+    assert template_uses_rich_markdown(underlined)
+    assert template_uses_rich_markdown(
+        html_to_rich_markdown("<code>x=1</code> and <b>bold</b>")
+    )
     live_link = (
         '<a href="https://www.twitch.tv/mr_kislenlayn">'
         "{username} в эфире с игрой {game}. {name}</a>"

@@ -4754,6 +4754,18 @@ async def receive_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     # drop that formatting before the template is stored.
     template = strip_code_around_links(template)
 
+    # Attach → Article (and any formatted paste) arrives as Telegram HTML;
+    # advanced_mode users get it stored as Rich Markdown for sendRichMessage.
+    from rich_template import maybe_convert_template_to_rich
+
+    template = await maybe_convert_template_to_rich(
+        context.bot,
+        context.application.bot_data["db"],
+        update.effective_user.id,
+        template,
+        channel=context.user_data.get("twitch_username"),
+    )
+
     from rich_template import reject_unentitled_rich_template
 
     blocked = await reject_unentitled_rich_template(

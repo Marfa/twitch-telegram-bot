@@ -2265,7 +2265,9 @@ async def _smoke_delivery_and_helpers(db) -> None:
     db.set_user_locale(man_uid, "ru")
     plain_sub_id = db.add_subscription(
         man_uid,
-        "marfapr",
+        # Non-promo streamer: keeps the user unentitled so typed HTML stays on
+        # the classic ParseMode.HTML path (no Rich Markdown auto-conversion).
+        "smoke_manual",
         "tw_manual_plain",
         "{username} live",
         "dm",
@@ -2275,7 +2277,7 @@ async def _smoke_delivery_and_helpers(db) -> None:
     )
     html_sub_id = db.add_subscription(
         man_uid,
-        "marfapr",
+        "smoke_manual",
         "tw_manual_html",
         "<b>{username}</b> live",
         "dm",
