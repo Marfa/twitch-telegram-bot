@@ -51,7 +51,7 @@ jobs:
           name: layer-a
 
       - name: Create pull request
-        uses: peter-evans/create-pull-request@v8.1.4
+        uses: peter-evans/create-pull-request@v8.1.5
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           commit-message: "chore(vendored): sync watermarks-remover Layer A"
