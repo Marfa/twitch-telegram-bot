@@ -8338,6 +8338,8 @@ async def _scenario_subscriptions_edit_sections(db) -> None:
     for section in ("message", "when", "look", "other"):
         assert f"edit_sec:{sub_id}:{section}" in root_cbs, root_cbs
     assert f"edit_f:{sub_id}:dest" in root_cbs
+    # Test alert lives under «Куда отправлять» on the root screen.
+    assert f"edit_f:{sub_id}:test_alert" in root_cbs, root_cbs
     cap.markups.clear()
     cap.texts.clear()
 
@@ -8419,7 +8421,7 @@ async def _scenario_subscriptions_edit_sections(db) -> None:
         for row in m.inline_keyboard
         for b in row
     ]
-    assert f"edit_f:{sub_id}:test_alert" in other_cbs, other_cbs
+    assert f"edit_f:{sub_id}:test_alert" not in other_cbs, other_cbs
     assert f"edit_sec:{sub_id}:root" in other_cbs, other_cbs
     cap.assert_turn("subscriptions_edit_sections")
     assert db.delete_subscription(sub_id, _FREE_UID)

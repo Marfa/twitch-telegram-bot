@@ -115,7 +115,7 @@ EDIT_FIELD_SECTION: dict[str, str] = {
     "change_type": "other",
     "copy": "other",
     "copy_change": "other",
-    "test_alert": "other",
+    "test_alert": "root",
     "dest": "root",
 }
 EDIT_SECTION_ORDER: tuple[str, ...] = ("message", "when", "look", "other")

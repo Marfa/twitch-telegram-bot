@@ -1097,6 +1097,8 @@
   "edit_sec_look": "Aspecto",
   "edit_sec_other": "Otros",
   "edit_sec_menu": "Suscripción n.º {sub_id} — {username}\n\n{section}",
+  "edit_sec_message_desc": "Texto del aviso, imagen de portada, botones y otros elementos del mensaje.",
+  "edit_sec_when_desc": "Filtros y tiempos: palabras a ignorar, categorías, alertas repetidas, recordatorios de horario.",
   "edit_val_on": "sí",
   "edit_val_off": "no",
   "edit_val_none": "no",

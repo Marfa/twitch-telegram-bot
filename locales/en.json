@@ -1097,6 +1097,8 @@
   "edit_sec_look": "Appearance",
   "edit_sec_other": "Other",
   "edit_sec_menu": "Subscription #{sub_id} — {username}\n\n{section}",
+  "edit_sec_message_desc": "Alert text, cover image, buttons and other message formatting.",
+  "edit_sec_when_desc": "Filters and timing: ignore words, categories, repeat alerts, schedule reminders.",
   "edit_val_on": "on",
   "edit_val_off": "off",
   "edit_val_none": "none",

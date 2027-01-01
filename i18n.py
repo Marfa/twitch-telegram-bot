@@ -2458,6 +2458,7 @@ def dest_keyboard(
     show_continue: bool = False,
     allow_skip: bool = True,
     allow_vk: bool = True,
+    back_callback: str | None = None,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = [
         [InlineKeyboardButton(t("dest_dm", lang), callback_data="dest:dm")],
@@ -2513,6 +2514,14 @@ def dest_keyboard(
                     )
                 ]
             )
+    if back_callback:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    btn("wizard_back", lang), callback_data=back_callback
+                )
+            ]
+        )
     return InlineKeyboardMarkup(rows)
 
 
@@ -5205,12 +5214,15 @@ def _sectioned_edit_keyboard(
         name: [] for name in EDIT_SECTION_ORDER
     }
     dest_btn: InlineKeyboardButton | None = None
+    root_extra: list[tuple[str, InlineKeyboardButton]] = []
     for field, button in built:
         if field == "dest":
             dest_btn = button
             continue
         bucket = EDIT_FIELD_SECTION.get(field)
-        if bucket in by_section:
+        if bucket == "root":
+            root_extra.append((field, button))
+        elif bucket in by_section:
             by_section[bucket].append((field, button))
 
     def _relabel(field: str, button: InlineKeyboardButton) -> InlineKeyboardButton:
@@ -5249,6 +5261,8 @@ def _sectioned_edit_keyboard(
                 )
             ]
         )
+        for field, button in root_extra:
+            rows.append([_relabel(field, button)])
         return InlineKeyboardMarkup(rows)
 
     for field, button in by_section.get(section, []):

@@ -1098,6 +1098,8 @@
   "edit_sec_look": "Оформление",
   "edit_sec_other": "Прочее",
   "edit_sec_menu": "Подписка #{sub_id} — {username}\n\n{section}",
+  "edit_sec_message_desc": "Текст оповещения, обложка, кнопки и прочее оформление сообщения.",
+  "edit_sec_when_desc": "Фильтры и задержки: игнор-слова, категории, повторные уведомления, напоминания о расписании.",
   "edit_val_on": "вкл",
   "edit_val_off": "выкл",
   "edit_val_none": "нет",

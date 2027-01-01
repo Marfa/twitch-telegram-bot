@@ -3028,6 +3028,11 @@ async def on_edit_section(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await query.edit_message_text(t("sub_not_found", lang))
         return
     context.user_data["edit_section"] = section
+    from handlers.wizard import DEST_EDIT_SNAPSHOT
+
+    # Leaving the section nav (e.g. Back from «Куда отправлять») ends the
+    # dest-edit attempt — drop its restore snapshot so /cancel stays clean.
+    context.user_data.pop(DEST_EDIT_SNAPSHOT, None)
     show_adv = await prem.advanced_mode_on(
         context.bot, db, query.from_user.id, channel=sub.twitch_username
     )
@@ -5100,6 +5105,7 @@ async def start_edit_dest(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         reply_markup=dest_keyboard(
             lang,
             allow_vk=str(context.user_data.get("alert_type") or "") in ("", "live"),
+            back_callback=f"edit_sec:{sub_id}:root",
         ),
     )
     _set_wizard_back(context, _sub_states()["DEST_TYPE"])

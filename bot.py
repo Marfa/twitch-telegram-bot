@@ -2838,13 +2838,20 @@ def _edit_menu_text(
     from alert_settings import EDIT_SECTION_TITLE_KEY
 
     if section and section != "root" and section in EDIT_SECTION_TITLE_KEY:
-        return t(
+        text = t(
             "edit_sec_menu",
             lang,
             sub_id=sub_id,
             username=html.escape(username),
             section=t(EDIT_SECTION_TITLE_KEY[section], lang),
         )
+        desc_key = {
+            "message": "edit_sec_message_desc",
+            "when": "edit_sec_when_desc",
+        }.get(section)
+        if desc_key:
+            text = f"{text}\n\n{t(desc_key, lang)}"
+        return text
     text = t(
         "edit_menu",
         lang,

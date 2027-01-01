@@ -1064,6 +1064,8 @@
   "edit_sec_look": "Aspetto",
   "edit_sec_other": "Altro",
   "edit_sec_menu": "Iscrizione #{sub_id} — {username}\n\n{section}",
+  "edit_sec_message_desc": "Testo dell'avviso, immagine di copertina, pulsanti e altri elementi del messaggio.",
+  "edit_sec_when_desc": "Filtri e tempi: parole da ignorare, categorie, avvisi ripetuti, promemoria della scaletta.",
   "edit_val_on": "on",
   "edit_val_off": "off",
   "edit_val_none": "no",
