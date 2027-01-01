@@ -164,7 +164,20 @@ def build_snapshot(
         b = sum(w.viewers_sum for w in prev4) / max(1, sum(w.samples for w in prev4))
         if b > 0:
             growth = ((a - b) / b) * 100.0
-    games = sorted(games_map.items(), key=lambda kv: kv[1], reverse=True)[:5]
+    # "Games played" reflects the recent window (last 4 calendar weeks),
+    # so a category switch is visible instead of being buried under
+    # all-time hours. Fall back to all-time when nothing was sampled
+    # inside the window (e.g. first stream after a long break).
+    min_week = _week_monday(now) - timedelta(weeks=3)
+    games_acc: dict[str, float] = defaultdict(float)
+    for w in weeks:
+        if w.week_start < min_week:
+            continue
+        for gname, hours in w.game_hours.items():
+            games_acc[gname] += hours
+    if not games_acc:
+        games_acc = defaultdict(float, games_map)
+    games = sorted(games_acc.items(), key=lambda kv: kv[1], reverse=True)[:5]
     cold = len(samples) < 6
     return ChannelStatsSnapshot(
         login=track.twitch_login,

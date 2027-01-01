@@ -2222,9 +2222,33 @@ def check_handlers() -> None:
         track=_CST(1, True, "1", "u", "U", None, None),
         samples=_cs_samples,
         tt={},
+        now=_cs_base + timedelta(days=1),
     )
     assert not _cs_snap.cold_start
     assert _cs_snap.sample_count == 8
+    # Games section covers the same last-4-weeks window as the KPIs:
+    # a game played only 6 weeks ago must not crowd out recent categories.
+    _cs_old = [
+        _CSS(
+            100 + i,
+            1,
+            (_cs_base - timedelta(weeks=6, hours=i)).isoformat(),
+            3,
+            "old",
+            "OldGame",
+            "s",
+        )
+        for i in range(8)
+    ]
+    _cs_snap_old = build_snapshot(
+        track=_CST(1, True, "1", "u", "U", None, None),
+        samples=_cs_samples + _cs_old,
+        tt={},
+        now=_cs_base + timedelta(days=1),
+    )
+    _cs_game_names = [g for g, _h in _cs_snap_old.games]
+    assert "Fallout" in _cs_game_names
+    assert "OldGame" not in _cs_game_names
     with tempfile.TemporaryDirectory() as _csd:
         _csdb = SqliteDatabase(Path(_csd) / "cs.db")
         _csdb.upsert_user(41)
