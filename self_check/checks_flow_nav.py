@@ -2631,7 +2631,7 @@ async def _scenario_wizard_dest_streamer_topic(db) -> None:
     assert state == _wz()["DEST_STREAMER_TOPIC"]
     assert ctx.user_data.get("streamer_topic_enabled") is False
 
-    # Back → destination picker (autosave may leave dest_type=unset).
+    # Back → destination picker.
     update, _query = _cb_update(_FREE_UID, "dest_topic:back", cap)
     cap.wrap(bot)
     state = await receive_dest_streamer_topic(update, ctx)
@@ -3480,10 +3480,7 @@ async def _scenario_wizard_dest_continue(db) -> None:
         },
     )
     update = _msg_update(_FREE_UID, "x", cap)
-    with patch(
-        "handlers.wizard._autosave_wizard_draft", new=AsyncMock(return_value=None)
-    ):
-        state = await _prompt_dest_step(update, ctx, "ru")
+    state = await _prompt_dest_step(update, ctx, "ru")
     assert state == _wz()["DEST_TYPE"]
     assert ctx.user_data.get("dest_phase") == "final"
     dest_cbs = [
@@ -3495,7 +3492,8 @@ async def _scenario_wizard_dest_continue(db) -> None:
     ]
     assert "dest:channel" in dest_cbs
     assert "dest:group" in dest_cbs
-    assert dest_cbs[-2:] == ["dest:draft", "dest:continue"]
+    assert "dest:draft" not in dest_cbs
+    assert dest_cbs[-1] == "dest:continue"
     cap.note_pulse()
     cap.assert_turn("wizard_dest_final_continue_btn")
 
@@ -4252,45 +4250,6 @@ async def _scenario_wizard_finish_after_autosave(db) -> None:
     ), cap.markups
     cap.assert_turn("wizard_finish_after_autosave_create_ux")
 
-    # Dest picker must paint before silent autosave (Extras «Далее» felt stuck).
-    application, bot = _app(db)
-    cap = _BotCapture()
-    cap.wrap(bot)
-    order: list[str] = []
-
-    async def _autosave(update, context):
-        order.append("autosave")
-
-    async def _send2(*args, **kwargs):
-        order.append("ui")
-        cap.markups.extend(markups_from_call(kwargs))
-        return SimpleNamespace(message_id=1, chat_id=0)
-
-    async def _edit2(*args, **kwargs):
-        order.append("ui")
-        cap.markups.extend(markups_from_call(kwargs))
-        return None
-
-    bot.send_message = AsyncMock(side_effect=_send2)
-    update, query = _cb_update(_FREE_UID, "x", cap)
-    query.edit_message_text = AsyncMock(side_effect=_edit2)
-    ctx = _ctx(application)
-    ctx.user_data.update(
-        {
-            "twitch_username": "autosavechan",
-            "twitch_user_id": "9001",
-            "message_template": "Live {streamer}",
-            "dest_phase": "final",
-        }
-    )
-    with patch("handlers.wizard._autosave_wizard_draft", new=_autosave):
-        state = await _prompt_dest_step(update, ctx, "ru")
-    assert state == _wz()["DEST_TYPE"]
-    assert order == ["ui", "autosave"], order
-    # Final dest inline has draft/dest rows; Cancel is reply-pulse elsewhere.
-    cap.note_pulse()
-    cap.assert_turn("wizard_dest_ui_before_autosave")
-
 
 async def _scenario_wizard_final_dest_manual_template(db) -> None:
     """§2.11 manual template: late dest step stays final (no early Skip / restart)."""
@@ -4313,8 +4272,7 @@ async def _scenario_wizard_final_dest_manual_template(db) -> None:
             "alert_type": "live",
         }
     )
-    with patch("handlers.wizard._autosave_wizard_draft", new=AsyncMock()):
-        state = await _prompt_dest_step(update, ctx, "ru")
+    state = await _prompt_dest_step(update, ctx, "ru")
     assert state == _wz()["DEST_TYPE"]
     assert ctx.user_data["dest_phase"] == "final", ctx.user_data["dest_phase"]
     cbs = [
@@ -7156,16 +7114,78 @@ async def _scenario_wizard_top_donations(db) -> None:
     assert ctx.user_data.get("top_donations") is True
 
 
-async def _scenario_wizard_save_draft(db) -> None:
-    """§2.5 / §2.11 Save draft — paused alert; cannot enable without destination."""
-    from handlers.subscriptions import on_toggle
-    from handlers.wizard import (
-        _go_advanced_options_prompt,
-        _prompt_dest_step,
-        receive_wizard_save_draft,
-        _wz,
+async def _scenario_wizard_no_save_draft(db) -> None:
+    """§2.5 / §2.11 Extras and final dest have no Save draft; Cancel/Back stay."""
+    from handlers.wizard import _go_advanced_options_prompt, _prompt_dest_step, _wz
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await bot.send_message(_FREE_UID, "·", reply_markup=wizard_menu("ru"))
+    update = _msg_update(_FREE_UID, "x", cap)
+    ctx = _ctx(application)
+    ctx.user_data.update(
+        {
+            "message_template": "Live {username}",
+            "alert_type": "live",
+            "twitch_username": "nodraftchan",
+            "twitch_user_id": "9101",
+        }
     )
-    from telegram.ext import ConversationHandler
+    with patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
+    ), patch("beta.is_enabled", return_value=True):
+        state = await _go_advanced_options_prompt(update, ctx, "ru")
+    assert state == _wz()["ADVANCED_OPTIONS"]
+    adv_cbs = [
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert "advopt:next" in adv_cbs
+    assert "advopt:draft" not in adv_cbs
+    cap.note_pulse()
+    cap.assert_turn("wizard_extras_no_draft")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await bot.send_message(_FREE_UID, "·", reply_markup=wizard_menu("ru"))
+    update = _msg_update(_FREE_UID, "x", cap)
+    ctx = _ctx(application)
+    ctx.user_data.update(
+        {
+            "message_template": "Live {username}",
+            "alert_type": "live",
+            "twitch_username": "nodraftchan",
+            "twitch_user_id": "9101",
+            "advanced_options_done": True,
+            "strip_name_mentions": False,
+            "attach_chat_button": False,
+            "disable_link_preview": True,
+        }
+    )
+    state = await _prompt_dest_step(update, ctx, "ru")
+    assert state == _wz()["DEST_TYPE"]
+    dest_cbs = [
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert "dest:dm" in dest_cbs
+    assert "dest:draft" not in dest_cbs
+    cap.note_pulse()
+    cap.assert_turn("wizard_dest_no_draft")
+
+
+async def _scenario_wizard_unset_dest_enable_blocked(db) -> None:
+    """§2 leftover paused alert without destination cannot be enabled."""
+    from handlers.subscriptions import on_toggle
+    from handlers.wizard import _go_advanced_options_prompt, _prompt_dest_step, _wz
 
     application, bot = _app(db)
     cap = _BotCapture()
@@ -7193,39 +7213,21 @@ async def _scenario_wizard_save_draft(db) -> None:
         for row in m.inline_keyboard
         for b in row
     ]
-    assert "advopt:draft" in adv_cbs
+    assert "advopt:draft" not in adv_cbs
     cap.note_pulse()
-    cap.assert_turn("wizard_extras_save_draft_btn")
+    cap.assert_turn("wizard_extras_no_save_draft")
 
-    update, _query = _cb_update(_FREE_UID, "advopt:draft", cap)
-    with patch(
-        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
-    ), patch(
-        "handlers.wizard.prem.can_enable_more_async",
-        new=AsyncMock(return_value=True),
-    ):
-        state = await receive_wizard_save_draft(update, ctx)
-    assert state == ConversationHandler.END
-    created = [
-        s
-        for s in db.get_subscriptions_by_owner(_FREE_UID)
-        if s.twitch_username == "draftchan"
-    ]
-    assert created and created[-1].enabled is False
-    assert created[-1].dest_type == "unset"
-    assert not created[-1].destination_ready()
-    draft_text = t("setup_draft_saved", "ru", sub_id=1, platform="Twitch", twitch_username="draftchan", dest="x")
-    sent = [
-        str(c.args[1] if len(c.args) > 1 else c.kwargs.get("text") or "")
-        for c in bot.send_message.await_args_list
-    ]
-    assert any("Черновик" in s or "черновик" in s.lower() for s in sent), sent
-    assert any(draft_text.split("\n")[0] in s for s in sent) or any(
-        "паузе" in s for s in sent
-    ), sent
-    cap.assert_turn("wizard_extras_save_draft_done")
-
-    sub_id = created[-1].id
+    sub_id = db.add_subscription(
+        owner_id=_FREE_UID,
+        twitch_username="draftchan",
+        twitch_user_id="9001",
+        message_template="Live {username}",
+        dest_type="unset",
+        chat_id=0,
+        thread_id=None,
+        enabled=False,
+        notify_on_live=True,
+    )
     application, bot = _app(db)
     cap = _BotCapture()
     cap.wrap(bot)
@@ -7274,26 +7276,9 @@ async def _scenario_wizard_save_draft(db) -> None:
         for row in m.inline_keyboard
         for b in row
     ]
-    assert "dest:draft" in dest_cbs
+    assert "dest:draft" not in dest_cbs
     cap.note_pulse()
-    cap.assert_turn("wizard_dest_save_draft_btn")
-
-    update, _query = _cb_update(_FREE_UID, "dest:draft", cap)
-    with patch(
-        "handlers.wizard.prem.can_enable_more_async",
-        new=AsyncMock(return_value=True),
-    ):
-        state = await receive_wizard_save_draft(update, ctx)
-    assert state == ConversationHandler.END
-    dest_drafts = [
-        s
-        for s in db.get_subscriptions_by_owner(_FREE_UID)
-        if s.twitch_username == "draftdest"
-    ]
-    assert dest_drafts and dest_drafts[-1].enabled is False
-    assert dest_drafts[-1].dest_type == "unset"
-    assert not dest_drafts[-1].destination_ready()
-    cap.assert_turn("wizard_dest_save_draft_done")
+    cap.assert_turn("wizard_dest_no_save_draft")
 
 
 async def _scenario_wizard_image_ask(db) -> None:
@@ -11420,7 +11405,8 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_other_channel_stats(db)
         await _scenario_other_audio_watch(db)
         await _scenario_wizard_extras_checkboxes(db)
-        await _scenario_wizard_save_draft(db)
+        await _scenario_wizard_no_save_draft(db)
+        await _scenario_wizard_unset_dest_enable_blocked(db)
         await _scenario_wizard_repeats_overlap(db)
         await _scenario_wizard_type_and_extras_copy(db)
         await _scenario_end_alert_update_option(db)

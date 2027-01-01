@@ -171,9 +171,8 @@ def check_button_style_options() -> None:
     adv_cbs = [(b.callback_data or "") for row in adv_off.inline_keyboard for b in row]
     assert "advopt:section:advanced" in adv_cbs
     assert "advopt:toggle:streamer_topic" not in adv_cbs  # collapsed under section
-    assert "advopt:draft" in adv_cbs
+    assert "advopt:draft" not in adv_cbs
     assert "advopt:next" in adv_cbs
-    assert adv_cbs.index("advopt:draft") < adv_cbs.index("advopt:next")
     adv_open = advanced_options_keyboard(
         "en",
         want_image=False,
@@ -197,13 +196,13 @@ def check_button_style_options() -> None:
     assert open_cbs.index("advopt:section:advanced") < open_cbs.index(
         "advopt:toggle:streamer_topic"
     )
-    assert open_cbs.index("advopt:toggle:streamer_topic") < open_cbs.index("advopt:draft")
+    assert open_cbs.index("advopt:toggle:streamer_topic") < open_cbs.index("advopt:next")
     from i18n import dest_keyboard
 
     dest_cbs = [
         (b.callback_data or "") for row in dest_keyboard("en").inline_keyboard for b in row
     ]
-    assert "dest:draft" in dest_cbs
+    assert "dest:draft" not in dest_cbs
     assert "dest:channel" in dest_cbs
     assert "dest:group" in dest_cbs
     assert "dest:chat" not in dest_cbs
@@ -226,7 +225,8 @@ def check_button_style_options() -> None:
         for row in dest_keyboard("en", show_continue=True).inline_keyboard
         for b in row
     ]
-    assert cont_cbs[-2:] == ["dest:draft", "dest:continue"]
+    assert "dest:draft" not in cont_cbs
+    assert cont_cbs[-1] == "dest:continue"
     # Silent publication lives in the main block, not on the dest screen.
     adv_silent = advanced_options_keyboard(
         "en",
@@ -248,7 +248,7 @@ def check_button_style_options() -> None:
     assert silent_cbs.index("advopt:toggle:silent") < silent_cbs.index(
         "advopt:section:advanced"
     )
-    assert silent_cbs.index("advopt:toggle:silent") < silent_cbs.index("advopt:draft")
+    assert silent_cbs.index("advopt:toggle:silent") < silent_cbs.index("advopt:next")
     adv_no_silent = advanced_options_keyboard(
         "en",
         want_image=False,

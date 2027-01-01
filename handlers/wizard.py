@@ -847,8 +847,7 @@ async def _prompt_dest_step(
     edit: bool = False,
     phase: str | None = None,
 ) -> int:
-    # Destination edits on an existing subscription must never autosave a draft:
-    # that paused the live alert and reset its destination to "unset".
+    # Destination edits must keep the picker; early_only must not skip it.
     if context.user_data.get("wizard_edit") and context.user_data.get("edit_sub_id"):
         edit = True
     if phase is None:
@@ -905,12 +904,8 @@ async def _prompt_dest_step(
         early=early,
         show_continue=show_continue,
         allow_skip=allow_skip,
-        # Draft saving belongs to creation; editing an existing alert has none.
-        show_draft=not edit,
         allow_vk=str(context.user_data.get("alert_type") or "") in ("", "live"),
     )
-    # Show the picker first — silent draft autosave can lag on DB write and made
-    # «Далее» on Extras feel like a no-op until the second tap.
     if update.callback_query:
         try:
             await update.callback_query.edit_message_text(
@@ -929,8 +924,6 @@ async def _prompt_dest_step(
             reply_markup=markup,
         )
     _set_wizard_back(context, _wz()["DEST_TYPE"])
-    if not early and not edit:
-        await _autosave_wizard_draft(update, context)
     return _wz()["DEST_TYPE"]
 
 async def _go_before_dest_step(
@@ -2146,10 +2139,6 @@ async def _advanced_options_markup(
         show_streamer_topic=show_streamer_topic,
         show_silent=True,
         show_apply_defaults=not external,
-        show_draft=not (
-            context.user_data.get("wizard_edit")
-            and context.user_data.get("edit_sub_id")
-        ),
         advanced_expanded=bool(context.user_data.get("advopt_advanced_expanded")),
         locked=await _advopt_locked(context, user_id),
     )
@@ -2482,7 +2471,7 @@ async def receive_advanced_options_toggle(
 async def _commit_advanced_options_from_checkboxes(
     context: ContextTypes.DEFAULT_TYPE, user_id: int
 ) -> None:
-    """Apply «Дополнительно» toggles into create payload (Next or Save draft)."""
+    """Apply «Дополнительно» toggles into create payload (Next)."""
     locked = await _advopt_locked(context, user_id)
     for toggle, ud_key in (
         ("ignore", "adv_want_ignore"),
@@ -2646,38 +2635,6 @@ async def receive_advanced_options_next(
     context.user_data.pop("image_file_id", None)
     context.user_data["image_position"] = ""
     return await _go_after_image_step(update, context, lang)
-
-
-async def receive_wizard_save_draft(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> int:
-    """Save current wizard settings as a paused subscription (draft)."""
-    query = update.callback_query
-    await query.answer()
-    user_id = query.from_user.id
-    lang = _user_lang(context, user_id)
-    # From «Дополнительно» — commit toggles; from dest picker they are already applied.
-    if not context.user_data.get("advanced_options_done"):
-        await _commit_advanced_options_from_checkboxes(context, user_id)
-        if not context.user_data.get("adv_want_image"):
-            context.user_data.pop("image_file_id", None)
-            context.user_data["image_position"] = ""
-    if not context.user_data.get("dest_type"):
-        context.user_data["dest_type"] = "unset"
-        context.user_data["dest_chat_id"] = 0
-        context.user_data["dest_thread_id"] = None
-    try:
-        await retire_setup_card(context.bot, query, context)
-    except BadRequest:
-        pass
-    return await _finish_subscription(
-        update,
-        context,
-        user_id,
-        int(context.user_data.get("dest_chat_id") or 0),
-        context.user_data.get("dest_thread_id"),
-        as_draft=True,
-    )
 
 
 async def _maybe_prompt_donationalerts_oauth(
@@ -7506,59 +7463,22 @@ async def receive_delete_fail_notify(
         update, context, query.from_user.id, chat_id, thread_id
     )
 
-async def _autosave_wizard_draft(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> None:
-    """Silently create/update a paused draft and keep the wizard session."""
-    if context.user_data.get("wizard_edit") and context.user_data.get("edit_sub_id"):
-        # Draft autosave belongs to creation only; in an edit it would pause a
-        # live subscription and wipe its destination.
-        return
-    if not (
-        context.user_data.get("twitch_username")
-        and context.user_data.get("twitch_user_id")
-        and _wizard_has_template(context.user_data)
-    ):
-        return
-    owner_id = update.effective_user.id
-    chat_id = int(
-        context.user_data.get("pending_chat_id")
-        or context.user_data.get("dest_chat_id")
-        or 0
-    )
-    thread_id = context.user_data.get("pending_thread_id")
-    if not context.user_data.get("dest_type"):
-        context.user_data["dest_type"] = "unset"
-    await _finish_subscription(
-        update,
-        context,
-        owner_id,
-        chat_id,
-        thread_id,
-        as_draft=True,
-        keep_session=True,
-    )
-
-
 async def _finish_subscription(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
     owner_id: int,
     chat_id: int,
     thread_id: int | None,
-    *,
-    as_draft: bool = False,
-    keep_session: bool = False,
 ) -> int:
     db: Database = context.application.bot_data["db"]
     lang = _user_lang(context, owner_id)
     data = dict(context.user_data)
     edit_sub_id = data.get("edit_sub_id")
     live_addon = bool(data.get("live_addon_pass"))
-    # Silent draft autosave sets edit_sub_id mid-create; that is still a create UX.
+    # Leftover mid-create pause rows set edit_sub_id; that is still a create UX.
     wizard_edit = bool(data.get("wizard_edit")) and not live_addon
     dest_type = str(data.get("dest_type") or "").strip()
-    if not dest_type and not as_draft:
+    if not dest_type or dest_type == "unset":
         logger.warning(
             "finish_subscription missing dest_type for %s keys=%s",
             owner_id,
@@ -7567,8 +7487,6 @@ async def _finish_subscription(
         await _notify_wizard_session_lost(update, context, lang, owner_id)
         context.user_data.clear()
         return ConversationHandler.END
-    if as_draft and not dest_type:
-        dest_type = "unset"
     if not edit_sub_id and not (
         data.get("twitch_username")
         and data.get("twitch_user_id")
@@ -7828,7 +7746,7 @@ async def _finish_subscription(
                 )
                 context.user_data.clear()
                 return ConversationHandler.END
-            create_enabled = False if as_draft else True
+            create_enabled = True
             if create_enabled and not await prem.can_enable_more_async(
                 context.bot,
                 db,
@@ -8005,7 +7923,7 @@ async def _finish_subscription(
                             reply_chat_id(update),
                             t(err_key, lang),
                         )
-            if not create_enabled and not as_draft:
+            if not create_enabled:
                 context.user_data["premium_created_disabled"] = True
     except Exception:
         logger.exception("Failed to save subscription for owner %s", owner_id)
@@ -8025,13 +7943,8 @@ async def _finish_subscription(
         dest_type=dest_type,
     )
 
-    if as_draft and edit_sub_id:
-        saved_edit = db.get_subscription(int(edit_sub_id), owner_id)
-        if saved_edit is not None and saved_edit.enabled:
-            db.toggle_subscription(int(edit_sub_id), owner_id)
-    elif (
-        not as_draft
-        and edit_sub_id
+    if (
+        edit_sub_id
         and not live_addon
         and (
             not wizard_edit
@@ -8041,7 +7954,7 @@ async def _finish_subscription(
             or (dest_type == "vk" and int(chat_id or 0) != 0)
         )
     ):
-        # Enable paused create-draft on final save; also re-enable external dests on edit.
+        # Enable leftover paused create rows on final save; also re-enable external dests on edit.
         can = await prem.may_enable_subscription_async(
             context.bot,
             db,
@@ -8067,7 +7980,7 @@ async def _finish_subscription(
         if not can and not wizard_edit:
             context.user_data["premium_created_disabled"] = True
 
-    if not as_draft and dest_type == "discord" and discord_webhook and sub_id:
+    if dest_type == "discord" and discord_webhook and sub_id:
         saved = db.get_subscription(int(sub_id), owner_id)
         if saved is not None:
             try:
@@ -8086,7 +7999,7 @@ async def _finish_subscription(
                     exc_info=True,
                 )
 
-    if not as_draft and dest_type == "webhook" and outbound_webhook_url and sub_id:
+    if dest_type == "webhook" and outbound_webhook_url and sub_id:
         saved = db.get_subscription(int(sub_id), owner_id)
         if saved is not None:
             try:
@@ -8105,11 +8018,8 @@ async def _finish_subscription(
                 )
 
     if (
-        not as_draft
-        and (
-            int(data.get("schedule_reminder_minutes", 0)) > 0
-            or notify_on_drops
-        )
+        int(data.get("schedule_reminder_minutes", 0)) > 0
+        or notify_on_drops
     ):
         from handlers.background_jobs import sync_optional_jobs
 
@@ -8126,39 +8036,9 @@ async def _finish_subscription(
             "has_schedule_reminder": int(data.get("schedule_reminder_minutes", 0)) > 0,
             "is_demo": demo_mode.is_active(owner_id),
             "live_addon": bool(live_addon),
-            "as_draft": as_draft,
         },
         send_feature_flags=not wizard_edit,
     )
-
-    if as_draft:
-        if keep_session:
-            context.user_data["edit_sub_id"] = sub_id
-            # Preserve wizard fields; do not clear or end the conversation.
-            return _wz()["DEST_TYPE"]
-        context.user_data.clear()
-        user_sub_num = _owner_sub_number(db, owner_id, sub_id)
-        text = t(
-            "setup_draft_saved",
-            lang,
-            sub_id=user_sub_num,
-            platform=_platform_label(data.get("stream_platform"), lang),
-            twitch_username=data["twitch_username"],
-            dest=dest_label(dest_type, lang),
-        )
-        if update.callback_query:
-            try:
-                await update.callback_query.edit_message_text(
-                    t("sub_created_short", lang, sub_id=user_sub_num)
-                )
-            except BadRequest:
-                pass
-        await context.bot.send_message(
-            reply_chat_id(update),
-            text,
-            reply_markup=_menu(lang, owner_id),
-        )
-        return ConversationHandler.END
 
     schedule_only_pending = (
         not wizard_edit

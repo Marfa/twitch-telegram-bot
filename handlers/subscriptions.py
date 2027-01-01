@@ -5046,7 +5046,6 @@ async def start_edit_dest(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         t("dest_prompt", lang),
         reply_markup=dest_keyboard(
             lang,
-            show_draft=False,
             allow_vk=str(context.user_data.get("alert_type") or "") in ("", "live"),
         ),
     )

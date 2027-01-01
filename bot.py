@@ -611,7 +611,6 @@ from handlers.wizard import (
     receive_advanced_options_next,
     receive_advanced_options_section,
     receive_advanced_options_toggle,
-    receive_wizard_save_draft,
     receive_overlap_options,
     receive_top_donations_template,
     receive_collab_template,
@@ -4701,9 +4700,6 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 CallbackQueryHandler(
                     receive_advanced_options_next, pattern=r"^advopt:next$"
                 ),
-                CallbackQueryHandler(
-                    receive_wizard_save_draft, pattern=r"^advopt:draft$"
-                ),
             ],
             TOP_DONATIONS_TEMPLATE: [
                 _wiz_cancel,
@@ -5003,9 +4999,6 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             DEST_TYPE: [
                 _wiz_cancel,
                 _wiz_back,
-                CallbackQueryHandler(
-                    receive_wizard_save_draft, pattern=r"^dest:draft$"
-                ),
                 CallbackQueryHandler(
                     receive_dest_type,
                     pattern=r"^dest:(dm|chat|channel|group|discord|max|vk|webhook|skip|continue|silent|silent_back|silent_continue)$",

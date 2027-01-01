@@ -2457,7 +2457,6 @@ def dest_keyboard(
     early: bool = False,
     show_continue: bool = False,
     allow_skip: bool = True,
-    show_draft: bool = True,
     allow_vk: bool = True,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = [
@@ -2506,14 +2505,6 @@ def dest_keyboard(
                 [InlineKeyboardButton(t("dest_skip", lang), callback_data="dest:skip")]
             )
     else:
-        if show_draft:
-            rows.append(
-                [
-                    InlineKeyboardButton(
-                        t("wizard_save_draft", lang), callback_data="dest:draft"
-                    )
-                ]
-            )
         if show_continue:
             rows.append(
                 [
@@ -2846,7 +2837,6 @@ def advanced_options_keyboard(
     show_streamer_topic: bool = False,
     show_silent: bool = False,
     show_apply_defaults: bool = True,
-    show_draft: bool = True,
     advanced_expanded: bool = False,
     locked: frozenset[str] | set[str] | None = None,
 ) -> InlineKeyboardMarkup:
@@ -2973,15 +2963,6 @@ def advanced_options_keyboard(
                 InlineKeyboardButton(
                     apply_mark + t("edit_apply_defaults", lang),
                     callback_data="advopt:toggle:apply_defaults",
-                )
-            ]
-        )
-    if show_draft:
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    t("wizard_save_draft", lang),
-                    callback_data="advopt:draft",
                 )
             ]
         )
