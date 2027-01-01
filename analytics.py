@@ -90,11 +90,11 @@ class _RedactingLogExporter:
             _redact_log_record(data.log_record)
         return self._inner.export(batch)
 
-    def shutdown(self) -> Any:
-        return self._inner.shutdown()
+    def shutdown(self, timeout_millis: int = 30000) -> Any:
+        return self._inner.shutdown(timeout_millis=timeout_millis)
 
     def force_flush(self, timeout_millis: int = 30000) -> Any:
-        return self._inner.force_flush(timeout_millis)
+        return self._inner.force_flush(timeout_millis=timeout_millis)
 
 
 def init_analytics() -> None:
@@ -138,10 +138,11 @@ def _init_logs() -> None:
     if not POSTHOG_API_KEY:
         return
     try:
-        from opentelemetry._logs import set_logger_provider
-        from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
-        from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
-        from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+        from opentelemetry.logs import set_logger_provider
+        from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
+        from opentelemetry.instrumentation.logging.handler import LoggingHandler
+        from opentelemetry.sdk.logs import LoggerProvider
+        from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
         from opentelemetry.sdk.resources import Resource
         from opentelemetry.semconv.resource import ResourceAttributes
     except ImportError:
@@ -377,8 +378,9 @@ def capture_bot_stats(stats: Any, *, timestamp: Any | None = None) -> None:
 
 def _redaction_self_check() -> None:
     """An exception carrying a fake credential must export with no secret value."""
-    from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
-    from opentelemetry.sdk._logs.export import SimpleLogRecordProcessor
+    from opentelemetry.instrumentation.logging.handler import LoggingHandler
+    from opentelemetry.sdk.logs import LoggerProvider
+    from opentelemetry.sdk.logs.export import SimpleLogRecordProcessor
     from opentelemetry.sdk.resources import Resource
 
     secret = "123456:FAKEtokenVALUE000000"  # not a real credential
@@ -388,7 +390,7 @@ def _redaction_self_check() -> None:
         def export(self, batch: Any) -> None:
             captured.extend(batch)
 
-        def shutdown(self) -> None:
+        def shutdown(self, timeout_millis: int = 30000) -> None:
             pass
 
         def force_flush(self, timeout_millis: int = 30000) -> bool:
