@@ -616,6 +616,8 @@ class Subscription:
     is_demo: bool = False
     trial_paused: bool = False
     delivery_paused: bool = False
+    # Mid-create wizard draft: editor-style screen until «Завершить» enables it.
+    wizard_draft: bool = False
     # Bot API button style: "" | primary | success | danger
     button_style: str = ""
     notify_on_schedule_cancel: bool = False
@@ -2042,6 +2044,7 @@ def _row_to_sub(row: Any) -> Subscription:
         delivery_paused=bool(row["delivery_paused"])
         if "delivery_paused" in keys
         else False,
+        wizard_draft=bool(row["wizard_draft"]) if "wizard_draft" in keys else False,
         notify_on_schedule_cancel=bool(row["notify_on_schedule_cancel"])
         if "notify_on_schedule_cancel" in keys
         else False,

@@ -2765,6 +2765,8 @@ async def on_enable_all(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     for s in _subs_for_owner(db, owner_id):
         if s.enabled or getattr(s, "trial_paused", False):
             continue
+        if getattr(s, "wizard_draft", False):
+            continue
         if not s.destination_ready():
             continue
         if not await prem.alert_type_entitled(context.bot, db, owner_id, s):
@@ -2784,6 +2786,7 @@ async def on_enable_all(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             for s in _subs_for_owner(db, owner_id)
             if not s.enabled
             and not getattr(s, "trial_paused", False)
+            and not getattr(s, "wizard_draft", False)
             and s.destination_ready()
         ]
         entitled_paused = False
@@ -2842,6 +2845,7 @@ async def on_enable_all(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             for s in _subs_for_owner(db, owner_id)
             if not s.enabled
             and not getattr(s, "trial_paused", False)
+            and not getattr(s, "wizard_draft", False)
             and not prem.is_promo_channel(s.twitch_username, db)
         )
         if still_paused > 0:
@@ -6773,6 +6777,9 @@ async def on_toggle(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if new_state is None:
         await query.edit_message_text(t("sub_not_found", lang))
         return
+    if new_state and getattr(sub, "wizard_draft", False):
+        # Manual enable from the list finishes the create-wizard draft.
+        db.update_subscription(sub_id, query.from_user.id, wizard_draft=False)
     if was_enabled and not new_state and getattr(sub, "pinned_message_id", None):
         from handlers.delivery import unpin_subscription_alert
 

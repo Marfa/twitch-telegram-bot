@@ -108,6 +108,7 @@ class Database(Protocol):
         webhook_url: str = "",
         webhook_secret: str = "",
         stream_platform: str = "twitch",
+        wizard_draft: bool = False,
         stream_url: str = "",
     ) -> int: ...
 

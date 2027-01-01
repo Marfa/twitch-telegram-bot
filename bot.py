@@ -607,6 +607,9 @@ from handlers.wizard import (
     _wizard_channel,
     on_premium_gate,
     on_setup_test_alert,
+    on_wizard_draft_finish,
+    on_wizard_draft_silent,
+    on_wizard_draft_topic,
     receive_alert_type,
     receive_advanced_options_next,
     receive_advanced_options_section,
@@ -2781,7 +2784,8 @@ def _edit_options_for_sub(
         and db is not None
         and beta_features.is_enabled(db, sub.owner_id, alert_reps.BETA_FEATURE_ID)
     )
-    return edit_options_keyboard(
+    wizard_draft = bool(getattr(sub, "wizard_draft", False))
+    markup = edit_options_keyboard(
         sub.id,
         lang,
         dest_type=sub.dest_type,
@@ -2832,10 +2836,60 @@ def _edit_options_for_sub(
         use_stream_defaults=bool(getattr(sub, "use_stream_defaults", False)),
         show_apply_defaults=(not external)
         and alert_type in ("live", "end", "category", "upcoming"),
-        show_test_alert=alert_type in ("live", "end", "category", "upcoming"),
+        show_test_alert=(
+            False
+            if wizard_draft
+            else alert_type in ("live", "end", "category", "upcoming")
+        ),
         section=section or "root",
         edit_values=_edit_value_labels(sub, lang),
     )
+    if not (wizard_draft and (section or "root") == "root"):
+        return markup
+    # Create-wizard draft: same editor rows plus silent / streamer topic /
+    # test / finish — the draft is not enabled until «Завершить редактирование».
+    from handlers.delivery import subscription_allows_setup_test
+
+    rows = [list(row) for row in markup.inline_keyboard]
+    if sub.dest_type not in ("discord", "webhook", "max", "vk"):
+        silent_mark = "✅ " if sub.disable_notification else "⬜️ "
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    silent_mark + t("advanced_options_silent", lang),
+                    callback_data=f"wzsilent:{sub.id}",
+                )
+            ]
+        )
+    if sub.dest_type in ("dm", "unset") and sub.twitch_user_id and db is not None:
+        topic = db.get_streamer_topic(sub.owner_id, sub.twitch_user_id)
+        topic_mark = "✅ " if topic and topic.get("enabled") else "⬜️ "
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    topic_mark + t("advanced_options_streamer_topic", lang),
+                    callback_data=f"wztopic:{sub.id}",
+                )
+            ]
+        )
+    if sub.destination_ready() and subscription_allows_setup_test(sub):
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    t("btn_setup_test_alert", lang),
+                    callback_data=f"edit_f:{sub.id}:test_alert",
+                )
+            ]
+        )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                t("wizard_draft_finish", lang),
+                callback_data=f"wzfinish:{sub.id}",
+            )
+        ]
+    )
+    return InlineKeyboardMarkup(rows)
 
 
 def _edit_menu_text(
@@ -4497,6 +4551,13 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     )
     app.add_handler(
         CallbackQueryHandler(
+            on_wizard_draft_silent,
+            pattern=r"^wzsilent:\d+$",
+        ),
+        group=0,
+    )
+    app.add_handler(
+        CallbackQueryHandler(
             on_edit_set,
             pattern=r"^edit_set:\d+:(delete_old|preview):[01]$",
         ),
@@ -4664,6 +4725,14 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             ),
             CallbackQueryHandler(
                 dm_only_conv_entry(on_edit_pick), pattern=r"^edit:\d+$"
+            ),
+            CallbackQueryHandler(
+                dm_only_conv_entry(on_wizard_draft_finish),
+                pattern=r"^wzfinish:\d+$",
+            ),
+            CallbackQueryHandler(
+                dm_only_conv_entry(on_wizard_draft_topic),
+                pattern=r"^wztopic:\d+$",
             ),
             CallbackQueryHandler(
                 dm_only_conv_entry(start_edit_game_field),
@@ -5779,6 +5848,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             wake_stuck_on_menu_callback,
             pattern=(
                 r"^(edit:\d+$|edit_f:|edit_sec:|edit_set:|edit_type_pick:|edit_type_pick_cancel:|toggle:|alert_pause:\d+$|imp_en:|enable_all$|delete:\d+$|"
+                r"wzfinish:\d+$|wztopic:\d+$|wzsilent:\d+$|"
                 r"welcome_en:\d+$|welcome_del:\d+$|welcome_offer:(yes|no|new)$|"
                 r"delivery_fail_del:|"
                 r"delete_sel:|delete_go$|delete_all$|delete_all:(yes|no)$|delete_clear$|delete_type:|"

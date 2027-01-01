@@ -836,6 +836,12 @@ class PostgresDatabase:
             cur.execute(
                 """
                 ALTER TABLE subscriptions
+                ADD COLUMN IF NOT EXISTS wizard_draft BOOLEAN NOT NULL DEFAULT FALSE
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE subscriptions
                 ADD COLUMN IF NOT EXISTS strip_name_mentions
                 BOOLEAN NOT NULL DEFAULT FALSE
                 """
@@ -2785,6 +2791,7 @@ class PostgresDatabase:
         webhook_secret: str = "",
         stream_platform: str = "twitch",
         stream_url: str = "",
+        wizard_draft: bool = False,
     ) -> int:
         from token_crypto import ensure_encrypted
 
@@ -2843,8 +2850,9 @@ owner_id, twitch_username, twitch_user_id,
                     top_donations, top_donations_template, is_demo,
                     notify_on_schedule_cancel, schedule_cancel_template,
                     use_stream_defaults, discord_webhook, webhook_url, webhook_secret,
-                    stream_platform, stream_url, disable_notification, manual_template
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    stream_platform, stream_url, disable_notification, manual_template,
+                    wizard_draft
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id
                 """,
                 (
@@ -2917,6 +2925,7 @@ owner_id, twitch_username, twitch_user_id,
                     bool(disable_notification)
                     and dest_type not in ("discord", "webhook", "max", "vk"),
                     bool(manual_template),
+                    bool(wizard_draft),
                 ),
             )
             row = cur.fetchone()
@@ -3522,6 +3531,7 @@ owner_id, twitch_username, twitch_user_id,
             "webhook_secret",
             "stream_platform",
             "stream_url",
+            "wizard_draft",
         }
         updates: list[str] = []
         values: list[object] = []
@@ -3530,6 +3540,7 @@ owner_id, twitch_username, twitch_user_id,
                 continue
             updates.append(f"{key} = %s")
             if key in (
+                "wizard_draft",
                 "delete_previous",
                 "notify_delete_fail",
                 "disable_link_preview",

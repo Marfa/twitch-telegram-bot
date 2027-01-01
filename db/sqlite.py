@@ -365,6 +365,10 @@ class SqliteDatabase:
             conn.execute(
                 "ALTER TABLE subscriptions ADD COLUMN delivery_paused INTEGER NOT NULL DEFAULT 0"
             )
+        if "wizard_draft" not in cols:
+            conn.execute(
+                "ALTER TABLE subscriptions ADD COLUMN wizard_draft INTEGER NOT NULL DEFAULT 0"
+            )
         if "strip_name_mentions" not in cols:
             conn.execute(
                 "ALTER TABLE subscriptions ADD COLUMN strip_name_mentions "
@@ -2304,6 +2308,7 @@ class SqliteDatabase:
         webhook_secret: str = "",
         stream_platform: str = "twitch",
         stream_url: str = "",
+        wizard_draft: bool = False,
     ) -> int:
         from token_crypto import ensure_encrypted
 
@@ -2362,8 +2367,9 @@ owner_id, twitch_username, twitch_user_id,
                     top_donations, top_donations_template, is_demo,
                     notify_on_schedule_cancel, schedule_cancel_template,
                     use_stream_defaults, discord_webhook, webhook_url, webhook_secret,
-                    stream_platform, stream_url, disable_notification, manual_template
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    stream_platform, stream_url, disable_notification, manual_template,
+                    wizard_draft
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     owner_id,
@@ -2438,6 +2444,7 @@ owner_id, twitch_username, twitch_user_id,
                         and dest_type not in ("discord", "webhook", "max", "vk")
                     ),
                     int(bool(manual_template)),
+                    int(bool(wizard_draft)),
                 ),
             )
             sub_id = int(cur.lastrowid)
@@ -3035,6 +3042,7 @@ owner_id, twitch_username, twitch_user_id,
             "webhook_secret",
             "stream_platform",
             "stream_url",
+            "wizard_draft",
         }
         updates: list[str] = []
         values: list[object] = []
@@ -3043,6 +3051,7 @@ owner_id, twitch_username, twitch_user_id,
                 continue
             updates.append(f"{key} = ?")
             if key in (
+                "wizard_draft",
                 "delete_previous",
                 "notify_delete_fail",
                 "disable_link_preview",

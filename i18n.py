@@ -263,6 +263,11 @@ def advanced_options_intro_html(lang: str) -> str:
     return f"{intro}\n{advanced_options_link_html(lang)}"
 
 
+def wizard_editor_prompt_html(lang: str) -> str:
+    """Create-wizard settings screen: same intro as the subscription editor."""
+    return f"{t('wizard_editor_prompt', lang)}\n\n{advanced_options_intro_html(lang)}"
+
+
 def channel_dup_keyboard(lang: str, sub_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [

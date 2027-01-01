@@ -2377,9 +2377,21 @@ async def _scenario_wizard_manual_template_confirm(db) -> None:
         "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=False)
     ):
         state = await receive_manual_template_toggle(update, ctx)
-    assert state == _wz()["ADVANCED_OPTIONS"], state
+    from telegram.ext import ConversationHandler
+
+    # Post-template step is now the create-wizard draft editor screen.
+    assert state == ConversationHandler.END, state
     assert ctx.user_data.get("manual_template") is True
-    assert _markup_has_callback(cap.markups, "advopt:next")
+    drafts = [
+        s
+        for s in db.get_subscriptions_by_owner(_FREE_UID)
+        if getattr(s, "wizard_draft", False)
+    ]
+    assert drafts, "expected a wizard draft subscription"
+    draft = max(drafts, key=lambda s: int(s.id))
+    assert draft.manual_template is True
+    assert draft.enabled is False
+    assert _markup_has_callback(cap.markups, f"wzfinish:{draft.id}")
 
 
 async def _scenario_wizard_end_stream_stats(db) -> None:
@@ -2484,9 +2496,20 @@ async def _scenario_wizard_rich_template(db) -> None:
     cap.wrap(bot)
     with patch("premium.has_feature", new=AsyncMock(return_value=True)):
         state = await receive_template(update, ctx)
-    assert state == _wz()["ADVANCED_OPTIONS"], state
+    from telegram.ext import ConversationHandler
+
+    # Post-template step is now the create-wizard draft editor screen.
+    assert state == ConversationHandler.END, state
     assert ctx.user_data.get("message_template") == rich_tmpl
-    assert _markup_has_callback(cap.markups, "advopt:next")
+    drafts = [
+        s
+        for s in db.get_subscriptions_by_owner(uid)
+        if getattr(s, "wizard_draft", False)
+    ]
+    assert drafts, "expected a wizard draft subscription"
+    draft = max(drafts, key=lambda s: int(s.id))
+    assert draft.message_template == rich_tmpl
+    assert _markup_has_callback(cap.markups, f"wzfinish:{draft.id}")
 
 
 async def _scenario_wizard_template_typo(db) -> None:
@@ -3773,6 +3796,137 @@ async def _scenario_wizard_finish(db) -> None:
     subs = db.get_subscriptions_by_owner(_FREE_UID)
     assert any(s.enabled and s.dest_type == "dm" for s in subs), subs
     cap.assert_turn("wizard_finish")
+
+
+async def _scenario_wizard_editor_screen(db) -> None:
+    """Create wizard: post-template draft editor → silent toggle → finish enables."""
+    from handlers.subscriptions import on_edit_section
+    from handlers.wizard import (
+        _wz,
+        on_wizard_draft_finish,
+        on_wizard_draft_silent,
+        receive_alert_type,
+        receive_channel,
+        receive_dest_type,
+        receive_template,
+    )
+    from telegram.ext import ConversationHandler
+
+    uid = _FREE_UID + 97
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+    twitch = MagicMock()
+    twitch.parse_username.return_value = "streamer"
+    twitch.get_user.return_value = {"id": "100", "login": "streamer", "display_name": "S"}
+    twitch.is_twitch_url.return_value = False
+
+    application, bot = _app(db, twitch=twitch)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+
+    update, _query = _cb_update(uid, "alert_type:live", cap)
+    cap.wrap(bot)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        await receive_alert_type(update, ctx)
+    update, _query = _cb_update(uid, "dest:skip", cap)
+    cap.wrap(bot)
+    await receive_dest_type(update, ctx)
+    update = _msg_update(uid, "streamer", cap)
+    cap.wrap(bot)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        await receive_channel(update, ctx)
+    update = _msg_update(uid, "Live {username} {url}", cap)
+    cap.wrap(bot)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
+        state = await receive_template(update, ctx)
+    assert state == ConversationHandler.END, state
+
+    drafts = [
+        s
+        for s in db.get_subscriptions_by_owner(uid)
+        if getattr(s, "wizard_draft", False)
+    ]
+    assert drafts, "expected a wizard draft subscription"
+    draft = max(drafts, key=lambda s: int(s.id))
+    assert draft.enabled is False
+    assert draft.dest_type == "unset"
+
+    # Wizard settings screen: editor rows + silent + finish; test hidden (no dest).
+    cbs = _inline_callbacks(cap)
+    assert f"wzfinish:{draft.id}" in cbs, cbs
+    assert f"wzsilent:{draft.id}" in cbs, cbs
+    assert f"wztopic:{draft.id}" in cbs, cbs
+    assert f"edit_f:{draft.id}:dest" in cbs, cbs
+    assert f"edit_sec:{draft.id}:message" in cbs, cbs
+    assert f"edit_f:{draft.id}:test_alert" not in cbs, cbs
+    assert any(
+        t("wizard_editor_prompt", "ru") in text for text in cap.texts
+    ), cap.texts
+
+    # «Тихие уведомления» toggle persists on the draft and reshows the editor root.
+    cap.markups.clear()
+    cap.texts.clear()
+    update, query = _cb_update(uid, f"wzsilent:{draft.id}", cap)
+    cap.wrap(bot)
+    await on_wizard_draft_silent(update, ctx)
+    draft = db.get_subscription(draft.id, uid)
+    assert draft.disable_notification is True
+    cbs = _inline_callbacks(cap)
+    assert f"wzfinish:{draft.id}" in cbs, cbs
+    edited_text = query.edit_message_text.call_args.args[0]
+    assert "Что изменить" in str(edited_text), edited_text
+
+    # Section nav still works on the draft and Back returns to the editor root.
+    cap.markups.clear()
+    cap.texts.clear()
+    update, query = _cb_update(uid, f"edit_sec:{draft.id}:message", cap)
+    cap.wrap(bot)
+    await on_edit_section(update, ctx)
+    cbs = _inline_callbacks(cap)
+    assert f"edit_sec:{draft.id}:root" in cbs, cbs
+    cap.markups.clear()
+    cap.texts.clear()
+    update, query = _cb_update(uid, f"edit_sec:{draft.id}:root", cap)
+    cap.wrap(bot)
+    await on_edit_section(update, ctx)
+    cbs = _inline_callbacks(cap)
+    assert f"wzfinish:{draft.id}" in cbs, cbs
+
+    # «Завершить редактирование» without destination → final dest picker.
+    cap.markups.clear()
+    cap.texts.clear()
+    update, query = _cb_update(uid, f"wzfinish:{draft.id}", cap)
+    cap.wrap(bot)
+    with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=False)):
+        state = await on_wizard_draft_finish(update, ctx)
+    assert state == _wz()["DEST_TYPE"], state
+    cbs = _inline_callbacks(cap)
+    assert "dest:dm" in cbs, cbs
+
+    # Pick DM → draft enabled, wizard_draft cleared, silent kept, done keyboard.
+    cap.markups.clear()
+    cap.texts.clear()
+    update, _query = _cb_update(uid, "dest:dm", cap)
+    cap.wrap(bot)
+    with patch(
+        "handlers.wizard.prem.may_enable_subscription_async",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard.prem.alert_type_entitled",
+        new=AsyncMock(return_value=True),
+    ), patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=False)
+    ):
+        state = await receive_dest_type(update, ctx)
+    assert state == ConversationHandler.END, state
+    sub = db.get_subscription(draft.id, uid)
+    assert sub.enabled is True
+    assert getattr(sub, "wizard_draft", False) is False
+    assert sub.dest_type == "dm"
+    assert sub.disable_notification is True
+    assert _markup_has_setup_test(cap.markups, draft.id)
+    assert any(t("wizard_draft_done", "ru") in text for text in cap.texts), cap.texts
 
 
 async def _scenario_wizard_edit_deletes_previous_card(db) -> None:
@@ -11538,6 +11692,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_draft_remind_dm(db)
         await _scenario_wizard_menu_keeps_session(db)
         await _scenario_wizard_finish(db)
+        await _scenario_wizard_editor_screen(db)
         await _scenario_wizard_edit_deletes_previous_card(db)
         await _scenario_wizard_finish_only_setup_done(db)
         await _scenario_wizard_dest_matrix_finish(db)

@@ -3380,6 +3380,12 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     if state == _wz()["CUSTOM_BUTTONS"]:
         return await _wizard_back_before_dest(update, context, lang)
     if state == _wz()["DEST_TYPE"]:
+        if context.user_data.get("wizard_draft_finish"):
+            context.user_data.pop("wizard_draft_finish", None)
+            draft_id = int(context.user_data.get("edit_sub_id") or 0)
+            return await _reshow_wizard_draft_root(
+                update, context, sub_id=draft_id, lang=lang
+            )
         if _dest_phase_is_early(context):
             return await _go_alert_type_prompt(update, context, lang)
         db: Database = context.application.bot_data["db"]
@@ -3391,8 +3397,20 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
             return await _wizard_back_before_dest(update, context, lang)
         return await _wizard_back_before_dest(update, context, lang)
     if state == _wz()["DEST_STREAMER_TOPIC"]:
+        if context.user_data.get("wizard_draft_screen"):
+            context.user_data.pop("wizard_draft_screen", None)
+            draft_id = int(context.user_data.get("edit_sub_id") or 0)
+            return await _reshow_wizard_draft_root(
+                update, context, sub_id=draft_id, lang=lang
+            )
         return await _go_dest_prompt(update, context, lang)
     if state == _wz()["DEST_STREAMER_TOPIC_ICON"]:
+        if context.user_data.get("wizard_draft_screen"):
+            context.user_data.pop("wizard_draft_screen", None)
+            draft_id = int(context.user_data.get("edit_sub_id") or 0)
+            return await _reshow_wizard_draft_root(
+                update, context, sub_id=draft_id, lang=lang
+            )
         return await _go_streamer_topic_prompt(update, context, lang)
     if state == _wz()["CHAT_BUTTON_ASK"]:
         return await _wizard_back_before_dest(update, context, lang)
@@ -3561,7 +3579,7 @@ def _unfinished_drafts(db: Database, user_id: int) -> list:
         for s in _subs_for_owner(db, user_id)
         if (not s.enabled)
         and (not s.is_demo)
-        and (not s.destination_ready())
+        and ((not s.destination_ready()) or getattr(s, "wizard_draft", False))
     ]
 
 
@@ -3636,6 +3654,14 @@ async def receive_draft_resume(
             context.bot, db, query.from_user.id, channel=sub.twitch_username
         )
         chat_id = reply_chat_id(update)
+        if getattr(sub, "wizard_draft", False):
+            try:
+                await retire_setup_card(context.bot, query, context)
+            except BadRequest:
+                pass
+            return await show_wizard_draft_editor(
+                update, context, sub_id=sub_id, lang=lang
+            )
         await context.bot.send_message(
             chat_id,
             t("menu_subs", lang),
@@ -4793,7 +4819,7 @@ async def _go_after_template(
     if _manual_template_on(context):
         return await _go_manual_template_confirm(update, context, lang)
     if template_has_link(template):
-        return await _go_advanced_options_prompt(update, context, lang)
+        return await _go_wizard_draft_editor(update, context, lang)
     await _send_prompt_with_wizard_inline(
         context.bot,
         reply_chat_id(update),
@@ -4837,7 +4863,7 @@ async def receive_template_link(
         await retire_setup_card(context.bot, query, context)
     except BadRequest:
         pass
-    return await _go_advanced_options_prompt(update, context, lang)
+    return await _go_wizard_draft_editor(update, context, lang)
 
 
 async def receive_manual_template_toggle(
@@ -4886,7 +4912,7 @@ async def receive_manual_template_toggle(
         # «Ручной шаблон» включён: текст будет задаваться перед каждым
         # оповещением, поэтому шаг шаблона можно пропустить.
         context.user_data.setdefault("message_template", "")
-        return await _go_advanced_options_prompt(update, context, lang)
+        return await _go_wizard_draft_editor(update, context, lang)
     if action == "next":
         if not _manual_template_on(context):
             return _wz()["EDIT_TEMPLATE"] if editing else _wz()["TEMPLATE"]
@@ -6459,6 +6485,11 @@ async def receive_dest_streamer_topic(
             "webhook_secret",
         ):
             context.user_data.pop(key, None)
+        if context.user_data.pop("wizard_draft_screen", None):
+            draft_id = int(context.user_data.get("edit_sub_id") or 0)
+            return await _reshow_wizard_draft_root(
+                update, context, sub_id=draft_id, lang=lang, edit_query=query
+            )
         return await _go_dest_prompt(update, context, lang)
 
     if action in ("delete_yes", "delete_no"):
@@ -7365,6 +7396,18 @@ async def _post_outbound_webhook_setup_sample(
 async def _prompt_delete_old(
     update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
 ) -> int:
+    if context.user_data.get("wizard_draft_finish"):
+        # Draft finish: delete/pin stay as configured on the draft — no re-ask.
+        user_id = update.effective_user.id
+        chat_id = int(
+            context.user_data.get("pending_chat_id")
+            or context.user_data.get("dest_chat_id")
+            or user_id
+        )
+        thread_id = context.user_data.get("pending_thread_id")
+        return await _finish_wizard_draft(
+            update, context, user_id, chat_id, thread_id
+        )
     db: Database = context.application.bot_data["db"]
     user_id = update.effective_user.id
     if not await prem.advanced_mode_on(context.bot, db, user_id, channel=_wizard_channel(context)):
@@ -7475,6 +7518,564 @@ async def receive_delete_fail_notify(
         update, context, query.from_user.id, chat_id, thread_id
     )
 
+def _wizard_draft_notify_flags(alert_type: str) -> dict:
+    """notify_on_* flags for a create-wizard draft (mirrors _finish_subscription)."""
+    if alert_type == "end":
+        return {
+            "notify_on_live": False,
+            "notify_on_end": True,
+            "notify_on_category_change": False,
+            "notify_on_drops": False,
+        }
+    if alert_type == "category":
+        return {
+            "notify_on_live": False,
+            "notify_on_end": False,
+            "notify_on_category_change": True,
+            "notify_on_drops": False,
+        }
+    if alert_type == "upcoming":
+        return {
+            "notify_on_live": False,
+            "notify_on_end": False,
+            "notify_on_category_change": False,
+            "notify_on_drops": False,
+        }
+    if alert_type == "drops":
+        return {
+            "notify_on_live": False,
+            "notify_on_end": False,
+            "notify_on_category_change": False,
+            "notify_on_drops": True,
+        }
+    return {
+        "notify_on_live": True,
+        "notify_on_end": False,
+        "notify_on_category_change": False,
+        "notify_on_drops": False,
+    }
+
+
+def _wizard_draft_dest_kwargs(data: dict) -> dict:
+    """Destination columns for a create-wizard draft (unset when not ready)."""
+    dest_type = str(data.get("dest_type") or "").strip()
+    if not dest_type or dest_type == "unset" or not _wizard_dest_ready(data):
+        return {
+            "dest_type": "unset",
+            "chat_id": 0,
+            "thread_id": None,
+            "discord_webhook": "",
+            "webhook_url": "",
+            "webhook_secret": "",
+        }
+    chat_id = int(
+        data.get("pending_chat_id") or data.get("dest_chat_id") or 0
+    )
+    thread_id = data.get("pending_thread_id")
+    discord_webhook = (
+        str(data.get("discord_webhook") or "").strip()
+        if dest_type == "discord"
+        else ""
+    )
+    webhook_url = (
+        str(data.get("webhook_url") or "").strip()
+        if dest_type in ("webhook", "max")
+        else ""
+    )
+    webhook_secret = (
+        str(data.get("webhook_secret") or "").strip()
+        if dest_type in ("webhook", "vk")
+        else ""
+    )
+    if dest_type in ("discord", "webhook", "unset"):
+        chat_id = 0
+        thread_id = None
+    elif dest_type in ("max", "vk"):
+        thread_id = None
+    return {
+        "dest_type": dest_type,
+        "chat_id": chat_id,
+        "thread_id": thread_id,
+        "discord_webhook": discord_webhook,
+        "webhook_url": webhook_url,
+        "webhook_secret": webhook_secret,
+    }
+
+
+async def _create_wizard_draft_sub(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    owner_id: int,
+    db: Database,
+    lang: str,
+) -> int | None:
+    """Persist the post-template settings as a paused wizard draft (enabled=False)."""
+    from config import MAX_SUBSCRIPTIONS_PER_OWNER
+
+    data = context.user_data
+    if len(_subs_for_owner(db, owner_id)) >= MAX_SUBSCRIPTIONS_PER_OWNER:
+        await context.bot.send_message(
+            reply_chat_id(update),
+            t("sub_limit", lang, limit=MAX_SUBSCRIPTIONS_PER_OWNER),
+            reply_markup=_menu(lang, owner_id),
+        )
+        return None
+    alert_type = str(data.get("alert_type") or "")
+    flags = _wizard_draft_notify_flags(alert_type)
+    dest = _wizard_draft_dest_kwargs(data)
+    sub_id = db.add_subscription(
+        owner_id=owner_id,
+        twitch_username=str(data.get("twitch_username") or ""),
+        twitch_user_id=str(data.get("twitch_user_id") or ""),
+        message_template=str(data.get("message_template") or ""),
+        dest_type=dest["dest_type"],
+        chat_id=int(dest["chat_id"] or 0),
+        thread_id=dest["thread_id"],
+        disable_link_preview=bool(data.get("disable_link_preview")),
+        disable_notification=bool(
+            data.get("disable_notification") or data.get("adv_want_silent")
+        ),
+        manual_template=bool(data.get("manual_template")),
+        end_stream_stats=bool(data.get("end_stream_stats")),
+        end_edit_live_alert=bool(data.get("end_edit_live_alert")),
+        strip_name_mentions=bool(data.get("strip_name_mentions")),
+        enabled=False,
+        schedule_reminder_configured=alert_type == "upcoming",
+        notify_on_live=flags["notify_on_live"],
+        notify_on_end=flags["notify_on_end"],
+        notify_on_category_change=flags["notify_on_category_change"],
+        notify_on_drops=flags["notify_on_drops"],
+        drops_game_id=str(data.get("drops_game_id") or ""),
+        is_demo=demo_mode.is_active(owner_id),
+        use_stream_defaults=bool(data.get("use_stream_defaults")),
+        discord_webhook=dest["discord_webhook"],
+        webhook_url=dest["webhook_url"],
+        webhook_secret=dest["webhook_secret"],
+        stream_platform=str(data.get("stream_platform") or "twitch"),
+        stream_url=str(data.get("stream_url") or ""),
+        wizard_draft=True,
+    )
+    context.user_data["edit_sub_id"] = sub_id
+    context.user_data.setdefault("alert_type", alert_type or "live")
+    return sub_id
+
+
+async def show_wizard_draft_editor(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    *,
+    sub_id: int,
+    lang: str | None = None,
+    edit_query=None,
+) -> int:
+    """Post-template settings screen for a mid-create wizard draft."""
+    from i18n import wizard_editor_prompt_html
+
+    db: Database = context.application.bot_data["db"]
+    owner_id = update.effective_user.id
+    lang = lang or _user_lang(context, owner_id)
+    sub = db.get_subscription(sub_id, owner_id)
+    if not sub or not getattr(sub, "wizard_draft", False):
+        await context.bot.send_message(
+            reply_chat_id(update), t("sub_not_found", lang), reply_markup=_menu(lang, owner_id)
+        )
+        return ConversationHandler.END
+    show_adv = await prem.advanced_mode_on(
+        context.bot, db, owner_id, channel=sub.twitch_username
+    )
+    markup = _edit_options_for_sub(sub, lang, show_advanced=show_adv, db=db)
+    text = wizard_editor_prompt_html(lang)
+    if edit_query is not None:
+        try:
+            await edit_query.edit_message_text(
+                text,
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML,
+                disable_web_page_preview=True,
+            )
+            return ConversationHandler.END
+        except BadRequest:
+            pass
+    await context.bot.send_message(
+        reply_chat_id(update),
+        text,
+        reply_markup=markup,
+        parse_mode=ParseMode.HTML,
+        disable_web_page_preview=True,
+    )
+    return ConversationHandler.END
+
+
+async def _reshow_wizard_draft_root(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    *,
+    sub_id: int,
+    lang: str,
+    edit_query=None,
+) -> int:
+    """Editor root («Что изменить?») for a wizard draft — keeps wizard rows."""
+    db: Database = context.application.bot_data["db"]
+    owner_id = update.effective_user.id
+    sub = db.get_subscription(sub_id, owner_id)
+    if not sub or not getattr(sub, "wizard_draft", False):
+        return await show_wizard_draft_editor(
+            update, context, sub_id=sub_id, lang=lang, edit_query=edit_query
+        )
+    show_adv = await prem.advanced_mode_on(
+        context.bot, db, owner_id, channel=sub.twitch_username
+    )
+    text = _edit_menu_text(
+        lang,
+        sub_id=_owner_sub_number(db, owner_id, sub_id),
+        username=sub.twitch_username,
+        show_advanced=show_adv,
+    )
+    markup = _edit_options_for_sub(sub, lang, show_advanced=show_adv, db=db)
+    if edit_query is not None:
+        try:
+            await edit_query.edit_message_text(
+                text,
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML,
+                disable_web_page_preview=True,
+            )
+            return ConversationHandler.END
+        except BadRequest:
+            pass
+    await context.bot.send_message(
+        reply_chat_id(update),
+        text,
+        reply_markup=markup,
+        parse_mode=ParseMode.HTML,
+        disable_web_page_preview=True,
+    )
+    return ConversationHandler.END
+
+
+async def _go_wizard_draft_editor(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
+    db: Database = context.application.bot_data["db"]
+    owner_id = update.effective_user.id
+    sub_id = await _create_wizard_draft_sub(update, context, owner_id, db, lang)
+    if sub_id is None:
+        context.user_data.clear()
+        return ConversationHandler.END
+    return await show_wizard_draft_editor(
+        update, context, sub_id=sub_id, lang=lang
+    )
+
+
+async def on_wizard_draft_silent(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Toggle «Тихие уведомления» on a create-wizard draft (group=0)."""
+    query = update.callback_query
+    await query.answer()
+    lang = _user_lang(context, query.from_user.id)
+    db: Database = context.application.bot_data["db"]
+    try:
+        sub_id = int(str(query.data).split(":", 1)[1])
+    except (IndexError, ValueError, TypeError):
+        return
+    sub = db.get_subscription(sub_id, query.from_user.id)
+    if (
+        not sub
+        or not getattr(sub, "wizard_draft", False)
+        or sub.dest_type in ("discord", "webhook", "max", "vk")
+    ):
+        await query.answer(t("sub_not_found", lang), show_alert=True)
+        return
+    db.update_subscription(
+        sub_id, query.from_user.id, disable_notification=not sub.disable_notification
+    )
+    await _reshow_wizard_draft_root(
+        update, context, sub_id=sub_id, lang=lang, edit_query=query
+    )
+
+
+async def on_wizard_draft_topic(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    """«Топик стримера» row on the wizard screen → existing topic flow."""
+    query = update.callback_query
+    await query.answer()
+    lang = _user_lang(context, query.from_user.id)
+    db: Database = context.application.bot_data["db"]
+    try:
+        sub_id = int(str(query.data).split(":", 1)[1])
+    except (IndexError, ValueError, TypeError):
+        return ConversationHandler.END
+    sub = db.get_subscription(sub_id, query.from_user.id)
+    if (
+        not sub
+        or not getattr(sub, "wizard_draft", False)
+        or sub.dest_type not in ("dm", "unset")
+    ):
+        await query.edit_message_text(t("sub_not_found", lang))
+        return ConversationHandler.END
+    context.user_data.clear()
+    context.user_data["edit_sub_id"] = sub_id
+    context.user_data["twitch_username"] = sub.twitch_username
+    context.user_data["twitch_user_id"] = sub.twitch_user_id
+    context.user_data["message_template"] = sub.message_template
+    context.user_data["wizard_draft_screen"] = True
+    return await _go_streamer_topic_prompt(
+        update, context, lang, edit_query=query
+    )
+
+
+def _wizard_draft_pending_upcoming(sub: Subscription) -> bool:
+    """Upcoming draft still missing schedule_reminder_minutes (type derives from it)."""
+    return (
+        bool(getattr(sub, "wizard_draft", False))
+        and not sub.notify_on_live
+        and not sub.notify_on_end
+        and not sub.notify_on_category_change
+        and not sub.notify_on_drops
+        and bool(sub.schedule_reminder_configured)
+        and int(sub.schedule_reminder_minutes or 0) <= 0
+    )
+
+
+async def on_wizard_draft_finish(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    """«Завершить редактирование»: bind destination if needed, then enable."""
+    query = update.callback_query
+    await query.answer()
+    lang = _user_lang(context, query.from_user.id)
+    db: Database = context.application.bot_data["db"]
+    try:
+        sub_id = int(str(query.data).split(":", 1)[1])
+    except (IndexError, ValueError, TypeError):
+        return ConversationHandler.END
+    sub = db.get_subscription(sub_id, query.from_user.id)
+    if not sub or not getattr(sub, "wizard_draft", False):
+        await query.edit_message_text(t("sub_not_found", lang))
+        return ConversationHandler.END
+    if _wizard_draft_pending_upcoming(sub):
+        # Upcoming alerts need schedule_reminder_minutes — collected later in
+        # the editor («Когда отправлять»), not before the draft exists.
+        await query.answer(t("wizard_draft_need_schedule", lang), show_alert=True)
+        return await show_wizard_draft_editor(
+            update, context, sub_id=sub_id, edit_query=query
+        )
+    context.user_data.clear()
+    context.user_data["edit_sub_id"] = sub_id
+    context.user_data["twitch_username"] = sub.twitch_username
+    context.user_data["twitch_user_id"] = sub.twitch_user_id
+    context.user_data["message_template"] = sub.message_template
+    from handlers.subscriptions import _alert_type_from_sub
+
+    context.user_data["alert_type"] = _alert_type_from_sub(sub)
+    context.user_data["wizard_draft_finish"] = True
+    context.user_data["dest_phase"] = "final"
+    if sub.destination_ready():
+        return await _finish_wizard_draft(
+            update,
+            context,
+            query.from_user.id,
+            int(sub.chat_id or query.from_user.id),
+            sub.thread_id,
+        )
+    return await _prompt_dest_step(
+        update, context, lang, edit=True, phase="final"
+    )
+
+
+def _wizard_draft_save_dest(
+    db: Database,
+    sub_id: int,
+    owner_id: int,
+    data: dict,
+    chat_id: int,
+    thread_id: int | None,
+) -> Subscription | None:
+    """Persist a destination chosen during the wizard finish/topic flows."""
+    sub = db.get_subscription(sub_id, owner_id)
+    if not sub or not getattr(sub, "wizard_draft", False):
+        return sub
+    dest_type = str(data.get("dest_type") or "").strip()
+    if not dest_type or dest_type == "unset" or sub.destination_ready():
+        return sub
+    if dest_type in ("discord", "webhook", "unset"):
+        chat_id = 0
+        thread_id = None
+    elif dest_type in ("max", "vk"):
+        thread_id = None
+    discord_webhook = (
+        str(data.get("discord_webhook") or "").strip()
+        if dest_type == "discord"
+        else ""
+    )
+    webhook_url = (
+        str(data.get("webhook_url") or "").strip()
+        if dest_type in ("webhook", "max")
+        else ""
+    )
+    webhook_secret = (
+        str(data.get("webhook_secret") or "").strip()
+        if dest_type in ("webhook", "vk")
+        else ""
+    )
+    if not db.update_subscription(
+        sub_id,
+        owner_id,
+        dest_type=dest_type,
+        chat_id=int(chat_id or 0),
+        thread_id=thread_id,
+        discord_webhook=discord_webhook,
+        webhook_url=webhook_url,
+        webhook_secret=webhook_secret,
+    ):
+        return None
+    return db.get_subscription(sub_id, owner_id)
+
+
+async def _finish_wizard_draft(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    owner_id: int,
+    chat_id: int,
+    thread_id: int | None,
+) -> int:
+    """Enable a create-wizard draft: persist any new destination, gate, done."""
+    from handlers.subscriptions import _alert_type_from_sub
+
+    db: Database = context.application.bot_data["db"]
+    lang = _user_lang(context, owner_id)
+    data = dict(context.user_data)
+    sub_id = int(data.get("edit_sub_id") or 0)
+    sub = db.get_subscription(sub_id, owner_id)
+    if not sub or not getattr(sub, "wizard_draft", False):
+        await _notify_wizard_session_lost(update, context, lang, owner_id)
+        context.user_data.clear()
+        return ConversationHandler.END
+
+    if str(data.get("dest_type") or "").strip() not in ("", "unset"):
+        sub = _wizard_draft_save_dest(
+            db, sub_id, owner_id, data, chat_id, thread_id
+        )
+        if sub is None:
+            await context.bot.send_message(
+                reply_chat_id(update),
+                t("sub_not_found", lang),
+                reply_markup=_menu(lang, owner_id),
+            )
+            context.user_data.clear()
+            return ConversationHandler.END
+
+    if not sub or not sub.destination_ready():
+        logger.warning(
+            "wizard draft finish without destination for %s sub=%s",
+            owner_id,
+            sub_id,
+        )
+        await _notify_wizard_session_lost(update, context, lang, owner_id)
+        context.user_data.clear()
+        return ConversationHandler.END
+
+    can = await prem.may_enable_subscription_async(
+        context.bot,
+        db,
+        owner_id,
+        twitch_username=sub.twitch_username,
+    )
+    provisional = SimpleNamespace(
+        notify_on_live=sub.notify_on_live,
+        notify_on_end=sub.notify_on_end,
+        notify_on_category_change=sub.notify_on_category_change,
+        notify_on_drops=sub.notify_on_drops,
+        schedule_reminder_configured=bool(sub.schedule_reminder_configured)
+        or int(sub.schedule_reminder_minutes or 0) > 0,
+        twitch_username=sub.twitch_username,
+    )
+    if can and not await prem.alert_type_entitled(
+        context.bot, db, owner_id, provisional
+    ):
+        can = False
+    db.clear_delivery_paused(sub_id, enabled=can)
+    if can:
+        db.update_subscription(sub_id, owner_id, wizard_draft=False)
+
+    if int(sub.schedule_reminder_minutes or 0) > 0 or sub.notify_on_drops:
+        from handlers.background_jobs import sync_optional_jobs
+
+        sync_optional_jobs(context.application.job_queue, db)
+
+    if sub.notify_on_collab and (sub.collab_message_template or "").strip():
+        from handlers.collab import ensure_collab_for_subscription
+
+        created = db.get_subscription_by_id(sub_id)
+        if created is not None:
+            err_key = ensure_collab_for_subscription(
+                db, context.application.bot_data["twitch"], created
+            )
+            if err_key == "collab_login_mismatch":
+                db.update_subscription(
+                    sub_id,
+                    owner_id,
+                    notify_on_collab=False,
+                    collab_message_template="",
+                    collab_edit_previous=False,
+                )
+                await context.bot.send_message(
+                    reply_chat_id(update), t("collab_login_mismatch", lang)
+                )
+            elif err_key and err_key != "collab_needs_oauth":
+                await context.bot.send_message(
+                    reply_chat_id(update), t(err_key, lang)
+                )
+
+    request_context.annotate(
+        subscription_id=int(sub_id),
+        subscription_action="create",
+        alert_type=_alert_type_from_sub(sub) or "live",
+        twitch_username=sub.twitch_username,
+        dest_type=sub.dest_type,
+    )
+    analytics.capture(
+        owner_id,
+        "subscription_created",
+        {
+            "dest_type": sub.dest_type,
+            "notify_on_live": sub.notify_on_live,
+            "notify_on_end": sub.notify_on_end,
+            "notify_on_category_change": sub.notify_on_category_change,
+            "wizard_draft": True,
+            "is_demo": demo_mode.is_active(owner_id),
+        },
+        send_feature_flags=True,
+    )
+
+    user_sub_num = _owner_sub_number(db, owner_id, sub_id)
+    if can:
+        text = t("wizard_draft_done", lang)
+    else:
+        text = t("sub_created_short", lang, sub_id=user_sub_num)
+    from handlers.delivery import is_stream_setup_test_kind
+
+    show_test = is_stream_setup_test_kind(_alert_type_from_sub(sub) or "live")
+    markup = (
+        setup_done_keyboard(sub_id, lang)
+        if can and show_test
+        else _menu(lang, owner_id)
+    )
+    await context.bot.send_message(
+        reply_chat_id(update), text, reply_markup=markup
+    )
+    if not can:
+        await context.bot.send_message(
+            reply_chat_id(update),
+            t("premium_created_disabled", lang, limit=prem.free_active_limit()),
+            reply_markup=_menu(lang, owner_id),
+        )
+    context.user_data.clear()
+    return ConversationHandler.END
+
+
 async def _finish_subscription(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
@@ -7485,6 +8086,22 @@ async def _finish_subscription(
     db: Database = context.application.bot_data["db"]
     lang = _user_lang(context, owner_id)
     data = dict(context.user_data)
+    if data.get("wizard_draft_finish"):
+        return await _finish_wizard_draft(
+            update, context, owner_id, chat_id, thread_id
+        )
+    if data.get("wizard_draft_screen"):
+        # Streamer-topic step from the wizard screen — back to the editor root.
+        context.user_data.pop("wizard_draft_screen", None)
+        draft_id = int(data.get("edit_sub_id") or 0)
+        _wizard_draft_save_dest(db, draft_id, owner_id, data, chat_id, thread_id)
+        return await _reshow_wizard_draft_root(
+            update,
+            context,
+            sub_id=draft_id,
+            lang=lang,
+            edit_query=update.callback_query,
+        )
     edit_sub_id = data.get("edit_sub_id")
     live_addon = bool(data.get("live_addon_pass"))
     # Leftover mid-create pause rows set edit_sub_id; that is still a create UX.
@@ -7989,6 +8606,11 @@ async def _finish_subscription(
         ):
             can = False
         db.clear_delivery_paused(int(edit_sub_id), enabled=can)
+        if can:
+            # Enabling through any path finishes the create-wizard draft.
+            db.update_subscription(
+                int(edit_sub_id), owner_id, wizard_draft=False
+            )
         if not can and not wizard_edit:
             context.user_data["premium_created_disabled"] = True
 
