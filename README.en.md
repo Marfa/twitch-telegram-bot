@@ -113,7 +113,7 @@ On first `/start` the bot asks for a language (Russian / English / Ukrainian / I
 
 ### New subscription
 
-**➕ New** — pick an alert type first (same wizard starts if you paste a `twitch.tv` link in DM outside a wizard). During wizard steps and alert editing the bot deletes its previous card so the chat is not filled with leftover screens:
+**➕ New** — pick an alert type first: the screen groups types into three blocks with a short line under each (same wizard starts if you paste a `twitch.tv` link in DM outside a wizard). During wizard steps and alert editing the bot deletes its previous card so the chat is not filled with leftover screens:
 
 | Type | What it does |
 |---|---|
@@ -123,7 +123,7 @@ On first `/start` the bot asks for a language (Russian / English / Ukrainian / I
 | Upcoming stream | Remind N minutes ahead if the streamer has a Twitch schedule (error if none) |
 | Stream end | Notify when the stream ends (same wizard, no repeat-suppression step) |
 
-Under **Stream start** — **Create with AI** (free, needs `GROQ_API_KEY`): describe the alert in your own words → confirm → DM or group/channel bind. Works for Twitch and for YouTube Live, TikTok, VK Play Live, GoodGame and Kick links (those are stream-start only); Twitch is used when no platform is named. If the description has no channel, the bot asks for the username and then builds the alert text from the request. Clip and highlight requests are pointed to **Other → AI clips**. You can upload your own cover after creating the alert. The AI only handles subscription create, not open-ended chat.
+After the stream types (**Stream start** / **Stream end** / **Upcoming stream**) — **Create with AI** (free, needs `GROQ_API_KEY`): describe the alert in your own words → confirm → DM or group/channel bind. Works for Twitch and for YouTube Live, TikTok, VK Play Live, GoodGame and Kick links (those are stream-start only); Twitch is used when no platform is named. If the description has no channel, the bot asks for the username and then builds the alert text from the request. Clip and highlight requests are pointed to **Other → AI clips**. You can upload your own cover after creating the alert. The AI only handles subscription create, not open-ended chat.
 
 Then the wizard (for stream start / category change / stream end / upcoming):
 

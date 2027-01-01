@@ -428,7 +428,7 @@
   "platform_vkplay": "VK Play",
   "platform_goodgame": "GoodGame",
   "platform_kick": "Kick",
-  "alert_type_prompt": "Qui puoi configurare avvisi sugli stream Twitch, inclusi Twitch Teams, e (per l’inizio live) YouTube Live, TikTok, VK Play Live, GoodGame e Kick. Scegli quale tipo di avviso configurare.",
+  "alert_type_prompt": "Stream iniziato / finito / in arrivo\nQuando il canale scelto va in diretta, termina lo stream o lo annuncia nel programma.\n\nGioco cambiato / Nuovi Drops / Nuovi stream dei giochi che ti interessano\nQuando lo streamer cambia gioco, escono nuovi Drops o qualcuno inizia a trasmettere un gioco scelto.\n\nUscita del gioco / Giveaway\nQuando il gioco scelto esce in vendita o i negozi regalano giochi.\n\nL’inizio live vale anche per Twitch Teams, YouTube Live, TikTok, VK Play Live, GoodGame e Kick.",
   "new_sub_other_prompt": "Anche altre funzioni del bot sono disponibili qui. Scegli:\n- Follow/Unfollow per il tuo canale (monitoraggio e avvisi — Premium)\n- Clip AI da VOD (creazione automatica di clip)\n- Proxy VOD (guarda VOD senza VPN)\n- avvisi whisper Twitch\n- gestione del programma stream\n- consigli («Cosa guardare?»)\n- chat dello stream\n- info sul gioco (ricerca IGDB)\n- statistiche canale (scheda spettatori)\n- audio watch (avviso per problemi audio durante lo stream)",
   "alert_type_live": "Inizio stream",
   "alert_type_ai": "Crea con l’IA",

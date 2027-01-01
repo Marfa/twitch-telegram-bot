@@ -3515,14 +3515,8 @@ def alert_type_keyboard(
         ],
         [
             InlineKeyboardButton(
-                t("alert_type_ai", lang),
-                callback_data="alert_type:ai",
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                t("alert_type_category", lang),
-                callback_data="alert_type:category",
+                t("alert_type_end", lang),
+                callback_data="alert_type:end",
             )
         ],
         [
@@ -3533,8 +3527,14 @@ def alert_type_keyboard(
         ],
         [
             InlineKeyboardButton(
-                t("alert_type_end", lang),
-                callback_data="alert_type:end",
+                t("alert_type_ai", lang),
+                callback_data="alert_type:ai",
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                t("alert_type_category", lang),
+                callback_data="alert_type:category",
             )
         ],
     ]
@@ -3547,7 +3547,6 @@ def alert_type_keyboard(
                 )
             ]
         )
-    # Free: always last before Cancel (under Drops when beta shows it).
     rows.append(
         [
             InlineKeyboardButton(

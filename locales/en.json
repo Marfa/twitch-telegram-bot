@@ -444,7 +444,7 @@
   "platform_vkplay": "VK Play",
   "platform_goodgame": "GoodGame",
   "platform_kick": "Kick",
-  "alert_type_prompt": "Here you can set up stream alerts for Twitch, including Twitch Teams, and (for go-live) YouTube Live, TikTok, VK Play Live, GoodGame, and Kick. Choose which alert type to configure.",
+  "alert_type_prompt": "Stream started / ended / starting soon\nWhen the chosen channel goes live, ends a stream, or lists it on the schedule.\n\nGame changed / New Drops / New streams of games you pick\nWhen a streamer changes the game, new Drops appear, or someone starts streaming a chosen game.\n\nGame release / Giveaways\nWhen a chosen game comes out, or stores give games away for free.\n\nGo-live also works for Twitch Teams, YouTube Live, TikTok, VK Play Live, GoodGame, and Kick.",
   "new_sub_other_prompt": "Other bot features are available here too. Choose:\n- Follow/Unfollow for your channel (monitoring and alerts — Premium)\n- AI clips from VOD (automatic clip creation)\n- Proxy VOD (watch VOD without VPN)\n- Twitch whisper alerts\n- stream schedule management\n- stream picks («What to watch?»)\n- stream chat\n- game info (IGDB search)\n- channel stats (viewership card)\n- audio watch (alert on audio issues during a stream)",
   "alert_type_live": "Stream start",
   "alert_type_ai": "Create with AI",

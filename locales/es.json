@@ -444,7 +444,7 @@
   "platform_vkplay": "VK Play",
   "platform_goodgame": "GoodGame",
   "platform_kick": "Patada",
-  "alert_type_prompt": "Aquí puedes configurar alertas de retransmisiones para Twitch, incluidos los Twitch Teams, y (para retransmisiones en directo) YouTube Live, TikTok, VK Play Live, GoodGame y Kick. Elige qué tipo de alerta deseas configurar.",
+  "alert_type_prompt": "La retransmisión empezó / terminó / empezará pronto\nCuando el canal elegido sale en directo, termina la retransmisión o la anuncia en el horario.\n\nCambió el juego / Nuevos Drops / Nuevas retransmisiones de juegos interesantes\nCuando el streamer cambia de juego, aparecen nuevos Drops o alguien empieza a retransmitir un juego elegido.\n\nSalida del juego / Regalos\nCuando el juego elegido sale a la venta o las tiendas regalan juegos.\n\nEl inicio en directo también vale para Twitch Teams, YouTube Live, TikTok, VK Play Live, GoodGame y Kick.",
   "new_sub_other_prompt": "Aquí también hay otras funciones del bot disponibles. Elige:\n- Seguir/Dejar de seguir tu canal (seguimiento y alertas — Premium)\n- Fragmentos generados por IA a partir de VOD (creación automática de fragmentos)\n- VOD por proxy (ver VOD sin VPN)\n- Alertas de «whisper» de Twitch\n- Gestión de la programación de retransmisiones\n- Recomendaciones de retransmisiones («¿Qué ver?»)\n- Chat de retransmisiones\n- Información sobre juegos (búsqueda en IGDB)\n- Estadísticas del canal (tarjeta de audiencia)\n- vigilancia de audio (aviso ante problemas de audio en el directo)",
   "alert_type_live": "Inicio de la retransmisión",
   "alert_type_ai": "Crea con IA",

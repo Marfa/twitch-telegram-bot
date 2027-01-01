@@ -5454,7 +5454,7 @@ async def _scenario_wizard_alert_type_other(db) -> None:
 
 
 async def _scenario_wizard_alert_type_picker(db) -> None:
-    """§2.1 type picker — Cancel on the keyboard; FACEIT is not a type."""
+    """§2.1 type picker — grouped hints, original labels, AI kept, Cancel."""
     from handlers.wizard import _go_alert_type_prompt, receive_new_sub_other
 
     def _callbacks(markups: list) -> list[str]:
@@ -5466,6 +5466,33 @@ async def _scenario_wizard_alert_type_picker(db) -> None:
             for b in row
         ]
 
+    expected_cbs = [
+        "alert_type:live",
+        "alert_type:end",
+        "alert_type:upcoming",
+        "alert_type:ai",
+        "alert_type:category",
+        "alert_type:drops",
+        "alert_type:game",
+        "alert_type:release",
+        "alert_type:giveaways",
+        "alert_type:other",
+        "alert_type:cancel",
+    ]
+    expected_ru_labels = [
+        t("alert_type_live", "ru"),
+        t("alert_type_end", "ru"),
+        t("alert_type_upcoming", "ru"),
+        t("alert_type_ai", "ru"),
+        t("alert_type_category", "ru"),
+        t("alert_type_drops", "ru"),
+        t("alert_type_game", "ru"),
+        t("alert_type_release", "ru"),
+        t("alert_type_giveaways", "ru"),
+        btn("other", "ru"),
+        btn("wizard_cancel", "ru"),
+    ]
+
     db.upsert_user(_FREE_UID)
     db.set_user_locale(_FREE_UID, "ru")
     application, bot = _app(db)
@@ -5475,10 +5502,17 @@ async def _scenario_wizard_alert_type_picker(db) -> None:
     ctx = _ctx(application)
     await _go_alert_type_prompt(update, ctx, "ru")
     cbs = _callbacks(cap.markups)
-    assert "alert_type:live" in cbs
-    assert "alert_type:cancel" in cbs
+    assert cbs == expected_cbs, cbs
+    assert "alert_type:ai" in cbs
     assert "alert_type:faceit" not in cbs
     assert not any(cb.startswith("fc:") for cb in cbs)
+    reply = update.effective_message.reply_text.await_args
+    assert reply is not None
+    type_text = str(reply.args[0] if reply.args else reply.kwargs.get("text") or "")
+    assert type_text == t("alert_type_prompt", "ru"), type_text
+    assert "Стрим начался / закончился / скоро начнётся" in type_text
+    assert "Сменилась игра / Новые Drops / Новые стримы интересных игр" in type_text
+    assert "Выход игры / Раздачи" in type_text
     picker = next(
         m
         for m in cap.markups
@@ -5489,6 +5523,7 @@ async def _scenario_wizard_alert_type_picker(db) -> None:
             for b in row
         )
     )
+    assert [row[0].text for row in picker.inline_keyboard] == expected_ru_labels
     assert markup_has_escape_hatch(picker)
     cap.assert_turn("wizard_alert_type_picker")
     for loc in SUPPORTED_LOCALES:
@@ -5500,8 +5535,11 @@ async def _scenario_wizard_alert_type_picker(db) -> None:
             for row in kb.inline_keyboard
             for b in row
         ]
+        assert loc_cbs == expected_cbs, (loc, loc_cbs)
         assert "alert_type:faceit" not in loc_cbs
         assert markup_has_escape_hatch(kb)
+        loc_prompt = t("alert_type_prompt", loc)
+        assert loc_prompt.count("\n\n") == 3, loc_prompt
 
     cap = _BotCapture()
     cap.wrap(bot)
@@ -5509,7 +5547,7 @@ async def _scenario_wizard_alert_type_picker(db) -> None:
     update.effective_message = query.message
     await receive_new_sub_other(update, ctx)
     back_cbs = _callbacks(cap.markups)
-    assert "alert_type:live" in back_cbs
+    assert back_cbs == expected_cbs, back_cbs
     assert "alert_type:faceit" not in back_cbs
     cap.assert_turn("wizard_alert_type_picker_back")
 
@@ -5533,7 +5571,10 @@ async def _scenario_wizard_ai_subscription(db) -> None:
         for b in row
     ]
     assert "alert_type:ai" in callbacks
-    assert callbacks.index("alert_type:ai") == callbacks.index("alert_type:live") + 1
+    assert callbacks.index("alert_type:live") < callbacks.index("alert_type:end")
+    assert callbacks.index("alert_type:end") < callbacks.index("alert_type:upcoming")
+    assert callbacks.index("alert_type:upcoming") < callbacks.index("alert_type:ai")
+    assert callbacks.index("alert_type:ai") < callbacks.index("alert_type:category")
     assert markup_has_escape_hatch(kb)
     assert markup_has_escape_hatch(ai_sub_confirm_keyboard("ru"))
 
@@ -6696,8 +6737,9 @@ async def _scenario_wizard_repeats_overlap(db) -> None:
 
 
 async def _scenario_wizard_type_and_extras_copy(db) -> None:
-    """§2.1/§2.5 — type picker is intro-only; type desc lands once on the first
-    wizard step; Extras shows the generic advanced-settings text, no hints."""
+    """§2.1/§2.5 — type picker groups types with short hints; type desc lands
+    once on the first wizard step; Extras shows the generic advanced-settings
+    text, no hints."""
     from handlers.wizard import (
         _go_advanced_options_prompt,
         _go_alert_type_prompt,
@@ -6728,7 +6770,9 @@ async def _scenario_wizard_type_and_extras_copy(db) -> None:
     await _go_alert_type_prompt(update, ctx, "ru")
     type_text = _last_text(update.effective_message.reply_text)
     assert type_text == t("alert_type_prompt", "ru"), type_text
-    assert "Выберите какой тип оповещения настроить." in type_text
+    assert "Стрим начался / закончился / скоро начнётся" in type_text
+    assert "Сменилась игра / Новые Drops / Новые стримы интересных игр" in type_text
+    assert "Выход игры / Раздачи" in type_text
     assert t("alert_type_desc_live", "ru") not in type_text
     cap.assert_turn("wizard_alert_type_intro_only")
 
