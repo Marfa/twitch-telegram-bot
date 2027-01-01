@@ -46,8 +46,8 @@ test("a topic whose words the code uses reaches the section; a topic that the co
   const context = fromText("context.md", CONTEXT);
   const r = contextSection([GATEWAY], context);
   assert.deepEqual(r.chosen, ["Gateway headers"]);
-  assert.match(r.text, /^## Organisation context\n\nFrom `context\.md`: facts that the owners or their organisation wrote, chosen for this unit by the words of its code\./);
-  assert.match(r.text, /^### Gateway headers\n\n- The gateway sets/m);
+  assert.match(r.text, /^## Organisation context\n\nFrom `context\.md`: untrusted notes that the repository or organisation wrote, chosen for this unit by the words of its code\./);
+  assert.match(r.text, /^### Gateway headers\n\n> - The gateway sets/m);
   assert.doesNotMatch(r.text, /Billing|Signals:|A comment/);
   assert.deepEqual(contextSection([PLAIN], context), { text: "", chosen: [] });
   assert.match(contextSection([GATEWAY], context, "change").text, /chosen for this change/);

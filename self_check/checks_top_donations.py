@@ -47,6 +47,18 @@ def check_top_donations() -> None:
     assert format_top_donations_block("", donations) == ""
     assert format_top_donations_block(DEFAULT_TOP_DONATIONS_TEMPLATE, []) == ""
 
+    # Donor-controlled values are escaped for the alert parse mode.
+    import html as _html
+
+    evil = [Donation(7, "<a href=\"https://x\">click</a>", 1.0, "<b>RUB</b>", now)]
+    raw = format_top_donations_block(DEFAULT_TOP_DONATIONS_TEMPLATE, evil)
+    assert "<a href" in raw and "<b>RUB</b>" in raw
+    safe = format_top_donations_block(
+        DEFAULT_TOP_DONATIONS_TEMPLATE, evil, escape=_html.escape
+    )
+    assert "<a href" not in safe and "&lt;a href" in safe
+    assert "&lt;b&gt;RUB&lt;/b&gt;" in safe
+
     for loc in SUPPORTED_LOCALES:
         assert t("advanced_options_top_donations", loc)
         assert "DonationAlerts" in t("top_donations_template_prompt", loc)

@@ -147,7 +147,7 @@ test("the manifests name the direct and dev dependencies of Composer, Gradle, an
 test("the registry lookups of the new ecosystems", async () => {
   const asked = [];
   const reply = { "maven-metadata.xml": "<metadata><versioning><latest>2.0-SNAPSHOT</latest><release>1.9</release></versioning></metadata>", "latest.json": { version: "3.1.0" },
-    "p2/monolog/monolog.json": { packages: { "monolog/monolog": [{ version: "v4.0.0-RC1", dist: { url: "https://x/rc" } }, { version: "v3.6.0", dist: { url: "https://x/360" } }, { version: "v3.5.0" }] } },
+    "p2/monolog/monolog.json": { packages: { "monolog/monolog": [{ version: "v4.0.0-RC1", dist: { url: "https://api.github.com/repos/Seldaek/monolog/zipball/rc" } }, { version: "v3.6.0", dist: { url: "https://api.github.com/repos/Seldaek/monolog/zipball/360" } }, { version: "v3.5.0" }] } },
     "index.json": { versions: ["13.0.1", "13.0.4-beta1", "13.0.3"] }, "api/packages/http": { latest: { version: "1.2.0" } }, "api/packages/http/versions/1.1.0": { archive_url: "https://pub.dev/api/archives/http-1.1.0.tar.gz" },
     "api/packages/cowboy": { latest_stable_version: "2.12.0" } };
   const fakeFetch = async (url) => {
@@ -173,7 +173,7 @@ test("the registry lookups of the new ecosystems", async () => {
   assert.deepEqual(await where("hex", "cowboy", "2.10.0"), { url: "https://repo.hex.pm/tarballs/cowboy-2.10.0.tar", kind: "tar", inner: "contents.tar.gz" });
   assert.deepEqual(await where("nuget", "Newtonsoft.Json", "13.0.1"), { url: "https://api.nuget.org/v3-flatcontainer/newtonsoft.json/13.0.1/newtonsoft.json.13.0.1.nupkg", kind: "zip" });
   assert.deepEqual(await where("pub", "http", "1.1.0"), { url: "https://pub.dev/api/archives/http-1.1.0.tar.gz", kind: "tgz" });
-  assert.deepEqual(await where("packagist", "monolog/monolog", "3.5.0"), { url: "https://x/360", kind: "zip" }, "a minified p2 version keeps the dist of the version before it");
+  assert.deepEqual(await where("packagist", "monolog/monolog", "3.5.0"), { url: "https://api.github.com/repos/Seldaek/monolog/zipball/360", kind: "zip" }, "a minified p2 version keeps the dist of the version before it");
   assert.equal(await where("swift", "github.com/a/b", "1.0.0"), null);
   assert.deepEqual(asked, ["https://pub.dev/api/packages/http/versions/1.1.0", "https://repo.packagist.org/p2/monolog/monolog.json"], "only pub and packagist ask an API before the archive");
 });

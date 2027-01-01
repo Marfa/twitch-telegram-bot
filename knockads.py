@@ -174,17 +174,43 @@ def _eligible_free_user(db, user_id: int) -> bool:
     return True
 
 
+def _creative_destination_key(ad: dict[str, Any]) -> str:
+    """Normalized click destination ``scheme://host/path`` — query/fragment
+    (per-request tracking params) ignored so one creative keeps one fingerprint."""
+    url = _safe_https_url(ad.get("click_url"))
+    if not url:
+        return ""
+    try:
+        parts = urlparse(url)
+    except Exception:
+        return ""
+    host = (parts.hostname or "").lower()
+    if not host:
+        return ""
+    return f"{parts.scheme}://{host}{parts.path or '/'}"[:200]
+
+
 def creative_fingerprint(ad: dict[str, Any]) -> str:
-    """Stable id for one unique KnockAds creative (tracking URLs ignored)."""
+    """Stable id for one unique KnockAds creative.
+
+    The click destination is part of the identity: an approved creative whose
+    ``click_url`` later changes must go back through admin review instead of
+    silently delivering the new destination to users.
+    """
+    dest = _creative_destination_key(ad)
+    dest_hash = (
+        hashlib.sha256(dest.encode("utf-8")).hexdigest()[:16] if dest else ""
+    )
     for key in _CREATIVE_ID_KEYS:
         raw = ad.get(key)
         if isinstance(raw, (str, int)) and str(raw).strip():
-            return f"{key}:{str(raw).strip()}"[:180]
+            return f"{key}:{str(raw).strip()}:{dest_hash}"[:180]
     blob = "\n".join(
         (
             str(ad.get("text_html") or "").strip(),
             str(ad.get("image_url") or "").strip(),
             str(ad.get("button_text") or "").strip(),
+            dest,
         )
     )
     return "h:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()

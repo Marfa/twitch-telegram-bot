@@ -667,6 +667,52 @@ async function outdated(fetch, packages) {
   return { list: out, failed };
 }
 
+// Hosts an archive URL (registry metadata or a redirect target) may point to.
+// Metadata-provided destinations (PyPI sdist, pub.dev archive_url, Packagist
+// dist) are publisher-controlled: without this allowlist a compromised registry
+// answer could aim the fetch at an internal address (SSRF).
+const ARCHIVE_HOSTS = Object.freeze({
+  npm: ["registry.npmjs.org"],
+  go: ["proxy.golang.org"],
+  cargo: ["static.crates.io"],
+  pypi: ["files.pythonhosted.org"],
+  maven: ["repo1.maven.org", "repo.maven.apache.org"],
+  rubygems: ["rubygems.org"],
+  hex: ["repo.hex.pm"],
+  nuget: ["api.nuget.org"],
+  pub: ["pub.dev", "storage.googleapis.com"],
+  packagist: ["api.github.com", "codeload.github.com"],
+});
+
+/** The archive URL when it is HTTPS on the ecosystem's archive host, else null. */
+function archiveUrlAllowed(ecosystem, raw) {
+  let u;
+  try { u = new URL(String(raw || "")); } catch { return null; }
+  if (u.protocol !== "https:") return null;
+  const host = u.hostname.toLowerCase();
+  return (ARCHIVE_HOSTS[ecosystem] || []).includes(host) ? u.toString() : null;
+}
+
+/** fetch() that follows redirects manually; every hop must stay on the archive hosts. */
+async function fetchArchive(fetch, ecosystem, url, init = {}) {
+  let current = url;
+  for (let hop = 0; hop <= 3; hop++) {
+    const res = await fetch(current, { ...init, redirect: "manual" });
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers && typeof res.headers.get === "function" ? res.headers.get("location") : null;
+      let next = null;
+      if (loc) {
+        try { next = archiveUrlAllowed(ecosystem, new URL(loc, current).toString()); } catch { next = null; }
+      }
+      if (!next) throw new Error(`archive redirect to a disallowed host (${current})`);
+      current = next;
+      continue;
+    }
+    return res;
+  }
+  throw new Error("archive redirect loop");
+}
+
 /** The registry archive of one package version, or null for an ecosystem that has none here. */
 async function archiveUrl(fetch, p) {
   if (p.ecosystem === "npm") return { url: `https://registry.npmjs.org/${p.name}/-/${p.name.split("/").pop()}-${p.version}.tgz`, kind: "tgz" };
@@ -675,7 +721,8 @@ async function archiveUrl(fetch, p) {
   if (p.ecosystem === "pypi") {
     const d = await getJson(fetch, `https://pypi.org/pypi/${p.name}/${p.version}/json`);
     const sdist = d && (d.urls || []).find((u) => u.packagetype === "sdist");
-    return sdist ? { url: sdist.url, kind: /\.zip$/.test(sdist.url) ? "zip" : "tgz" } : null;
+    const url = sdist ? archiveUrlAllowed("pypi", sdist.url) : null;
+    return url ? { url, kind: /\.zip$/.test(url) ? "zip" : "tgz" } : null;
   }
   if (p.ecosystem === "maven") { const artifact = p.name.split(":")[1]; return { url: `${mavenPath(p.name)}/${p.version}/${artifact}-${p.version}-sources.jar`, kind: "zip" }; }
   if (p.ecosystem === "rubygems") return { url: `https://rubygems.org/downloads/${p.name}-${p.version}.gem`, kind: "tar", inner: "data.tar.gz" };
@@ -683,11 +730,13 @@ async function archiveUrl(fetch, p) {
   if (p.ecosystem === "nuget") { const [id, v] = [p.name.toLowerCase(), p.version.toLowerCase()]; return { url: `https://api.nuget.org/v3-flatcontainer/${id}/${v}/${id}.${v}.nupkg`, kind: "zip" }; }
   if (p.ecosystem === "pub") {
     const d = await getJson(fetch, `https://pub.dev/api/packages/${p.name}/versions/${p.version}`);
-    return d && d.archive_url ? { url: d.archive_url, kind: "tgz" } : null;
+    const url = d && d.archive_url ? archiveUrlAllowed("pub", d.archive_url) : null;
+    return url ? { url, kind: "tgz" } : null;
   }
   if (p.ecosystem === "packagist") {
     const v = (await packagistVersions(fetch, p.name)).find((x) => x.version === p.version);
-    return v && v.dist && v.dist.url ? { url: v.dist.url, kind: "zip" } : null;
+    const url = v && v.dist && v.dist.url ? archiveUrlAllowed("packagist", v.dist.url) : null;
+    return url ? { url, kind: "zip" } : null;
   }
   return null; // swift: no registry archive
 }
@@ -704,7 +753,7 @@ async function fetchSources(fetch, list, dir) {
     try {
       const where = await archiveUrl(fetch, { ecosystem: a.ecosystem, name: a.package, version: a.version });
       if (!where) { failed.push(`${name}: no archive for this ecosystem`); continue; }
-      const res = await fetch(where.url, { headers: { "user-agent": "security-audit-skill scan-deps" } });
+      const res = await fetchArchive(fetch, a.ecosystem, where.url, { headers: { "user-agent": "security-audit-skill scan-deps" } });
       if (!res.ok) { failed.push(`${name}: HTTP ${res.status}`); continue; }
       const file = `${target}.${where.kind}`;
       fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
@@ -743,7 +792,7 @@ async function archiveSizes(fetch, list) {
       }
       const where = await archiveUrl(fetch, p);
       if (!where) continue;
-      const res = await fetch(where.url, { method: "HEAD", headers: { "user-agent": "security-audit-skill scan-deps" } });
+      const res = await fetchArchive(fetch, p.ecosystem, where.url, { method: "HEAD", headers: { "user-agent": "security-audit-skill scan-deps" } });
       const n = res.ok && res.headers ? Number(res.headers.get("content-length")) : NaN;
       if (Number.isFinite(n) && n > 0) out[key] = n;
     } catch { /* size unknown */ }
@@ -842,5 +891,5 @@ async function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
 
-module.exports = { EXIT, archiveSizes, archiveUrl, bunLock, collect, composerLock, gemfileLock, goMod, gradleLock, isPrivate, jsonc, latest, mixLock, npmLock, nugetLock, packageResolved, parseArgs,
+module.exports = { EXIT, archiveSizes, archiveUrl, archiveUrlAllowed, bunLock, collect, composerLock, gemfileLock, goMod, gradleLock, isPrivate, jsonc, latest, mixLock, npmLock, nugetLock, packageResolved, parseArgs,
   pnpmLock, pomXml, pubspecLock, render, requirements, run, sizeText, tomlPackages, yarnLock };

@@ -44,7 +44,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.split("?", 1)[0] != _PATH:
             self.send_error(404)
             return
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if length < 0 or length > 1024 * 1024:
+            self.send_error(413)
+            return
         raw = self.rfile.read(length) if length > 0 else b""
         sig = self.headers.get(SIGNATURE_HEADER) or ""
         if not _verify(raw, sig):

@@ -3164,8 +3164,23 @@ def _with_top_donations_suffix(
     tmpl = str(getattr(sub, "top_donations_template", "") or "").strip()
     if not tmpl:
         return text
+    # Donor name/currency are API-controlled: escape them for the parse mode
+    # the alert will be sent with (same detection as delivery.py).
+    escape = None
+    message_template = str(getattr(sub, "message_template", "") or "")
+    from rich_template import escape_rich_markdown, template_uses_rich_markdown
+    from twitch import template_uses_html
+
+    if template_uses_rich_markdown(message_template):
+        escape = escape_rich_markdown
+    elif template_uses_html(message_template):
+        import html as _html
+
+        escape = _html.escape
     try:
-        block = da.build_top_donations_suffix(db, sub.owner_id, tmpl, end_stream)
+        block = da.build_top_donations_suffix(
+            db, sub.owner_id, tmpl, end_stream, escape=escape
+        )
     except Exception:
         logger.exception("top donations append failed for sub %s", sub.id)
         return text

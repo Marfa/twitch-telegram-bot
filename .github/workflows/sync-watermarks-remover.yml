@@ -1,5 +1,10 @@
 # Weekly sync of vendored Layer A from guillaumemeyer/watermarks-remover
 # (как Dependabot, но для vendored файла — не pip).
+#
+# Two jobs on purpose: the sync job executes upstream-derived Python
+# (self-check inside lib/strip_ai_marks.py), so it runs with read-only
+# permissions and no secrets. Only the PR job holds write credentials and
+# it never executes the fetched code — it just commits the artifact.
 name: Sync watermarks-remover
 
 on:
@@ -8,14 +13,12 @@ on:
     - cron: "15 6 * * 1"
   workflow_dispatch: {}
 
-permissions:
-  contents: write
-  pull-requests: write
-
 jobs:
   sync:
     name: sync-layer-a
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -24,9 +27,28 @@ jobs:
           python-version: "3.13"
 
       - name: Apply upstream Layer A
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python scripts/sync_watermarks_remover.py --apply
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layer-a
+          path: |
+            lib/strip_ai_marks.py
+            config/vendored/watermarks-remover.json
+
+  pr:
+    name: create-pr
+    needs: sync
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: layer-a
 
       - name: Create pull request
         uses: peter-evans/create-pull-request@v8.1.4

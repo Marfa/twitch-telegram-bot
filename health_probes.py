@@ -342,8 +342,10 @@ def _probe_posthog() -> tuple[int, bytes]:
             params={"token": project_key},
             timeout=_HTTP_TIMEOUT,
         )
-    except Exception:
-        logger.exception("health probe posthog decide failed")
+    except Exception as exc:
+        # The project key travels as a query param; requests exceptions echo the
+        # full URL, so log the type only and never exc_info (same as telegram).
+        logger.error("health probe posthog decide failed: %s", type(exc).__name__)
         return _fail(b"net")
     if r.status_code in (200, 204):
         return _ok()
@@ -465,8 +467,9 @@ def _probe_youtube() -> tuple[int, bytes]:
             params={"part": "snippet", "key": key},
             timeout=_HTTP_TIMEOUT,
         )
-    except Exception:
-        logger.exception("health probe youtube failed")
+    except Exception as exc:
+        # `key` is a query param; requests exceptions echo the full URL.
+        logger.error("health probe youtube failed: %s", type(exc).__name__)
         return _fail(b"net")
     if r.status_code == 200:
         return _ok()

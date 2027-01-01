@@ -96,7 +96,9 @@ def _changed_paths_for_max_gate() -> set[str]:
     names |= _git_name_only(["diff", "--name-only"])
     names |= _git_name_only(["diff", "--cached", "--name-only"])
     base = (os.environ.get("SELF_CHECK_GIT_BASE") or "").strip()
-    if base and set(base) != {"0"}:
+    # `base...HEAD` is passed to git diff as a revision: a leading "-" would be
+    # parsed as an option (e.g. --output=), so reject it outright.
+    if base and not base.startswith("-") and set(base) != {"0"}:
         names |= _git_name_only(["diff", "--name-only", f"{base}...HEAD"])
         return names
     try:
@@ -401,6 +403,9 @@ def main() -> None:
     from .checks_outbound_webhook import run as check_outbound_webhook
 
     check_outbound_webhook()
+    from .checks_safe_http import run as check_safe_http
+
+    check_safe_http()
     if should_run_max_checks():
         from .checks_max_bot import run as check_max_bot
 

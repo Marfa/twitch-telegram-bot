@@ -119,21 +119,19 @@ def build_thumbnail_placeholder_mp4(thumbnail_url: str) -> bytes | None:
     out_path = out_dir / f"{stem}.mp4"
     try:
         try:
-            import requests
+            from safe_http import safe_public_get_bytes
 
-            resp = requests.get(url, timeout=12)
-            if resp.status_code != 200 or not resp.content:
-                logger.warning(
-                    "Thumbnail placeholder download failed status=%s",
-                    resp.status_code,
-                )
-                return None
-            img_path.write_bytes(resp.content)
-        except OSError:
-            logger.exception("Thumbnail placeholder write failed")
-            return None
+            data = safe_public_get_bytes(url, timeout=12, max_bytes=20 * 1024 * 1024)
         except Exception as exc:
             logger.warning("Thumbnail placeholder download error: %s", exc)
+            return None
+        if not data:
+            logger.warning("Thumbnail placeholder download failed: empty body")
+            return None
+        try:
+            img_path.write_bytes(data)
+        except OSError:
+            logger.exception("Thumbnail placeholder write failed")
             return None
         # Short still → MP4 so send_animation/send_video keep a stable media type.
         cmd = [

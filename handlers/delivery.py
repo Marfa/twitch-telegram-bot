@@ -8,7 +8,6 @@ from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from typing import Any
 
-import requests
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile
 from telegram.constants import ParseMode
 from telegram.error import BadRequest, Forbidden, NetworkError, RetryAfter
@@ -105,9 +104,9 @@ async def _send_photo_with_url_fallback(bot, *, chat_id: int, photo: str, **kwar
             raise
 
         def _download() -> bytes:
-            resp = requests.get(photo, timeout=20)
-            resp.raise_for_status()
-            return resp.content
+            from safe_http import safe_public_get_bytes
+
+            return safe_public_get_bytes(photo, timeout=20)
 
         try:
             data = await asyncio.to_thread(_download)

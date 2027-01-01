@@ -10,6 +10,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import requests
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -78,10 +80,20 @@ async def sync_one(db: Database, twitch: TwitchClient, row: TwitchSync) -> dict:
         followed = await asyncio.to_thread(
             twitch.get_followed_channels, access, row.twitch_user_id
         )
-    except Exception:
-        log.exception("sync failed owner=%s — twitch_sync row removed", row.owner_id)
-        db.delete_twitch_sync(row.owner_id)
-        return {"owner_id": row.owner_id, "ok": False, "error": "auth_failed"}
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else 0
+        if status in (400, 401, 403):
+            # Dead refresh token — the row can never sync again, drop it.
+            log.exception("sync auth failed owner=%s — twitch_sync row removed", row.owner_id)
+            db.delete_twitch_sync(row.owner_id)
+            return {"owner_id": row.owner_id, "ok": False, "error": "auth_failed"}
+        # Transient Twitch/Helix failure (5xx, 429, …): keep the row so the
+        # next run retries instead of silently disabling the user's sync.
+        log.exception("sync failed owner=%s (http %s) — twitch_sync row kept", row.owner_id, status)
+        return {"owner_id": row.owner_id, "ok": False, "error": f"http_{status}"}
+    except Exception as exc:
+        log.exception("sync failed owner=%s — twitch_sync row kept", row.owner_id)
+        return {"owner_id": row.owner_id, "ok": False, "error": type(exc).__name__}
 
     imported, skipped, limited, removed_names, _new, _ask = import_followed_as_subscriptions(
         db,

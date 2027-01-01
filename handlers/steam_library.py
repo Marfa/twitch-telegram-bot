@@ -7,6 +7,7 @@ Discounts: public wishlist only, only games already out on PC/Steam.
 from __future__ import annotations
 
 import asyncio
+import html
 import logging
 import time
 from datetime import datetime, timedelta, timezone
@@ -923,7 +924,8 @@ async def receive_steam_id_text(
     name = ""
     if isinstance(profile, dict):
         p = profile.get("profile") if isinstance(profile.get("profile"), dict) else {}
-        name = str(p.get("name") or "")
+        # Profile name is owner-controlled: escape it — the preview is sent as HTML.
+        name = html.escape(str(p.get("name") or ""))
     kind_label = t(f"steam_import_kind_{kind}", lang)
     if kind == "giveaway":
         preview = t(

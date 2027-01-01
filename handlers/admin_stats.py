@@ -77,8 +77,10 @@ async def admin_show_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         logger.exception("Max channel subscribers for admin stats failed")
         stats.max_channel_subscribers = None
     trials = db.list_active_trial_users()
+    # Stats are operational data — always DM the admin, never the invoking
+    # chat, so group members cannot read them when /stats runs in a group.
     await context.bot.send_message(
-        reply_chat_id(update),
+        user_id,
         _format_stats(stats, lang, trials=trials),
         reply_markup=admin_menu_inline(lang),
     )

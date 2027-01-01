@@ -201,21 +201,31 @@ def top_donations(
     return ranked[: max(0, int(limit))]
 
 
-def render_donation_line(template: str, donation: Donation) -> str:
+def render_donation_line(
+    template: str, donation: Donation, *, escape=None
+) -> str:
+    """Render one donation line; ``escape`` sanitizes API-controlled values
+    (username, currency) for the alert's parse mode so donor text cannot inject
+    Telegram markup."""
+    esc = escape or (lambda s: s)
     text = template or ""
-    return text.replace("{donate_user}", donation.username).replace(
-        "{donate_sum}", donation.sum_label()
+    return text.replace("{donate_user}", esc(donation.username)).replace(
+        "{donate_sum}", esc(donation.sum_label())
     )
 
 
 def format_top_donations_block(
-    template: str, donations: list[Donation], *, limit: int = TOP_DONATIONS_DEFAULT
+    template: str,
+    donations: list[Donation],
+    *,
+    limit: int = TOP_DONATIONS_DEFAULT,
+    escape=None,
 ) -> str:
     """Render one line per top donation; empty if none."""
     top = top_donations(donations, limit=limit)
     if not top or not (template or "").strip():
         return ""
-    lines = [render_donation_line(template, d) for d in top]
+    lines = [render_donation_line(template, d, escape=escape) for d in top]
     return "\n".join(line for line in lines if line.strip())
 
 
@@ -273,6 +283,8 @@ def build_top_donations_suffix(
     owner_id: int,
     template: str,
     stream: dict[str, Any] | None,
+    *,
+    escape=None,
 ) -> str:
     """Fetch stream-window donations and render the top-N block (or '')."""
     access = ensure_access_token(db, owner_id)
@@ -285,4 +297,4 @@ def build_top_donations_suffix(
     except Exception:
         logger.exception("DonationAlerts list failed for owner %s", owner_id)
         return ""
-    return format_top_donations_block(template, donations)
+    return format_top_donations_block(template, donations, escape=escape)

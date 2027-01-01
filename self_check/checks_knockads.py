@@ -231,12 +231,17 @@ def check_knockads_same_copy_is_one_creative() -> None:
     a = {
         "text_html": "Sale",
         "button_text": "Open",
-        "click_url": "https://app.knockads.com/c/aaa",
+        "click_url": "https://app.knockads.com/c/aaa?utm_source=x",
         "image_url": "https://cdn.example/a.jpg",
     }
     b = dict(a)
-    b["click_url"] = "https://app.knockads.com/c/bbb"
+    # Tracking query params do not change the creative identity…
+    b["click_url"] = "https://app.knockads.com/c/aaa?utm_source=y&ref=1"
     assert knockads.creative_fingerprint(a) == knockads.creative_fingerprint(b)
+    # …but a different click destination does: it needs a fresh admin approval.
+    b["click_url"] = "https://app.knockads.com/c/bbb"
+    assert knockads.creative_fingerprint(a) != knockads.creative_fingerprint(b)
+    b["click_url"] = "https://app.knockads.com/c/aaa"
     b["text_html"] = "Other"
     assert knockads.creative_fingerprint(a) != knockads.creative_fingerprint(b)
 
