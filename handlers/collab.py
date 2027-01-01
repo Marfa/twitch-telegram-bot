@@ -330,12 +330,22 @@ async def _try_edit_collab_previous(
     markup = _alert_chat_button_markup(
         sub, lang, db=db, bot_username=bot_username
     )
+    from rich_template import template_uses_rich_markdown
+
+    collab_tmpl = str(getattr(sub, "collab_message_template", "") or "")
+    if template_uses_rich_markdown(text) or template_uses_rich_markdown(collab_tmpl):
+        from rich_message import edit_rich_message
+
+        if await edit_rich_message(
+            bot,
+            chat_id=int(chat_id),
+            message_id=int(mid),
+            rich_message={"markdown": text},
+            reply_markup=markup,
+        ):
+            return True
     parse_mode = (
-        ParseMode.HTML
-        if template_uses_html(
-            str(getattr(sub, "collab_message_template", "") or "")
-        )
-        else None
+        ParseMode.HTML if template_uses_html(collab_tmpl) else None
     )
     kwargs = {
         "chat_id": int(chat_id),

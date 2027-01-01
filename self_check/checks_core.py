@@ -2787,6 +2787,30 @@ def check_core() -> None:
     assert template_uses_html('<span class="tg-spoiler">{game}</span>')
     assert template_uses_html("&lt;b&gt;{username}&lt;/b&gt;")
     assert not template_uses_html("{username} is live")
+    from rich_template import (
+        escape_rich_markdown,
+        rich_markdown_to_plain,
+        template_uses_rich_markdown,
+    )
+
+    assert template_uses_rich_markdown("**{username}** is live")
+    assert template_uses_rich_markdown("# {username}\n{game}")
+    assert template_uses_rich_markdown("- {username}\n- {game}")
+    assert not template_uses_rich_markdown("{username} is live")
+    assert not template_uses_rich_markdown("<b>{username}</b> live")
+    assert not template_uses_html("**{username}** {game_igdb}")
+    escaped_title = escape_rich_markdown("A *boss* [raid]")
+    assert "\\*" in escaped_title and "\\[" in escaped_title
+    rich_rendered = render_template(
+        "**{username}** {name}",
+        "shroud",
+        "Just Chatting",
+        "A *boss* [raid]",
+        escape_rich=True,
+    )
+    assert rich_rendered.startswith("**shroud**")
+    assert "\\*" in rich_rendered
+    assert "boss" in rich_markdown_to_plain(rich_rendered)
     live_link = (
         '<a href="https://www.twitch.tv/mr_kislenlayn">'
         "{username} в эфире с игрой {game}. {name}</a>"

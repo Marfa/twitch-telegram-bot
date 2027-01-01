@@ -169,7 +169,9 @@ async def request_manual_alert_text(
                 sub_id=sub.id,
                 twitch_username=html.escape(str(sub.twitch_username or "")),
                 placeholders_link=placeholders_link_html(lang),
-            ),
+            )
+            + "\n\n"
+            + t("rich_template_hint", lang),
             parse_mode=ParseMode.HTML,
             disable_web_page_preview=True,
         )
@@ -213,6 +215,34 @@ async def receive_manual_alert_text(
         raise ApplicationHandlerStop
 
     template = message_text_for_template(message)
+    from rich_template import template_uses_rich_markdown
+    import premium as prem
+    from premium_handlers import send_premium_screen
+
+    if template_uses_rich_markdown(template) and not await prem.has_feature(
+        context.bot,
+        db,
+        owner_id,
+        "advanced_mode",
+        channel=getattr(sub, "twitch_username", None),
+    ):
+        await context.bot.send_message(
+            owner_id,
+            t("rich_template_premium_only", lang),
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
+        )
+        await send_premium_screen(
+            context.bot,
+            owner_id,
+            lang,
+            db,
+            update=update,
+            context=context,
+            source="rich_template",
+            feature="advanced_mode",
+        )
+        raise ApplicationHandlerStop
     alert_kind = str(pending.get("alert_type") or "live")
     if not pending.get("is_test"):
         db.save_manual_alert_text(
@@ -286,7 +316,8 @@ async def receive_manual_alert_text(
                 (stream or {}).get("url") or getattr(sub, "stream_url", "") or ""
             )
         }
-    html_on = template_uses_html(template)
+    uses_rich = template_uses_rich_markdown(template)
+    html_on = template_uses_html(template) and not uses_rich
     rendered = render_template(
         template,
         username,
@@ -296,6 +327,7 @@ async def receive_manual_alert_text(
         extra=extra,
         strip_name_mentions=bool(getattr(sub, "strip_name_mentions", False)),
         escape_html=html_on,
+        escape_rich=uses_rich,
     )
     db.clear_manual_alert_request(owner_id)
     ok = await _send_notification(

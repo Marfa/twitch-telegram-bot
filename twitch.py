@@ -3530,6 +3530,11 @@ def template_uses_html(template: str) -> bool:
     text = normalize_template_html(template or "")
     if _TEMPLATE_HTML_RE.search(text):
         return True
+    from rich_template import template_uses_rich_markdown
+
+    # Rich Markdown expands store links as [label](url), not HTML anchors.
+    if template_uses_rich_markdown(template or ""):
+        return False
     # These placeholders expand to <a href="…">…</a>.
     return (
         "{game_igdb}" in text
@@ -3599,14 +3604,20 @@ def render_template(
     strip_name_mentions: bool = False,
     twitch: "TwitchClient | None" = None,
     escape_html: bool = False,
+    escape_rich: bool = False,
     lang: str | None = None,
 ) -> str:
     """Fill template placeholders from channel + optional Helix stream payload.
 
     When escape_html=True, placeholder values are HTML-escaped so user HTML tags
     in the template skeleton stay intact under ParseMode.HTML.
+    When escape_rich=True, values are escaped for Telegram Rich Markdown and
+    store-link placeholders become markdown links.
     """
-    template = normalize_template_html(template or "")
+    if escape_rich:
+        template = template or ""
+    else:
+        template = normalize_template_html(template or "")
     if strip_name_mentions and "{name}" in template:
         name = strip_name_mentions_and_commands(name, twitch)
     values = _template_values(username, game, name, stream)
@@ -3673,24 +3684,58 @@ def render_template(
         import html as _html
 
         values = {k: _html.escape(v) for k, v in values.items()}
+    elif escape_rich:
+        from rich_template import RICH_URL_KEYS, escape_rich_markdown
+
+        values = {
+            k: (v if k in RICH_URL_KEYS else escape_rich_markdown(v))
+            for k, v in values.items()
+        }
     if need_igdb:
-        values["game_igdb"] = _game_name_anchor(
-            values.get("game_igdb") or "—",
-            igdb_url,
-            label_escaped=escape_html,
-        )
+        if escape_rich:
+            from rich_template import rich_markdown_link
+
+            values["game_igdb"] = rich_markdown_link(
+                values.get("game_igdb") or "—",
+                igdb_url,
+                label_escaped=True,
+            )
+        else:
+            values["game_igdb"] = _game_name_anchor(
+                values.get("game_igdb") or "—",
+                igdb_url,
+                label_escaped=escape_html,
+            )
     if need_steam:
-        values["game_steam"] = _game_name_anchor(
-            values.get("game_steam") or "—",
-            steam_url,
-            label_escaped=escape_html,
-        )
+        if escape_rich:
+            from rich_template import rich_markdown_link
+
+            values["game_steam"] = rich_markdown_link(
+                values.get("game_steam") or "—",
+                steam_url,
+                label_escaped=True,
+            )
+        else:
+            values["game_steam"] = _game_name_anchor(
+                values.get("game_steam") or "—",
+                steam_url,
+                label_escaped=escape_html,
+            )
     if need_gaugedb and "{gaugedb}" in text:
-        values["gaugedb"] = _game_name_anchor(
-            values.get("gaugedb") or "—",
-            gaugedb_href,
-            label_escaped=escape_html,
-        )
+        if escape_rich:
+            from rich_template import rich_markdown_link
+
+            values["gaugedb"] = rich_markdown_link(
+                values.get("gaugedb") or "—",
+                gaugedb_href,
+                label_escaped=True,
+            )
+        else:
+            values["gaugedb"] = _game_name_anchor(
+                values.get("gaugedb") or "—",
+                gaugedb_href,
+                label_escaped=escape_html,
+            )
     # Template HTML is already normalized (code wrappers + unsupported tags).
     out = template
     # Longer keys first so {game_id} is not partially eaten by {game}.

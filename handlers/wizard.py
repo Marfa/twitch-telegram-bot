@@ -376,6 +376,7 @@ def _render_sub_template(
                 locale = DEFAULT_LOCALE
     template = sub.message_template or ""
     from handlers.manual_alerts import active_manual_template
+    from rich_template import template_uses_rich_markdown
 
     manual = active_manual_template(
         sub, str((stream or {}).get("id") or "")
@@ -448,6 +449,7 @@ def _render_sub_template(
         else:
             # No RGG/РГГ in title — send as if {rgg_*} were not in the template.
             template = rgg.strip_rgg_placeholders(template)
+    uses_rich = template_uses_rich_markdown(template)
     return render_template(
         template,
         username,
@@ -457,7 +459,8 @@ def _render_sub_template(
         extra=merged,
         strip_name_mentions=bool(sub.strip_name_mentions),
         twitch=twitch,
-        escape_html=template_uses_html(template),
+        escape_html=template_uses_html(template) and not uses_rich,
+        escape_rich=uses_rich,
         lang=locale or DEFAULT_LOCALE,
     )
 
@@ -1595,6 +1598,7 @@ async def _go_template_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE
         )
     if _end_stream_stats_available(context):
         text = f"{text}\n\n{t('end_stream_stats_hint', lang)}"
+    text = f"{text}\n\n{t('rich_template_hint', lang)}"
     await _send_prompt_with_wizard_inline(
         context.bot,
         chat_id,
@@ -2739,6 +2743,7 @@ async def _go_collab_template_prompt(
         lang,
         placeholders_link=placeholders_link_html(lang),
     )
+    text = f"{text}\n\n{t('rich_template_hint', lang)}"
     markup = _wizard(lang, back=True)
     if update.callback_query:
         await context.bot.send_message(
@@ -2775,9 +2780,15 @@ async def receive_collab_template(
             reply_markup=_wizard(lang, back=True),
         )
         return _wz()["COLLAB_TEMPLATE"]
-    context.user_data["collab_message_template"] = message_text_for_template(
-        update.effective_message
+    collab_tmpl = message_text_for_template(update.effective_message)
+    from rich_template import reject_unentitled_rich_template
+
+    blocked = await reject_unentitled_rich_template(
+        update, context, collab_tmpl, lang, _wz()["COLLAB_TEMPLATE"]
     )
+    if blocked is not None:
+        return blocked
+    context.user_data["collab_message_template"] = collab_tmpl
     context.user_data["notify_on_collab"] = True
     context.user_data["adv_want_collab"] = True
     context.user_data.setdefault("collab_edit_previous", False)
@@ -4786,6 +4797,14 @@ async def receive_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     # drop that formatting before the template is stored.
     template = strip_code_around_links(template)
 
+    from rich_template import reject_unentitled_rich_template
+
+    blocked = await reject_unentitled_rich_template(
+        update, context, template, lang, _wz()["TEMPLATE"]
+    )
+    if blocked is not None:
+        return blocked
+
     if await _offer_template_typo_fix(update, context, lang, template):
         return _wz()["TEMPLATE_TYPO_CONFIRM"]
 
@@ -5279,18 +5298,28 @@ async def receive_image_upload(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 def _template_caption_length(context: ContextTypes.DEFAULT_TYPE) -> int:
+    from rich_template import rich_visible_length, template_uses_rich_markdown
     from twitch import telegram_caption_length, template_uses_html
 
     template = str(context.user_data.get("message_template") or "")
+    if template_uses_rich_markdown(template):
+        return rich_visible_length(template)
     return telegram_caption_length(
         template, html_mode=template_uses_html(template)
     )
 
 
 def _image_position_allows_before(context: ContextTypes.DEFAULT_TYPE) -> bool:
+    from rich_template import TELEGRAM_RICH_TEXT_LIMIT, template_uses_rich_markdown
     from twitch import TELEGRAM_CAPTION_LIMIT
 
-    return _template_caption_length(context) <= TELEGRAM_CAPTION_LIMIT
+    template = str(context.user_data.get("message_template") or "")
+    limit = (
+        TELEGRAM_RICH_TEXT_LIMIT
+        if template_uses_rich_markdown(template)
+        else TELEGRAM_CAPTION_LIMIT
+    )
+    return _template_caption_length(context) <= limit
 
 
 def _image_position_prompt(context: ContextTypes.DEFAULT_TYPE, lang: str) -> str:

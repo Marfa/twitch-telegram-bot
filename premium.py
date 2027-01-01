@@ -895,6 +895,12 @@ def subscription_for_delivery(db: "Database", sub: Any) -> Any:
         kw["collab_message_template"] = ""
         kw["collab_edit_previous"] = False
         kw["end_edit_live_alert"] = False
+        from rich_template import maybe_plain_unentitled_template
+
+        tmpl = str(getattr(sub, "message_template", "") or "")
+        plain_tmpl = maybe_plain_unentitled_template(tmpl)
+        if plain_tmpl != tmpl:
+            kw["message_template"] = plain_tmpl
     if not _ok("schedule_cancel"):
         kw["notify_on_schedule_cancel"] = False
         kw["schedule_cancel_template"] = ""

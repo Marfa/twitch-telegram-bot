@@ -2300,15 +2300,15 @@ async def _scenario_schedule_deferred_week(db) -> None:
     db.clear_deferred_schedule_publish(_FREE_UID)
 
 
-async def _wizard_to_template_step(cap: _BotCapture, application, ctx):
+async def _wizard_to_template_step(cap: _BotCapture, application, ctx, user_id: int = _FREE_UID):
     from handlers.wizard import receive_alert_type, receive_channel
 
     twitch = application.bot_data["twitch"]
-    update, _query = _cb_update(_FREE_UID, "alert_type:live", cap)
+    update, _query = _cb_update(user_id, "alert_type:live", cap)
     cap.wrap(application.bot)
     with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
         await receive_alert_type(update, ctx)
-    update = _msg_update(_FREE_UID, "streamer", cap)
+    update = _msg_update(user_id, "streamer", cap)
     cap.wrap(application.bot)
     with patch("handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)):
         await receive_channel(update, ctx)
@@ -2442,6 +2442,51 @@ async def _scenario_wizard_end_stream_stats(db) -> None:
     stored = str(ctx.user_data.get("message_template") or "")
     assert end_stream_stats_block("ru", "twitch") in stored, stored
     cap.assert_turn("wizard_end_stream_stats_template")
+
+
+async def _scenario_wizard_rich_template(db) -> None:
+    """§2.4 template: Rich Markdown hint; free reject; Premium save."""
+    from handlers.wizard import _wz, receive_template
+
+    twitch = MagicMock()
+    twitch.parse_username.return_value = "streamer"
+    twitch.get_user.return_value = {"id": "100", "login": "streamer", "display_name": "S"}
+    twitch.is_twitch_url.return_value = False
+
+    uid = _FREE_UID + 91
+    db.upsert_user(uid)
+    db.set_user_locale(uid, "ru")
+    application, bot = _app(db, twitch=twitch)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    ctx = _ctx(application)
+    await _wizard_to_template_step(cap, application, ctx, user_id=uid)
+    hint = t("rich_template_hint", "ru")
+    assert any(hint in text for text in cap.texts), cap.texts
+    assert "manual_tpl:toggle" in _inline_callbacks(cap), _inline_callbacks(cap)
+    cap.assert_turn("wizard_rich_template_prompt")
+
+    rich_tmpl = "**{username}** в эфире {url}"
+    update = _msg_update(uid, rich_tmpl, cap)
+    update.effective_message.entities = None
+    cap.wrap(bot)
+    with patch("premium.has_feature", new=AsyncMock(return_value=False)):
+        state = await receive_template(update, ctx)
+    assert state == _wz()["TEMPLATE"], state
+    assert "message_template" not in ctx.user_data
+    assert any(t("rich_template_premium_only", "ru") in text for text in cap.texts), cap.texts
+    assert "wizard_nav:back" in _inline_callbacks(cap), _inline_callbacks(cap)
+    assert "wizard_nav:cancel" in _inline_callbacks(cap)
+    cap.assert_turn("wizard_rich_template_premium_only")
+
+    update = _msg_update(uid, rich_tmpl, cap)
+    update.effective_message.entities = None
+    cap.wrap(bot)
+    with patch("premium.has_feature", new=AsyncMock(return_value=True)):
+        state = await receive_template(update, ctx)
+    assert state == _wz()["ADVANCED_OPTIONS"], state
+    assert ctx.user_data.get("message_template") == rich_tmpl
+    assert _markup_has_callback(cap.markups, "advopt:next")
 
 
 async def _scenario_wizard_template_typo(db) -> None:
@@ -11094,6 +11139,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_deep(db)
         await _scenario_wizard_manual_template_confirm(db)
         await _scenario_wizard_end_stream_stats(db)
+        await _scenario_wizard_rich_template(db)
         await _scenario_wizard_template_typo(db)
         await _scenario_wizard_dest_test_skip_early(db)
         await _scenario_wizard_dest_early_only(db)

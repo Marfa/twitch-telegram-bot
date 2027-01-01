@@ -1683,6 +1683,7 @@ async def _prompt_edit_template(
             sub_id=sub_num,
             placeholders_link=placeholders_link,
         ) + stats_hint
+        text = f"{text}\n\n{t('rich_template_hint', lang)}"
     else:
         from twitch import normalize_template_html
 
@@ -1695,13 +1696,17 @@ async def _prompt_edit_template(
             tmpl = with_end_stream_stats(
                 tmpl, lang, getattr(sub, "stream_platform", None)
             )
-        uses_html = template_uses_html(tmpl)
+        from rich_template import template_uses_rich_markdown
+
+        uses_rich = template_uses_rich_markdown(tmpl)
+        uses_html = template_uses_html(tmpl) and not uses_rich
         preview = render_template(
             tmpl,
             sub.twitch_username,
             "Just Chatting",
             t("preview_stream", lang),
             escape_html=uses_html,
+            escape_rich=uses_rich,
         )
         # Both blocks are outside <code> so <tg-emoji> can render (Telegram
         # ignores custom emoji inside code; escaped tags look "broken").
@@ -1717,6 +1722,7 @@ async def _prompt_edit_template(
             current=current_s,
             preview=preview_s,
         ) + stats_hint
+        text = f"{text}\n\n{t('rich_template_hint', lang)}"
     show_stats = bool(getattr(sub, "notify_on_end", False))
     kb = (
         reply_markup
@@ -2482,6 +2488,13 @@ async def receive_edit_template(update: Update, context: ContextTypes.DEFAULT_TY
         await update.effective_message.reply_text(t("template_empty", lang))
         return EDIT_TEMPLATE
     template = message_text_for_template(update.effective_message)
+    from rich_template import reject_unentitled_rich_template
+
+    blocked = await reject_unentitled_rich_template(
+        update, context, template, lang, EDIT_TEMPLATE
+    )
+    if blocked is not None:
+        return blocked
 
     if context.user_data.get("editing_top_donations_template"):
         db: Database = context.application.bot_data["db"]
