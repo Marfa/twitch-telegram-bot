@@ -6673,7 +6673,7 @@ async def _scenario_wizard_repeats_overlap(db) -> None:
         for c in update.effective_message.reply_text.call_args_list
     ]
     assert any(
-        "Запрет перекрытия" in t or "Overlap" in t for t in overlap_texts
+        "Защита от дублей" in t or "Overlap" in t for t in overlap_texts
     ), overlap_texts
     opt_cbs = [
         b.callback_data or ""
@@ -6720,7 +6720,7 @@ async def _scenario_wizard_repeats_overlap(db) -> None:
         for c in update.effective_message.reply_text.call_args_list
     ]
     prompt = t("repeats_minutes_prompt", "ru")
-    assert any(prompt == txt or "Повторы" in txt for txt in repeats_texts), repeats_texts
+    assert any(prompt == txt or "Повтор каждые N мин" in txt for txt in repeats_texts), repeats_texts
     assert any("онлайн" in txt for txt in repeats_texts), repeats_texts
     cap.assert_turn("wizard_repeats_minutes_prompt")
 
@@ -7398,7 +7398,7 @@ async def _scenario_wizard_image_ask(db) -> None:
 
 
 async def _scenario_upcoming_schedule_block_repeats(db) -> None:
-    """§2 / §4 upcoming — «Запретить повторы» in Extras + edit under remind."""
+    """§2 / §4 upcoming — «Один раз в день» in Extras + edit under remind."""
     from handlers.subscriptions import edit_menu, on_edit_bool_menu, on_edit_pick
     from handlers.wizard import (
         _go_advanced_options_prompt,
@@ -7523,6 +7523,194 @@ async def _scenario_upcoming_schedule_block_repeats(db) -> None:
     assert sub is not None
     assert sub.schedule_reminder_block_repeats is True
     cap.assert_turn("subscriptions_edit_schedule_block_repeats")
+
+
+async def _scenario_extras_edit_option_labels(db) -> None:
+    """§2 / §4 — renamed Extras and editor option labels (RU)."""
+    from handlers.subscriptions import edit_menu, on_edit_pick, start_edit_overlap
+    from handlers.wizard import (
+        _go_advanced_options_prompt,
+        _go_after_image_step,
+        receive_advanced_options_section,
+        _wz,
+    )
+
+    new_live = (
+        "Без упоминаний",
+        "Только игры",
+        "Игнор рестарта",
+        "Повтор каждые N мин",
+        "Защита от дублей",
+        "Удалять прошлые",
+    )
+    old_labels = (
+        "Очистка названия",
+        "Категории",
+        "Заглушка при рестарте",
+        "Повторы",
+        "Запрет перекрытия",
+        "Запретить перекрытия",
+        "Запретить повторы",
+        "Удалять предыдущие",
+    )
+
+    def _assert_labels(labels: list[str], *, need: tuple[str, ...], where: str) -> None:
+        joined = " | ".join(labels)
+        for text in need:
+            assert any(text in lab for lab in labels), f"{where}: missing {text!r} in {joined}"
+        for text in old_labels:
+            assert not any(text in lab for lab in labels), (
+                f"{where}: stale {text!r} in {joined}"
+            )
+
+    db.upsert_user(_FREE_UID)
+    db.set_user_locale(_FREE_UID, "ru")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await bot.send_message(_FREE_UID, "·", reply_markup=wizard_menu("ru"))
+    update = _msg_update(_FREE_UID, "x", cap)
+    ctx = _ctx(application)
+    ctx.user_data.update(
+        {
+            "message_template": "hi https://twitch.tv/x",
+            "alert_type": "live",
+            "twitch_username": "streamer",
+        }
+    )
+    with patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
+    ), patch("beta.is_enabled", return_value=True):
+        state = await _go_advanced_options_prompt(update, ctx, "ru")
+        assert state == _wz()["ADVANCED_OPTIONS"]
+        update, _query = _cb_update(_FREE_UID, "advopt:section:advanced", cap)
+        state = await receive_advanced_options_section(update, ctx)
+    assert state == _wz()["ADVANCED_OPTIONS"]
+    _assert_labels(_inline_labels(cap), need=new_live, where="extras live")
+    cap.assert_turn("wizard_extras_renamed_labels")
+
+    ctx.user_data["adv_want_overlap"] = True
+    ctx.user_data["advanced_options_done"] = True
+    update = _msg_update(_FREE_UID, "x", cap)
+    with patch(
+        "handlers.wizard._go_category_filter_prompt",
+        new=AsyncMock(return_value=_wz()["CATEGORY_FILTER"]),
+    ), patch("beta.is_enabled", return_value=True):
+        state = await _go_after_image_step(update, ctx, "ru")
+    assert state == _wz()["OVERLAP_OPTIONS"]
+    # reply_text puts the prompt in args[0]; _BotCapture looks at args[1].
+    overlap_texts = [
+        str(c.args[1]) if len(c.args) > 1 else str(c.kwargs.get("text") or "")
+        for c in bot.send_message.call_args_list
+    ] + [
+        str(c.args[0]) if c.args else str(c.kwargs.get("text") or "")
+        for c in update.effective_message.reply_text.call_args_list
+    ]
+    assert any("Защита от дублей" in txt for txt in overlap_texts), overlap_texts
+    _assert_labels(
+        _inline_labels(cap),
+        need=("Ждать, пока не удалят", "Пока сообщение последнее"),
+        where="overlap screen",
+    )
+    cap.note_pulse()
+    cap.assert_turn("wizard_overlap_renamed_labels")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await bot.send_message(_FREE_UID, "·", reply_markup=wizard_menu("ru"))
+    update = _msg_update(_FREE_UID, "x", cap)
+    ctx = _ctx(application)
+    ctx.user_data.update(
+        {
+            "message_template": "soon",
+            "alert_type": "upcoming",
+            "twitch_username": "streamer",
+        }
+    )
+    with patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
+    ), patch("beta.is_enabled", return_value=True):
+        state = await _go_advanced_options_prompt(update, ctx, "ru")
+    assert state == _wz()["ADVANCED_OPTIONS"]
+    _assert_labels(
+        _inline_labels(cap),
+        need=("Один раз в день", "Без упоминаний"),
+        where="extras upcoming",
+    )
+    cap.assert_turn("wizard_upcoming_renamed_labels")
+
+    live_id = db.add_subscription(
+        owner_id=_FREE_UID,
+        twitch_username="label_live",
+        twitch_user_id="201",
+        message_template="hi",
+        dest_type="channel",
+        chat_id=-1001,
+        thread_id=None,
+        notify_on_live=True,
+    )
+    upcoming_id = db.add_subscription(
+        owner_id=_FREE_UID,
+        twitch_username="label_upcoming",
+        twitch_user_id="202",
+        message_template="soon {minutes}",
+        dest_type="dm",
+        chat_id=_FREE_UID,
+        thread_id=None,
+        notify_on_live=False,
+        schedule_reminder_minutes=60,
+        schedule_reminder_configured=True,
+    )
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("edit", "ru"), cap)
+    ctx = _ctx(application)
+    await edit_menu(update, ctx)
+    update, _query = _cb_update(_FREE_UID, f"edit:{live_id}", cap)
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ), patch("beta.is_enabled", return_value=True):
+        await on_edit_pick(update, ctx)
+    _assert_labels(_inline_labels(cap), need=new_live, where="edit live")
+    cap.assert_turn("subscriptions_edit_renamed_labels")
+
+    update, _query = _cb_update(_FREE_UID, f"edit_f:{live_id}:overlap", cap)
+    with patch(
+        "handlers.subscriptions.prem.has_feature", new=AsyncMock(return_value=True)
+    ), patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ), patch("beta.is_enabled", return_value=True):
+        await start_edit_overlap(update, ctx)
+    overlap_edit = "\n".join(cap.texts)
+    assert "Защита от дублей" in overlap_edit, overlap_edit
+    _assert_labels(
+        _inline_labels(cap),
+        need=("Ждать, пока не удалят", "Пока сообщение последнее"),
+        where="edit overlap",
+    )
+    # Inline-only overlap screen; edit menu reply keyboard already applied.
+    cap.note_pulse()
+    cap.assert_turn("subscriptions_edit_overlap_renamed_labels")
+
+    update = _msg_update(_FREE_UID, btn("edit", "ru"), cap)
+    await edit_menu(update, ctx)
+    update, _query = _cb_update(_FREE_UID, f"edit:{upcoming_id}", cap)
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ), patch("beta.is_enabled", return_value=True):
+        await on_edit_pick(update, ctx)
+    _assert_labels(
+        _inline_labels(cap),
+        need=("Один раз в день",),
+        where="edit upcoming",
+    )
+    cap.assert_turn("subscriptions_edit_upcoming_renamed_labels")
 
 
 async def _scenario_subscriptions_edit_checkboxes(db) -> None:
@@ -11248,6 +11436,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_subscriptions_edit_type_copy(db)
         await _scenario_subscriptions_edit_test_alert(db)
         await _scenario_upcoming_schedule_block_repeats(db)
+        await _scenario_extras_edit_option_labels(db)
         await _scenario_subscriptions_edit_checkboxes(db)
         await _scenario_alert_settings_no_chat_button(db)
         await _scenario_subscriptions_delete(db)

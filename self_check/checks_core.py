@@ -5670,7 +5670,7 @@ def check_core() -> None:
         assert "Extra" in found or loc != "it"
         assert "Extras" in found or loc != "es"
         assert (
-            "очистка названия" in found.lower()
+            "без упоминаний" in found.lower()
             or "clean title" in found.lower()
             or "очищення назви" in found.lower()
             or "titolo pulito" in found.lower()
@@ -5692,7 +5692,7 @@ def check_core() -> None:
         if loc == "es":
             assert "x está en directo con Just Chatting. Transmisión de prueba" in found
         assert tr("advanced_options_strip", loc)
-        assert "Очистка" in tr("advanced_options_strip", "ru")
+        assert "Без упоминаний" in tr("advanced_options_strip", "ru")
         assert "Clean title" in tr("advanced_options_strip", "en")
         edit_tpl = tr(
             "edit_template_prompt",
