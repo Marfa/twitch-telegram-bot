@@ -2456,62 +2456,6 @@ async def _scenario_wizard_end_stream_stats(db) -> None:
     cap.assert_turn("wizard_end_stream_stats_template")
 
 
-async def _scenario_wizard_rich_template(db) -> None:
-    """§2.4 template: Rich Markdown hint; free reject; Premium save."""
-    from handlers.wizard import _wz, receive_template
-
-    twitch = MagicMock()
-    twitch.parse_username.return_value = "streamer"
-    twitch.get_user.return_value = {"id": "100", "login": "streamer", "display_name": "S"}
-    twitch.is_twitch_url.return_value = False
-
-    uid = _FREE_UID + 91
-    db.upsert_user(uid)
-    db.set_user_locale(uid, "ru")
-    application, bot = _app(db, twitch=twitch)
-    cap = _BotCapture()
-    cap.wrap(bot)
-    ctx = _ctx(application)
-    await _wizard_to_template_step(cap, application, ctx, user_id=uid)
-    hint = t("rich_template_hint", "ru")
-    assert any(hint in text for text in cap.texts), cap.texts
-    assert "manual_tpl:toggle" in _inline_callbacks(cap), _inline_callbacks(cap)
-    cap.assert_turn("wizard_rich_template_prompt")
-
-    rich_tmpl = "**{username}** в эфире {url}"
-    update = _msg_update(uid, rich_tmpl, cap)
-    update.effective_message.entities = None
-    cap.wrap(bot)
-    with patch("premium.has_feature", new=AsyncMock(return_value=False)):
-        state = await receive_template(update, ctx)
-    assert state == _wz()["TEMPLATE"], state
-    assert "message_template" not in ctx.user_data
-    assert any(t("rich_template_premium_only", "ru") in text for text in cap.texts), cap.texts
-    assert "wizard_nav:back" in _inline_callbacks(cap), _inline_callbacks(cap)
-    assert "wizard_nav:cancel" in _inline_callbacks(cap)
-    cap.assert_turn("wizard_rich_template_premium_only")
-
-    update = _msg_update(uid, rich_tmpl, cap)
-    update.effective_message.entities = None
-    cap.wrap(bot)
-    with patch("premium.has_feature", new=AsyncMock(return_value=True)):
-        state = await receive_template(update, ctx)
-    from telegram.ext import ConversationHandler
-
-    # Post-template step is now the create-wizard draft editor screen.
-    assert state == ConversationHandler.END, state
-    assert ctx.user_data.get("message_template") == rich_tmpl
-    drafts = [
-        s
-        for s in db.get_subscriptions_by_owner(uid)
-        if getattr(s, "wizard_draft", False)
-    ]
-    assert drafts, "expected a wizard draft subscription"
-    draft = max(drafts, key=lambda s: int(s.id))
-    assert draft.message_template == rich_tmpl
-    assert _markup_has_callback(cap.markups, f"wzfinish:{draft.id}")
-
-
 async def _scenario_wizard_template_typo(db) -> None:
     """§2 wizard — template typo prompt; Yes auto-fixes, No keeps original."""
     from handlers.wizard import (
@@ -6445,6 +6389,8 @@ async def _scenario_wizard_extras_checkboxes(db) -> None:
         _prompt_repeat_step,
         receive_advanced_options_next,
         receive_delete_old,
+        receive_wizard_delete_age_minutes,
+        receive_wizard_pin_unpin_minutes,
         _wz,
     )
     from telegram.ext import ConversationHandler
@@ -6476,6 +6422,14 @@ async def _scenario_wizard_extras_checkboxes(db) -> None:
     ):
         state = await _prompt_delete_old(update, ctx, "ru")
 
+    # Delete enabled → minutes prompt first, sub is created after the answer.
+    assert state == _wz()["DELETE_AGE_MINUTES"]
+    assert not any(
+        s.twitch_username == "streamer"
+        for s in db.get_subscriptions_by_owner(_FREE_UID)
+    )
+    update = _msg_update(_FREE_UID, "60", cap)
+    state = await receive_wizard_delete_age_minutes(update, ctx)
     assert state == ConversationHandler.END
     created = [
         s
@@ -6484,6 +6438,7 @@ async def _scenario_wizard_extras_checkboxes(db) -> None:
     ]
     assert created and created[-1].delete_previous is True
     assert created[-1].notify_delete_fail is True
+    assert created[-1].delete_previous_after_minutes == 60
     inline_cbs = [
         b.callback_data or ""
         for m in cap.markups
@@ -6519,6 +6474,9 @@ async def _scenario_wizard_extras_checkboxes(db) -> None:
         "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
     ):
         state = await receive_delete_old(update, ctx)
+    assert state == _wz()["DELETE_AGE_MINUTES"]
+    update = _msg_update(_FREE_UID, "0", cap)
+    state = await receive_wizard_delete_age_minutes(update, ctx)
     assert state == ConversationHandler.END
     legacy = [
         s
@@ -6526,6 +6484,7 @@ async def _scenario_wizard_extras_checkboxes(db) -> None:
         if s.twitch_username == "legacy"
     ]
     assert legacy and legacy[-1].notify_delete_fail is True
+    assert legacy[-1].delete_previous_after_minutes == 0
     assert not any(
         (b.callback_data or "").startswith("delete_fail:")
         for m in cap.markups
@@ -6534,6 +6493,40 @@ async def _scenario_wizard_extras_checkboxes(db) -> None:
         for b in row
     )
     cap.assert_turn("wizard_delete_old_yes_no_fail_step")
+
+    # Pin enabled → pin-unpin minutes prompt; "-1" = unpin at stream end.
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await bot.send_message(_FREE_UID, "·", reply_markup=wizard_menu("ru"))
+    update = _msg_update(_FREE_UID, "-1", cap)
+    ctx = _ctx(application)
+    ctx.user_data.update(
+        {
+            "pin_message": True,
+            "twitch_username": "pinned",
+            "twitch_user_id": "102",
+            "alert_type": "live",
+            "dest_type": "channel",
+            "pending_chat_id": -1003,
+            "pending_thread_id": None,
+            "message_template": "hi",
+        }
+    )
+    with patch(
+        "handlers.wizard.prem.advanced_mode_on", new=AsyncMock(return_value=True)
+    ), patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
+    ):
+        state = await receive_wizard_pin_unpin_minutes(update, ctx)
+    assert state == ConversationHandler.END
+    pinned = [
+        s
+        for s in db.get_subscriptions_by_owner(_FREE_UID)
+        if s.twitch_username == "pinned"
+    ]
+    assert pinned and pinned[-1].pin_message is True
+    assert pinned[-1].pin_unpin_after_minutes == -1
 
     application, bot = _app(db)
     cap = _BotCapture()
@@ -7921,7 +7914,7 @@ async def _scenario_subscriptions_edit_checkboxes(db) -> None:
     ):
         await on_edit_pick(update, ctx)
 
-    for field in ("strip", "preview", "delete_old", "pin_message"):
+    for field in ("strip", "preview"):
         update, _query = _cb_update(_FREE_UID, f"edit_f:{sub_id}:{field}", cap)
         with patch(
             "handlers.subscriptions.prem.advanced_mode_on",
@@ -7941,6 +7934,30 @@ async def _scenario_subscriptions_edit_checkboxes(db) -> None:
         assert any(cb.startswith(f"edit_f:{sub_id}:") for cb in edit_cbs)
         assert not any(cb.startswith(f"edit_set:{sub_id}:") for cb in edit_cbs)
 
+    # delete_old / pin_message ask for minutes on enable (conv states in bot.py).
+    from bot import (
+        EDIT_DELETE_AGE,
+        EDIT_PIN_UNPIN,
+        receive_edit_delete_age,
+        receive_edit_pin_unpin,
+        start_edit_delete_age,
+        start_edit_pin_unpin,
+    )
+
+    for starter, receiver, want_state, minutes in (
+        (start_edit_delete_age, receive_edit_delete_age, EDIT_DELETE_AGE, "60"),
+        (start_edit_pin_unpin, receive_edit_pin_unpin, EDIT_PIN_UNPIN, "0"),
+    ):
+        field = "delete_old" if starter is start_edit_delete_age else "pin_message"
+        update, _query = _cb_update(_FREE_UID, f"edit_f:{sub_id}:{field}", cap)
+        with patch(
+            "premium.has_feature", new=AsyncMock(return_value=True)
+        ):
+            state = await starter(update, ctx)
+        assert state == want_state
+        update = _msg_update(_FREE_UID, minutes, cap)
+        await receiver(update, ctx)
+
     sub = db.get_subscription(sub_id, _FREE_UID)
     assert sub is not None
     assert sub.strip_name_mentions is True
@@ -7948,7 +7965,9 @@ async def _scenario_subscriptions_edit_checkboxes(db) -> None:
     assert sub.disable_link_preview is False
     assert sub.delete_previous is True
     assert sub.notify_delete_fail is True
+    assert sub.delete_previous_after_minutes == 60
     assert sub.pin_message is True
+    assert sub.pin_unpin_after_minutes == 0
     edit_labels = {
         (b.callback_data or ""): b.text
         for m in cap.markups
@@ -11769,7 +11788,6 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_deep(db)
         await _scenario_wizard_manual_template_confirm(db)
         await _scenario_wizard_end_stream_stats(db)
-        await _scenario_wizard_rich_template(db)
         await _scenario_wizard_template_typo(db)
         await _scenario_wizard_dest_test_skip_early(db)
         await _scenario_wizard_dest_early_only(db)

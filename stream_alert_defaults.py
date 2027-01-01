@@ -23,6 +23,8 @@ STREAM_ALERT_DEFAULT_KEYS: tuple[str, ...] = (
     "notify_delete_fail",
     "delete_other_alerts",
     "pin_message",
+    "delete_previous_after_minutes",
+    "pin_unpin_after_minutes",
     "custom_buttons",
     "button_style",
     "attach_chat_button",
@@ -111,8 +113,11 @@ _INT_KEYS = frozenset(
         "delay_minutes",
         "suppress_repeat_minutes",
         "schedule_reminder_minutes",
+        "delete_previous_after_minutes",
     }
 )
+# Int keys that allow -1 as a sentinel (e.g. "unpin at stream end").
+_MINUS_ONE_INT_KEYS = frozenset({"pin_unpin_after_minutes"})
 
 
 def empty_stream_alert_defaults() -> dict[str, Any]:
@@ -133,6 +138,8 @@ def empty_stream_alert_defaults() -> dict[str, Any]:
         "notify_delete_fail": False,
         "delete_other_alerts": False,
         "pin_message": False,
+        "delete_previous_after_minutes": 2820,
+        "pin_unpin_after_minutes": -1,
         "custom_buttons": "[]",
         "button_style": "",
         "attach_chat_button": False,
@@ -163,6 +170,11 @@ def normalize_stream_alert_defaults(raw: dict[str, Any] | None) -> dict[str, Any
                 base[key] = max(0, int(value))
             except (TypeError, ValueError):
                 base[key] = 0
+        elif key in _MINUS_ONE_INT_KEYS:
+            try:
+                base[key] = max(-1, int(value))
+            except (TypeError, ValueError):
+                base[key] = -1
         elif key == "image_file_id":
             text = str(value).strip() if value else ""
             base[key] = text or None
@@ -346,6 +358,16 @@ def draft_as_subscription(draft: dict[str, Any], *, owner_id: int = 0) -> Any:
         image_position=str(fields.get("image_position") or ""),
         delete_other_alerts=bool(fields.get("delete_other_alerts")),
         pin_message=bool(fields.get("pin_message")),
+        delete_previous_after_minutes=int(
+            fields.get("delete_previous_after_minutes")
+            if fields.get("delete_previous_after_minutes") is not None
+            else 2820
+        ),
+        pin_unpin_after_minutes=int(
+            fields.get("pin_unpin_after_minutes")
+            if fields.get("pin_unpin_after_minutes") is not None
+            else -1
+        ),
         top_donations=bool(fields.get("top_donations")),
         top_donations_template=str(fields.get("top_donations_template") or ""),
         notify_on_schedule_cancel=bool(fields.get("notify_on_schedule_cancel")),

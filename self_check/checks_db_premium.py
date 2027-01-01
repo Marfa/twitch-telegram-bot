@@ -2603,22 +2603,59 @@ def check_db_premium() -> None:
             enabled=True,
             delete_previous=True,
         )
-        assert mdb.get_subs_due_previous_message_purge(
-            datetime.now(timezone.utc)
-        ) == []
+        # No tracked message yet → not a purge candidate.
+        assert mdb.get_subs_previous_message_purge_candidates() == []
         mdb.set_last_message_id(sid, 42)
-        # Fresh timestamp — not due yet when cutoff is "now - 47h" equivalent
-        fresh_due = mdb.get_subs_due_previous_message_purge(
-            datetime.now(timezone.utc) - timedelta(hours=47)
+        cands = mdb.get_subs_previous_message_purge_candidates()
+        assert len(cands) == 1 and cands[0].id == sid
+        assert cands[0].last_message_id == 42
+        # Default window matches the legacy ~47h purge.
+        assert cands[0].delete_previous_after_minutes == 2820
+        # Per-sub windows are writable.
+        assert mdb.update_subscription(
+            sid, 88001, delete_previous_after_minutes=30
         )
-        assert fresh_due == []
-        # Force due by treating "now" as the age cutoff
-        due = mdb.get_subs_due_previous_message_purge(datetime.now(timezone.utc))
-        assert len(due) == 1 and due[0].id == sid and due[0].last_message_id == 42
+        cands = mdb.get_subs_previous_message_purge_candidates()
+        assert cands[0].delete_previous_after_minutes == 30
         mdb.set_last_message_id(sid, None)
-        assert mdb.get_subs_due_previous_message_purge(
-            datetime.now(timezone.utc)
-        ) == []
+        assert mdb.get_subs_previous_message_purge_candidates() == []
+
+    with tempfile.TemporaryDirectory() as pin_tmp:
+        pdb = SqliteDatabase(Path(pin_tmp) / "pin_unpin.db")
+        pdb.upsert_user(88002)
+        psid = pdb.add_subscription(
+            88002,
+            "streamer2",
+            "tid2",
+            "hi",
+            "group",
+            -1002,
+            None,
+            enabled=True,
+            pin_message=True,
+        )
+        assert pdb.get_subs_due_pin_unpin(datetime.now(timezone.utc)) == []
+        pdb.set_pinned_message_id(psid, 777)
+        # New pin clears any pending unpin timestamp.
+        pdb.set_pin_unpin_at(psid, datetime.now(timezone.utc))
+        pdb.set_pinned_message_id(psid, 778)
+        sub = pdb.get_subscription(psid, 88002)
+        assert sub is not None and sub.pin_unpin_at is None
+        pdb.set_pin_unpin_at(psid, datetime.now(timezone.utc))
+        due = pdb.get_subs_due_pin_unpin(datetime.now(timezone.utc))
+        assert len(due) == 1 and due[0].id == psid
+        # Future timestamp is not due yet.
+        pdb.set_pin_unpin_at(
+            psid, datetime.now(timezone.utc) + timedelta(hours=1)
+        )
+        assert pdb.get_subs_due_pin_unpin(datetime.now(timezone.utc)) == []
+        # Minutes value round-trips (-1 = at stream end, 0 = never).
+        assert pdb.update_subscription(psid, 88002, pin_unpin_after_minutes=0)
+        sub = pdb.get_subscription(psid, 88002)
+        assert sub is not None and sub.pin_unpin_after_minutes == 0
+        assert pdb.update_subscription(psid, 88002, pin_unpin_after_minutes=-1)
+        sub = pdb.get_subscription(psid, 88002)
+        assert sub is not None and sub.pin_unpin_after_minutes == -1
 
     # Premium purchase attribution (gate/menu → pay props).
     from types import SimpleNamespace

@@ -959,6 +959,26 @@ class PostgresDatabase:
             cur.execute(
                 """
                 ALTER TABLE subscriptions
+                ADD COLUMN IF NOT EXISTS delete_previous_after_minutes
+                INTEGER NOT NULL DEFAULT 2820
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE subscriptions
+                ADD COLUMN IF NOT EXISTS pin_unpin_after_minutes
+                INTEGER NOT NULL DEFAULT -1
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE subscriptions
+                ADD COLUMN IF NOT EXISTS pin_unpin_at TIMESTAMPTZ
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE subscriptions
                 ADD COLUMN IF NOT EXISTS top_donations
                 BOOLEAN NOT NULL DEFAULT FALSE
                 """
@@ -2780,6 +2800,8 @@ class PostgresDatabase:
         drops_game_id: str = "",
         delete_other_alerts: bool = False,
         pin_message: bool = False,
+        delete_previous_after_minutes: int = 2820,
+        pin_unpin_after_minutes: int = -1,
         top_donations: bool = False,
         top_donations_template: str = "",
         is_demo: bool = False,
@@ -2961,6 +2983,19 @@ owner_id, twitch_username, twitch_user_id,
                 """,
                 (bool(end_edit_live_alert) and bool(notify_on_end), sub_id),
             )
+            cur.execute(
+                """
+                UPDATE subscriptions
+                SET delete_previous_after_minutes = %s,
+                    pin_unpin_after_minutes = %s
+                WHERE id = %s
+                """,
+                (
+                    max(0, int(delete_previous_after_minutes)),
+                    max(-1, int(pin_unpin_after_minutes)),
+                    sub_id,
+                ),
+            )
         self.clear_welcome_demo_due_at(owner_id)
         return sub_id
 
@@ -3057,16 +3092,46 @@ owner_id, twitch_username, twitch_user_id,
             cur.execute(
                 """
                 UPDATE subscriptions
-                SET pinned_message_id = %s
+                SET pinned_message_id = %s,
+                    pin_unpin_at = NULL
                 WHERE id = %s
                 """,
                 (message_id, sub_id),
             )
 
-    def get_subs_due_previous_message_purge(
-        self, older_than: datetime
-    ) -> list[Subscription]:
-        cutoff = older_than.astimezone(timezone.utc)
+    def set_pin_unpin_at(self, sub_id: int, value: datetime | str | None) -> None:
+        if isinstance(value, str):
+            try:
+                value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError:
+                value = None
+        elif value is not None and value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                "UPDATE subscriptions SET pin_unpin_at = %s WHERE id = %s",
+                (value, sub_id),
+            )
+
+    def get_subs_due_pin_unpin(self, now: datetime) -> list[Subscription]:
+        cutoff = now.astimezone(timezone.utc)
+        with self._conn() as conn:
+            cur = self._cursor(conn)
+            cur.execute(
+                """
+                SELECT * FROM subscriptions
+                WHERE pinned_message_id IS NOT NULL
+                  AND pin_unpin_at IS NOT NULL
+                  AND pin_unpin_at <= %s
+                ORDER BY id
+                """,
+                (cutoff,),
+            )
+            rows = cur.fetchall()
+        return [_row_to_sub(r) for r in rows]
+
+    def get_subs_previous_message_purge_candidates(self) -> list[Subscription]:
         with self._conn() as conn:
             cur = self._cursor(conn)
             cur.execute(
@@ -3075,13 +3140,8 @@ owner_id, twitch_username, twitch_user_id,
                 WHERE COALESCE(delete_previous, FALSE)
                   AND last_message_id IS NOT NULL
                   AND dest_type NOT IN ('dm', 'discord', 'webhook', 'max', 'vk')
-                  AND (
-                    last_message_at IS NULL
-                    OR last_message_at <= %s
-                  )
                 ORDER BY id
-                """,
-                (cutoff,),
+                """
             )
             rows = cur.fetchall()
         return [_row_to_sub(r) for r in rows]
@@ -3417,6 +3477,8 @@ owner_id, twitch_username, twitch_user_id,
                     "drops_game_id",
                     "delete_other_alerts",
                     "pin_message",
+                    "delete_previous_after_minutes",
+                    "pin_unpin_after_minutes",
                     "top_donations",
                     "top_donations_template",
                     "is_demo",
@@ -3510,6 +3572,9 @@ owner_id, twitch_username, twitch_user_id,
             "drops_game_id",
             "delete_other_alerts",
             "pin_message",
+            "delete_previous_after_minutes",
+            "pin_unpin_after_minutes",
+            "pin_unpin_at",
             "top_donations",
             "top_donations_template",
             "ignore_keywords",
@@ -3575,6 +3640,10 @@ owner_id, twitch_username, twitch_user_id,
                 "schedule_reminder_minutes",
             ):
                 values.append(max(0, int(value)))
+            elif key == "delete_previous_after_minutes":
+                values.append(max(0, int(value)))
+            elif key == "pin_unpin_after_minutes":
+                values.append(max(-1, int(value)))
             elif key in ("discord_webhook", "webhook_url", "webhook_secret"):
                 from token_crypto import ensure_encrypted
 

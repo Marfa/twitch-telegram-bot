@@ -3002,6 +3002,7 @@ def multistream_keyboard(
     *,
     has_channels: bool = False,
     show_skip: bool = True,
+    show_back: bool = False,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = [
         [InlineKeyboardButton(t("multistream_done", lang), callback_data="ms:done")],
@@ -3017,6 +3018,14 @@ def multistream_keyboard(
     if show_skip:
         rows.append(
             [InlineKeyboardButton(t("multistream_skip", lang), callback_data="ms:skip")]
+        )
+    if show_back:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    btn("wizard_back", lang), callback_data="ms:back"
+                )
+            ]
         )
     return InlineKeyboardMarkup(rows)
 

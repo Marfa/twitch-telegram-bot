@@ -187,12 +187,16 @@ async def on_defedit_callback(
         )
         return ConversationHandler.END
 
+    # delete_old / pin_message ask for minutes on enable — hand off to the
+    # edit starters instead of toggling the draft inline.
+    if field in ("delete_old", "pin_message"):
+        await query.answer()
+        return await _handoff_edit_field(update, context, field)
+
     # Instant toggles on draft
     toggle_map = {
         "strip": ("strip_name_mentions", None),
         "live_remind": ("attach_live_remind_button", None),
-        "pin_message": ("pin_message", None),
-        "delete_old": ("delete_previous", "notify_delete_fail"),
         "preview": ("disable_link_preview", None),
         "top_donations": ("top_donations", None),
         "schedule_cancel": ("notify_on_schedule_cancel", None),
@@ -266,7 +270,13 @@ async def _handoff_edit_field(
     context.user_data["wizard_edit"] = True
 
     from handlers import subscriptions as subs
-    from bot import start_edit_delay, start_edit_image, start_edit_schedule_reminder
+    from bot import (
+        start_edit_delete_age,
+        start_edit_delay,
+        start_edit_image,
+        start_edit_pin_unpin,
+        start_edit_schedule_reminder,
+    )
 
     starters = {
         "template": subs.start_edit_template,
@@ -274,6 +284,8 @@ async def _handoff_edit_field(
         "ignore_keywords": subs.start_edit_ignore_keywords,
         "category_filter": subs.start_edit_category_filter,
         "delay": start_edit_delay,
+        "delete_old": start_edit_delete_age,
+        "pin_message": start_edit_pin_unpin,
         "repeat": subs.start_edit_repeat_mute,
         "repeats": subs.start_edit_repeats,
         "overlap": subs.start_edit_overlap,

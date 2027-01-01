@@ -2787,50 +2787,23 @@ def check_core() -> None:
     assert template_uses_html('<span class="tg-spoiler">{game}</span>')
     assert template_uses_html("&lt;b&gt;{username}&lt;/b&gt;")
     assert not template_uses_html("{username} is live")
-    from rich_template import (
-        escape_rich_markdown,
-        rich_markdown_to_plain,
-        template_uses_rich_markdown,
+    # Basic markdown in templates converts to Telegram HTML.
+    assert template_uses_html("*{username}* live")
+    assert normalize_template_html("*{username}* live") == "<b>{username}</b> live"
+    assert normalize_template_html("**{username}**") == "<b>{username}</b>"
+    assert normalize_template_html("_{name}_") == "<i>{name}</i>"
+    assert normalize_template_html("say `live`") == "say <code>live</code>"
+    assert normalize_template_html("~~{name}~~") == "<s>{name}</s>"
+    assert normalize_template_html("[site](https://twitch.tv/{username})") == (
+        '<a href="https://twitch.tv/{username}">site</a>'
     )
-
-    assert template_uses_rich_markdown("**{username}** is live")
-    assert template_uses_rich_markdown("# {username}\n{game}")
-    assert template_uses_rich_markdown("- {username}\n- {game}")
-    assert not template_uses_rich_markdown("{username} is live")
-    assert not template_uses_rich_markdown("<b>{username}</b> live")
-    assert not template_uses_html("**{username}** {game_igdb}")
-    escaped_title = escape_rich_markdown("A *boss* [raid]")
-    assert "\\*" in escaped_title and "\\[" in escaped_title
-    rich_rendered = render_template(
-        "**{username}** {name}",
-        "shroud",
-        "Just Chatting",
-        "A *boss* [raid]",
-        escape_rich=True,
+    assert normalize_template_html("`*x*` tail") == "<code>*x*</code> tail"
+    assert normalize_template_html("snake_case stays") == "snake_case stays"
+    assert normalize_template_html("2 * 3 * 4") == "2 * 3 * 4"
+    assert normalize_template_html("https://twitch.tv/a_b_c") == (
+        "https://twitch.tv/a_b_c"
     )
-    assert rich_rendered.startswith("**shroud**")
-    assert "\\*" in rich_rendered
-    assert "boss" in rich_markdown_to_plain(rich_rendered)
-    # Attach → Article: Telegram HTML converts to Rich Markdown for
-    # advanced_mode users; plain text and unsupported input stay unchanged.
-    from rich_template import html_to_rich_markdown
-
-    assert html_to_rich_markdown("plain {username}") == ""
-    assert html_to_rich_markdown("<b>{username}</b> live") == "**{username}** live"
-    assert html_to_rich_markdown("<i>go</i> <s>no</s>") == "*go* ~~no~~"
-    assert (
-        html_to_rich_markdown('<a href="https://x.test">link</a>')
-        == "[link](https://x.test)"
-    )
-    assert html_to_rich_markdown("<blockquote>a\nb</blockquote>tail") == (
-        "> a\n> b\ntail"
-    )
-    underlined = html_to_rich_markdown("<u>under</u> <b>{username}</b>")
-    assert underlined == "<u>under</u> **{username}**"
-    assert template_uses_rich_markdown(underlined)
-    assert template_uses_rich_markdown(
-        html_to_rich_markdown("<code>x=1</code> and <b>bold</b>")
-    )
+    assert not template_uses_html("snake_case stays")
     live_link = (
         '<a href="https://www.twitch.tv/mr_kislenlayn">'
         "{username} в эфире с игрой {game}. {name}</a>"

@@ -1509,14 +1509,8 @@ def check_handlers() -> None:
         assert sid77
         raw77 = db.get_subscription(sid77, 77)
         assert raw77 and raw77.delay_minutes == 5
-        db.update_subscription(
-            sid77, 77, message_template="**{username}** live"
-        )
-        raw77 = db.get_subscription(sid77, 77)
         deliv77 = prem.subscription_for_delivery(db, raw77)
         assert deliv77.delay_minutes == 0
-        assert "**" not in (deliv77.message_template or "")
-        assert "{username}" in (deliv77.message_template or "")
         assert deliv77.ignore_keywords == ""
         assert deliv77.category_filter == ""
         assert deliv77.delete_previous is False
@@ -1536,7 +1530,6 @@ def check_handlers() -> None:
         db.set_premium_permanent(77, True)
         keep77 = prem.subscription_for_delivery(db, still77)
         assert keep77.delay_minutes == 5
-        assert "**" in (keep77.message_template or "")
         assert keep77.end_edit_live_alert is True
         assert keep77.pin_message is True
         assert keep77.image_file_id == STREAM_VIDEO_PREVIEW_IMAGE_ID

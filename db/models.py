@@ -611,6 +611,12 @@ class Subscription:
     giveaway_watch_prefs: str = ""
     delete_other_alerts: bool = False
     pin_message: bool = False
+    # Minutes until the bot auto-deletes the tracked alert (0 = no timed purge).
+    delete_previous_after_minutes: int = 2820
+    # Minutes after stream end until unpin; -1 = at stream end, 0 = never.
+    pin_unpin_after_minutes: int = -1
+    pin_unpin_at: str | None = None
+    last_message_at: str | None = None
     top_donations: bool = False
     top_donations_template: str = ""
     is_demo: bool = False
@@ -983,6 +989,16 @@ def subscription_from_cart_snapshot(
         giveaway_watch_prefs=str(p.get("giveaway_watch_prefs") or ""),
         delete_other_alerts=bool(p.get("delete_other_alerts")),
         pin_message=bool(p.get("pin_message")),
+        delete_previous_after_minutes=(
+            int(p["delete_previous_after_minutes"])
+            if p.get("delete_previous_after_minutes") is not None
+            else 2820
+        ),
+        pin_unpin_after_minutes=(
+            int(p["pin_unpin_after_minutes"])
+            if p.get("pin_unpin_after_minutes") is not None
+            else -1
+        ),
         top_donations=bool(p.get("top_donations")),
         top_donations_template=str(p.get("top_donations_template") or ""),
         is_demo=bool(p.get("is_demo")),
@@ -1089,6 +1105,14 @@ def _subscription_cart_snapshot(sub: Subscription) -> dict[str, Any]:
         "drops_game_id": sub.drops_game_id or "",
         "delete_other_alerts": bool(sub.delete_other_alerts),
         "pin_message": bool(sub.pin_message),
+        "delete_previous_after_minutes": int(
+            getattr(sub, "delete_previous_after_minutes", 2820) or 0
+        ),
+        "pin_unpin_after_minutes": int(
+            getattr(sub, "pin_unpin_after_minutes", -1)
+            if getattr(sub, "pin_unpin_after_minutes", -1) is not None
+            else -1
+        ),
         "top_donations": bool(getattr(sub, "top_donations", False)),
         "top_donations_template": str(getattr(sub, "top_donations_template", "") or ""),
         "is_demo": bool(sub.is_demo),
@@ -1987,6 +2011,38 @@ def _row_to_sub(row: Any) -> Subscription:
         pinned_message_id=(
             int(row["pinned_message_id"])
             if "pinned_message_id" in keys and row["pinned_message_id"] is not None
+            else None
+        ),
+        delete_previous_after_minutes=(
+            int(row["delete_previous_after_minutes"])
+            if "delete_previous_after_minutes" in keys
+            and row["delete_previous_after_minutes"] is not None
+            else 2820
+        ),
+        pin_unpin_after_minutes=(
+            int(row["pin_unpin_after_minutes"])
+            if "pin_unpin_after_minutes" in keys
+            and row["pin_unpin_after_minutes"] is not None
+            else -1
+        ),
+        pin_unpin_at=(
+            (
+                row["pin_unpin_at"].isoformat()
+                if row["pin_unpin_at"] is not None
+                and not isinstance(row["pin_unpin_at"], str)
+                else row["pin_unpin_at"]
+            )
+            if "pin_unpin_at" in keys
+            else None
+        ),
+        last_message_at=(
+            (
+                row["last_message_at"].isoformat()
+                if row["last_message_at"] is not None
+                and not isinstance(row["last_message_at"], str)
+                else row["last_message_at"]
+            )
+            if "last_message_at" in keys
             else None
         ),
         last_schedule_reminder_segment_id=(

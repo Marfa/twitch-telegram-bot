@@ -3168,12 +3168,9 @@ def _with_top_donations_suffix(
     # the alert will be sent with (same detection as delivery.py).
     escape = None
     message_template = str(getattr(sub, "message_template", "") or "")
-    from rich_template import escape_rich_markdown, template_uses_rich_markdown
     from twitch import template_uses_html
 
-    if template_uses_rich_markdown(message_template):
-        escape = escape_rich_markdown
-    elif template_uses_html(message_template):
+    if template_uses_html(message_template):
         import html as _html
 
         escape = _html.escape

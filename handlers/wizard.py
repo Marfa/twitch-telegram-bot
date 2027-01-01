@@ -182,6 +182,8 @@ def _wz() -> dict[str, int]:
         WATCH_TAGS,
         WATCH_VIEWERS,
         ADVANCED_OPTIONS,
+        DELETE_AGE_MINUTES,
+        PIN_UNPIN_MINUTES,
     )
 
     return {
@@ -237,6 +239,8 @@ def _wz() -> dict[str, int]:
         "WATCH_DELIVERY": WATCH_DELIVERY,
         "WATCH_TAGS": WATCH_TAGS,
         "WATCH_VIEWERS": WATCH_VIEWERS,
+        "DELETE_AGE_MINUTES": DELETE_AGE_MINUTES,
+        "PIN_UNPIN_MINUTES": PIN_UNPIN_MINUTES,
     }
 
 
@@ -376,7 +380,6 @@ def _render_sub_template(
                 locale = DEFAULT_LOCALE
     template = sub.message_template or ""
     from handlers.manual_alerts import active_manual_template
-    from rich_template import template_uses_rich_markdown
 
     manual = active_manual_template(
         sub, str((stream or {}).get("id") or "")
@@ -449,7 +452,6 @@ def _render_sub_template(
         else:
             # No RGG/РГГ in title — send as if {rgg_*} were not in the template.
             template = rgg.strip_rgg_placeholders(template)
-    uses_rich = template_uses_rich_markdown(template)
     return render_template(
         template,
         username,
@@ -459,8 +461,7 @@ def _render_sub_template(
         extra=merged,
         strip_name_mentions=bool(sub.strip_name_mentions),
         twitch=twitch,
-        escape_html=template_uses_html(template) and not uses_rich,
-        escape_rich=uses_rich,
+        escape_html=template_uses_html(template),
         lang=locale or DEFAULT_LOCALE,
     )
 
@@ -1097,7 +1098,9 @@ async def _go_multistream_step(
         )
     channels = context.user_data["multistream_list"]
     text = _multistream_prompt_text(context, lang)
-    markup = multistream_keyboard(lang, has_channels=bool(channels), show_skip=True)
+    markup = multistream_keyboard(
+        lang, has_channels=bool(channels), show_skip=True, show_back=True
+    )
     chat_id = reply_chat_id(update)
     if update.callback_query:
         await context.bot.send_message(
@@ -1120,6 +1123,11 @@ async def receive_wizard_multistream_callback(
     await query.answer()
     lang = _user_lang(context, query.from_user.id)
     action = (query.data or "").split(":")[-1]
+    if action == "back":
+        await query.answer()
+        if context.user_data.get("adv_want_buttons"):
+            return await _go_custom_buttons_step(update, context, lang)
+        return await _wizard_back_before_dest(update, context, lang)
     if action == "skip":
         context.user_data["multistream_channels"] = "[]"
         context.user_data["multistream_list"] = []
@@ -1200,7 +1208,7 @@ async def receive_wizard_multistream_text(
     await update.effective_message.reply_text(
         _multistream_prompt_text(context, lang),
         reply_markup=multistream_keyboard(
-            lang, has_channels=bool(existing), show_skip=True
+            lang, has_channels=bool(existing), show_skip=True, show_back=True
         ),
         parse_mode=ParseMode.HTML,
     )
@@ -1592,7 +1600,6 @@ async def _go_template_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE
         )
     if _end_stream_stats_available(context):
         text = f"{text}\n\n{t('end_stream_stats_hint', lang)}"
-    text = f"{text}\n\n{t('rich_template_hint', lang)}"
     await _send_prompt_with_wizard_inline(
         context.bot,
         chat_id,
@@ -2701,7 +2708,6 @@ async def _go_collab_template_prompt(
         lang,
         placeholders_link=placeholders_link_html(lang),
     )
-    text = f"{text}\n\n{t('rich_template_hint', lang)}"
     markup = _wizard(lang, back=True)
     if update.callback_query:
         await context.bot.send_message(
@@ -2739,13 +2745,6 @@ async def receive_collab_template(
         )
         return _wz()["COLLAB_TEMPLATE"]
     collab_tmpl = message_text_for_template(update.effective_message)
-    from rich_template import reject_unentitled_rich_template
-
-    blocked = await reject_unentitled_rich_template(
-        update, context, collab_tmpl, lang, _wz()["COLLAB_TEMPLATE"]
-    )
-    if blocked is not None:
-        return blocked
     context.user_data["collab_message_template"] = collab_tmpl
     context.user_data["notify_on_collab"] = True
     context.user_data["adv_want_collab"] = True
@@ -3008,7 +3007,7 @@ def _image_step_keyboard(context, lang: str, *, has_image: bool, fid) -> object:
     allow_preview, allow_cover = (
         _external_image_caps(context) if own_only else (False, False)
     )
-    return image_edit_keyboard(
+    markup = image_edit_keyboard(
         lang,
         has_image=has_image,
         game_cover_on=is_game_cover_image(fid) if (not own_only or allow_cover) else False,
@@ -3025,6 +3024,16 @@ def _image_step_keyboard(context, lang: str, *, has_image: bool, fid) -> object:
         own_only=own_only,
         allow_stream_preview=allow_preview,
         allow_game_cover=allow_cover,
+    )
+    return InlineKeyboardMarkup(
+        list(markup.inline_keyboard)
+        + [
+            [
+                InlineKeyboardButton(
+                    t("btn_wizard_back", lang), callback_data="image_ask:back"
+                )
+            ]
+        ]
     )
 
 
@@ -3233,6 +3242,8 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
             "pin_message",
             "notify_delete_fail",
             "delete_other_alerts",
+            "delete_previous_after_minutes",
+            "pin_unpin_after_minutes",
             "edit_sub_id",
         ):
             context.user_data.pop(key, None)
@@ -3396,6 +3407,14 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
                 return await _go_advanced_options_prompt(update, context, lang)
             return await _go_ignore_keywords_prompt(update, context, lang)
         return await _go_link_preview_prompt(update, context, lang)
+    if state == _wz()["DELETE_AGE_MINUTES"]:
+        return await _prompt_delete_old(update, context, lang)
+    if state == _wz()["PIN_UNPIN_MINUTES"]:
+        if context.user_data.get(
+            "delete_previous"
+        ) and "delete_previous_after_minutes" not in context.user_data:
+            return await _go_delete_age_minutes_prompt(update, context, lang)
+        return await _prompt_delete_old(update, context, lang)
     if state == _wz()["DELAY_MINUTES"]:
         return await _go_delay_prompt(update, context, lang)
     if state == _wz()["REPEAT_ALLOW"]:
@@ -3431,6 +3450,10 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     if state == _wz()["SCHEDULE_CANCEL_TEMPLATE"]:
         return await _go_schedule_reminder_minutes(update, context, lang)
     if state == _wz()["CUSTOM_BUTTONS"]:
+        return await _wizard_back_before_dest(update, context, lang)
+    if state == _wz()["MULTISTREAM"]:
+        if context.user_data.get("adv_want_buttons"):
+            return await _go_custom_buttons_step(update, context, lang)
         return await _wizard_back_before_dest(update, context, lang)
     if state == _wz()["DEST_TYPE"]:
         if context.user_data.get("wizard_draft_finish"):
@@ -3780,9 +3803,11 @@ def subscription_setup_states() -> frozenset[int]:
         EDIT_CATEGORY_FILTER,
         EDIT_CUSTOM_BUTTONS,
         EDIT_DELAY,
+        EDIT_DELETE_AGE,
         EDIT_IGNORE_KEYWORDS,
         EDIT_MULTISTREAM,
         EDIT_OVERLAP,
+        EDIT_PIN_UNPIN,
         EDIT_REPEAT,
         EDIT_REPEATS,
         EDIT_COLLAB,
@@ -3813,6 +3838,8 @@ def subscription_setup_states() -> frozenset[int]:
         TOP_DONATIONS_TEMPLATE,
         COLLAB_TEMPLATE,
         COLLAB_NOTIFY_MODE,
+        DELETE_AGE_MINUTES,
+        PIN_UNPIN_MINUTES,
     )
 
     return frozenset(
@@ -3842,9 +3869,11 @@ def subscription_setup_states() -> frozenset[int]:
             EDIT_COLLAB_NOTIFY,
             EDIT_CUSTOM_BUTTONS,
             EDIT_DELAY,
+            EDIT_DELETE_AGE,
             EDIT_IGNORE_KEYWORDS,
             EDIT_MULTISTREAM,
             EDIT_OVERLAP,
+            EDIT_PIN_UNPIN,
             EDIT_REPEAT,
             EDIT_REPEATS,
             EDIT_SCHEDULE_CANCEL,
@@ -3870,6 +3899,8 @@ def subscription_setup_states() -> frozenset[int]:
             MANUAL_TEMPLATE_CONFIRM,
             TEMPLATE_TYPO_CONFIRM,
             TOP_DONATIONS_TEMPLATE,
+            DELETE_AGE_MINUTES,
+            PIN_UNPIN_MINUTES,
         }
     )
 
@@ -4833,26 +4864,6 @@ async def receive_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     # drop that formatting before the template is stored.
     template = strip_code_around_links(template)
 
-    # Attach → Article (and any formatted paste) arrives as Telegram HTML;
-    # advanced_mode users get it stored as Rich Markdown for sendRichMessage.
-    from rich_template import maybe_convert_template_to_rich
-
-    template = await maybe_convert_template_to_rich(
-        context.bot,
-        context.application.bot_data["db"],
-        update.effective_user.id,
-        template,
-        channel=context.user_data.get("twitch_username"),
-    )
-
-    from rich_template import reject_unentitled_rich_template
-
-    blocked = await reject_unentitled_rich_template(
-        update, context, template, lang, _wz()["TEMPLATE"]
-    )
-    if blocked is not None:
-        return blocked
-
     if await _offer_template_typo_fix(update, context, lang, template):
         return _wz()["TEMPLATE_TYPO_CONFIRM"]
 
@@ -5132,6 +5143,14 @@ async def receive_image_ask(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     is_edit = is_edit_flow(context.user_data)
 
+    if action == "back":
+        await query.answer()
+        if is_edit:
+            from handlers.subscriptions import receive_edit_nav_back
+
+            return await receive_edit_nav_back(update, context)
+        return await wizard_back(update, context)
+
     if action == "keep":
         await query.answer()
         await retire_setup_card(context.bot, query, context)
@@ -5346,28 +5365,18 @@ async def receive_image_upload(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 def _template_caption_length(context: ContextTypes.DEFAULT_TYPE) -> int:
-    from rich_template import rich_visible_length, template_uses_rich_markdown
     from twitch import telegram_caption_length, template_uses_html
 
     template = str(context.user_data.get("message_template") or "")
-    if template_uses_rich_markdown(template):
-        return rich_visible_length(template)
     return telegram_caption_length(
         template, html_mode=template_uses_html(template)
     )
 
 
 def _image_position_allows_before(context: ContextTypes.DEFAULT_TYPE) -> bool:
-    from rich_template import TELEGRAM_RICH_TEXT_LIMIT, template_uses_rich_markdown
     from twitch import TELEGRAM_CAPTION_LIMIT
 
-    template = str(context.user_data.get("message_template") or "")
-    limit = (
-        TELEGRAM_RICH_TEXT_LIMIT
-        if template_uses_rich_markdown(template)
-        else TELEGRAM_CAPTION_LIMIT
-    )
-    return _template_caption_length(context) <= limit
+    return _template_caption_length(context) <= TELEGRAM_CAPTION_LIMIT
 
 
 def _image_position_prompt(context: ContextTypes.DEFAULT_TYPE, lang: str) -> str:
@@ -5764,6 +5773,8 @@ _LIVE_ADDON_CLEAR_KEYS = (
     "delete_previous",
     "pin_message",
     "notify_delete_fail",
+    "delete_previous_after_minutes",
+    "pin_unpin_after_minutes",
     "pending_chat_id",
     "pending_thread_id",
     "channel_input_was_url",
@@ -6533,6 +6544,8 @@ async def receive_dest_streamer_topic(
             "delete_previous",
             "notify_delete_fail",
             "pin_message",
+            "delete_previous_after_minutes",
+            "pin_unpin_after_minutes",
             "discord_webhook",
             "webhook_url",
             "webhook_secret",
@@ -7470,8 +7483,13 @@ async def _prompt_delete_old(
         context.user_data["pin_message"] = False
         chat_id = context.user_data.get("pending_chat_id", user_id)
         thread_id = context.user_data.get("pending_thread_id")
-        return await _finish_subscription(
-            update, context, user_id, chat_id, thread_id
+        return await _prompt_minutes_or_finish(
+            update,
+            context,
+            _user_lang(context, user_id),
+            user_id=user_id,
+            chat_id=chat_id,
+            thread_id=thread_id,
         )
     if context.user_data.get("advanced_options_done") and not context.user_data.get(
         "adv_want_delete"
@@ -7481,8 +7499,13 @@ async def _prompt_delete_old(
         context.user_data["delete_other_alerts"] = False
         chat_id = context.user_data.get("pending_chat_id", user_id)
         thread_id = context.user_data.get("pending_thread_id")
-        return await _finish_subscription(
-            update, context, user_id, chat_id, thread_id
+        return await _prompt_minutes_or_finish(
+            update,
+            context,
+            _user_lang(context, user_id),
+            user_id=user_id,
+            chat_id=chat_id,
+            thread_id=thread_id,
         )
     if not await prem.has_feature(
         context.bot, db, user_id, "delete_prev", channel=_wizard_channel(context)
@@ -7527,14 +7550,135 @@ async def _continue_after_delete_old_yes(
         )
         return _wz()["DELETE_OLD"]
     thread_id = context.user_data.get("pending_thread_id")
-    return await _finish_subscription(
-        update, context, update.effective_user.id, chat_id, thread_id
+    return await _prompt_minutes_or_finish(
+        update,
+        context,
+        lang,
+        user_id=update.effective_user.id,
+        chat_id=chat_id,
+        thread_id=thread_id,
     )
 
 def _delete_old_prompt_text(context: ContextTypes.DEFAULT_TYPE, lang: str) -> str:
     if context.user_data.get("alert_type") == "category":
         return t("delete_old_text_category", lang)
     return t("delete_old_text", lang)
+
+
+def _wizard_pin_requested(context: ContextTypes.DEFAULT_TYPE) -> bool:
+    return bool(
+        context.user_data.get("pin_message")
+        or context.user_data.get("adv_want_pin")
+    )
+
+
+async def _prompt_minutes_or_finish(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    lang: str,
+    *,
+    user_id: int,
+    chat_id: int,
+    thread_id,
+) -> int:
+    """Ask delete/pin minutes when those options are on, else finish."""
+    data = context.user_data
+    if data.get("delete_previous") and "delete_previous_after_minutes" not in data:
+        return await _go_delete_age_minutes_prompt(update, context, lang)
+    if _wizard_pin_requested(context) and "pin_unpin_after_minutes" not in data:
+        return await _go_pin_unpin_minutes_prompt(update, context, lang)
+    return await _finish_subscription(
+        update, context, user_id, chat_id, thread_id
+    )
+
+
+async def _go_delete_age_minutes_prompt(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
+    from bot import _delete_age_current_label
+
+    prompt = t(
+        "edit_delete_age_prompt",
+        lang,
+        current=_delete_age_current_label(2820, lang),
+    )
+    await context.bot.send_message(
+        reply_chat_id(update), prompt, reply_markup=_wizard(lang)
+    )
+    _set_wizard_back(context, _wz()["DELETE_AGE_MINUTES"])
+    return _wz()["DELETE_AGE_MINUTES"]
+
+
+async def _go_pin_unpin_minutes_prompt(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
+    from bot import _pin_unpin_current_label
+
+    prompt = t(
+        "edit_pin_unpin_prompt",
+        lang,
+        current=_pin_unpin_current_label(-1, lang),
+    )
+    await context.bot.send_message(
+        reply_chat_id(update), prompt, reply_markup=_wizard(lang)
+    )
+    _set_wizard_back(context, _wz()["PIN_UNPIN_MINUTES"])
+    return _wz()["PIN_UNPIN_MINUTES"]
+
+
+async def _after_wizard_minutes(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, lang: str
+) -> int:
+    chat_id = context.user_data.get("pending_chat_id")
+    if chat_id is None:
+        await context.bot.send_message(
+            reply_chat_id(update),
+            t("callback_stale", lang),
+        )
+        return ConversationHandler.END
+    return await _prompt_minutes_or_finish(
+        update,
+        context,
+        lang,
+        user_id=update.effective_user.id,
+        chat_id=chat_id,
+        thread_id=context.user_data.get("pending_thread_id"),
+    )
+
+
+async def receive_wizard_delete_age_minutes(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    lang = _user_lang(context, update.effective_user.id)
+    raw = (update.effective_message.text or "").strip()
+    if is_menu_button(raw):
+        await update.effective_message.reply_text(t("finish_setup_first", lang))
+        return _wz()["DELETE_AGE_MINUTES"]
+    if not raw.isdigit():
+        await update.effective_message.reply_text(
+            t("minutes_zero_or_positive_invalid", lang)
+        )
+        return _wz()["DELETE_AGE_MINUTES"]
+    context.user_data["delete_previous_after_minutes"] = int(raw)
+    return await _after_wizard_minutes(update, context, lang)
+
+
+async def receive_wizard_pin_unpin_minutes(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    lang = _user_lang(context, update.effective_user.id)
+    raw = (update.effective_message.text or "").strip()
+    if is_menu_button(raw):
+        await update.effective_message.reply_text(t("finish_setup_first", lang))
+        return _wz()["PIN_UNPIN_MINUTES"]
+    if raw != "-1" and not raw.isdigit():
+        await update.effective_message.reply_text(
+            t("minutes_zero_or_positive_invalid", lang)
+        )
+        return _wz()["PIN_UNPIN_MINUTES"]
+    context.user_data["pin_unpin_after_minutes"] = -1 if raw == "-1" else int(raw)
+    return await _after_wizard_minutes(update, context, lang)
+
 
 async def receive_delete_old(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
@@ -7553,8 +7697,13 @@ async def receive_delete_old(update: Update, context: ContextTypes.DEFAULT_TYPE)
         context.user_data["notify_delete_fail"] = False
         context.user_data["delete_other_alerts"] = False
         thread_id = context.user_data.get("pending_thread_id")
-        return await _finish_subscription(
-            update, context, query.from_user.id, chat_id, thread_id
+        return await _prompt_minutes_or_finish(
+            update,
+            context,
+            lang,
+            user_id=query.from_user.id,
+            chat_id=chat_id,
+            thread_id=thread_id,
         )
     return await _continue_after_delete_old_yes(update, context, lang)
 
@@ -7567,8 +7716,13 @@ async def receive_delete_fail_notify(
     context.user_data["notify_delete_fail"] = True
     chat_id = context.user_data["pending_chat_id"]
     thread_id = context.user_data.get("pending_thread_id")
-    return await _finish_subscription(
-        update, context, query.from_user.id, chat_id, thread_id
+    return await _prompt_minutes_or_finish(
+        update,
+        context,
+        _user_lang(context, query.from_user.id),
+        user_id=query.from_user.id,
+        chat_id=chat_id,
+        thread_id=thread_id,
     )
 
 def _wizard_draft_notify_flags(alert_type: str) -> dict:
@@ -8501,6 +8655,16 @@ async def _finish_subscription(
                 delete_previous=delete_previous,
                 notify_delete_fail=notify_delete_fail,
                 pin_message=pin_message,
+                delete_previous_after_minutes=int(
+                    data.get("delete_previous_after_minutes")
+                    if data.get("delete_previous_after_minutes") is not None
+                    else 2820
+                ),
+                pin_unpin_after_minutes=int(
+                    data.get("pin_unpin_after_minutes")
+                    if data.get("pin_unpin_after_minutes") is not None
+                    else -1
+                ),
                 disable_link_preview=bool(data.get("disable_link_preview", False))
                 or bool(data.get("image_file_id")),
                 disable_notification=disable_notification,

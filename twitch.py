@@ -3530,11 +3530,6 @@ def template_uses_html(template: str) -> bool:
     text = normalize_template_html(template or "")
     if _TEMPLATE_HTML_RE.search(text):
         return True
-    from rich_template import template_uses_rich_markdown
-
-    # Rich Markdown expands store links as [label](url), not HTML anchors.
-    if template_uses_rich_markdown(template or ""):
-        return False
     # These placeholders expand to <a href="…">…</a>.
     return (
         "{game_igdb}" in text
@@ -3604,20 +3599,14 @@ def render_template(
     strip_name_mentions: bool = False,
     twitch: "TwitchClient | None" = None,
     escape_html: bool = False,
-    escape_rich: bool = False,
     lang: str | None = None,
 ) -> str:
     """Fill template placeholders from channel + optional Helix stream payload.
 
     When escape_html=True, placeholder values are HTML-escaped so user HTML tags
     in the template skeleton stay intact under ParseMode.HTML.
-    When escape_rich=True, values are escaped for Telegram Rich Markdown and
-    store-link placeholders become markdown links.
     """
-    if escape_rich:
-        template = template or ""
-    else:
-        template = normalize_template_html(template or "")
+    template = normalize_template_html(template or "")
     if strip_name_mentions and "{name}" in template:
         name = strip_name_mentions_and_commands(name, twitch)
     values = _template_values(username, game, name, stream)
@@ -3684,58 +3673,24 @@ def render_template(
         import html as _html
 
         values = {k: _html.escape(v) for k, v in values.items()}
-    elif escape_rich:
-        from rich_template import RICH_URL_KEYS, escape_rich_markdown
-
-        values = {
-            k: (v if k in RICH_URL_KEYS else escape_rich_markdown(v))
-            for k, v in values.items()
-        }
     if need_igdb:
-        if escape_rich:
-            from rich_template import rich_markdown_link
-
-            values["game_igdb"] = rich_markdown_link(
-                values.get("game_igdb") or "—",
-                igdb_url,
-                label_escaped=True,
-            )
-        else:
-            values["game_igdb"] = _game_name_anchor(
-                values.get("game_igdb") or "—",
-                igdb_url,
-                label_escaped=escape_html,
-            )
+        values["game_igdb"] = _game_name_anchor(
+            values.get("game_igdb") or "—",
+            igdb_url,
+            label_escaped=escape_html,
+        )
     if need_steam:
-        if escape_rich:
-            from rich_template import rich_markdown_link
-
-            values["game_steam"] = rich_markdown_link(
-                values.get("game_steam") or "—",
-                steam_url,
-                label_escaped=True,
-            )
-        else:
-            values["game_steam"] = _game_name_anchor(
-                values.get("game_steam") or "—",
-                steam_url,
-                label_escaped=escape_html,
-            )
+        values["game_steam"] = _game_name_anchor(
+            values.get("game_steam") or "—",
+            steam_url,
+            label_escaped=escape_html,
+        )
     if need_gaugedb and "{gaugedb}" in text:
-        if escape_rich:
-            from rich_template import rich_markdown_link
-
-            values["gaugedb"] = rich_markdown_link(
-                values.get("gaugedb") or "—",
-                gaugedb_href,
-                label_escaped=True,
-            )
-        else:
-            values["gaugedb"] = _game_name_anchor(
-                values.get("gaugedb") or "—",
-                gaugedb_href,
-                label_escaped=escape_html,
-            )
+        values["gaugedb"] = _game_name_anchor(
+            values.get("gaugedb") or "—",
+            gaugedb_href,
+            label_escaped=escape_html,
+        )
     # Template HTML is already normalized (code wrappers + unsupported tags).
     out = template
     # Longer keys first so {game_id} is not partially eaten by {game}.
@@ -4260,18 +4215,92 @@ class _TelegramTemplateHtmlParser:
         return "".join(self._parser.parts)
 
 
+# Basic markdown markers users may paste into a template. Cheap gate so plain
+# templates skip the conversion regexes entirely.
+_MD_MARKER_RE = re.compile(r"[*_`~\[]")
+_MD_STASH_RE = re.compile("\ue000(\\d+)\ue001")
+
+
+def _md_inline_format(text: str) -> str:
+    """Telegram-style inline markdown → HTML tags (bold/italic/strike)."""
+    # **bold** first so the single-* pass does not eat the inner stars.
+    text = re.sub(r"\*\*(\S(?:[^*]*\S)?)\*\*", r"<b>\1</b>", text)
+    text = re.sub(
+        r"(?<![\w*])\*(\S(?:[^*\n]*?\S)?)\*(?![\w*\ufe0f\u20e3])",
+        r"<b>\1</b>",
+        text,
+    )
+    text = re.sub(r"(?<![\w])_([^_\n]+)_(?![\w])", r"<i>\1</i>", text)
+    text = re.sub(r"~~([^~\n]+)~~", r"<s>\1</s>", text)
+    return text
+
+
+def _markdown_template_to_html(text: str) -> str:
+    """Convert basic markdown in an alert template to Telegram HTML.
+
+    Supports ``*bold*`` / ``**bold**``, ``_italic_``, `` `code` ``,
+    ```` ```pre``` ````, ``[text](url)`` and ``~~strike~~``. Code spans and
+    link targets are stashed first so their contents stay literal; the result
+    feeds the regular HTML normalizer which validates tags and escapes data.
+    """
+    if not text or not _MD_MARKER_RE.search(text):
+        return text
+    stash: list[tuple[str, ...]] = []
+
+    def _keep(*parts: str) -> str:
+        stash.append(parts)
+        return f"\ue000{len(stash) - 1}\ue001"
+
+    text = re.sub(r"```([^`]+)```", lambda m: _keep("pre", m.group(1)), text)
+    text = re.sub(r"`([^`\n]+)`", lambda m: _keep("code", m.group(1)), text)
+    text = re.sub(
+        r"\[([^\]\n]+)\]\(([^)\s]+)\)",
+        lambda m: _keep("link", m.group(1), m.group(2)),
+        text,
+    )
+    # Bare URLs are linkified by Telegram; keep their chars out of inline marks.
+    text = re.sub(
+        r"(?:https?://|tg://)[^\s<>\"'()\[\]]+",
+        lambda m: _keep("url", m.group(0)),
+        text,
+    )
+    text = _md_inline_format(text)
+
+    import html as _html
+
+    def _restore(m: re.Match[str]) -> str:
+        parts = stash[int(m.group(1))]
+        kind = parts[0]
+        if kind == "pre":
+            return f"<pre>{parts[1]}</pre>"
+        if kind == "code":
+            return f"<code>{parts[1]}</code>"
+        if kind == "url":
+            return _html.escape(parts[1], quote=False)
+        label, url = parts[1], parts[2]
+        href = _html.escape(url, quote=True)
+        return f'<a href="{href}">{_md_inline_format(label)}</a>'
+
+    return _MD_STASH_RE.sub(_restore, text)
+
+
 def normalize_template_html(text: str) -> str:
     """Keep Telegram HTML that can be applied; strip the rest.
 
-    Escaped paste (``&lt;a href=…&gt;``) is restored first. Unsupported tags
-    drop out and their text stays. Plain templates without tags are unchanged,
-    including a bare ``<`` that is not a tag.
+    Basic markdown (``*bold*``, ``_italic_``, `` `code` ``, ``[t](url)``) is
+    converted to HTML first. Escaped paste (``&lt;a href=…&gt;``) is restored.
+    Unsupported tags drop out and their text stays. Plain templates without
+    tags are unchanged, including a bare ``<`` that is not a tag.
     """
     raw = text or ""
-    if not raw or not _TEMPLATE_HTMLISH_RE.search(raw):
+    if not raw:
         return raw
-    recovered = _recover_escaped_template_html(raw)
-    cleaned = strip_code_around_links(recovered)
+    if _TEMPLATE_HTMLISH_RE.search(raw):
+        raw = _recover_escaped_template_html(raw)
+    raw = _markdown_template_to_html(raw)
+    if not _TEMPLATE_HTMLISH_RE.search(raw):
+        return raw
+    cleaned = strip_code_around_links(raw)
     if not _TEMPLATE_HTMLISH_RE.search(cleaned):
         return cleaned
     try:

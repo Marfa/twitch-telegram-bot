@@ -626,6 +626,8 @@ from handlers.wizard import (
     receive_delete_fail_notify,
     receive_drops_game_callback,
     receive_delete_old,
+    receive_wizard_delete_age_minutes,
+    receive_wizard_pin_unpin_minutes,
     receive_dest_chat,
     receive_dest_chat_shared,
     receive_dest_streamer_topic,
@@ -694,6 +696,7 @@ from handlers.delivery import (
     purge_inactive_users,
     purge_stale_log_tables,
     purge_stale_previous_messages,
+    unpin_due_alert_pins,
 )
 
 from handlers.subscriptions import (
@@ -904,6 +907,8 @@ logger = logging.getLogger(__name__)
     EDIT_OVERLAP,
     EDIT_SCHEDULE_REMINDER,
     EDIT_SCHEDULE_CANCEL,
+    EDIT_DELETE_AGE,
+    EDIT_PIN_UNPIN,
     EDIT_COLLAB,
     EDIT_COLLAB_NOTIFY,
     EDIT_CUSTOM_BUTTONS,
@@ -966,7 +971,9 @@ logger = logging.getLogger(__name__)
     STEAM_LIB_MODE,
     STEAM_LIB_SYNC_DAYS,
     MANUAL_TEMPLATE_CONFIRM,
-) = range(107)
+    DELETE_AGE_MINUTES,
+    PIN_UNPIN_MINUTES,
+) = range(111)
 
 def _delay_current_label(minutes: int, lang: str) -> str:
     if minutes <= 0:
@@ -1686,7 +1693,6 @@ async def _prompt_edit_template(
             sub_id=sub_num,
             placeholders_link=placeholders_link,
         ) + stats_hint
-        text = f"{text}\n\n{t('rich_template_hint', lang)}"
     else:
         from twitch import normalize_template_html
 
@@ -1699,17 +1705,13 @@ async def _prompt_edit_template(
             tmpl = with_end_stream_stats(
                 tmpl, lang, getattr(sub, "stream_platform", None)
             )
-        from rich_template import template_uses_rich_markdown
-
-        uses_rich = template_uses_rich_markdown(tmpl)
-        uses_html = template_uses_html(tmpl) and not uses_rich
+        uses_html = template_uses_html(tmpl)
         preview = render_template(
             tmpl,
             sub.twitch_username,
             "Just Chatting",
             t("preview_stream", lang),
             escape_html=uses_html,
-            escape_rich=uses_rich,
         )
         # Both blocks are outside <code> so <tg-emoji> can render (Telegram
         # ignores custom emoji inside code; escaped tags look "broken").
@@ -1725,7 +1727,6 @@ async def _prompt_edit_template(
             current=current_s,
             preview=preview_s,
         ) + stats_hint
-        text = f"{text}\n\n{t('rich_template_hint', lang)}"
     show_stats = bool(getattr(sub, "notify_on_end", False))
     kb = (
         reply_markup
@@ -2042,6 +2043,289 @@ async def receive_edit_schedule_reminder(
         )
     context.user_data.clear()
     return ConversationHandler.END
+
+
+def _delete_age_current_label(minutes, lang: str) -> str:
+    try:
+        minutes = int(minutes)
+    except (TypeError, ValueError):
+        minutes = 2820
+    if minutes <= 0:
+        return t("edit_delete_age_current_never", lang)
+    if minutes >= 2820:
+        return t("edit_delete_age_current_default", lang)
+    return t("edit_val_minutes", lang, minutes=minutes)
+
+
+def _pin_unpin_current_label(minutes, lang: str) -> str:
+    try:
+        minutes = int(minutes)
+    except (TypeError, ValueError):
+        minutes = -1
+    if minutes < 0:
+        return t("edit_pin_unpin_current_end", lang)
+    if minutes == 0:
+        return t("edit_pin_unpin_current_never", lang)
+    return t("edit_val_minutes", lang, minutes=minutes)
+
+
+async def _reshow_edit_menu_after_toggle(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, sub, field: str
+) -> None:
+    """Reshow the subscription edit menu after an instant toggle (edit_f path)."""
+    query = update.callback_query
+    lang = _user_lang(context, query.from_user.id)
+    db: Database = context.application.bot_data["db"]
+    show_adv = await prem.advanced_mode_on(
+        context.bot, db, query.from_user.id, channel=sub.twitch_username
+    )
+    section = _current_edit_section(context, field)
+    await query.edit_message_text(
+        _edit_menu_text(
+            lang,
+            sub_id=_owner_sub_number(db, query.from_user.id, sub.id),
+            username=sub.twitch_username,
+            show_advanced=show_adv,
+            section=section,
+        ),
+        reply_markup=_edit_options_for_sub(
+            sub, lang, show_advanced=show_adv, db=db, section=section
+        ),
+        parse_mode=ParseMode.HTML,
+        disable_web_page_preview=True,
+    )
+
+
+async def _start_edit_minutes_toggle(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, field: str
+) -> int:
+    """Shared entry for delete_old / pin_message.
+
+    Turning the option OFF applies immediately (minutes are kept for re-enable);
+    turning it ON asks for the minutes value first.
+    """
+    query = update.callback_query
+    lang = _user_lang(context, query.from_user.id)
+    is_delete = field == "delete_old"
+    state = EDIT_DELETE_AGE if is_delete else EDIT_PIN_UNPIN
+    feature = "delete_prev" if is_delete else "pin_message"
+    toggle_key = "delete_previous" if is_delete else "pin_message"
+    sub_id = int(query.data.split(":")[1])
+    db: Database = context.application.bot_data["db"]
+
+    if context.user_data.get("editing_defaults") or (
+        query.data or ""
+    ).startswith("defedit:"):
+        from stream_alert_defaults import (
+            draft_as_subscription,
+            ensure_defaults_draft,
+        )
+
+        context.user_data["editing_defaults"] = True
+        draft = ensure_defaults_draft(context.user_data, db, query.from_user.id)
+        sub = draft_as_subscription(draft, owner_id=query.from_user.id)
+        sub_id = 0
+    else:
+        sub = db.get_subscription(sub_id, query.from_user.id)
+        if not sub:
+            await query.answer()
+            await query.edit_message_text(t("sub_not_found", lang))
+            return ConversationHandler.END
+        if bool(getattr(sub, "use_stream_defaults", False)):
+            await query.answer(t("stream_defaults_locked", lang), show_alert=True)
+            return ConversationHandler.END
+        if sub.dest_type == "dm":
+            await query.answer()
+            await _reshow_edit_menu_after_toggle(update, context, sub, field)
+            return ConversationHandler.END
+        if not await prem.has_feature(
+            context.bot,
+            db,
+            query.from_user.id,
+            feature,
+            channel=sub.twitch_username,
+        ):
+            from premium_handlers import send_premium_screen
+
+            await query.answer()
+            await query.edit_message_text(
+                t("premium_gate", lang, action=t("premium_gate_action_cancel", lang))
+            )
+            await send_premium_screen(
+                context.bot,
+                query.from_user.id,
+                lang,
+                db,
+                update=update,
+                context=context,
+                source=f"edit_{field}",
+                feature=feature,
+            )
+            return ConversationHandler.END
+
+    await query.answer()
+    if bool(getattr(sub, toggle_key, False)):
+        # Turning OFF — apply immediately, keep stored minutes for re-enable.
+        if context.user_data.get("editing_defaults"):
+            from stream_alert_defaults import update_defaults_draft
+            from handlers.stream_defaults import show_defaults_editor
+
+            if is_delete:
+                update_defaults_draft(
+                    context.user_data,
+                    delete_previous=False,
+                    notify_delete_fail=False,
+                    delete_other_alerts=False,
+                )
+            else:
+                update_defaults_draft(context.user_data, pin_message=False)
+            await show_defaults_editor(update, context, edit_message=True)
+        elif is_delete:
+            db.update_subscription(
+                sub_id,
+                query.from_user.id,
+                delete_previous=False,
+                notify_delete_fail=False,
+                delete_other_alerts=False,
+            )
+            sub = db.get_subscription(sub_id, query.from_user.id) or sub
+            await _reshow_edit_menu_after_toggle(update, context, sub, field)
+        else:
+            fresh = db.get_subscription(sub_id, query.from_user.id) or sub
+            if getattr(fresh, "pinned_message_id", None):
+                from handlers.delivery import unpin_subscription_alert
+
+                await unpin_subscription_alert(context.bot, db, fresh)
+            db.update_subscription(sub_id, query.from_user.id, pin_message=False)
+            sub = db.get_subscription(sub_id, query.from_user.id) or sub
+            await _reshow_edit_menu_after_toggle(update, context, sub, field)
+        return ConversationHandler.END
+
+    # Turning ON — ask for the minutes value first.
+    context.user_data["edit_sub_id"] = sub_id
+    context.user_data["wizard_edit"] = True
+    _current_edit_section(context, field)
+    if is_delete:
+        current = _delete_age_current_label(
+            getattr(sub, "delete_previous_after_minutes", 2820), lang
+        )
+        prompt = t(
+            "edit_delete_age_prompt",
+            lang,
+            current=current,
+        )
+    else:
+        current = _pin_unpin_current_label(
+            getattr(sub, "pin_unpin_after_minutes", -1), lang
+        )
+        prompt = t("edit_pin_unpin_prompt", lang, current=current)
+    await retire_setup_card(context.bot, query, context)
+    await context.bot.send_message(
+        query.from_user.id,
+        prompt,
+        reply_markup=_edit_step_nav(lang),
+    )
+    return state
+
+
+async def _receive_edit_minutes_toggle(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, field: str
+) -> int:
+    is_delete = field == "delete_old"
+    state = EDIT_DELETE_AGE if is_delete else EDIT_PIN_UNPIN
+    lang = _user_lang(context, update.effective_user.id)
+    sub_id = context.user_data.get("edit_sub_id")
+    if sub_id is None:
+        return ConversationHandler.END
+
+    raw = (update.effective_message.text or "").strip()
+    if is_menu_button(raw):
+        await update.effective_message.reply_text(t("finish_setup_first", lang))
+        return state
+    if is_delete:
+        valid = raw.isdigit()
+    else:
+        valid = raw == "-1" or raw.isdigit()
+    if not valid:
+        await update.effective_message.reply_text(
+            t("minutes_zero_or_positive_invalid", lang)
+        )
+        return state
+
+    minutes = -1 if raw == "-1" else int(raw)
+    db: Database = context.application.bot_data["db"]
+    owner_id = update.effective_user.id
+    if context.user_data.get("editing_defaults"):
+        from stream_alert_defaults import update_defaults_draft
+        from handlers.stream_defaults import reshow_defaults_after_edit
+
+        if is_delete:
+            update_defaults_draft(
+                context.user_data,
+                delete_previous=True,
+                notify_delete_fail=True,
+                delete_other_alerts=False,
+                delete_previous_after_minutes=minutes,
+            )
+        else:
+            update_defaults_draft(
+                context.user_data,
+                pin_message=True,
+                pin_unpin_after_minutes=minutes,
+            )
+        return await reshow_defaults_after_edit(update, context, lang)
+    if not sub_id:
+        return ConversationHandler.END
+    sub_num = _owner_sub_number(db, owner_id, sub_id)
+    if is_delete:
+        ok = db.update_subscription(
+            sub_id,
+            owner_id,
+            delete_previous=True,
+            notify_delete_fail=True,
+            delete_other_alerts=False,
+            delete_previous_after_minutes=minutes,
+        )
+    else:
+        ok = db.update_subscription(
+            sub_id,
+            owner_id,
+            pin_message=True,
+            pin_unpin_after_minutes=minutes,
+        )
+    if not ok:
+        await update.effective_message.reply_text(t("sub_not_found", lang))
+    else:
+        await update.effective_message.reply_text(
+            t("edit_updated", lang, sub_id=sub_num),
+            reply_markup=edit_updated_keyboard(sub_id, lang),
+        )
+    context.user_data.clear()
+    return ConversationHandler.END
+
+
+async def start_edit_delete_age(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    return await _start_edit_minutes_toggle(update, context, "delete_old")
+
+
+async def receive_edit_delete_age(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    return await _receive_edit_minutes_toggle(update, context, "delete_old")
+
+
+async def start_edit_pin_unpin(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    return await _start_edit_minutes_toggle(update, context, "pin_message")
+
+
+async def receive_edit_pin_unpin(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    return await _receive_edit_minutes_toggle(update, context, "pin_message")
 
 
 async def start_edit_schedule_cancel(
@@ -2498,24 +2782,9 @@ async def receive_edit_template(update: Update, context: ContextTypes.DEFAULT_TY
         await update.effective_message.reply_text(t("template_empty", lang))
         return EDIT_TEMPLATE
     template = message_text_for_template(update.effective_message)
-    from rich_template import maybe_convert_template_to_rich, reject_unentitled_rich_template
 
     db: Database = context.application.bot_data["db"]
     owner_id = update.effective_user.id
-    channel = context.user_data.get("twitch_username")
-    if sub_id:
-        sub = db.get_subscription(int(sub_id), owner_id)
-        if sub is not None and getattr(sub, "twitch_username", None):
-            channel = sub.twitch_username
-    template = await maybe_convert_template_to_rich(
-        context.bot, db, owner_id, template, channel=channel
-    )
-
-    blocked = await reject_unentitled_rich_template(
-        update, context, template, lang, EDIT_TEMPLATE
-    )
-    if blocked is not None:
-        return blocked
 
     if context.user_data.get("editing_top_donations_template"):
         db: Database = context.application.bot_data["db"]
@@ -4548,7 +4817,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             on_edit_bool_menu,
-            pattern=r"^edit_f:\d+:(delete_old|pin_message|preview|strip|live_remind|sched_block_reps|end_edit|defaults_locked|apply_defaults)$",
+            pattern=r"^edit_f:\d+:(preview|strip|live_remind|sched_block_reps|end_edit|defaults_locked|apply_defaults)$",
         ),
         group=0,
     )
@@ -4706,6 +4975,14 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             ),
             CallbackQueryHandler(
                 dm_only_conv_entry(start_edit_dest), pattern=r"^edit_f:\d+:dest$"
+            ),
+            CallbackQueryHandler(
+                dm_only_conv_entry(start_edit_delete_age),
+                pattern=r"^edit_f:\d+:delete_old$",
+            ),
+            CallbackQueryHandler(
+                dm_only_conv_entry(start_edit_pin_unpin),
+                pattern=r"^edit_f:\d+:pin_message$",
             ),
             CallbackQueryHandler(
                 dm_only_conv_entry(start_edit_delay), pattern=r"^edit_f:\d+:delay$"
@@ -4893,7 +5170,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 _wiz_cancel,
                 _wiz_back,
                 CallbackQueryHandler(
-                    receive_image_ask, pattern=r"^image_ask:(add|next|skip|delete|keep|game_cover|ai_image|stream_preview|stream_video_preview|stream_file_video_preview)$"
+                    receive_image_ask, pattern=r"^image_ask:(add|next|skip|delete|keep|back|game_cover|ai_image|stream_preview|stream_video_preview|stream_file_video_preview)$"
                 ),
             ],
             IMAGE_UPLOAD: [
@@ -4963,7 +5240,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             MULTISTREAM: [
                 CallbackQueryHandler(
                     receive_wizard_multistream_callback,
-                    pattern=r"^ms:(done|clear|skip)$",
+                    pattern=r"^ms:(done|clear|skip|back)$",
                 ),
                 MessageHandler(
                     filters.TEXT & ~filters.COMMAND, receive_wizard_multistream_text
@@ -5104,6 +5381,9 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             EDIT_IGNORE_KEYWORDS: [
                 _wiz_cancel,
                 CallbackQueryHandler(
+                    receive_edit_nav_back, pattern=r"^ignore_keywords:back$"
+                ),
+                CallbackQueryHandler(
                     receive_ignore_keywords_global_toggle,
                     pattern=r"^ignore_keywords:global_toggle$",
                 ),
@@ -5169,6 +5449,26 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                     pattern=r"^overlap_opt:(toggle:block|toggle:block_repeats|next)$",
                 ),
             ],
+            EDIT_DELETE_AGE: [
+                _wiz_cancel,
+                _wiz_cancel_cb,
+                CallbackQueryHandler(
+                    receive_edit_nav_back, pattern=r"^edit_nav:back$"
+                ),
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND, receive_edit_delete_age
+                ),
+            ],
+            EDIT_PIN_UNPIN: [
+                _wiz_cancel,
+                _wiz_cancel_cb,
+                CallbackQueryHandler(
+                    receive_edit_nav_back, pattern=r"^edit_nav:back$"
+                ),
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND, receive_edit_pin_unpin
+                ),
+            ],
             EDIT_SCHEDULE_REMINDER: [
                 _wiz_cancel,
                 _wiz_cancel_cb,
@@ -5218,7 +5518,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             EDIT_MULTISTREAM: [
                 CallbackQueryHandler(
                     receive_edit_multistream_callback,
-                    pattern=r"^ms:(done|clear|skip)$",
+                    pattern=r"^ms:(done|clear|skip|back)$",
                 ),
                 MessageHandler(
                     filters.TEXT & ~filters.COMMAND, receive_edit_multistream_text
@@ -5269,6 +5569,22 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 _wiz_cancel,
                 _wiz_back,
                 CallbackQueryHandler(receive_delete_old, pattern=r"^delete_old:"),
+            ],
+            DELETE_AGE_MINUTES: [
+                _wiz_cancel,
+                _wiz_back,
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND,
+                    receive_wizard_delete_age_minutes,
+                ),
+            ],
+            PIN_UNPIN_MINUTES: [
+                _wiz_cancel,
+                _wiz_back,
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND,
+                    receive_wizard_pin_unpin_minutes,
+                ),
             ],
             DELETE_FAIL_NOTIFY: [
                 _wiz_cancel,
@@ -5670,6 +5986,8 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             EDIT_OVERLAP,
             EDIT_SCHEDULE_REMINDER,
             EDIT_SCHEDULE_CANCEL,
+            EDIT_DELETE_AGE,
+            EDIT_PIN_UNPIN,
             EDIT_COLLAB,
             EDIT_COLLAB_NOTIFY,
             EDIT_CUSTOM_BUTTONS,
@@ -5681,6 +5999,8 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
             DEST_CHAT,
             DELETE_OLD,
             DELETE_FAIL_NOTIFY,
+            DELETE_AGE_MINUTES,
+            PIN_UNPIN_MINUTES,
             SCHEDULE_LIVE_ASK,
             WATCH_PICK,
             WATCH_CATEGORIES,
@@ -6195,6 +6515,19 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         name="purge_stale_previous_messages",
         job_kwargs=_stream_job_kwargs(
             "purge_stale_previous_messages", misfire_grace=3600
+        ),
+    )
+    app.job_queue.run_repeating(
+        run_job_with_budget(
+            "unpin_due_alert_pins",
+            300,
+            unpin_due_alert_pins,
+        ),
+        interval=300,
+        first=270,
+        name="unpin_due_alert_pins",
+        job_kwargs=_stream_job_kwargs(
+            "unpin_due_alert_pins", misfire_grace=600
         ),
     )
     app.job_queue.run_repeating(

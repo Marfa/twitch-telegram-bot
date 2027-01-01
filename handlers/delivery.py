@@ -58,10 +58,6 @@ def image_position_for_send(
     left unchanged. Preview edits still track the media message id.
     """
     position = preferred if preferred in ("before", "after") else "before"
-    from rich_template import template_uses_rich_markdown
-
-    if template_uses_rich_markdown(text):
-        return position
     if caption_fits_telegram(text, html_mode=html_mode):
         return position
     if position == "before":
@@ -75,10 +71,6 @@ def _note_split_companion(companion_ids: list[int] | None, message) -> None:
     mid = getattr(message, "message_id", None)
     if mid is not None:
         companion_ids.append(int(mid))
-
-
-# Telegram refuses delete_message after ~48h; purge slightly earlier so it still works.
-_DELETE_PREVIOUS_PURGE_AFTER = timedelta(hours=47)
 
 
 def _effective_image_position(sub: Subscription) -> str:
@@ -177,7 +169,6 @@ async def _deliver_alert_content(
     on_media_fallback=None,
     db: Database | None = None,
     companion_ids: list[int] | None = None,
-    rich: bool = False,
 ):
     """Send alert text, optionally with image above/below. Returns the primary message."""
     from dm_topics import flush_pending_dm_topic_user_messages
@@ -206,7 +197,6 @@ async def _deliver_alert_content(
             prefer_media_message_id=prefer_media_message_id,
             on_media_fallback=on_media_fallback,
             companion_ids=companion_ids,
-            rich=rich,
         )
 
     with message_fx_disabled():
@@ -233,54 +223,8 @@ async def _deliver_alert_content_plain(
     prefer_media_message_id: bool = False,
     on_media_fallback=None,
     companion_ids: list[int] | None = None,
-    rich: bool = False,
 ):
     """Send alert text, optionally with image/animation/video above/below. Returns the primary message."""
-    if rich:
-        from rich_message import send_alert_rich_message
-        from rich_template import rich_markdown_to_plain
-
-        markup = reply_markup
-        if thread_id and markup is not None:
-            from telegram import ReplyKeyboardMarkup
-
-            if isinstance(markup, ReplyKeyboardMarkup):
-                logger.error(
-                    "Refusing ReplyKeyboardMarkup on topic thread_id=%s; dropping markup",
-                    thread_id,
-                )
-                markup = None
-        try:
-            sent = await send_alert_rich_message(
-                bot,
-                chat_id=chat_id,
-                text=text,
-                thread_id=thread_id,
-                image_file_id=image_file_id,
-                image_position=image_position,
-                photo_bytes=photo_bytes,
-                animation_bytes=animation_bytes,
-                video_bytes=video_bytes,
-                disable_notification=disable_notification,
-                disable_link_preview=disable_link_preview,
-                reply_markup=markup,
-            )
-        except RetryAfter:
-            raise
-        except Forbidden:
-            raise
-        except Exception:
-            logger.warning(
-                "Rich alert send failed for %s; falling back to plain text",
-                chat_id,
-                exc_info=True,
-            )
-            sent = None
-        if sent is not None:
-            return sent
-        text = rich_markdown_to_plain(text)
-        parse_mode = None
-        rich = False
     thread_kwargs: dict = {}
     if thread_id:
         thread_kwargs["message_thread_id"] = thread_id
@@ -1554,18 +1498,60 @@ async def _pin_after_send(
         )
 
 
+def _parse_iso_dt(raw) -> datetime | None:
+    if not raw:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def _pin_unpin_minutes(sub: Subscription) -> int:
+    """-1 = unpin at stream end, 0 = never unpin, >0 = minutes after stream end."""
+    raw = getattr(sub, "pin_unpin_after_minutes", -1)
+    if raw is None:
+        return -1
+    try:
+        return max(-1, int(raw))
+    except (TypeError, ValueError):
+        return -1
+
+
+async def _end_of_stream_pin_action(
+    bot, db: Database, sub: Subscription
+) -> None:
+    """At stream end: unpin now, schedule delayed unpin, or leave pinned forever."""
+    minutes = _pin_unpin_minutes(sub)
+    if minutes == 0:
+        return
+    pinned_id = getattr(sub, "pinned_message_id", None)
+    if not pinned_id:
+        return
+    if minutes < 0:
+        if await _unpin_one_message(
+            bot, chat_id=sub.chat_id, message_id=pinned_id
+        ):
+            db.set_pinned_message_id(sub.id, None)
+        return
+    # Schedule once — repeated orphan sweeps must not push the timer forward.
+    existing = _parse_iso_dt(getattr(sub, "pin_unpin_at", None))
+    now = datetime.now(timezone.utc)
+    if existing is None or existing <= now:
+        db.set_pin_unpin_at(sub.id, now + timedelta(minutes=minutes))
+
+
 async def unpin_stream_alert_messages(
     bot, db: Database, twitch_user_id: str
 ) -> None:
-    """Unpin bot alerts for a streamer when the stream ends (any row with a pin id)."""
+    """Handle pinned alerts for a streamer when the stream ends."""
     for sub in db.get_subs_with_pinned_message(twitch_user_id):
         if sub.dest_type == "dm":
             continue
-        pinned_id = getattr(sub, "pinned_message_id", None)
-        if not pinned_id:
-            continue
-        if await _unpin_one_message(bot, chat_id=sub.chat_id, message_id=pinned_id):
-            db.set_pinned_message_id(sub.id, None)
+        await _end_of_stream_pin_action(bot, db, sub)
 
 
 async def unpin_orphaned_alert_pins(
@@ -1578,11 +1564,7 @@ async def unpin_orphaned_alert_pins(
         uid = str(sub.twitch_user_id or "").strip()
         if not uid or uid in live_user_ids:
             continue
-        pinned_id = getattr(sub, "pinned_message_id", None)
-        if not pinned_id:
-            continue
-        if await _unpin_one_message(bot, chat_id=sub.chat_id, message_id=pinned_id):
-            db.set_pinned_message_id(sub.id, None)
+        await _end_of_stream_pin_action(bot, db, sub)
 
 
 async def unpin_subscription_alert(bot, db: Database, sub: Subscription) -> None:
@@ -1596,12 +1578,31 @@ async def unpin_subscription_alert(bot, db: Database, sub: Subscription) -> None
         db.set_pinned_message_id(sub.id, None)
 
 
+async def unpin_due_alert_pins(context) -> None:
+    """Unpin alert pins whose delayed unpin time (minutes after stream end) passed."""
+    db: Database = context.application.bot_data["db"]
+    for sub in db.get_subs_due_pin_unpin(datetime.now(timezone.utc)):
+        await unpin_subscription_alert(context.bot, db, sub)
+
+
 async def purge_stale_previous_messages(context) -> None:
-    """Delete tracked alert messages before Telegram's ~48h delete window closes."""
+    """Delete tracked alert messages older than each subscription's window."""
     db: Database = context.application.bot_data["db"]
     bot = context.bot
-    cutoff = datetime.now(timezone.utc) - _DELETE_PREVIOUS_PURGE_AFTER
-    due = db.get_subs_due_previous_message_purge(cutoff)
+    now = datetime.now(timezone.utc)
+    due: list[Subscription] = []
+    for sub in db.get_subs_previous_message_purge_candidates():
+        raw_minutes = getattr(sub, "delete_previous_after_minutes", 2820)
+        try:
+            minutes = max(0, int(raw_minutes))
+        except (TypeError, ValueError):
+            minutes = 2820
+        if minutes <= 0:
+            continue
+        last_at = _parse_iso_dt(getattr(sub, "last_message_at", None))
+        if last_at is not None and (now - last_at).total_seconds() < minutes * 60:
+            continue
+        due.append(sub)
     if not due:
         return
     purged = 0
@@ -1815,14 +1816,9 @@ async def _send_discord_notification(
     import discord_webhook as dwh
     import premium as prem
     from token_crypto import try_decrypt_secret
-    from rich_template import rich_markdown_to_plain, template_uses_rich_markdown
     from twitch import template_uses_html
 
     await _maybe_notify_stored_template_typos(bot, db, sub)
-    if template_uses_rich_markdown(text) or template_uses_rich_markdown(
-        sub.message_template or ""
-    ):
-        text = rich_markdown_to_plain(text)
 
     stored = str(getattr(sub, "discord_webhook", "") or "")
     webhook_url = try_decrypt_secret(stored)
@@ -1845,8 +1841,6 @@ async def _send_discord_notification(
         if parse_mode is not None
         else template_uses_html(sub.message_template or "")
     )
-    if template_uses_rich_markdown(sub.message_template or ""):
-        use_html = False
     content = dwh.html_to_discord_markdown(text) if use_html else (text or "")
 
     bot_username = await _cached_bot_username(bot, bot_data)
@@ -2186,20 +2180,12 @@ async def _send_outbound_webhook_notification(
     webhook_url = owh.normalize_webhook_url(webhook_url) or ""
     webhook_mask = owh.mask_webhook_url(webhook_url)
 
-    from rich_template import rich_markdown_to_plain, template_uses_rich_markdown
-
-    if template_uses_rich_markdown(text) or template_uses_rich_markdown(
-        sub.message_template or ""
-    ):
-        text = rich_markdown_to_plain(text)
     lang = db.get_user_locale(sub.owner_id) or DEFAULT_LOCALE
     use_html = (
         parse_mode == ParseMode.HTML
         if parse_mode is not None
         else template_uses_html(sub.message_template or "")
     )
-    if template_uses_rich_markdown(sub.message_template or ""):
-        use_html = False
     text_format = "html" if use_html else "plain"
     bot_username = await _cached_bot_username(bot, bot_data)
     buttons = _discord_link_buttons(
@@ -2433,12 +2419,6 @@ async def _send_vk_notification(
         )
         return False
 
-    from rich_template import rich_markdown_to_plain, template_uses_rich_markdown
-
-    if template_uses_rich_markdown(text) or template_uses_rich_markdown(
-        sub.message_template or ""
-    ):
-        text = rich_markdown_to_plain(text)
     # VK wall posts are plain text: strip template HTML tags.
     plain = _html.unescape(_re.sub(r"<[^>]+>", "", text or ""))
 
@@ -2620,20 +2600,12 @@ async def _send_max_notification(
 
         dest = _LegacyDm()
 
-    from rich_template import rich_markdown_to_plain, template_uses_rich_markdown
-
-    if template_uses_rich_markdown(text) or template_uses_rich_markdown(
-        sub.message_template or ""
-    ):
-        text = rich_markdown_to_plain(text)
     lang = db.get_user_locale(sub.owner_id) or DEFAULT_LOCALE
     use_html = (
         parse_mode == ParseMode.HTML
         if parse_mode is not None
         else template_uses_html(sub.message_template or "")
     )
-    if template_uses_rich_markdown(sub.message_template or ""):
-        use_html = False
     text_format = "html" if use_html else "plain"
     bot_username = await _cached_bot_username(bot, bot_data)
     buttons = _discord_link_buttons(
@@ -3187,13 +3159,9 @@ async def _send_notification_inner(
     need_preview_upgrade = False
     prefer_media_id = False
     custom_anim = False
-    from rich_template import template_uses_rich_markdown
     from twitch import template_uses_html
 
-    use_rich = template_uses_rich_markdown(text)
-    if use_rich:
-        alert_parse_mode = None
-    elif parse_mode is None:
+    if parse_mode is None:
         alert_parse_mode = (
             ParseMode.HTML if template_uses_html(sub.message_template or "") else None
         )
@@ -3352,7 +3320,6 @@ async def _send_notification_inner(
             prefer_media_message_id=prefer_media_id,
             on_media_fallback=_on_media_fallback,
             companion_ids=companion_ids,
-            rich=use_rich,
         )
         msg = None
         edited_in_place = False
@@ -3464,7 +3431,6 @@ async def _send_notification_inner(
                     on_media_fallback=_on_media_fallback_retry,
                     db=db,
                     companion_ids=companion_ids,
-                    rich=use_rich,
                 )
         except (BadRequest, Forbidden, RetryAfter) as retry_exc:
             logger.warning(

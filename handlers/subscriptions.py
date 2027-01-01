@@ -3855,6 +3855,7 @@ async def start_edit_ignore_keywords(
             lang,
             as_cancel=True,
             use_global=bool(sub.use_global_ignore),
+            show_back=True,
             show_igdb=show_igdb,
             has_igdb=has_igdb,
             has_words=has_keywords,
@@ -4272,7 +4273,7 @@ async def start_edit_custom_buttons(
         lang,
         state=_sub_states()["EDIT_CUSTOM_BUTTONS"],
         show_skip=False,
-        show_back=False,
+        show_back=True,
     )
 
 
@@ -4362,12 +4363,15 @@ async def receive_edit_custom_buttons_callback(
         )
         return ConversationHandler.END
 
+    async def _back(upd, ctx, _lang):
+        return await receive_edit_nav_back(upd, ctx)
+
     return await receive_custom_buttons_callback(
         update,
         context,
         state=_sub_states()["EDIT_CUSTOM_BUTTONS"],
         on_done=_done,
-        on_back=None,
+        on_back=_back,
         on_cancel=cancel,
         show_skip=False,
         persist=_persist,
@@ -4486,7 +4490,7 @@ async def start_edit_multistream(
         query.from_user.id,
         _multistream_prompt_text(context, lang),
         reply_markup=multistream_keyboard(
-            lang, has_channels=bool(channels), show_skip=False
+            lang, has_channels=bool(channels), show_skip=False, show_back=True
         ),
         parse_mode=ParseMode.HTML,
     )
@@ -4543,6 +4547,8 @@ async def receive_edit_multistream_callback(
         )
         return ConversationHandler.END
 
+    if action == "back":
+        return await receive_edit_nav_back(update, context)
     if action == "clear":
         context.user_data["multistream_list"] = []
         context.user_data["multistream_channels"] = "[]"
@@ -4557,7 +4563,7 @@ async def receive_edit_multistream_callback(
             reply_chat_id(update),
             _multistream_prompt_text(context, lang),
             reply_markup=multistream_keyboard(
-                lang, has_channels=False, show_skip=False
+                lang, has_channels=False, show_skip=False, show_back=True
             ),
             parse_mode=ParseMode.HTML,
         )
@@ -4636,7 +4642,7 @@ async def receive_edit_multistream_text(
     await update.effective_message.reply_text(
         _multistream_prompt_text(context, lang),
         reply_markup=multistream_keyboard(
-            lang, has_channels=bool(existing), show_skip=False
+            lang, has_channels=bool(existing), show_skip=False, show_back=True
         ),
         parse_mode=ParseMode.HTML,
     )
@@ -5211,43 +5217,6 @@ async def on_edit_bool_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         sub = db.get_subscription(sub_id, query.from_user.id) or sub
         await _reshow_edit_menu(sub)
         return
-    if field == "delete_old":
-        if sub.dest_type == "dm":
-            await query.answer()
-            await _reshow_edit_menu(sub)
-            return
-        if not await prem.has_feature(
-            context.bot, db, query.from_user.id, "delete_prev", channel=sub.twitch_username
-        ):
-            from premium_handlers import send_premium_screen
-
-            await query.answer()
-            await query.edit_message_text(
-                t("premium_gate", lang, action=t("premium_gate_action_cancel", lang))
-            )
-            await send_premium_screen(
-                context.bot,
-                query.from_user.id,
-                lang,
-                db,
-                update=update,
-                context=context,
-                source="edit_field",
-                feature="delete_prev",
-            )
-            return
-        await query.answer()
-        enabled = not bool(sub.delete_previous)
-        db.update_subscription(
-            sub_id,
-            query.from_user.id,
-            delete_previous=enabled,
-            notify_delete_fail=enabled,
-            delete_other_alerts=False,
-        )
-        sub = db.get_subscription(sub_id, query.from_user.id) or sub
-        await _reshow_edit_menu(sub)
-        return
     if field == "end_edit":
         if not sub.notify_on_end:
             await query.answer()
@@ -5282,45 +5251,6 @@ async def on_edit_bool_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         db.update_subscription(
             sub_id, query.from_user.id, end_edit_live_alert=turning_on
         )
-        sub = db.get_subscription(sub_id, query.from_user.id) or sub
-        await _reshow_edit_menu(sub)
-        return
-    if field == "pin_message":
-        if sub.dest_type == "dm":
-            await query.answer()
-            await _reshow_edit_menu(sub)
-            return
-        if not await prem.has_feature(
-            context.bot,
-            db,
-            query.from_user.id,
-            "pin_message",
-            channel=sub.twitch_username,
-        ):
-            from premium_handlers import send_premium_screen
-
-            await query.answer()
-            await query.edit_message_text(
-                t("premium_gate", lang, action=t("premium_gate_action_cancel", lang))
-            )
-            await send_premium_screen(
-                context.bot,
-                query.from_user.id,
-                lang,
-                db,
-                update=update,
-                context=context,
-                source="edit_field",
-                feature="pin_message",
-            )
-            return
-        await query.answer()
-        enabled = not bool(getattr(sub, "pin_message", False))
-        if not enabled and getattr(sub, "pinned_message_id", None):
-            from handlers.delivery import unpin_subscription_alert
-
-            await unpin_subscription_alert(context.bot, db, sub)
-        db.update_subscription(sub_id, query.from_user.id, pin_message=enabled)
         sub = db.get_subscription(sub_id, query.from_user.id) or sub
         await _reshow_edit_menu(sub)
         return
@@ -6973,6 +6903,16 @@ def _add_subscription_from_snapshot(
         drops_game_id=str(snapshot.get("drops_game_id") or ""),
         delete_other_alerts=False,
         pin_message=bool(snapshot.get("pin_message")),
+        delete_previous_after_minutes=int(
+            snapshot["delete_previous_after_minutes"]
+            if snapshot.get("delete_previous_after_minutes") is not None
+            else 2820
+        ),
+        pin_unpin_after_minutes=int(
+            snapshot["pin_unpin_after_minutes"]
+            if snapshot.get("pin_unpin_after_minutes") is not None
+            else -1
+        ),
         is_demo=bool(snapshot.get("is_demo")),
         notify_on_schedule_cancel=bool(snapshot.get("notify_on_schedule_cancel")),
         schedule_cancel_template=str(snapshot.get("schedule_cancel_template") or ""),

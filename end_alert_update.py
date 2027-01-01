@@ -188,20 +188,6 @@ async def _edit_text_or_caption(
     }
     if parse_mode:
         kwargs["parse_mode"] = parse_mode
-    from rich_template import template_uses_rich_markdown
-
-    if template_uses_rich_markdown(text):
-        from rich_message import edit_rich_message
-
-        edited = await edit_rich_message(
-            bot,
-            chat_id=int(chat_id),
-            message_id=int(message_id),
-            rich_message={"markdown": text},
-            reply_markup=reply_markup,
-        )
-        if edited:
-            return True
     try:
         await bot.edit_message_text(
             text,
