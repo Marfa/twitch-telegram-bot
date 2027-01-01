@@ -351,14 +351,18 @@ async def on_edit_apply_defaults(
         context.bot, db, query.from_user.id, channel=sub.twitch_username
     )
     await query.answer()
+    context.user_data["edit_section"] = "other"
     await query.edit_message_text(
         _edit_menu_text(
             lang,
             sub_id=_owner_sub_number(db, query.from_user.id, sub_id),
             username=sub.twitch_username,
             show_advanced=show_adv,
+            section="other",
         ),
-        reply_markup=_edit_options_for_sub(sub, lang, show_advanced=show_adv, db=db),
+        reply_markup=_edit_options_for_sub(
+            sub, lang, show_advanced=show_adv, db=db, section="other"
+        ),
         parse_mode=ParseMode.HTML,
         disable_web_page_preview=True,
     )

@@ -21,6 +21,7 @@ _INLINE_ESCAPE_CALLBACK_RE = re.compile(
     r":back$|"
     r"^watch_nav:(?:back|cancel)$|"
     r"^wizard_nav:(?:back|cancel)$|"
+    r"^edit_sec:\d+:root$|"
     r"^alert_type:cancel$|"
     r"^edit_type_pick_cancel:|"
     r"^premium_gate:(?:cancel|skip)$|"

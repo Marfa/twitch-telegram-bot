@@ -807,6 +807,60 @@ def check_alert_setting_order() -> None:
     assert "end_edit" in found_end
     _assert_subsequence(found_end, ALERT_SETTING_ORDER)
 
+    root = edit_options_keyboard(
+        1,
+        "ru",
+        dest_type="channel",
+        show_advanced=True,
+        section="root",
+        edit_values={"dest": "канал"},
+    )
+    root_cbs = [
+        btn.callback_data or ""
+        for row in root.inline_keyboard
+        for btn in row
+    ]
+    assert root_cbs == [
+        "edit_sec:1:message",
+        "edit_sec:1:when",
+        "edit_sec:1:look",
+        "edit_sec:1:other",
+        "edit_f:1:dest",
+    ]
+    assert root.inline_keyboard[-1][0].text == "Куда: канал"
+    when = edit_options_keyboard(
+        1,
+        "ru",
+        dest_type="channel",
+        show_advanced=True,
+        show_repeats_overlap=True,
+        section="when",
+        edit_values={"repeats": "30 мин", "delay": "сразу"},
+    )
+    when_labels = {
+        (btn.callback_data or ""): btn.text
+        for row in when.inline_keyboard
+        for btn in row
+    }
+    assert "Повтор каждые N мин: 30 мин" in when_labels["edit_f:1:repeats"]
+    assert when_labels["edit_f:1:delay"].startswith("Отложенная отправка:")
+    assert when.inline_keyboard[-1][0].callback_data == "edit_sec:1:root"
+    look = edit_options_keyboard(
+        1,
+        "ru",
+        dest_type="channel",
+        show_advanced=True,
+        delete_previous=True,
+        section="look",
+        edit_values={"delete_old": "вкл"},
+    )
+    look_labels = {
+        (btn.callback_data or ""): btn.text
+        for row in look.inline_keyboard
+        for btn in row
+    }
+    assert look_labels["edit_f:1:delete_old"].startswith("Удалять прошлые: вкл")
+
 
 def check_end_alert_update() -> None:
     import asyncio

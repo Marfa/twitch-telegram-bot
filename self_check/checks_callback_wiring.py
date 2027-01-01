@@ -741,6 +741,27 @@ def _keyboard_samples() -> list[tuple[str, InlineKeyboardMarkup]]:
                 "notify_on_category_change": True,
             },
         ),
+        (
+            "edit_options_root",
+            edit_options_keyboard,
+            {
+                "sub_id": _SAMPLE_SUB,
+                "lang": loc,
+                "show_advanced": True,
+                "section": "root",
+            },
+        ),
+        (
+            "edit_options_when",
+            edit_options_keyboard,
+            {
+                "sub_id": _SAMPLE_SUB,
+                "lang": loc,
+                "show_advanced": True,
+                "section": "when",
+                "dest_type": "channel",
+            },
+        ),
         ("edit_bool_preview", edit_bool_keyboard, {"sub_id": _SAMPLE_SUB, "field": "preview", "lang": loc}),
     ]
     out: list[tuple[str, InlineKeyboardMarkup]] = []

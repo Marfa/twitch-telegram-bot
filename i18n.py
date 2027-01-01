@@ -4917,6 +4917,8 @@ def edit_options_keyboard(
     for_defaults_editor: bool = False,
     show_apply_defaults: bool = True,
     show_test_alert: bool = False,
+    section: str | None = None,
+    edit_values: dict[str, str] | None = None,
 ) -> InlineKeyboardMarkup:
     # Shared block order: alert_settings.ALERT_SETTING_ORDER. Edit-only around it:
     # template, image_del, schedule, dest, type/copy.
@@ -4935,11 +4937,23 @@ def edit_options_keyboard(
         )
     )
 
+    built: list[tuple[str, InlineKeyboardButton]] = []
+
     def _btn(text: str, field: str) -> InlineKeyboardButton:
         # Defaults applied: DisabledButton instead of tap → alert.
         if locked and field not in _unlocked_fields:
-            return disabled_inline_button(text)
-        return InlineKeyboardButton(text, callback_data=f"{prefix}:{sub_id}:{field}")
+            button = disabled_inline_button(text)
+        else:
+            button = InlineKeyboardButton(
+                text, callback_data=f"{prefix}:{sub_id}:{field}"
+            )
+        built.append((field, button))
+        return button
+
+    def _plain(text: str, field: str, callback: str) -> InlineKeyboardButton:
+        button = InlineKeyboardButton(text, callback_data=callback)
+        built.append((field, button))
+        return button
 
     rows: list[list[InlineKeyboardButton]] = [
         [_btn(t("edit_template", lang), "template")],
@@ -5114,33 +5128,37 @@ def edit_options_keyboard(
         apply_mark = "✅ " if use_stream_defaults else "⬜️ "
         rows.append(
             [
-                InlineKeyboardButton(
+                _plain(
                     apply_mark + t("edit_apply_defaults", lang),
-                    callback_data=f"edit_f:{sub_id}:apply_defaults",
+                    "apply_defaults",
+                    f"edit_f:{sub_id}:apply_defaults",
                 )
             ]
         )
     rows.append(
-        [InlineKeyboardButton(t("edit_dest", lang), callback_data=f"edit_f:{sub_id}:dest")]
+        [_plain(t("edit_dest", lang), "dest", f"edit_f:{sub_id}:dest")]
     )
     rows.extend(
         [
             [
-                InlineKeyboardButton(
+                _plain(
                     t("edit_change_type", lang),
-                    callback_data=f"edit_f:{sub_id}:change_type",
+                    "change_type",
+                    f"edit_f:{sub_id}:change_type",
                 )
             ],
             [
-                InlineKeyboardButton(
+                _plain(
                     t("edit_copy", lang),
-                    callback_data=f"edit_f:{sub_id}:copy",
+                    "copy",
+                    f"edit_f:{sub_id}:copy",
                 )
             ],
             [
-                InlineKeyboardButton(
+                _plain(
                     t("edit_copy_change", lang),
-                    callback_data=f"edit_f:{sub_id}:copy_change",
+                    "copy_change",
+                    f"edit_f:{sub_id}:copy_change",
                 )
             ],
         ]
@@ -5148,12 +5166,101 @@ def edit_options_keyboard(
     if show_test_alert:
         rows.append(
             [
-                InlineKeyboardButton(
+                _plain(
                     t("btn_setup_test_alert", lang),
-                    callback_data=f"{prefix}:{sub_id}:test_alert",
+                    "test_alert",
+                    f"{prefix}:{sub_id}:test_alert",
                 )
             ]
         )
+    if section and not for_defaults_editor:
+        return _sectioned_edit_keyboard(
+            sub_id,
+            lang,
+            built,
+            section=section,
+            edit_values=edit_values or {},
+            dest_type=dest_type,
+        )
+    return InlineKeyboardMarkup(rows)
+
+
+def _sectioned_edit_keyboard(
+    sub_id: int,
+    lang: str,
+    built: list[tuple[str, InlineKeyboardButton]],
+    *,
+    section: str,
+    edit_values: dict[str, str],
+    dest_type: str,
+) -> InlineKeyboardMarkup:
+    from alert_settings import (
+        EDIT_FIELD_SECTION,
+        EDIT_SECTION_ORDER,
+        EDIT_SECTION_TITLE_KEY,
+        EDIT_SHORT_LABEL_KEY,
+    )
+
+    by_section: dict[str, list[tuple[str, InlineKeyboardButton]]] = {
+        name: [] for name in EDIT_SECTION_ORDER
+    }
+    dest_btn: InlineKeyboardButton | None = None
+    for field, button in built:
+        if field == "dest":
+            dest_btn = button
+            continue
+        bucket = EDIT_FIELD_SECTION.get(field)
+        if bucket in by_section:
+            by_section[bucket].append((field, button))
+
+    def _relabel(field: str, button: InlineKeyboardButton) -> InlineKeyboardButton:
+        if field in ("image_del", "change_type", "copy", "copy_change", "test_alert"):
+            return button
+        key = EDIT_SHORT_LABEL_KEY.get(field)
+        if not key:
+            return button
+        base = t(key, lang).replace("⭐", "").strip()
+        star = " ⭐" if "⭐" in (button.text or "") or "⭐" in t(key, lang) else ""
+        value = edit_values.get(field)
+        text = f"{base}: {value}{star}" if value else f"{base}{star}"
+        if is_disabled_inline_button(button):
+            return disabled_inline_button(text)
+        return InlineKeyboardButton(text, callback_data=button.callback_data)
+
+    rows: list[list[InlineKeyboardButton]] = []
+    if section == "root":
+        for name in EDIT_SECTION_ORDER:
+            if not by_section[name]:
+                continue
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        t(EDIT_SECTION_TITLE_KEY[name], lang),
+                        callback_data=f"edit_sec:{sub_id}:{name}",
+                    )
+                ]
+            )
+        dest_now = edit_values.get("dest") or dest_label(dest_type, lang)
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    t("edit_dest_now", lang, dest=dest_now),
+                    callback_data=f"edit_f:{sub_id}:dest",
+                )
+            ]
+        )
+        return InlineKeyboardMarkup(rows)
+
+    for field, button in by_section.get(section, []):
+        rows.append([_relabel(field, button)])
+    rows.append(
+        [
+            InlineKeyboardButton(
+                btn("wizard_back", lang),
+                callback_data=f"edit_sec:{sub_id}:root",
+            )
+        ]
+    )
     return InlineKeyboardMarkup(rows)
 
 

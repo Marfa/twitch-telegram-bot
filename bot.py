@@ -768,6 +768,7 @@ from handlers.subscriptions import (
     on_edit_game_delivery,
     on_edit_game_mature,
     on_edit_pick,
+    on_edit_section,
     on_edit_set,
     on_edit_type,
     on_edit_type_pick,
@@ -1918,15 +1919,17 @@ async def start_edit_schedule_reminder(
         show_adv = await prem.advanced_mode_on(
             context.bot, db, query.from_user.id, channel=current.twitch_username
         )
+        section = _current_edit_section(context, "sched_remind")
         await query.edit_message_text(
             _edit_menu_text(
                 lang,
                 sub_id=_owner_sub_number(db, query.from_user.id, sub_id),
                 username=current.twitch_username,
                 show_advanced=show_adv,
+                section=section,
             ),
             reply_markup=_edit_options_for_sub(
-                current, lang, show_advanced=show_adv, db=db
+                current, lang, show_advanced=show_adv, db=db, section=section
             ),
             parse_mode=ParseMode.HTML,
             disable_web_page_preview=True,
@@ -2084,15 +2087,17 @@ async def start_edit_schedule_cancel(
         show_adv = await prem.advanced_mode_on(
             context.bot, db, query.from_user.id, channel=current.twitch_username
         )
+        section = _current_edit_section(context, "schedule_cancel")
         await query.edit_message_text(
             _edit_menu_text(
                 lang,
                 sub_id=_owner_sub_number(db, query.from_user.id, sub_id),
                 username=current.twitch_username,
                 show_advanced=show_adv,
+                section=section,
             ),
             reply_markup=_edit_options_for_sub(
-                current, lang, show_advanced=show_adv, db=db
+                current, lang, show_advanced=show_adv, db=db, section=section
             ),
             parse_mode=ParseMode.HTML,
             disable_web_page_preview=True,
@@ -2249,15 +2254,17 @@ async def start_edit_collab(
         show_adv = await prem.advanced_mode_on(
             context.bot, db, query.from_user.id, channel=current.twitch_username
         )
+        section = _current_edit_section(context, "collab")
         await query.edit_message_text(
             _edit_menu_text(
                 lang,
                 sub_id=_owner_sub_number(db, query.from_user.id, sub_id),
                 username=current.twitch_username,
                 show_advanced=show_adv,
+                section=section,
             ),
             reply_markup=_edit_options_for_sub(
-                current, lang, show_advanced=show_adv, db=db
+                current, lang, show_advanced=show_adv, db=db, section=section
             ),
             parse_mode=ParseMode.HTML,
             disable_web_page_preview=True,
@@ -2625,8 +2632,111 @@ def _extract_forward_chat(message) -> tuple[int | None, int | None]:
     return None, None
 
 
+def _current_edit_section(context, field: str | None = None) -> str:
+    from alert_settings import EDIT_FIELD_SECTION
+
+    if field:
+        mapped = EDIT_FIELD_SECTION.get(field)
+        if mapped and mapped != "root":
+            if context is not None:
+                context.user_data["edit_section"] = mapped
+            return mapped
+    saved = ""
+    if context is not None:
+        saved = str((context.user_data or {}).get("edit_section") or "")
+    if saved in ("message", "when", "look", "other", "root"):
+        return saved
+    return "root"
+
+
+def _edit_value_labels(sub: Subscription, lang: str) -> dict[str, str]:
+    import custom_buttons as cbtn
+    import multistream as ms
+    import premium as prem
+    from alert_repeats import format_repeat_notify_minutes, parse_repeat_notify_minutes
+    from db.models import parse_category_filter
+
+    on = t("edit_val_on", lang)
+    off = t("edit_val_off", lang)
+
+    def yn(flag: bool) -> str:
+        return on if flag else off
+
+    def mins(value: int, *, zero_key: str) -> str:
+        if int(value or 0) <= 0:
+            return t(zero_key, lang)
+        return t("edit_val_minutes", lang, minutes=int(value))
+
+    cats = parse_category_filter(getattr(sub, "category_filter", "") or "")
+    reps = parse_repeat_notify_minutes(getattr(sub, "repeat_notify_minutes", ""))
+    buttons = cbtn.parse_custom_buttons(getattr(sub, "custom_buttons", None))
+    streams = ms.parse_multistream_channels(getattr(sub, "multistream_channels", None))
+    ignore_on = bool((sub.ignore_keywords or "").strip()) or bool(sub.use_global_ignore)
+    preview_on = not bool(sub.disable_link_preview)
+    return {
+        "image": off if not sub.image_file_id else on,
+        "strip": yn(bool(sub.strip_name_mentions)),
+        "preview": yn(preview_on),
+        "custom_buttons": (
+            t("edit_val_count", lang, count=len(buttons)) if buttons else off
+        ),
+        "ignore_keywords": t("edit_val_set", lang) if ignore_on else t("edit_val_none", lang),
+        "category_filter": (
+            t("edit_val_count", lang, count=len(cats))
+            if cats
+            else t("edit_val_all", lang)
+        ),
+        "delay": mins(int(sub.delay_minutes or 0), zero_key="edit_val_now"),
+        "end_edit": yn(bool(getattr(sub, "end_edit_live_alert", False))),
+        "repeat": mins(
+            prem.effective_suppress_repeat_minutes(sub), zero_key="edit_val_off"
+        ),
+        "repeats": (
+            t(
+                "edit_val_minutes",
+                lang,
+                minutes=format_repeat_notify_minutes(reps),
+            )
+            if reps
+            else off
+        ),
+        "overlap": yn(
+            bool(getattr(sub, "block_overlap", False))
+            or bool(getattr(sub, "block_repeat_when_last", False))
+        ),
+        "sched_remind": mins(
+            int(sub.schedule_reminder_minutes or 0), zero_key="edit_val_off"
+        ),
+        "sched_block_reps": yn(
+            bool(getattr(sub, "schedule_reminder_block_repeats", False))
+        ),
+        "schedule_cancel": yn(
+            bool(getattr(sub, "notify_on_schedule_cancel", False))
+            and bool((getattr(sub, "schedule_cancel_template", "") or "").strip())
+        ),
+        "multistream": (
+            t("edit_val_count", lang, count=len(streams)) if streams else off
+        ),
+        "collab": yn(
+            bool(getattr(sub, "notify_on_collab", False))
+            and bool((getattr(sub, "collab_message_template", "") or "").strip())
+        ),
+        "delete_old": yn(bool(sub.delete_previous)),
+        "pin_message": yn(bool(getattr(sub, "pin_message", False))),
+        "live_remind": yn(bool(sub.attach_live_remind_button)),
+        "top_donations": yn(bool(getattr(sub, "top_donations", False))),
+        "apply_defaults": yn(bool(getattr(sub, "use_stream_defaults", False))),
+        "dest": dest_label(sub.dest_type, lang),
+    }
+
+
 def _edit_options_for_sub(
-    sub: Subscription, lang: str, *, show_advanced: bool, db: Database | None = None
+    sub: Subscription,
+    lang: str,
+    *,
+    show_advanced: bool,
+    db: Database | None = None,
+    section: str = "root",
 ) -> InlineKeyboardMarkup:
     import beta as beta_features
     import custom_buttons as cbtn
@@ -2712,6 +2822,8 @@ def _edit_options_for_sub(
         show_apply_defaults=(not external)
         and alert_type in ("live", "end", "category", "upcoming"),
         show_test_alert=alert_type in ("live", "end", "category", "upcoming"),
+        section=section or "root",
+        edit_values=_edit_value_labels(sub, lang),
     )
 
 
@@ -2721,7 +2833,18 @@ def _edit_menu_text(
     sub_id: int,
     username: str,
     show_advanced: bool,
+    section: str = "root",
 ) -> str:
+    from alert_settings import EDIT_SECTION_TITLE_KEY
+
+    if section and section != "root" and section in EDIT_SECTION_TITLE_KEY:
+        return t(
+            "edit_sec_menu",
+            lang,
+            sub_id=sub_id,
+            username=html.escape(username),
+            section=t(EDIT_SECTION_TITLE_KEY[section], lang),
+        )
     text = t(
         "edit_menu",
         lang,
@@ -4220,6 +4343,13 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(CallbackQueryHandler(on_list_type, pattern=r"^list_type:\w+$"), group=0)
     app.add_handler(CallbackQueryHandler(on_list_page, pattern=r"^list_page:\d+$"), group=0)
     app.add_handler(CallbackQueryHandler(on_list_page_noop, pattern=r"^list_page:noop$"), group=0)
+    app.add_handler(
+        CallbackQueryHandler(
+            dm_only_conv_entry(on_edit_section),
+            pattern=r"^edit_sec:\d+:(root|message|when|look|other)$",
+        ),
+        group=0,
+    )
     app.add_handler(CallbackQueryHandler(on_edit_type, pattern=r"^edit_type:\w+$"), group=0)
     app.add_handler(CallbackQueryHandler(on_edit_page, pattern=r"^edit_page:\d+$"), group=0)
     app.add_handler(CallbackQueryHandler(on_edit_page_noop, pattern=r"^edit_page:noop$"), group=0)
@@ -5630,7 +5760,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
         CallbackQueryHandler(
             wake_stuck_on_menu_callback,
             pattern=(
-                r"^(edit:\d+$|edit_f:|edit_set:|edit_type_pick:|edit_type_pick_cancel:|toggle:|alert_pause:\d+$|imp_en:|enable_all$|delete:\d+$|"
+                r"^(edit:\d+$|edit_f:|edit_sec:|edit_set:|edit_type_pick:|edit_type_pick_cancel:|toggle:|alert_pause:\d+$|imp_en:|enable_all$|delete:\d+$|"
                 r"welcome_en:\d+$|welcome_del:\d+$|welcome_offer:(yes|no|new)$|"
                 r"delivery_fail_del:|"
                 r"delete_sel:|delete_go$|delete_all$|delete_all:(yes|no)$|delete_clear$|delete_type:|"

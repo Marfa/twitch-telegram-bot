@@ -2955,6 +2955,7 @@ async def on_edit_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
         )
         return ConversationHandler.END
     context.user_data.pop("edit_game_cooldown", None)
+    context.user_data["edit_section"] = "root"
     sub_num = _owner_sub_number(db, query.from_user.id, sub_id)
     show_adv = await prem.advanced_mode_on(
         context.bot, db, query.from_user.id, channel=sub.twitch_username
@@ -3010,6 +3011,40 @@ async def on_edit_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
         disable_web_page_preview=True,
     )
     return ConversationHandler.END
+
+
+async def on_edit_section(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    lang = _user_lang(context, query.from_user.id)
+    parts = (query.data or "").split(":")
+    sub_id = int(parts[1])
+    section = parts[2] if len(parts) > 2 else "root"
+    if section not in ("root", "message", "when", "look", "other"):
+        section = "root"
+    db: Database = context.application.bot_data["db"]
+    sub = db.get_subscription(sub_id, query.from_user.id)
+    if not sub or not _sub_in_current_mode(sub, query.from_user.id):
+        await query.edit_message_text(t("sub_not_found", lang))
+        return
+    context.user_data["edit_section"] = section
+    show_adv = await prem.advanced_mode_on(
+        context.bot, db, query.from_user.id, channel=sub.twitch_username
+    )
+    await query.edit_message_text(
+        _edit_menu_text(
+            lang,
+            sub_id=_owner_sub_number(db, query.from_user.id, sub_id),
+            username=sub.twitch_username,
+            show_advanced=show_adv,
+            section=section,
+        ),
+        reply_markup=_edit_options_for_sub(
+            sub, lang, show_advanced=show_adv, db=db, section=section
+        ),
+        parse_mode=ParseMode.HTML,
+        disable_web_page_preview=True,
+    )
 
 
 def _edit_game_options_for_sub(
@@ -3660,15 +3695,19 @@ async def start_edit_top_donations(
         show_adv = await prem.advanced_mode_on(
             context.bot, db, query.from_user.id, channel=sub.twitch_username
         )
+        from bot import _current_edit_section
+
+        section = _current_edit_section(context, "top_donations")
         await query.edit_message_text(
             _edit_menu_text(
                 lang,
                 sub_id=_owner_sub_number(db, query.from_user.id, sub_id),
                 username=sub.twitch_username,
                 show_advanced=show_adv,
+                section=section,
             ),
             reply_markup=_edit_options_for_sub(
-                sub, lang, show_advanced=show_adv, db=db
+                sub, lang, show_advanced=show_adv, db=db, section=section
             ),
             parse_mode=ParseMode.HTML,
             disable_web_page_preview=True,
@@ -3685,15 +3724,19 @@ async def start_edit_top_donations(
         show_adv = await prem.advanced_mode_on(
             context.bot, db, query.from_user.id, channel=sub.twitch_username
         )
+        from bot import _current_edit_section
+
+        section = _current_edit_section(context, "top_donations")
         await query.edit_message_text(
             _edit_menu_text(
                 lang,
                 sub_id=_owner_sub_number(db, query.from_user.id, sub_id),
                 username=sub.twitch_username,
                 show_advanced=show_adv,
+                section=section,
             ),
             reply_markup=_edit_options_for_sub(
-                sub, lang, show_advanced=show_adv, db=db
+                sub, lang, show_advanced=show_adv, db=db, section=section
             ),
             parse_mode=ParseMode.HTML,
             disable_web_page_preview=True,
@@ -4136,7 +4179,9 @@ async def receive_edit_nav_back(
         await show_defaults_editor(update, context)
         return ConversationHandler.END
     sub_id = context.user_data.get("edit_sub_id")
+    section = str(context.user_data.get("edit_section") or "root")
     context.user_data.clear()
+    context.user_data["edit_section"] = section
     sub = db.get_subscription(int(sub_id), user_id) if sub_id else None
     if not sub:
         await query.edit_message_text(t("sub_not_found", lang))
@@ -4150,9 +4195,10 @@ async def receive_edit_nav_back(
             sub_id=_owner_sub_number(db, user_id, int(sub_id)),
             username=sub.twitch_username,
             show_advanced=show_adv,
+            section=section,
         ),
         reply_markup=_edit_options_for_sub(
-            sub, lang, show_advanced=show_adv, db=db
+            sub, lang, show_advanced=show_adv, db=db, section=section
         ),
         parse_mode=ParseMode.HTML,
         disable_web_page_preview=True,
@@ -4296,8 +4342,11 @@ async def receive_edit_custom_buttons_callback(
                 sub_id=_owner_sub_number(db, owner_id, sub_id),
                 username=sub.twitch_username,
                 show_advanced=show_adv,
+                section="message",
             ),
-            reply_markup=_edit_options_for_sub(sub, lang_done, show_advanced=show_adv, db=db),
+            reply_markup=_edit_options_for_sub(
+                sub, lang_done, show_advanced=show_adv, db=db, section="message"
+            ),
             parse_mode=ParseMode.HTML,
             disable_web_page_preview=True,
         )
@@ -4464,6 +4513,9 @@ async def receive_edit_multistream_callback(
         show_adv = await prem.advanced_mode_on(
             context.bot, db, owner_id, channel=sub.twitch_username
         )
+        from bot import _current_edit_section
+
+        section = _current_edit_section(context, "multistream")
         await context.bot.send_message(
             reply_chat_id(update),
             _edit_menu_text(
@@ -4471,9 +4523,10 @@ async def receive_edit_multistream_callback(
                 sub_id=_owner_sub_number(db, owner_id, sub_id),
                 username=sub.twitch_username,
                 show_advanced=show_adv,
+                section=section,
             ),
             reply_markup=_edit_options_for_sub(
-                sub, lang, show_advanced=show_adv, db=db
+                sub, lang, show_advanced=show_adv, db=db, section=section
             ),
             parse_mode=ParseMode.HTML,
             disable_web_page_preview=True,
@@ -5086,17 +5139,23 @@ async def on_edit_bool_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
 
     async def _reshow_edit_menu(current: Subscription) -> None:
+        from bot import _current_edit_section
+
         show_adv = await prem.advanced_mode_on(
             context.bot, db, query.from_user.id, channel=current.twitch_username
         )
+        section = _current_edit_section(context, field)
         await query.edit_message_text(
             _edit_menu_text(
                 lang,
                 sub_id=_owner_sub_number(db, query.from_user.id, sub_id),
                 username=current.twitch_username,
                 show_advanced=show_adv,
+                section=section,
             ),
-            reply_markup=_edit_options_for_sub(current, lang, show_advanced=show_adv, db=db),
+            reply_markup=_edit_options_for_sub(
+                current, lang, show_advanced=show_adv, db=db, section=section
+            ),
             parse_mode=ParseMode.HTML,
             disable_web_page_preview=True,
         )
@@ -5286,17 +5345,23 @@ async def on_edit_set(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
 
     async def _reshow_edit_menu(current: Subscription) -> None:
+        from bot import _current_edit_section
+
         show_adv = await prem.advanced_mode_on(
             context.bot, db, query.from_user.id, channel=current.twitch_username
         )
+        section = _current_edit_section(context, field)
         await query.edit_message_text(
             _edit_menu_text(
                 lang,
                 sub_id=_owner_sub_number(db, query.from_user.id, sub_id),
                 username=current.twitch_username,
                 show_advanced=show_adv,
+                section=section,
             ),
-            reply_markup=_edit_options_for_sub(current, lang, show_advanced=show_adv, db=db),
+            reply_markup=_edit_options_for_sub(
+                current, lang, show_advanced=show_adv, db=db, section=section
+            ),
             parse_mode=ParseMode.HTML,
             disable_web_page_preview=True,
         )

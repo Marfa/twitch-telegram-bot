@@ -6906,7 +6906,18 @@ async def _scenario_end_alert_update_option(db) -> None:
             for row in m.inline_keyboard
             for b in row
         }
-        assert edit_labels[f"edit_f:{sub_id}:end_edit"].startswith("⬜️ ")
+        update, _query = _cb_update(_FREE_UID, f"edit_sec:{sub_id}:when", cap)
+        from handlers.subscriptions import on_edit_section
+
+        await on_edit_section(update, ctx)
+        edit_labels = {
+            (b.callback_data or ""): b.text
+            for m in cap.markups
+            if getattr(m, "inline_keyboard", None)
+            for row in m.inline_keyboard
+            for b in row
+        }
+        assert "выкл" in edit_labels[f"edit_f:{sub_id}:end_edit"]
         update, _query = _cb_update(_FREE_UID, f"edit_f:{sub_id}:end_edit", cap)
         with patch(
             "handlers.subscriptions.prem.has_feature",
@@ -7486,6 +7497,14 @@ async def _scenario_upcoming_schedule_block_repeats(db) -> None:
         new=AsyncMock(return_value=True),
     ), patch("beta.is_enabled", return_value=True):
         await on_edit_pick(update, ctx)
+    update, _query = _cb_update(_FREE_UID, f"edit_sec:{sub_id}:when", cap)
+    from handlers.subscriptions import on_edit_section
+
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ), patch("beta.is_enabled", return_value=True):
+        await on_edit_section(update, ctx)
     edit_cbs = [
         b.callback_data or ""
         for m in cap.markups
@@ -7660,6 +7679,15 @@ async def _scenario_extras_edit_option_labels(db) -> None:
         new=AsyncMock(return_value=True),
     ), patch("beta.is_enabled", return_value=True):
         await on_edit_pick(update, ctx)
+    from handlers.subscriptions import on_edit_section
+
+    for section in ("message", "when", "look"):
+        update, _query = _cb_update(_FREE_UID, f"edit_sec:{live_id}:{section}", cap)
+        with patch(
+            "handlers.subscriptions.prem.advanced_mode_on",
+            new=AsyncMock(return_value=True),
+        ), patch("beta.is_enabled", return_value=True):
+            await on_edit_section(update, ctx)
     _assert_labels(_inline_labels(cap), need=new_live, where="edit live")
     cap.assert_turn("subscriptions_edit_renamed_labels")
 
@@ -7690,6 +7718,14 @@ async def _scenario_extras_edit_option_labels(db) -> None:
         new=AsyncMock(return_value=True),
     ), patch("beta.is_enabled", return_value=True):
         await on_edit_pick(update, ctx)
+    update, _query = _cb_update(_FREE_UID, f"edit_sec:{upcoming_id}:when", cap)
+    from handlers.subscriptions import on_edit_section
+
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ), patch("beta.is_enabled", return_value=True):
+        await on_edit_section(update, ctx)
     _assert_labels(
         _inline_labels(cap),
         need=("Один раз в день",),
@@ -8230,6 +8266,13 @@ async def _scenario_subscriptions_edit_test_alert(db) -> None:
         "handlers.subscriptions.prem.advanced_mode_on", new=AsyncMock(return_value=True)
     ):
         await on_edit_pick(update, ctx)
+    update, _query = _cb_update(_FREE_UID, f"edit_sec:{sub_id}:other", cap)
+    from handlers.subscriptions import on_edit_section
+
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on", new=AsyncMock(return_value=True)
+    ):
+        await on_edit_section(update, ctx)
     assert any(
         (b.callback_data or "") == f"edit_f:{sub_id}:test_alert"
         for m in cap.markups
@@ -8259,6 +8302,127 @@ async def _scenario_subscriptions_edit_test_alert(db) -> None:
         await on_edit_test_alert_click(update, ctx)
     query.answer.assert_awaited()
     assert any("Тестовое оповещение отправлено" in m for m in sent), sent
+
+
+async def _scenario_subscriptions_edit_sections(db) -> None:
+    """§4 edit menu — sectioned root, per-section value labels, Back to root."""
+    from handlers.subscriptions import (
+        edit_menu,
+        on_edit_bool_menu,
+        on_edit_pick,
+        on_edit_section,
+    )
+
+    sub_id = _seed_live_sub(db, _FREE_UID)
+    db.update_subscription(sub_id, _FREE_UID, dest_type="channel", chat_id=-1004242)
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("edit", "ru"), cap)
+    ctx = _ctx(application)
+    await edit_menu(update, ctx)
+    update, _query = _cb_update(_FREE_UID, f"edit:{sub_id}", cap)
+    cap.wrap(bot)
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ):
+        await on_edit_pick(update, ctx)
+    root_cbs = [
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    for section in ("message", "when", "look", "other"):
+        assert f"edit_sec:{sub_id}:{section}" in root_cbs, root_cbs
+    assert f"edit_f:{sub_id}:dest" in root_cbs
+    cap.markups.clear()
+    cap.texts.clear()
+
+    update, _query = _cb_update(_FREE_UID, f"edit_sec:{sub_id}:when", cap)
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ):
+        await on_edit_section(update, ctx)
+    when_kb = [
+        (b.callback_data or "", b.text or "")
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    when_cbs = {cb for cb, _text in when_kb}
+    assert f"edit_f:{sub_id}:delay" in when_cbs, when_kb
+    assert f"edit_f:{sub_id}:ignore_keywords" in when_cbs, when_kb
+    labels = dict(when_kb)
+    assert labels[f"edit_f:{sub_id}:delay"].startswith("Отложенная отправка:")
+    assert when_kb[-1][0] == f"edit_sec:{sub_id}:root", when_kb[-1]
+    assert ctx.user_data.get("edit_section") == "when"
+    cap.markups.clear()
+    cap.texts.clear()
+
+    # Toggling a field inside a section reshows that same section.
+    update, _query = _cb_update(_FREE_UID, f"edit_f:{sub_id}:strip", cap)
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ):
+        await on_edit_bool_menu(update, ctx)
+    msg_kb = [
+        (b.callback_data or "", b.text or "")
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    msg_cbs = {cb for cb, _text in msg_kb}
+    assert f"edit_f:{sub_id}:template" in msg_cbs, msg_kb
+    assert msg_kb[-1][0] == f"edit_sec:{sub_id}:root", msg_kb[-1]
+    assert ctx.user_data.get("edit_section") == "message"
+    sub = db.get_subscription(sub_id, _FREE_UID)
+    assert sub is not None and bool(sub.strip_name_mentions)
+    cap.markups.clear()
+    cap.texts.clear()
+
+    update, _query = _cb_update(_FREE_UID, f"edit_sec:{sub_id}:root", cap)
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ):
+        await on_edit_section(update, ctx)
+    back_cbs = [
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert f"edit_sec:{sub_id}:message" in back_cbs, back_cbs
+    assert f"edit_f:{sub_id}:dest" in back_cbs, back_cbs
+    assert ctx.user_data.get("edit_section") == "root"
+    cap.markups.clear()
+    cap.texts.clear()
+
+    update, _query = _cb_update(_FREE_UID, f"edit_sec:{sub_id}:other", cap)
+    with patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ):
+        await on_edit_section(update, ctx)
+    other_cbs = [
+        b.callback_data or ""
+        for m in cap.markups
+        if getattr(m, "inline_keyboard", None)
+        for row in m.inline_keyboard
+        for b in row
+    ]
+    assert f"edit_f:{sub_id}:test_alert" in other_cbs, other_cbs
+    assert f"edit_sec:{sub_id}:root" in other_cbs, other_cbs
+    cap.assert_turn("subscriptions_edit_sections")
+    assert db.delete_subscription(sub_id, _FREE_UID)
 
 
 async def _scenario_share_alert_offer(db) -> None:
@@ -11421,6 +11585,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_subscriptions_edit_game_alert(db)
         await _scenario_subscriptions_edit_type_copy(db)
         await _scenario_subscriptions_edit_test_alert(db)
+        await _scenario_subscriptions_edit_sections(db)
         await _scenario_upcoming_schedule_block_repeats(db)
         await _scenario_extras_edit_option_labels(db)
         await _scenario_subscriptions_edit_checkboxes(db)
