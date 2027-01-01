@@ -557,6 +557,13 @@ class PostgresDatabase:
             cur.execute(
                 """
                 ALTER TABLE subscriptions
+                ADD COLUMN IF NOT EXISTS end_edit_live_alert
+                BOOLEAN NOT NULL DEFAULT FALSE
+                """
+            )
+            cur.execute(
+                """
+                ALTER TABLE subscriptions
                 ADD COLUMN IF NOT EXISTS delay_minutes INTEGER NOT NULL DEFAULT 0
                 """
             )
@@ -2731,6 +2738,7 @@ class PostgresDatabase:
         disable_notification: bool = False,
         manual_template: bool = False,
         end_stream_stats: bool = False,
+        end_edit_live_alert: bool = False,
         strip_name_mentions: bool = False,
         attach_chat_button: bool = False,
         attach_live_remind_button: bool = False,
@@ -2935,6 +2943,14 @@ owner_id, twitch_username, twitch_user_id,
                 WHERE id = %s
                 """,
                 (bool(end_stream_stats), sub_id),
+            )
+            cur.execute(
+                """
+                UPDATE subscriptions
+                SET end_edit_live_alert = %s
+                WHERE id = %s
+                """,
+                (bool(end_edit_live_alert) and bool(notify_on_end), sub_id),
             )
         self.clear_welcome_demo_due_at(owner_id)
         return sub_id
@@ -3356,6 +3372,7 @@ owner_id, twitch_username, twitch_user_id,
                     "disable_notification",
                     "manual_template",
                     "end_stream_stats",
+                    "end_edit_live_alert",
                     "strip_name_mentions",
                     "attach_chat_button",
                     "attach_live_remind_button",
@@ -3459,6 +3476,7 @@ owner_id, twitch_username, twitch_user_id,
             "disable_notification",
             "manual_template",
             "end_stream_stats",
+            "end_edit_live_alert",
             "strip_name_mentions",
             "attach_chat_button",
             "attach_live_remind_button",
@@ -3518,6 +3536,7 @@ owner_id, twitch_username, twitch_user_id,
                 "disable_notification",
                 "manual_template",
                 "end_stream_stats",
+                "end_edit_live_alert",
                 "strip_name_mentions",
                 "attach_chat_button",
                 "attach_live_remind_button",

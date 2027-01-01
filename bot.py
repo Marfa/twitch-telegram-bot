@@ -95,6 +95,7 @@ from i18n import (
     link_preview_keyboard,
     main_menu,
     other_menu,
+    advanced_options_intro_html,
     placeholders_link_html,
     partner_menu,
     premium_gate_keyboard,
@@ -1923,6 +1924,7 @@ async def start_edit_schedule_reminder(
                 current, lang, show_advanced=show_adv, db=db
             ),
             parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
         )
 
     has_schedule = True
@@ -2088,6 +2090,7 @@ async def start_edit_schedule_cancel(
                 current, lang, show_advanced=show_adv, db=db
             ),
             parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
         )
 
     # Checkbox on → turn off; off → ask for cancel template (Premium).
@@ -2252,6 +2255,7 @@ async def start_edit_collab(
                 current, lang, show_advanced=show_adv, db=db
             ),
             parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
         )
 
     if _collab_enabled(sub):
@@ -2666,6 +2670,7 @@ def _edit_options_for_sub(
         ),
         notify_on_category_change=sub.notify_on_category_change,
         notify_on_end=sub.notify_on_end,
+        end_edit_live_alert=bool(getattr(sub, "end_edit_live_alert", False)),
         is_upcoming=alert_type == "upcoming",
         show_advanced=show_advanced,
         show_custom_buttons=show_custom_buttons,
@@ -2714,7 +2719,7 @@ def _edit_menu_text(
     )
     if not show_advanced:
         text = f"{text}\n\n{t('wizard_simple_mode_note', lang)}"
-    return text
+    return f"{text}\n\n{advanced_options_intro_html(lang)}"
 
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -4319,7 +4324,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             on_edit_bool_menu,
-            pattern=r"^edit_f:\d+:(delete_old|pin_message|preview|strip|live_remind|sched_block_reps|defaults_locked|apply_defaults)$",
+            pattern=r"^edit_f:\d+:(delete_old|pin_message|preview|strip|live_remind|sched_block_reps|end_edit|defaults_locked|apply_defaults)$",
         ),
         group=0,
     )
@@ -4678,7 +4683,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
                 ),
                 CallbackQueryHandler(
                     receive_advanced_options_toggle,
-                    pattern=r"^advopt:toggle:(image|strip|ignore|categories|delay|repeat|repeats|overlap|delete|pin|buttons|chat|live_remind|top_donations|preview|schedule_block_repeats|schedule_cancel|multistream|collab|streamer_topic|silent|apply_defaults)$",
+                    pattern=r"^advopt:toggle:(image|strip|ignore|categories|delay|end_edit|repeat|repeats|overlap|delete|pin|buttons|chat|live_remind|top_donations|preview|schedule_block_repeats|schedule_cancel|multistream|collab|streamer_topic|silent|apply_defaults)$",
                 ),
                 CallbackQueryHandler(on_advopt_locked, pattern=r"^advopt:locked$"),
                 CallbackQueryHandler(

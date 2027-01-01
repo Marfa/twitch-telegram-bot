@@ -1618,6 +1618,18 @@ def check_core() -> None:
     assert "Developer Services Agreement".encode() in privacy_html
     assert b"KnockAds" in privacy_html
     assert b"sw-doc" in privacy_html and b"/site/css/stillwater.css" in privacy_html
+    from health import _advanced_page
+    from i18n import advanced_options_prompt_html, reload_strings
+
+    reload_strings()
+    advanced_html = _advanced_page("ru")
+    assert "Продвинутые настройки оповещений".encode() in advanced_html
+    assert "Обновление оповещения".encode() in advanced_html
+    assert b"canonical" in advanced_html and b"/advanced" in advanced_html
+    with patch("config.PUBLIC_BASE_URL", "https://twitchbot.games"):
+        prompt_html = advanced_options_prompt_html("ru")
+    assert "Полное описание возможностей" in prompt_html
+    assert 'href="https://twitchbot.games/advanced?lang=ru"' in prompt_html
     from scripts.classify_deploy_paths import classify_deploy_paths
 
     assert classify_deploy_paths([]) == "noop"
@@ -5900,6 +5912,11 @@ def check_core() -> None:
     assert end_clears["notify_on_collab"] is False
     assert end_clears["collab_message_template"] == ""
     assert end_clears["collab_edit_previous"] is False
+    live_from_end = dict(with_collab)
+    live_from_end["notify_on_end"] = True
+    live_from_end["end_edit_live_alert"] = True
+    live_clears_end_edit = migrate_sub_fields_for_alert_type(live_from_end, "live")
+    assert live_clears_end_edit["end_edit_live_alert"] is False
 
 
     # message_fx: typing + draft stream with classic fallback

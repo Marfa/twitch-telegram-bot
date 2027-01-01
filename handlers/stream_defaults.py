@@ -361,6 +361,7 @@ async def on_edit_apply_defaults(
         ),
         reply_markup=_edit_options_for_sub(sub, lang, show_advanced=show_adv, db=db),
         parse_mode=ParseMode.HTML,
+        disable_web_page_preview=True,
     )
 
 

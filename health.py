@@ -1424,6 +1424,25 @@ def _html_page(title: str, message: str) -> bytes:
     ).encode("utf-8")
 
 
+def _advanced_page(lang: str) -> bytes:
+    from i18n import t
+    from web_site import normalize_lang, wrap_doc_page
+
+    loc = normalize_lang(lang)
+    title = t("advanced_page_title", loc)
+    intro = t("advanced_page_intro", loc)
+    body = t("advanced_page_body", loc)
+    return wrap_doc_page(
+        lang=loc,
+        title=title,
+        hero=title,
+        lead=intro,
+        content_html=f"<p>{html.escape(intro)}</p>{body}",
+        nav_current="",
+        path="/advanced",
+    )
+
+
 def _placeholders_page(lang: str) -> bytes:
     from i18n import t
     from web_site import normalize_lang, wrap_doc_page
@@ -2372,6 +2391,11 @@ class _HealthHandler(BaseHTTPRequestHandler):
                 content_type="text/html; charset=utf-8",
                 cache_control="public, max-age=3600",
             )
+            return
+        if path == "/advanced":
+            lang = _request_lang(self)
+            body = _advanced_page(lang)
+            _send_bytes(self, body, content_type="text/html; charset=utf-8")
             return
         if path == "/placeholders":
             lang = _request_lang(self)

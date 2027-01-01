@@ -1399,6 +1399,7 @@ def check_handlers() -> None:
             label = tr(key, "ru")
             assert any(label in text for text in edit_labels), key
         assert tr("advanced_options_chat", "ru") not in "".join(edit_labels)
+        assert tr("advanced_options_end_edit", "ru") not in "".join(edit_labels)
         # Shared block order: image → strip → ignore → categories → delay → …
         # (+ preview when template has a link — tested separately below)
         idx = {tr(k, "ru"): None for k in (
@@ -1501,6 +1502,9 @@ def check_handlers() -> None:
             notify_on_schedule_cancel=True,
             schedule_cancel_template="canceled",
             image_file_id=STREAM_VIDEO_PREVIEW_IMAGE_ID,
+            notify_on_end=True,
+            notify_on_live=False,
+            end_edit_live_alert=True,
         )
         assert sid77
         raw77 = db.get_subscription(sid77, 77)
@@ -1516,14 +1520,17 @@ def check_handlers() -> None:
         assert deliv77.repeat_notify_minutes == ""
         assert deliv77.block_overlap is False
         assert deliv77.notify_on_schedule_cancel is False
+        assert deliv77.end_edit_live_alert is False
         assert deliv77.image_file_id is None
         still77 = db.get_subscription(sid77, 77)
         assert still77 and still77.delay_minutes == 5
+        assert still77.end_edit_live_alert is True
         assert still77.image_file_id == STREAM_VIDEO_PREVIEW_IMAGE_ID
         # Entitled: delivery keeps stored advanced options.
         db.set_premium_permanent(77, True)
         keep77 = prem.subscription_for_delivery(db, still77)
         assert keep77.delay_minutes == 5
+        assert keep77.end_edit_live_alert is True
         assert keep77.pin_message is True
         assert keep77.image_file_id == STREAM_VIDEO_PREVIEW_IMAGE_ID
         db.set_premium_permanent(77, False)

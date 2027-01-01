@@ -237,6 +237,32 @@ def placeholders_link_html(lang: str) -> str:
     return f'<a href="{html.escape(url)}">{label}</a>'
 
 
+def advanced_options_page_url(lang: str) -> str:
+    from config import PUBLIC_BASE_URL
+
+    if not PUBLIC_BASE_URL:
+        return ""
+    loc = lang if lang in SUPPORTED_LOCALES else DEFAULT_LOCALE
+    return f"{PUBLIC_BASE_URL}/advanced?lang={loc}"
+
+
+def advanced_options_link_html(lang: str) -> str:
+    url = advanced_options_page_url(lang)
+    label = html.escape(t("advanced_options_full_desc", lang))
+    if not url:
+        return label
+    return f'<a href="{html.escape(url)}">{label}</a>'
+
+
+def advanced_options_prompt_html(lang: str) -> str:
+    return f"{t('advanced_options_prompt', lang)}\n{advanced_options_link_html(lang)}"
+
+
+def advanced_options_intro_html(lang: str) -> str:
+    intro = t("advanced_options_prompt", lang).rsplit("\n\n", 1)[-1]
+    return f"{intro}\n{advanced_options_link_html(lang)}"
+
+
 def channel_dup_keyboard(lang: str, sub_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
@@ -2779,6 +2805,7 @@ def advanced_options_keyboard(
     want_strip: bool,
     want_ignore: bool,
     want_delay: bool,
+    want_end_edit: bool = False,
     want_repeat: bool,
     want_delete: bool,
     want_chat: bool,
@@ -2802,6 +2829,7 @@ def advanced_options_keyboard(
     show_ignore: bool = True,
     show_chat: bool = True,
     show_delay: bool = True,
+    show_end_edit: bool = False,
     show_repeat: bool = True,
     show_repeats: bool = False,
     show_overlap: bool = False,
@@ -2838,6 +2866,7 @@ def advanced_options_keyboard(
         "ignore": want_ignore,
         "categories": want_categories,
         "delay": want_delay,
+        "end_edit": want_end_edit,
         "repeat": want_repeat,
         "repeats": want_repeats,
         "overlap": want_overlap,
@@ -2861,6 +2890,7 @@ def advanced_options_keyboard(
         "chat": show_chat,
         "categories": show_categories,
         "delay": show_delay,
+        "end_edit": show_end_edit,
         "repeat": show_repeat,
         "repeats": show_repeats,
         "overlap": show_overlap,
@@ -4885,6 +4915,7 @@ def edit_options_keyboard(
     schedule_reminder_block_repeats: bool = False,
     notify_on_category_change: bool = False,
     notify_on_end: bool = False,
+    end_edit_live_alert: bool = False,
     is_upcoming: bool = False,
     show_advanced: bool = True,
     show_custom_buttons: bool = False,
@@ -4959,6 +4990,13 @@ def edit_options_keyboard(
         if sid == "delay":
             if show_advanced and (for_defaults_editor or not is_upcoming):
                 rows.append([_btn(t(ADVOPT_LABEL_KEY[sid], lang), field)])
+            continue
+        if sid == "end_edit":
+            if show_advanced and notify_on_end and not for_defaults_editor:
+                edit_mark = "✅ " if end_edit_live_alert else "⬜️ "
+                rows.append(
+                    [_btn(edit_mark + t(ADVOPT_LABEL_KEY[sid], lang), field)]
+                )
             continue
         if sid == "repeat":
             if show_advanced and (

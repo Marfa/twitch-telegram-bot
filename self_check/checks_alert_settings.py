@@ -54,6 +54,7 @@ def _list_markers(lang: str) -> dict[str, str]:
         "strip": t("sub_list_strip_yes", lang),
         "ignore": t_bullet("ignore_keywords_yes_note", lang, keywords="spoiler"),
         "delay": t_bullet("delay_yes_note", lang, minutes=5),
+        "end_edit": t("sub_list_end_edit_yes", lang),
         "repeat": t("sub_list_repeat_mute", lang, minutes=10),
         "delete": t("sub_list_delete_yes", lang),
         "pin": t("sub_list_pin_yes", lang),
@@ -378,6 +379,7 @@ def check_alert_setting_order() -> None:
         "ignore",
         "categories",
         "delay",
+        "end_edit",
         "repeat",
         "repeats",
         "overlap",
@@ -487,9 +489,37 @@ def check_alert_setting_order() -> None:
     ] + [
         sid
         for sid in ALERT_SETTING_ORDER
-        if sid in ADVOPT_ADVANCED_IDS and sid != "schedule_remind"
+        if sid in ADVOPT_ADVANCED_IDS and sid not in ("schedule_remind", "end_edit")
     ]
     assert _advopt_ids(adv) == expected_expanded
+
+    adv_end = advanced_options_keyboard(
+        "en",
+        want_image=False,
+        want_strip=False,
+        want_ignore=False,
+        want_categories=False,
+        want_delay=False,
+        want_end_edit=False,
+        want_repeat=False,
+        want_delete=False,
+        want_chat=False,
+        show_delay=True,
+        show_end_edit=True,
+        show_repeat=False,
+        show_live_remind=False,
+        show_top_donations=True,
+        advanced_expanded=True,
+    )
+    end_ids = _advopt_ids(adv_end)
+    assert "delay" in end_ids and "end_edit" in end_ids
+    assert end_ids.index("end_edit") == end_ids.index("delay") + 1
+    end_labels = {
+        (btn.callback_data or ""): btn.text
+        for row in adv_end.inline_keyboard
+        for btn in row
+    }
+    assert end_labels["advopt:toggle:end_edit"].startswith("⬜️ ")
 
     edit = edit_options_keyboard(
         1,
@@ -521,6 +551,7 @@ def check_alert_setting_order() -> None:
             "schedule_block_repeats",
             "schedule_cancel",
             "top_donations",
+            "end_edit",
         )
     ]
     labels = {
@@ -566,6 +597,7 @@ def check_alert_setting_order() -> None:
             "multistream",
             "collab",
             "top_donations",
+            "end_edit",
         )
     ]
     upcoming_labels = {
@@ -603,6 +635,18 @@ def check_alert_setting_order() -> None:
     assert end_labels["edit_f:1:top_donations"].startswith("✅ ")
     assert "edit_f:1:live_remind" not in end_labels
     assert "edit_f:1:category_filter" not in end_labels
+    assert end_labels["edit_f:1:end_edit"].startswith("⬜️ ")
+    delay_i = next(
+        i
+        for i, row in enumerate(end_edit.inline_keyboard)
+        if any((b.callback_data or "") == "edit_f:1:delay" for b in row)
+    )
+    end_edit_i = next(
+        i
+        for i, row in enumerate(end_edit.inline_keyboard)
+        if any((b.callback_data or "") == "edit_f:1:end_edit" for b in row)
+    )
+    assert end_edit_i == delay_i + 1
 
     off = edit_options_keyboard(
         1,
@@ -748,3 +792,97 @@ def check_alert_setting_order() -> None:
     assert "preview" in found_prev
     assert "image" not in found_prev
     _assert_subsequence(found_prev, ALERT_SETTING_ORDER)
+
+    end_line = _format_sub_line(
+        _sample_sub(
+            notify_on_live=False,
+            notify_on_end=True,
+            suppress_repeat_minutes=0,
+            end_edit_live_alert=True,
+        ),
+        "en",
+        1,
+    )
+    found_end = _found_setting_ids(end_line, markers)
+    assert "end_edit" in found_end
+    _assert_subsequence(found_end, ALERT_SETTING_ORDER)
+
+
+def check_end_alert_update() -> None:
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from end_alert_update import (
+        find_live_alert_for_end_edit,
+        send_media_kind,
+        try_update_live_alert_for_end,
+    )
+
+    assert send_media_kind(
+        image_file_id=None,
+        photo_bytes=None,
+        animation_bytes=None,
+        video_bytes=None,
+        image_photo=None,
+    ) == "text"
+    assert send_media_kind(
+        image_file_id="AgAC",
+        photo_bytes=None,
+        animation_bytes=None,
+        video_bytes=None,
+        image_photo="AgAC",
+    ) == "photo"
+
+    live = _sample_sub(id=10, last_message_id=55, image_file_id="AgAC")
+    end = _sample_sub(
+        id=11,
+        notify_on_live=False,
+        notify_on_end=True,
+        last_message_id=None,
+        image_file_id=None,
+    )
+
+    class _Db:
+        def get_subscriptions_by_owner(self, owner_id):
+            return [live, end]
+
+        def list_alert_delivery_log_for_subscription(self, sub_id):
+            return [
+                SimpleNamespace(alert_type="live", stream_id="sid-1"),
+            ]
+
+        def list_alert_history(self, owner_id, limit=80):
+            return []
+
+    found = find_live_alert_for_end_edit(_Db(), end, "sid-1")
+    assert found is live
+    assert find_live_alert_for_end_edit(_Db(), end, "other") is None
+
+    bot = AsyncMock()
+    bot.edit_message_caption = AsyncMock(return_value=True)
+    bot.edit_message_text = AsyncMock(
+        side_effect=__import__("telegram").error.BadRequest(
+            "There is no text in the message to edit"
+        )
+    )
+    edited = asyncio.run(
+        try_update_live_alert_for_end(
+            bot,
+            _Db(),
+            live,
+            text="ended",
+            parse_mode=None,
+            reply_markup=None,
+            disable_preview=True,
+            end_kind="photo",
+            image_file_id=None,
+            image_photo=None,
+            photo_bytes=None,
+            animation_bytes=None,
+            video_bytes=None,
+        )
+    )
+    assert edited is not None and edited.message_id == 55
+    bot.edit_message_media.assert_not_awaited()
+    bot.edit_message_caption.assert_awaited()

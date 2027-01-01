@@ -6724,10 +6724,151 @@ async def _scenario_wizard_type_and_extras_copy(db) -> None:
         state = await _go_advanced_options_prompt(update, ctx, "ru")
     assert state == _wz()["ADVANCED_OPTIONS"]
     extras_text = _last_text(update.effective_message.reply_text)
-    assert extras_text == t("advanced_options_prompt", "ru"), extras_text
+    from i18n import advanced_options_prompt_html
+
+    assert extras_text == advanced_options_prompt_html("ru"), extras_text
     assert "Продвинутые настройки предлагают" in extras_text
+    assert "Полное описание возможностей" in extras_text
     assert "•" not in extras_text
     cap.assert_turn("wizard_extras_generic_copy")
+
+
+async def _scenario_end_alert_update_option(db) -> None:
+    """§2.5 / §4 — end-alert «Обновление оповещения» and the advanced-settings link."""
+    from handlers.subscriptions import edit_menu, on_edit_bool_menu, on_edit_pick
+    from handlers.wizard import (
+        _go_advanced_options_prompt,
+        receive_advanced_options_section,
+        receive_advanced_options_toggle,
+        _wz,
+    )
+    from i18n import advanced_options_intro_html, advanced_options_prompt_html
+
+    help_label = "Полное описание возможностей"
+    intro = "Продвинутые настройки предлагают"
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await bot.send_message(_FREE_UID, "·", reply_markup=wizard_menu("ru"))
+    update = _msg_update(_FREE_UID, "x", cap)
+    ctx = _ctx(application)
+    ctx.user_data.update(
+        {
+            "message_template": "hi",
+            "alert_type": "live",
+            "twitch_username": "streamer",
+        }
+    )
+    with patch("config.PUBLIC_BASE_URL", "https://twitchbot.games"), patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
+    ), patch("beta.is_enabled", return_value=True):
+        state = await _go_advanced_options_prompt(update, ctx, "ru")
+        assert state == _wz()["ADVANCED_OPTIONS"]
+        extras_text = str(update.effective_message.reply_text.await_args.args[0])
+        assert extras_text == advanced_options_prompt_html("ru"), extras_text
+        assert intro in extras_text and help_label in extras_text
+        assert 'href="https://twitchbot.games/advanced?lang=ru"' in extras_text
+        update, _query = _cb_update(_FREE_UID, "advopt:section:advanced", cap)
+        state = await receive_advanced_options_section(update, ctx)
+    assert state == _wz()["ADVANCED_OPTIONS"]
+    assert "advopt:toggle:end_edit" not in _inline_callbacks(cap)
+    cap.assert_turn("wizard_end_edit_hidden_on_live")
+
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    await bot.send_message(_FREE_UID, "·", reply_markup=wizard_menu("ru"))
+    update = _msg_update(_FREE_UID, "x", cap)
+    ctx = _ctx(application)
+    ctx.user_data.update(
+        {
+            "message_template": "bye",
+            "alert_type": "end",
+            "twitch_username": "streamer",
+            "wizard_edit": True,
+            "edit_sub_id": 1,
+        }
+    )
+    with patch("config.PUBLIC_BASE_URL", "https://twitchbot.games"), patch(
+        "handlers.wizard.prem.has_feature", new=AsyncMock(return_value=True)
+    ), patch("beta.is_enabled", return_value=True):
+        state = await _go_advanced_options_prompt(update, ctx, "ru")
+        assert state == _wz()["ADVANCED_OPTIONS"]
+        extras_text = str(update.effective_message.reply_text.await_args.args[0])
+        assert extras_text == advanced_options_prompt_html("ru"), extras_text
+        update, _query = _cb_update(_FREE_UID, "advopt:section:advanced", cap)
+        state = await receive_advanced_options_section(update, ctx)
+        assert state == _wz()["ADVANCED_OPTIONS"]
+        labels = {
+            (b.callback_data or ""): b.text
+            for m in cap.markups
+            if getattr(m, "inline_keyboard", None)
+            for row in m.inline_keyboard
+            for b in row
+        }
+        assert labels["advopt:toggle:end_edit"].startswith("⬜️ ")
+        update, _query = _cb_update(_FREE_UID, "advopt:toggle:end_edit", cap)
+        state = await receive_advanced_options_toggle(update, ctx)
+    assert state == _wz()["ADVANCED_OPTIONS"]
+    assert ctx.user_data.get("adv_want_end_edit") is True
+    cap.note_pulse()
+    cap.assert_turn("wizard_end_edit_toggled_on_edit_wizard")
+
+    sub_id = db.add_subscription(
+        owner_id=_FREE_UID,
+        twitch_username="streamer_end_edit",
+        twitch_user_id="102",
+        message_template="ended",
+        dest_type="channel",
+        chat_id=-1003,
+        thread_id=None,
+        notify_on_live=False,
+        notify_on_end=True,
+    )
+    application, bot = _app(db)
+    cap = _BotCapture()
+    cap.wrap(bot)
+    update = _msg_update(_FREE_UID, btn("edit", "ru"), cap)
+    ctx = _ctx(application)
+    await edit_menu(update, ctx)
+    update, query = _cb_update(_FREE_UID, f"edit:{sub_id}", cap)
+    with patch("config.PUBLIC_BASE_URL", "https://twitchbot.games"), patch(
+        "handlers.subscriptions.prem.advanced_mode_on",
+        new=AsyncMock(return_value=True),
+    ), patch("beta.is_enabled", return_value=True):
+        await on_edit_pick(update, ctx)
+        edit_text = ""
+        for call in bot.send_message.await_args_list:
+            text = str(call.args[1] if len(call.args) > 1 else call.kwargs.get("text") or "")
+            if intro in text:
+                edit_text = text
+        if not edit_text and query.edit_message_text.await_args:
+            edit_text = str(
+                query.edit_message_text.await_args.args[0]
+                if query.edit_message_text.await_args.args
+                else query.edit_message_text.await_args.kwargs.get("text") or ""
+            )
+        assert intro in edit_text, edit_text
+        assert help_label in edit_text
+        assert advanced_options_intro_html("ru") in edit_text
+        edit_labels = {
+            (b.callback_data or ""): b.text
+            for m in cap.markups
+            if getattr(m, "inline_keyboard", None)
+            for row in m.inline_keyboard
+            for b in row
+        }
+        assert edit_labels[f"edit_f:{sub_id}:end_edit"].startswith("⬜️ ")
+        update, _query = _cb_update(_FREE_UID, f"edit_f:{sub_id}:end_edit", cap)
+        with patch(
+            "handlers.subscriptions.prem.has_feature",
+            new=AsyncMock(return_value=True),
+        ):
+            await on_edit_bool_menu(update, ctx)
+    sub = db.get_subscription(sub_id, _FREE_UID)
+    assert sub is not None and sub.end_edit_live_alert is True
+    cap.assert_turn("subscriptions_edit_end_edit")
 
 
 async def _scenario_wizard_collab_notify_mode(db) -> None:
@@ -11004,6 +11145,7 @@ async def _run_flow_nav_checks() -> None:
         await _scenario_wizard_save_draft(db)
         await _scenario_wizard_repeats_overlap(db)
         await _scenario_wizard_type_and_extras_copy(db)
+        await _scenario_end_alert_update_option(db)
         await _scenario_wizard_collab_notify_mode(db)
         await _scenario_wizard_top_donations(db)
         await _scenario_wizard_image_ask(db)

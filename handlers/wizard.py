@@ -75,6 +75,7 @@ from i18n import (
     is_menu_button,
     multistream_keyboard,
     link_preview_keyboard,
+    advanced_options_prompt_html,
     placeholders_link_html,
     premium_gate_keyboard,
     repeat_keyboard,
@@ -1766,6 +1767,7 @@ _ADVOPT_FEATURE = {
     "ignore": "ignore_keywords",
     "categories": "category_filter",
     "delay": "delay",
+    "end_edit": "advanced_mode",
     "repeat": "repeat",
     "repeats": "advanced_mode",
     "overlap": "advanced_mode",
@@ -2099,6 +2101,7 @@ async def _advanced_options_markup(
         want_ignore=bool(context.user_data.get("adv_want_ignore")),
         want_categories=bool(context.user_data.get("adv_want_categories")),
         want_delay=bool(context.user_data.get("adv_want_delay")),
+        want_end_edit=bool(context.user_data.get("adv_want_end_edit")),
         want_repeat=bool(context.user_data.get("adv_want_repeat")),
         want_repeats=bool(context.user_data.get("adv_want_repeats")),
         want_overlap=bool(context.user_data.get("adv_want_overlap")),
@@ -2124,6 +2127,7 @@ async def _advanced_options_markup(
         show_chat=False,
         show_categories=show_categories,
         show_delay=alert != "upcoming",
+        show_end_edit=(not external) and alert == "end",
         show_repeat=alert == "live" or not alert,
         show_repeats=show_reps,
         show_overlap=show_reps,
@@ -2207,6 +2211,7 @@ async def _go_advanced_options_prompt(
             context.user_data.pop("adv_want_categories", None)
         context.user_data["attach_chat_button"] = False
     context.user_data.setdefault("adv_want_delay", False)
+    context.user_data.setdefault("adv_want_end_edit", False)
     context.user_data.setdefault("adv_want_repeat", False)
     context.user_data.setdefault("adv_want_repeats", False)
     context.user_data.setdefault("adv_want_overlap", False)
@@ -2252,15 +2257,22 @@ async def _go_advanced_options_prompt(
     context.user_data.setdefault("advopt_advanced_expanded", False)
     chat_id = reply_chat_id(update)
     user_id = update.effective_user.id
-    text = t("advanced_options_prompt", lang)
+    text = advanced_options_prompt_html(lang)
     markup = await _advanced_options_markup(context, lang, user_id)
     if update.callback_query:
         await context.bot.send_message(
-            chat_id, text, reply_markup=markup, parse_mode=ParseMode.HTML
+            chat_id,
+            text,
+            reply_markup=markup,
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
         )
     else:
         await update.effective_message.reply_text(
-            text, reply_markup=markup, parse_mode=ParseMode.HTML
+            text,
+            reply_markup=markup,
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
         )
     _set_wizard_back(context, _wz()["ADVANCED_OPTIONS"])
     return _wz()["ADVANCED_OPTIONS"]
@@ -2328,6 +2340,7 @@ async def receive_advanced_options_toggle(
         "ignore": "adv_want_ignore",
         "categories": "adv_want_categories",
         "delay": "adv_want_delay",
+        "end_edit": "adv_want_end_edit",
         "repeat": "adv_want_repeat",
         "repeats": "adv_want_repeats",
         "overlap": "adv_want_overlap",
@@ -2400,6 +2413,9 @@ async def receive_advanced_options_toggle(
     ):
         await query.answer()
         return _wz()["ADVANCED_OPTIONS"]
+    if flag == "end_edit" and context.user_data.get("alert_type") != "end":
+        await query.answer()
+        return _wz()["ADVANCED_OPTIONS"]
     turning_on = not bool(context.user_data.get(key))
     feature = _ADVOPT_FEATURE.get(flag)
     if turning_on and feature:
@@ -2468,6 +2484,7 @@ async def _commit_advanced_options_from_checkboxes(
         ("ignore", "adv_want_ignore"),
         ("categories", "adv_want_categories"),
         ("delay", "adv_want_delay"),
+        ("end_edit", "adv_want_end_edit"),
         ("repeat", "adv_want_repeat"),
         ("repeats", "adv_want_repeats"),
         ("overlap", "adv_want_overlap"),
@@ -2493,6 +2510,13 @@ async def _commit_advanced_options_from_checkboxes(
         context.user_data["category_filter_list"] = []
     if not context.user_data.get("adv_want_delay"):
         context.user_data["delay_minutes"] = 0
+    if context.user_data.get("alert_type") == "end":
+        context.user_data["end_edit_live_alert"] = bool(
+            context.user_data.get("adv_want_end_edit")
+        )
+    else:
+        context.user_data["end_edit_live_alert"] = False
+        context.user_data["adv_want_end_edit"] = False
     if not context.user_data.get("adv_want_repeat"):
         context.user_data["suppress_repeat_minutes"] = 0
     if not context.user_data.get("adv_want_repeats"):
@@ -3199,6 +3223,7 @@ async def wizard_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
             "adv_want_ignore",
             "adv_want_categories",
             "adv_want_delay",
+            "adv_want_end_edit",
             "adv_want_repeat",
             "adv_want_delete",
             "adv_want_pin",
@@ -3658,6 +3683,7 @@ async def receive_draft_resume(
             ),
             reply_markup=_edit_options_for_sub(sub, lang, show_advanced=show_adv, db=db),
             parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
         )
         try:
             await retire_setup_card(context.bot, query, context)
@@ -4735,6 +4761,7 @@ async def receive_channel_dup(update: Update, context: ContextTypes.DEFAULT_TYPE
             ),
             reply_markup=_edit_options_for_sub(sub, lang, show_advanced=show_adv, db=db),
             parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
         )
         try:
             await retire_setup_card(context.bot, query, context)
@@ -7671,6 +7698,11 @@ async def _finish_subscription(
                 end_stream_stats=(
                     bool(data.get("end_stream_stats")) if alert_type == "end" else False
                 ),
+                end_edit_live_alert=(
+                    bool(data.get("end_edit_live_alert"))
+                    if alert_type == "end"
+                    else False
+                ),
                 strip_name_mentions=bool(data.get("strip_name_mentions")),
                 attach_chat_button=False,
                 attach_live_remind_button=False,
@@ -7738,6 +7770,11 @@ async def _finish_subscription(
                 end_stream_stats=(
                     bool(data.get("end_stream_stats")) if alert_type == "end" else False
                 ),
+                end_edit_live_alert=(
+                    bool(data.get("end_edit_live_alert"))
+                    if alert_type == "end"
+                    else False
+                ),
                 discord_webhook=discord_webhook,
                 webhook_url=outbound_webhook_url,
                 webhook_secret=outbound_webhook_secret,
@@ -7802,6 +7839,11 @@ async def _finish_subscription(
                 manual_template=bool(data.get("manual_template")),
                 end_stream_stats=(
                     bool(data.get("end_stream_stats")) if alert_type == "end" else False
+                ),
+                end_edit_live_alert=(
+                    bool(data.get("end_edit_live_alert"))
+                    if alert_type == "end"
+                    else False
                 ),
                 strip_name_mentions=bool(data.get("strip_name_mentions")),
                 attach_chat_button=False,

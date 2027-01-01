@@ -894,6 +894,7 @@ def subscription_for_delivery(db: "Database", sub: Any) -> Any:
         kw["notify_on_collab"] = False
         kw["collab_message_template"] = ""
         kw["collab_edit_previous"] = False
+        kw["end_edit_live_alert"] = False
     if not _ok("schedule_cancel"):
         kw["notify_on_schedule_cancel"] = False
         kw["schedule_cancel_template"] = ""

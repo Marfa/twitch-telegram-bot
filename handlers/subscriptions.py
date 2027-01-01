@@ -590,6 +590,8 @@ def _format_sub_line(
             settings.append(
                 t_bullet("delay_yes_note", lang, minutes=sub.delay_minutes)
             )
+        if sub.notify_on_end and bool(getattr(sub, "end_edit_live_alert", False)):
+            settings.append(t("sub_list_end_edit_yes", lang))
         if (
             not sub.notify_on_category_change
             and not sub.notify_on_end
@@ -3005,6 +3007,7 @@ async def on_edit_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
         ),
         reply_markup=_edit_options_for_sub(sub, lang, show_advanced=show_adv, db=db),
         parse_mode=ParseMode.HTML,
+        disable_web_page_preview=True,
     )
     return ConversationHandler.END
 
@@ -3668,6 +3671,7 @@ async def start_edit_top_donations(
                 sub, lang, show_advanced=show_adv, db=db
             ),
             parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
         )
         return ConversationHandler.END
 
@@ -3692,6 +3696,7 @@ async def start_edit_top_donations(
                 sub, lang, show_advanced=show_adv, db=db
             ),
             parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
         )
         return ConversationHandler.END
 
@@ -4150,6 +4155,7 @@ async def receive_edit_nav_back(
             sub, lang, show_advanced=show_adv, db=db
         ),
         parse_mode=ParseMode.HTML,
+        disable_web_page_preview=True,
     )
     return ConversationHandler.END
 
@@ -4293,6 +4299,7 @@ async def receive_edit_custom_buttons_callback(
             ),
             reply_markup=_edit_options_for_sub(sub, lang_done, show_advanced=show_adv, db=db),
             parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
         )
         return ConversationHandler.END
 
@@ -4469,6 +4476,7 @@ async def receive_edit_multistream_callback(
                 sub, lang, show_advanced=show_adv, db=db
             ),
             parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
         )
         return ConversationHandler.END
 
@@ -5091,6 +5099,7 @@ async def on_edit_bool_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             ),
             reply_markup=_edit_options_for_sub(current, lang, show_advanced=show_adv, db=db),
             parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
         )
 
     if field == "strip":
@@ -5166,6 +5175,43 @@ async def on_edit_bool_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             delete_previous=enabled,
             notify_delete_fail=enabled,
             delete_other_alerts=False,
+        )
+        sub = db.get_subscription(sub_id, query.from_user.id) or sub
+        await _reshow_edit_menu(sub)
+        return
+    if field == "end_edit":
+        if not sub.notify_on_end:
+            await query.answer()
+            await _reshow_edit_menu(sub)
+            return
+        turning_on = not bool(getattr(sub, "end_edit_live_alert", False))
+        if turning_on and not await prem.has_feature(
+            context.bot,
+            db,
+            query.from_user.id,
+            "advanced_mode",
+            channel=sub.twitch_username,
+        ):
+            from premium_handlers import send_premium_screen
+
+            await query.answer()
+            await query.edit_message_text(
+                t("premium_gate", lang, action=t("premium_gate_action_cancel", lang))
+            )
+            await send_premium_screen(
+                context.bot,
+                query.from_user.id,
+                lang,
+                db,
+                update=update,
+                context=context,
+                source="edit_field",
+                feature="advanced_mode",
+            )
+            return
+        await query.answer()
+        db.update_subscription(
+            sub_id, query.from_user.id, end_edit_live_alert=turning_on
         )
         sub = db.get_subscription(sub_id, query.from_user.id) or sub
         await _reshow_edit_menu(sub)
@@ -5253,6 +5299,7 @@ async def on_edit_set(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             ),
             reply_markup=_edit_options_for_sub(current, lang, show_advanced=show_adv, db=db),
             parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
         )
 
     value = parts[3] == "1"
@@ -6853,6 +6900,8 @@ def _add_subscription_from_snapshot(
         schedule_cancel_template=str(snapshot.get("schedule_cancel_template") or ""),
         use_stream_defaults=bool(snapshot.get("use_stream_defaults")),
         end_stream_stats=bool(snapshot.get("end_stream_stats")),
+        end_edit_live_alert=bool(snapshot.get("end_edit_live_alert"))
+        and bool(snapshot.get("notify_on_end")),
         manual_template=bool(snapshot.get("manual_template")),
     )
 
@@ -7646,6 +7695,7 @@ async def on_share_dup_edit(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         edit_text,
         reply_markup=edit_markup,
         parse_mode=ParseMode.HTML,
+        disable_web_page_preview=True,
     )
     try:
         await retire_setup_card(context.bot, query, context)

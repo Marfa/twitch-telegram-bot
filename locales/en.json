@@ -294,7 +294,7 @@
   "premium_feat_twitch_sync": "Syncs (Twitch + Steam)",
   "premium_feat_twitch_sync_desc": "Periodically sync Twitch follows with bot subscriptions and import your Steam library into discount/release alerts.",
   "premium_feat_advanced_mode": "Advanced alert options",
-  "premium_feat_advanced_mode_desc": "Ignore keywords, delayed send, restart mute, alert repeats, overlap guard, deleting the bot’s previous messages, pinning the alert until the stream ends, custom URL buttons, multistream (prefer all platforms live; send after 15 min anyway), stream video preview (≈30s MP4, refreshed every 30 min), AI cover from the game description, schedule stream-cancel, and a private-chat topic per streamer (up to 5) — “Create topic” on the Extras screen (setup step when the destination is DM).",
+  "premium_feat_advanced_mode_desc": "Ignore keywords, delayed send, stream-end update of the live-start alert, restart mute, alert repeats, overlap guard, deleting the bot’s previous messages, pinning the alert until the stream ends, custom URL buttons, multistream (prefer all platforms live; send after 15 min anyway), stream video preview (≈30s MP4, refreshed every 30 min), AI cover from the game description, schedule stream-cancel, and a private-chat topic per streamer (up to 5) — “Create topic” on the Extras screen (setup step when the destination is DM).",
   "premium_feat_ignore_keywords": "Ignore keywords",
   "premium_feat_delay": "Delayed send",
   "premium_feat_repeat": "Restart mute",
@@ -977,6 +977,7 @@
   "preview_off": "Link preview: off",
   "preview_on": "Link preview: on",
   "delay_yes_note": "Delayed send: {minutes} min",
+  "sub_list_end_edit_yes": "Updates the stream-start alert",
   "delay_no_note": "Delayed send: no",
   "delayed_not_sent": "Delayed notification was not sent — streamer is offline.\n\nMessage:\n{message}",
   "preview_stream": "Test stream",
@@ -1239,6 +1240,7 @@
   "advanced_options_ignore": "Ignore keywords ⭐",
   "advanced_options_categories": "Categories ⭐",
   "advanced_options_delay": "Delayed send ⭐",
+  "advanced_options_end_edit": "Alert update ⭐",
   "advanced_options_streamer_topic": "Create topic ⭐",
   "advanced_options_silent": "Silent publication",
   "category_filter_prompt": "Category filter (up to {max})\n\nType a Twitch category name. Alert fires when the streamer goes live in a selected category or switches to one mid-stream.\n\nDone — save (empty list = no filter).",
@@ -1825,5 +1827,9 @@
   "alert_type_desc_upcoming": "Alert for an upcoming stream, if the streamer has a schedule.",
   "alert_type_desc_end": "Alert when a stream ends.",
   "alert_type_desc_game": "Game alert — new streams in selected categories.",
-  "alert_type_desc_release": "Alert when a game releases on selected platforms."
+  "alert_type_desc_release": "Alert when a game releases on selected platforms.",
+  "advanced_options_full_desc": "Full description of the options",
+  "advanced_page_title": "Advanced alert settings",
+  "advanced_page_intro": "What each option does on Extras → Advanced settings and in the subscription editor. Starred options are Premium.",
+  "advanced_page_body": "<p>Sections: <a href=\"#when\">When to send</a> · <a href=\"#end\">Stream end</a> · <a href=\"#chat\">The chat message</a> · <a href=\"#live\">Stream start</a> · <a href=\"#upcoming\">Upcoming stream</a> · <a href=\"#dest\">Where to send</a></p>\n<h2 id=\"when\">When to send</h2>\n<ul>\n<li><strong>Ignore keywords</strong> — skip the alert if the stream title or category contains stop words. Separate several words with commas; case-insensitive regexp is allowed. You can reuse the global list from Settings.</li>\n<li><strong>Categories</strong> — for stream start and category change: send only if the streamer is live in the Twitch games you picked, up to 5 names.</li>\n<li><strong>Delayed send</strong> — the alert goes out the given number of minutes after the event.</li>\n<li><strong>Mute on restart</strong> — if the stream quickly comes back, the bot does not send again during the given window. The clock starts at the first alert.</li>\n<li><strong>Repeats</strong> — send the same alert every N minutes while the stream is live. You can list several intervals with commas.</li>\n<li><strong>Overlap block</strong> — in a channel or group, skip a new send while the previous message is still there. You can also skip repeats while your message is still the last one.</li>\n</ul>\n<h2 id=\"end\">Stream end</h2>\n<ul>\n<li><strong>Update alert</strong> — when on, the stream-end alert rewrites the start alert already sent for the same stream. If there is no start alert, the end alert is posted separately. The previous message is fully updated. If the media type matches, the cover is left as is. If the cover cannot be updated, the old cover stays and only the text changes. Off by default.</li>\n</ul>\n<h2 id=\"chat\">The chat message</h2>\n<ul>\n<li><strong>Delete previous in channel/group</strong> — before a new alert, the bot removes earlier alerts for the same streamer in that chat.</li>\n<li><strong>Pin message</strong> — pin in a channel or group until the stream ends. Not available in DMs.</li>\n<li><strong>Custom buttons</strong> — up to 10 links under the message. Format: <code>Label | https://… | Color</code>.</li>\n<li><strong>Silent publish</strong> — Telegram delivers the alert without a sound. For DMs, channels, and groups.</li>\n</ul>\n<h2 id=\"live\">Stream start</h2>\n<ul>\n<li><strong>Multistream</strong> — GoodGame / VK Play / YouTube / TikTok links. The bot prefers the moment when every listed platform is live; after 15 minutes it sends anyway.</li>\n<li><strong>Collab support</strong> — Guest Star / Stream Together on your own channel: needs OAuth and a separate collab template. After the template you pick a new alert or an edit of the previous live message.</li>\n</ul>\n<h2 id=\"upcoming\">Upcoming stream</h2>\n<ul>\n<li><strong>Stream cancel</strong> — a separate template if that day’s schedule slots were removed with no replacement.</li>\n</ul>\n<h2 id=\"dest\">Where to send</h2>\n<ul>\n<li><strong>Create topic</strong> — in DMs, every alert for the channel goes to one streamer topic, up to 5 topics. Set on the “DM” destination step.</li>\n</ul>\n<p>On the same Extras screen, the main options still cover the cover image, clean title, reminder button, top donations, link preview, schedule reminder, and block repeats for upcoming streams.</p>"
 }

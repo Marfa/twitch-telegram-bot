@@ -1345,7 +1345,13 @@ async def _delete_one_previous_message(
         return False
 
 
-async def _delete_previous_before_send(bot, db: Database, sub: Subscription) -> None:
+async def _delete_previous_before_send(
+    bot,
+    db: Database,
+    sub: Subscription,
+    *,
+    skip_message_ids: set[int] | None = None,
+) -> None:
     """Delete prior bot alerts for the same streamer in this chat/topic.
 
     Template id and alert type do not matter — only twitch_user_id (plus owner,
@@ -1354,8 +1360,12 @@ async def _delete_previous_before_send(bot, db: Database, sub: Subscription) -> 
     to_delete: list[tuple[int, int]] = []
     seen_msg: set[int] = set()
 
+    skip_ids = skip_message_ids or set()
+
     def _queue(owner_sub_id: int, message_id: int | None) -> None:
         if not message_id or message_id in seen_msg:
+            return
+        if int(message_id) in skip_ids:
             return
         to_delete.append((owner_sub_id, int(message_id)))
         seen_msg.add(int(message_id))
@@ -3065,8 +3075,25 @@ async def _send_notification_inner(
             return False
         db.set_last_message_id(sub.id, None)
     await _maybe_notify_stored_template_typos(bot, db, sub)
+    live_edit_target = None
+    skip_delete_ids: set[int] = set()
+    if (
+        alert_type == "end"
+        and not test_send
+        and bool(getattr(sub, "end_edit_live_alert", False))
+    ):
+        from end_alert_update import (
+            find_live_alert_for_end_edit,
+            live_alert_message_ids,
+        )
+
+        live_edit_target = find_live_alert_for_end_edit(db, sub, stream_id)
+        if live_edit_target is not None:
+            skip_delete_ids = live_alert_message_ids(live_edit_target)
     if not test_send and sub.delete_previous and sub.dest_type != "dm":
-        await _delete_previous_before_send(bot, db, sub)
+        await _delete_previous_before_send(
+            bot, db, sub, skip_message_ids=skip_delete_ids
+        )
 
     image_photo = None
     companion_ids: list[int] = []
@@ -3089,6 +3116,7 @@ async def _send_notification_inner(
     else:
         # Empty string is explicit plain mode (manual alert with no HTML).
         alert_parse_mode = parse_mode or None
+    edited_in_place = False
     try:
         lang = db.get_user_locale(sub.owner_id) or DEFAULT_LOCALE
 
@@ -3241,49 +3269,117 @@ async def _send_notification_inner(
             on_media_fallback=_on_media_fallback,
             companion_ids=companion_ids,
         )
-        msg = await _deliver_alert_content(
-            bot,
-            chat_id=sub.chat_id,
-            text=text,
-            thread_id=thread_id,
-            db=db,
-            **_media_kwargs,
-        )
-    except RetryAfter as exc:
-        await asyncio.sleep(float(exc.retry_after) + 0.5)
-        try:
+        msg = None
+        edited_in_place = False
+        if live_edit_target is not None:
+            from end_alert_update import (
+                send_media_kind,
+                try_update_live_alert_for_end,
+            )
 
-            async def _on_media_fallback_retry(exc2: BaseException) -> None:
-                await _maybe_notify_media_fallback(bot, db, sub, exc2)
-
-            companion_ids.clear()
+            msg = await try_update_live_alert_for_end(
+                bot,
+                db,
+                live_edit_target,
+                text=text,
+                parse_mode=alert_parse_mode,
+                reply_markup=chat_markup,
+                disable_preview=preview_off,
+                end_kind=send_media_kind(
+                    image_file_id=sub.image_file_id,
+                    photo_bytes=photo_bytes,
+                    animation_bytes=animation_bytes,
+                    video_bytes=video_bytes,
+                    image_photo=image_photo
+                    if not (photo_bytes or animation_bytes or video_bytes)
+                    else None,
+                ),
+                image_file_id=sub.image_file_id,
+                image_photo=image_photo,
+                photo_bytes=photo_bytes,
+                animation_bytes=animation_bytes,
+                video_bytes=video_bytes,
+            )
+            edited_in_place = msg is not None
+            if msg is None and skip_delete_ids and sub.delete_previous:
+                await _delete_previous_before_send(bot, db, sub)
+        if msg is None:
             msg = await _deliver_alert_content(
                 bot,
                 chat_id=sub.chat_id,
                 text=text,
                 thread_id=thread_id,
-                image_file_id=(
-                    None
-                    if (photo_bytes or animation_bytes or video_bytes)
-                    else (
-                        sub.image_file_id if custom_anim else image_photo
-                    )
-                ),
-                image_position=image_position,
-                photo_bytes=photo_bytes,
-                animation_bytes=animation_bytes,
-                video_bytes=video_bytes,
-                disable_link_preview=preview_off,
-                disable_notification=bool(
-                    getattr(sub, "disable_notification", False)
-                ),
-                reply_markup=chat_markup,
-                parse_mode=alert_parse_mode,
-                prefer_media_message_id=prefer_media_id,
-                on_media_fallback=_on_media_fallback_retry,
                 db=db,
-                companion_ids=companion_ids,
+                **_media_kwargs,
             )
+    except RetryAfter as exc:
+        await asyncio.sleep(float(exc.retry_after) + 0.5)
+        try:
+            edited_in_place = False
+            msg = None
+            if live_edit_target is not None:
+                from end_alert_update import (
+                    send_media_kind,
+                    try_update_live_alert_for_end,
+                )
+
+                msg = await try_update_live_alert_for_end(
+                    bot,
+                    db,
+                    live_edit_target,
+                    text=text,
+                    parse_mode=alert_parse_mode,
+                    reply_markup=chat_markup,
+                    disable_preview=preview_off,
+                    end_kind=send_media_kind(
+                        image_file_id=sub.image_file_id,
+                        photo_bytes=photo_bytes,
+                        animation_bytes=animation_bytes,
+                        video_bytes=video_bytes,
+                        image_photo=image_photo
+                        if not (photo_bytes or animation_bytes or video_bytes)
+                        else None,
+                    ),
+                    image_file_id=sub.image_file_id,
+                    image_photo=image_photo,
+                    photo_bytes=photo_bytes,
+                    animation_bytes=animation_bytes,
+                    video_bytes=video_bytes,
+                )
+                edited_in_place = msg is not None
+
+            async def _on_media_fallback_retry(exc2: BaseException) -> None:
+                await _maybe_notify_media_fallback(bot, db, sub, exc2)
+
+            companion_ids.clear()
+            if msg is None:
+                msg = await _deliver_alert_content(
+                    bot,
+                    chat_id=sub.chat_id,
+                    text=text,
+                    thread_id=thread_id,
+                    image_file_id=(
+                        None
+                        if (photo_bytes or animation_bytes or video_bytes)
+                        else (
+                            sub.image_file_id if custom_anim else image_photo
+                        )
+                    ),
+                    image_position=image_position,
+                    photo_bytes=photo_bytes,
+                    animation_bytes=animation_bytes,
+                    video_bytes=video_bytes,
+                    disable_link_preview=preview_off,
+                    disable_notification=bool(
+                        getattr(sub, "disable_notification", False)
+                    ),
+                    reply_markup=chat_markup,
+                    parse_mode=alert_parse_mode,
+                    prefer_media_message_id=prefer_media_id,
+                    on_media_fallback=_on_media_fallback_retry,
+                    db=db,
+                    companion_ids=companion_ids,
+                )
         except (BadRequest, Forbidden, RetryAfter) as retry_exc:
             logger.warning(
                 "Cannot send to %s after RetryAfter: %s",
@@ -3377,9 +3473,17 @@ async def _send_notification_inner(
     # Track message id for every successful send (DM + channel/group) so
     # delete_previous / same-streamer cleanup / overlap / repeats can use it;
     # also drives live preview refresh when the image is dynamic.
-    track_preview = bool(msg) and is_dynamic_alert_image(sub.image_file_id)
+    track_preview = (
+        bool(msg)
+        and is_dynamic_alert_image(sub.image_file_id)
+        and not edited_in_place
+    )
     if msg:
         companion_id = companion_ids[0] if companion_ids else None
+        if edited_in_place and live_edit_target is not None:
+            fresh_live = db.get_subscription_by_id(int(live_edit_target.id))
+            src = fresh_live or live_edit_target
+            companion_id = getattr(src, "last_companion_message_id", None)
         db.set_last_message_id(
             sub.id, msg.message_id, companion_message_id=companion_id
         )

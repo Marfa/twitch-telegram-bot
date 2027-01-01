@@ -296,6 +296,7 @@ def main() -> None:
     from .checks_alert_settings import (
         check_alert_setting_order,
         check_button_style_options,
+        check_end_alert_update,
     )
 
     check_flow_nav()
@@ -305,6 +306,7 @@ def main() -> None:
     check_menu_panels()
     check_alert_setting_order()
     check_button_style_options()
+    check_end_alert_update()
     from .checks_alert_repeats import check_alert_repeats
 
     check_alert_repeats()

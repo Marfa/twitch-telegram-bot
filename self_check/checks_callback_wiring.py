@@ -504,6 +504,9 @@ def _keyboard_samples() -> list[tuple[str, InlineKeyboardMarkup]]:
                 "show_live_remind": False,
                 "show_top_donations": True,
                 "want_top_donations": True,
+                "show_end_edit": True,
+                "want_end_edit": False,
+                "advanced_expanded": True,
             },
         ),
         (
