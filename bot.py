@@ -2224,6 +2224,7 @@ async def _start_edit_minutes_toggle(
         query.from_user.id,
         prompt,
         reply_markup=_edit_step_nav(lang),
+        parse_mode=ParseMode.HTML,
     )
     return state
 
@@ -2248,7 +2249,10 @@ async def _receive_edit_minutes_toggle(
         valid = raw == "-1" or raw.isdigit()
     if not valid:
         await update.effective_message.reply_text(
-            t("minutes_zero_or_positive_invalid", lang)
+            t(
+                "minutes_zero_or_positive_invalid" if is_delete else "minutes_pin_invalid",
+                lang,
+            )
         )
         return state
 

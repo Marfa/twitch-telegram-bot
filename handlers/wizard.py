@@ -7603,7 +7603,10 @@ async def _go_delete_age_minutes_prompt(
         current=_delete_age_current_label(2820, lang),
     )
     await context.bot.send_message(
-        reply_chat_id(update), prompt, reply_markup=_wizard(lang)
+        reply_chat_id(update),
+        prompt,
+        reply_markup=_wizard(lang),
+        parse_mode=ParseMode.HTML,
     )
     _set_wizard_back(context, _wz()["DELETE_AGE_MINUTES"])
     return _wz()["DELETE_AGE_MINUTES"]
@@ -7620,7 +7623,10 @@ async def _go_pin_unpin_minutes_prompt(
         current=_pin_unpin_current_label(-1, lang),
     )
     await context.bot.send_message(
-        reply_chat_id(update), prompt, reply_markup=_wizard(lang)
+        reply_chat_id(update),
+        prompt,
+        reply_markup=_wizard(lang),
+        parse_mode=ParseMode.HTML,
     )
     _set_wizard_back(context, _wz()["PIN_UNPIN_MINUTES"])
     return _wz()["PIN_UNPIN_MINUTES"]
@@ -7672,9 +7678,7 @@ async def receive_wizard_pin_unpin_minutes(
         await update.effective_message.reply_text(t("finish_setup_first", lang))
         return _wz()["PIN_UNPIN_MINUTES"]
     if raw != "-1" and not raw.isdigit():
-        await update.effective_message.reply_text(
-            t("minutes_zero_or_positive_invalid", lang)
-        )
+        await update.effective_message.reply_text(t("minutes_pin_invalid", lang))
         return _wz()["PIN_UNPIN_MINUTES"]
     context.user_data["pin_unpin_after_minutes"] = -1 if raw == "-1" else int(raw)
     return await _after_wizard_minutes(update, context, lang)
