@@ -3461,6 +3461,7 @@ def check_handlers() -> None:
     _check_broadcast_feedback_refresh()
     _check_broadcast_feedback_refresh_transient_failures()
     _check_broadcast_feedback_refresh_skips_undeliverable()
+    _check_sent_broadcasts_pagination()
     _check_broadcast_poll_kicks_due_waves_nonblocking()
     _check_posthog_inbox_poll_network_blip()
     _check_posthog_admin_notify_transient_failure()
@@ -3946,6 +3947,86 @@ def _check_broadcast_feedback_refresh_skips_undeliverable() -> None:
     ), warn.call_args
     assert retry_recorded is False, broadcast._feedback_pushed_counts
     broadcast._feedback_pushed_counts.clear()
+
+
+def _check_sent_broadcasts_pagination() -> None:
+    """Sent broadcasts: newest first, 5 per page, «load more» on the last."""
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    import handlers.broadcast as broadcast
+
+    items = [
+        SimpleNamespace(
+            id=i,
+            msg_type="other",
+            text=f"m{i}",
+            scheduled_at=f"2026-01-0{i}T10:00:00+00:00",
+            sent_at=f"2026-01-0{i}T10:00:00+00:00",
+            recipient_ids="",
+            pin_message=False,
+        )
+        for i in range(1, 8)
+    ]
+
+    class _Db:
+        def get_sent_broadcasts(self, retention_days=None):
+            return list(items)  # ASC: oldest first, handler reverses
+
+        def get_broadcast_feedback_counts(self, broadcast_id):
+            return (0, 0)
+
+        def get_user_locale(self, user_id):
+            return "ru"
+
+    def _callbacks(markup) -> list[str]:
+        if not markup or not getattr(markup, "inline_keyboard", None):
+            return []
+        return [
+            b.callback_data or ""
+            for row in markup.inline_keyboard
+            for b in row
+        ]
+
+    async def _run(offset: int):
+        bot = AsyncMock()
+        app = SimpleNamespace(bot_data={"db": _Db()}, running=True)
+        ctx = SimpleNamespace(application=app, bot=bot)
+        update = SimpleNamespace(
+            effective_user=SimpleNamespace(id=1),
+            effective_message=SimpleNamespace(reply_text=AsyncMock()),
+        )
+        await broadcast._send_sent_broadcasts_page(update, ctx, offset)
+        return bot.send_message.await_args_list
+
+    calls1 = asyncio.run(_run(0))
+    texts1 = [c.args[1] for c in calls1]
+    assert [t.split(" ", 1)[0] for t in texts1] == ["#7", "#6", "#5", "#4", "#3"]
+    more = [
+        cb
+        for c in calls1
+        for cb in _callbacks(c.kwargs.get("reply_markup"))
+        if cb.startswith("menu_broadcast:sent_more:")
+    ]
+    assert more == ["menu_broadcast:sent_more:5"], more
+    # «Load more» sits on the last (oldest of the page) message only.
+    last_cbs = _callbacks(calls1[-1].kwargs.get("reply_markup"))
+    assert "menu_broadcast:sent_more:5" in last_cbs
+    assert all(
+        "menu_broadcast:sent_more:" not in cb
+        for c in calls1[:-1]
+        for cb in _callbacks(c.kwargs.get("reply_markup"))
+    )
+
+    calls2 = asyncio.run(_run(5))
+    texts2 = [c.args[1] for c in calls2]
+    assert [t.split(" ", 1)[0] for t in texts2] == ["#2", "#1"]
+    assert not any(
+        cb.startswith("menu_broadcast:sent_more:")
+        for c in calls2
+        for cb in _callbacks(c.kwargs.get("reply_markup"))
+    )
 
 
 def _check_category_watch_digest_and_legacy() -> None:

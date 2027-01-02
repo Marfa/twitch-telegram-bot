@@ -4544,7 +4544,7 @@ def build_application(token: str, db: Database, twitch: TwitchClient) -> Applica
     app.add_handler(
         CallbackQueryHandler(
             on_menu_broadcast,
-            pattern=r"^menu_broadcast:(back|scheduled_broadcasts|sent_broadcasts)$",
+            pattern=r"^menu_broadcast:(back|scheduled_broadcasts|sent_broadcasts|sent_more:\d+)$",
         ),
         group=0,
     )

@@ -5,7 +5,7 @@ import logging
 import re
 from datetime import date, datetime, timedelta, timezone
 
-from telegram import InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
 from telegram.error import BadRequest, Forbidden, NetworkError
 from telegram.ext import Application, ContextTypes, ConversationHandler
@@ -221,6 +221,15 @@ async def on_menu_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if action == "sent_broadcasts":
         await _ack_inline_panel(query)
         await admin_sent_list(update, context)
+        return
+    if action.startswith("sent_more:"):
+        await _ack_inline_panel(query)
+        try:
+            offset = int(action.split(":", 1)[1])
+        except ValueError:
+            return
+        await _send_sent_broadcasts_page(update, context, max(0, offset))
+        return
 
 
 async def admin_broadcast_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -1427,32 +1436,65 @@ async def _run_scheduled_broadcast(context: ContextTypes.DEFAULT_TYPE) -> None:
     _kick_broadcast_wave(context, item, int(utc_offset))
 
 
-async def admin_sent_list(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+_SENT_PAGE_SIZE = 5
+
+
+def _sent_load_more_markup(
+    markup: InlineKeyboardMarkup, next_offset: int, lang: str
+) -> InlineKeyboardMarkup:
+    rows = [list(row) for row in markup.inline_keyboard]
+    load_more = [
+        InlineKeyboardButton(
+            t("btn_admin_sub_more", lang),
+            callback_data=f"menu_broadcast:sent_more:{next_offset}",
+        )
+    ]
+    rows.insert(max(len(rows) - 1, 0), load_more)
+    return InlineKeyboardMarkup(rows)
+
+
+async def _send_sent_broadcasts_page(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, offset: int
+) -> None:
     user_id = update.effective_user.id
-    if not _can_use_admin_tools(user_id):
-        return
     lang = _user_lang(context, user_id)
     db: Database = context.application.bot_data["db"]
-    items = db.get_sent_broadcasts(retention_days=BROADCAST_RETENTION_DAYS)
-    if not items:
-        await update.effective_message.reply_text(
-            t("sent_empty", lang),
-            reply_markup=broadcast_menu_inline(lang),
-        )
+    items = list(
+        reversed(db.get_sent_broadcasts(retention_days=BROADCAST_RETENTION_DAYS))
+    )
+    page = items[offset : offset + _SENT_PAGE_SIZE]
+    if not page:
+        if offset == 0:
+            await update.effective_message.reply_text(
+                t("sent_empty", lang),
+                reply_markup=broadcast_menu_inline(lang),
+            )
         return
 
-    await update.effective_message.reply_text(
-        t("sent_list_title", lang),
-        reply_markup=broadcast_menu_inline(lang),
-    )
-    for item in items:
+    if offset == 0:
+        await update.effective_message.reply_text(
+            t("sent_list_title", lang),
+            reply_markup=broadcast_menu_inline(lang),
+        )
+    next_offset = offset + len(page)
+    has_more = next_offset < len(items)
+    for i, item in enumerate(page):
         message, markup = _admin_sent_broadcast_message(db, item, lang)
+        if has_more and i == len(page) - 1:
+            markup = _sent_load_more_markup(markup, next_offset, lang)
         await _send_admin_preview_message(
             context.bot,
             user_id,
             message,
             reply_markup=markup,
         )
+
+
+async def admin_sent_list(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user_id = update.effective_user.id
+    if not _can_use_admin_tools(user_id):
+        return
+    await _send_sent_broadcasts_page(update, context, 0)
 
 
 async def purge_old_broadcasts(context: ContextTypes.DEFAULT_TYPE) -> None:

@@ -218,6 +218,7 @@ _EXTRA_CALLBACKS: tuple[tuple[str, str], ...] = (
     ("sb_edit", f"sb_edit:{_SAMPLE_SUB}"),
     ("bcf_up", f"bcf:up:{_SAMPLE_SUB}"),
     ("bcf_down", f"bcf:down:{_SAMPLE_SUB}"),
+    ("sent_more", "menu_broadcast:sent_more:5"),
     ("knockads_approve", "ka:ok:12"),
     ("knockads_reject", "ka:no:12"),
     ("dm_menu", "dm_menu"),
